@@ -64,12 +64,26 @@ describe('site visits', () => {
     expect((await call(app, supervisor, 'GET', '/api/site-visits?range=all')).json().visits).toHaveLength(1);
   });
 
-  it('will not complete a future visit before check-in, and needs an outcome', async () => {
+  it('finishes on the measurements alone, makes the next step someone\'s task, and shows the sizes on the lead', async () => {
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Sizes Lead', phone: '9812300088', source: 'referral', city: 'Pune' })).json().lead;
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, purpose: 'measurement', scheduledAt: new Date().toISOString(), bhk: '2bhk' })).json().visit;
+    await call(app, owner, 'POST', `/api/site-visits/${v.id}/rooms`, { name: 'Kitchen', lengthFt: 10.5, widthFt: 8 });
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { result: 'site_not_ready' })).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { result: 'measured', nextStep: 'Send sizes to the designer' })).statusCode).toBe(200);
+    const tasks = (await call(app, owner, 'GET', `/api/tasks?leadId=${l.id}`)).json().tasks;
+    expect(tasks.map((x: { title: string }) => x.title)).toEqual(['Send sizes to the designer']);
+    const sizes = (await call(app, owner, 'GET', `/api/site-visits/measurements?leadId=${l.id}`)).json().visits;
+    expect(sizes).toHaveLength(1);
+    expect(sizes[0].rooms[0]).toMatchObject({ name: 'Kitchen', lengthFt: 10.5, widthFt: 8 });
+    expect((await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().lead).toMatchObject({ carpetArea: null, configuration: '2bhk' });
+  });
+
+  it('will not complete a future visit before check-in, and one that went otherwise needs its reason', async () => {
     const later = new Date(Date.now() + 86_400_000).toISOString();
     const v = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Tomorrow client', scheduledAt: later })).json().visit;
     expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { outcome: 'x' })).statusCode).toBe(400);
     await call(app, owner, 'POST', `/api/site-visits/${v.id}/check-in`, {});
-    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, {})).statusCode).toBe(400);
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { result: 'partly_measured' })).statusCode).toBe(400);
     expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { outcome: 'Measured' })).statusCode).toBe(200);
   });
 

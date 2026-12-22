@@ -20,27 +20,6 @@
   color: var(--ds-text);
 }
 
-/* Zoho's coloured status text in the bills list: overdue in warning, paid in success. */
-.status-text {
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-  text-transform: uppercase;
-  color: var(--ds-text-subtle);
-}
-
-.status-text.is-overdue {
-  color: var(--ds-text-warning);
-}
-
-.status-text.is-paid,
-.status-text.is-partially_paid {
-  color: var(--ds-text-success);
-}
-
-.status-text.is-open {
-  color: var(--ds-text-information);
-}
-
 /* New bill: the line table scrolls sideways on a phone; selects and numbers keep a usable width. */
 .bill-lines td {
   vertical-align: top;
@@ -118,12 +97,45 @@
   overflow-wrap: anywhere;
 }
 
-.purchase-kpis {
-  margin-block-end: var(--ds-space-200);
+.purchase-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+  margin-block-end: var(--ds-space-100);
 }
 
-.purchase-kpis button.kpi {
+.purchase-figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-050) var(--ds-space-250);
+  margin: 0 0 var(--ds-space-100);
+}
+
+button.purchase-figure {
+  border: 0;
+  background: none;
+  padding: 0;
   font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.phone-row-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--ds-space-050);
+  white-space: nowrap;
+}
+
+button.phone-row-press {
+  inline-size: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
   text-align: start;
   cursor: pointer;
 }

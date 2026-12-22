@@ -261,11 +261,11 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
       ? (data.activity.length ? data.activity.map((a) => ({ kind: 'history' as const, id: a.id, who: a.byName, at: a.createdAt, body: a.body, mentions: [] as string[], mine: false })) : [{ kind: 'history' as const, id: 'created', who: data.reporterName, at: task.createdAt, body: b.createdThis, mentions: [] as string[], mine: false }])
       : []),
   ].sort((x, y) => +new Date(y.at) - +new Date(x.at));
-  // Linked records, each once: a deal or project named after its lead is not listed again.
+  // Linked records, each once. A deal and the lead it came from are one record on screen, so only the deal shows.
   const links = [
     task.projectId && data.projectName ? { to: `/app/projects/${task.projectId}`, name: data.projectName } : null,
     task.dealId && data.dealName ? { to: `/app/pipeline/${task.dealId}`, name: data.dealName } : null,
-    task.leadId && data.leadName ? { to: `/app/leads/${task.leadId}`, name: data.leadName } : null,
+    !task.dealId && task.leadId && data.leadName ? { to: `/app/leads/${task.leadId}`, name: data.leadName } : null,
   ].filter((x, i, all): x is { to: string; name: string } => Boolean(x) && all.findIndex((y) => y?.name === x!.name) === i);
   const labelOptions = board.labels.map((l) => ({ value: l.id, label: l.name }));
   const prioOptions = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));

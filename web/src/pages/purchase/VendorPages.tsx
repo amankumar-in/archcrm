@@ -3,30 +3,32 @@
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
 import { StatementCard } from '../../components/Statement';
 import { HsRecord } from '../../components/HsRecord';
-import { Initials } from '../../components/Initials';
+import { useIsMobile } from '../../shell/use-is-mobile';
+import { ContactCreatePanel } from '../contacts/ContactsPages';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Fragment, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable, type ItemLine } from '../../components/ItemTable';
 import { allGstRates } from '../../lib/quote-math';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { MoreActions } from '../../components/Record';
 import { Tabs } from '../../ui/Tabs';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { poNumber } from '../../lib/purchase';
+import { poNumber, statusAppearance } from '../../lib/purchase';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { billNumber, creditNumber, modeOptions, PurchaseTabs } from './BillPages';
+import { billNumber, creditNumber, modeOptions, PayVendor } from './BillPages';
+import { Figures, PhoneRows, PurchaseHead } from './parts';
 import { RateCard } from './RateCard';
 import { VendorItems } from './VendorItems';
 import { PortalLinkCard } from '../portal/PortalLinkCard';
@@ -53,25 +55,50 @@ interface VendorRow {
 export function VendorsList() {
   const [params, setParams] = useSearchParams();
   const view = params.get('view') ?? 'all';
+  const { can } = useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
+  const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ['vendors', view], queryFn: () => api<{ vendors: VendorRow[]; owed: number }>(`/api/vendors?view=${view}`) });
+  const rows = q.data?.vendors ?? [];
+  const add = can('contacts.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{t.addVendor}</Button>;
+  const picker = <ViewPicker label={t.vendors} views={Object.keys(t.vendorViews).map((key) => ({ key, label: t.vendorViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />;
+  const empty = <EmptyState header={t.noVendors} description={view === 'all' ? t.noVendorsBody : undefined} />;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.vendors} description={t.vendorsIntro} actions={<LinkButton href="/app/contacts">{t.addVendor}</LinkButton>} />
-      <PurchaseTabs active="vendors" />
+      <PurchaseHead area="vendors" actions={add} />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
+        ) : isMobile ? (
+          <>
+            <div className="toolbar">{picker}</div>
+            {rows.length === 0 ? (
+              empty
+            ) : (
+              <PhoneRows
+                rows={rows.map((v) => ({
+                  key: v.id,
+                  to: `/app/purchase/vendors/${v.id}`,
+                  title: v.company ?? v.name,
+                  meta: [v.company ? v.name : null, v.phone, v.msme ? t.msmeShort : null],
+                  amount: v.payables > 0 ? <span className={v.overdue > 0 ? 'text-danger' : undefined}>{inr2(v.payables)}</span> : null,
+                }))}
+              />
+            )}
+          </>
         ) : (
           <DataTable
             id="vendors"
             noun={(n) => `${n} ${n === 1 ? 'vendor' : 'vendors'}`}
-            rows={q.data?.vendors ?? []}
+            rows={rows}
             rowKey={(v) => v.id}
             rowHref={(v) => `/app/purchase/vendors/${v.id}`}
             exportName="vendors"
-            toolbar={<ViewPicker label={t.vendors} views={Object.keys(t.vendorViews).map((key) => ({ key, label: t.vendorViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
-            empty={<EmptyState header={t.noVendors} description={t.noVendorsBody} />}
+            toolbar={picker}
+            empty={empty}
             columns={[
               {
                 key: 'name',
@@ -80,23 +107,33 @@ export function VendorsList() {
                 value: (v) => v.company ?? v.name,
                 render: (v) => (
                   <span className="cell-stack">
-                    <Link to={`/app/purchase/vendors/${v.id}`} className="strong">{v.company ?? v.name}</Link>
-                    {v.company && <span className="muted">{v.name}</span>}
+                    <Link to={`/app/purchase/vendors/${v.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{v.company ?? v.name}</Link>
+                    <span className="muted">{[v.company ? v.name : null, v.msme ? t.msmeShort : null].filter(Boolean).join(' · ')}</span>
                   </span>
                 ),
               },
-              { secondary: true, key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '—' },
-              { secondary: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '—' },
-              { key: 'msme', label: t.msmeShort, value: (v) => (v.msme ? t.yes : ''), render: (v) => (v.msme ? <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge> : '') },
-              { secondary: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => t.termsDays(v.paymentTermsDays) },
-              { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders },
-              { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '—') },
-              { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr2(v.overdue)}</span> : '—') },
-              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => <span className="strong">{inr2(v.payables)}</span> },
+              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '' },
+              { secondary: true, hidden: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '' },
+              { hidden: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => (v.paymentTermsDays === null ? '' : t.termsDays(v.paymentTermsDays)) },
+              { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders || '' },
+              { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr2(v.credits) : '') },
+              { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr2(v.overdue)}</span> : '') },
+              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => (v.payables ? <span className="strong">{inr2(v.payables)}</span> : '') },
             ]}
           />
         )}
       </div>
+      {adding && (
+        <ContactCreatePanel
+          type="vendor"
+          title={t.addVendor}
+          onClose={() => setAdding(false)}
+          onCreated={(id) => {
+            void queryClient.invalidateQueries({ queryKey: ['vendors'] });
+            navigate(`/app/purchase/vendors/${id}`);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -149,70 +186,89 @@ type VTab = 'rates' | 'items' | 'bills' | 'orders' | 'credits' | 'payments' | 's
 export function VendorPage() {
   const { id = '' } = useParams();
   const { can } = useSession();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const [tab, setTab] = useState<VTab>(params.get('tab') === 'rates' ? 'rates' : 'bills');
-  const [modal, setModal] = useState<'profile' | 'advance' | 'credit' | null>(null);
+  const [modal, setModal] = useState<'profile' | 'advance' | 'credit' | 'pay' | null>(null);
+  const [error, setError] = useState<Error | null>(null);
+  const isMobile = useIsMobile();
   const q = useQuery({ queryKey: ['vendor', id], queryFn: () => api<VendorDetail>(`/api/vendors/${id}`) });
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
   const d = q.data;
   const v = d.vendor;
   const p = d.profile;
+  const name = v.company ?? v.name;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['vendor'] });
   const tds = p ? t.tdsOptions.find((o) => o.key === tdsKey(p.tdsSection, p.tdsRate)) : undefined;
+  const newOrder = async () => {
+    try {
+      const res = await api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { vendorId: v.id } });
+      navigate(`/app/purchase/${res.order.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const owes = d.summary.payables > 0;
+  const details: Array<[string, string | null | undefined]> = [
+    ['GSTIN', v.gstin],
+    [t.gstTreatment, p && p.gstTreatment !== 'registered' ? t.gstTreatments[p.gstTreatment] : null],
+    [t.pan, p?.pan],
+    [t.msme, p?.msme ? [t.yes, p.msmeNumber].filter(Boolean).join(' · ') : null],
+    [t.defaultTerms, p && p.paymentTermsDays !== null ? t.termsDays(p.paymentTermsDays) : null],
+    [t.defaultTds, tds?.label ?? (p?.tdsSection ? `${p.tdsSection} (${Number(p.tdsRate)}%)` : null)],
+    [t.bank, p?.bankAccountNumber ? [p.bankAccountName, p.bankAccountNumber, p.bankIfsc, p.bankName].filter(Boolean).join(' · ') : null],
+    [t.upiId, p?.upiId],
+  ];
+  const filled = details.filter(([, x]) => x);
   return (
     <>
       <HsRecord
         back={{ to: '/app/purchase/vendors', label: t.vendors }}
         highlight={
           <>
-            <span className="hs-avatar">
-              <Initials name={v.company ?? v.name} title={false} />
+            <h1 className="hs-name">{name}</h1>
+            <span className="hs-tags">{p?.msme && <Lozenge>{t.msmeShort}</Lozenge>}</span>
+            <span className="hs-sub">
+              {[v.company ? v.name : null, v.phone, v.city].filter(Boolean).join(' · ')}
+              {' · '}
+              <Link className="lk" to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
             </span>
-            <h1 className="hs-name"><span className="title-with-tag">
-            {v.company ?? v.name}
-            {p?.msme && <Lozenge appearance="inprogress">{t.msmeShort}</Lozenge>}
-          </span></h1>
-            <span className="hs-line">{[v.company ? v.name : null, v.phone, v.gstin].filter(Boolean).join(' · ')}</span>
           </>
         }
         buttons={[]}
-        primary={<span className="quick-actions">
-            {can('purchase.create') && <LinkButton appearance="primary" href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton>}
+        primary={<>
+            {can('purchase.create') && !isMobile && <Button onClick={() => void newOrder()}>{t.newPo}</Button>}
+            {can('purchase.create') && (owes ? <LinkButton href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills/new?vendor=${v.id}`}>{t.newBill}</LinkButton>)}
+            {owes && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}
               items={[
+                can('purchase.create') && isMobile && { label: t.newPo, onClick: () => void newOrder() },
                 can('purchase.edit') && { label: t.editProfile, onClick: () => setModal('profile') },
                 can('purchase.edit') && { label: t.recordAdvance, onClick: () => setModal('advance') },
                 can('purchase.edit') && { label: t.recordCredit, onClick: () => setModal('credit') },
               ]}
             />
-          </span>}
+          </>}
         about={
           <div className="stack">
-          <Panel title={t.profile} actions={can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
-            <dl className="details">
-              <dt>{t.gstTreatment}</dt>
-              <dd>{t.gstTreatments[p?.gstTreatment ?? 'registered']}</dd>
-              <dt>GSTIN</dt>
-              <dd>{v.gstin ?? '—'}</dd>
-              <dt>{t.pan}</dt>
-              <dd>{p?.pan ?? '—'}</dd>
-              <dt>{t.msme}</dt>
-              <dd>{p?.msme ? [t.yes, p.msmeNumber].filter(Boolean).join(' · ') : '—'}</dd>
-              <dt>{t.defaultTerms}</dt>
-              <dd>{t.termsDays(p?.paymentTermsDays ?? null)}</dd>
-              <dt>{t.defaultTds}</dt>
-              <dd>{tds?.label ?? (p?.tdsSection ? `${p.tdsSection} (${Number(p.tdsRate)}%)` : t.tdsNone)}</dd>
-              <dt>{t.bank}</dt>
-              <dd>{p?.bankAccountNumber ? [p.bankAccountName, p.bankAccountNumber, p.bankIfsc, p.bankName].filter(Boolean).join(' · ') : '—'}</dd>
-              <dt>{t.upiId}</dt>
-              <dd>{p?.upiId ?? '—'}</dd>
-            </dl>
-            <Link to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
-          </Panel>
-          <PortalLinkCard contactId={v.id} vendor />
+            <Panel title={t.profile} actions={can('purchase.edit') && filled.length > 0 && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
+              {filled.length > 0 ? (
+                <dl className="details">
+                  {filled.map(([k, x]) => (
+                    <Fragment key={k}>
+                      <dt>{k}</dt>
+                      <dd>{x}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              ) : (
+                can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{t.addBank}</Button>
+              )}
+            </Panel>
+            <PortalLinkCard contactId={v.id} vendor />
           </div>
         }
         tabs={[]}
@@ -220,53 +276,63 @@ export function VendorPage() {
         onTab={() => undefined}
         main={
           <div className="stack">
-      <div className="kpi-grid purchase-kpis">
-        <div className="kpi">
-          <span className="kpi-label">{t.colPayables}</span>
-          <span className="kpi-value">{inr2(d.summary.payables)}</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-label">{t.colOverdue}</span>
-          <span className={`kpi-value${d.summary.overdue > 0 ? ' text-danger' : ''}`}>{inr2(d.summary.overdue)}</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-label">{t.colCredits}</span>
-          <span className="kpi-value">{inr2(d.summary.credits)}</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi-label">{t.paidThisYear}</span>
-          <span className="kpi-value">{inr2(d.summary.paidThisYear)}</span>
-        </div>
-      </div>
-          <>
+            <ErrorNotice error={error} />
+            <Figures
+              items={[
+                { label: t.vendorFigures.payable, value: inr2(d.summary.payables) },
+                { label: t.vendorFigures.overdue, value: inr2(d.summary.overdue), late: true, hide: !d.summary.overdue },
+                { label: t.vendorFigures.advances, value: inr2(d.summary.credits), hide: !d.summary.credits, onClick: () => setTab('credits') },
+                { label: t.vendorFigures.paid, value: inr2(d.summary.paidThisYear), hide: !d.summary.paidThisYear, onClick: () => setTab('payments') },
+              ]}
+            />
             <Tabs
-              label={v.name}
+              label={name}
               value={tab}
               onChange={setTab}
               tabs={[
                 { key: 'bills', label: t.vendorTabs.bills, count: d.bills.length },
                 { key: 'orders', label: t.vendorTabs.orders, count: d.orders.length },
+                { key: 'payments', label: t.vendorTabs.payments, count: d.payments.length },
+                { key: 'credits', label: t.vendorTabs.credits, count: d.credits.length },
+                { key: 'statement', label: t.vendorTabs.statement },
                 { key: 'rates', label: labels.rateCard.tab },
                 ...(can('quotations.view') ? [{ key: 'items' as const, label: labels.catalogue.vendorItemsTab }] : []),
-                { key: 'credits', label: t.vendorTabs.credits, count: d.credits.length },
-                { key: 'payments', label: t.vendorTabs.payments, count: d.payments.length },
-                { key: 'statement', label: t.vendorTabs.statement },
               ]}
             />
             {tab === 'bills' && (
               <Panel>
-                <SimpleTable
-                  head={[labels.purchase.billNo, t.billDate, t.dueDate, t.colStatus, t.total, t.balanceDue]}
-                  rows={d.bills.map((b) => [<Link key="n" to={`/app/purchase/bills/${b.id}`}>{`${billNumber(b.number)}${b.vendorBillNumber ? ` (${b.vendorBillNumber})` : ''}`}</Link>, formatDate(b.billDate), b.dueDate ? formatDate(b.dueDate) : '—', labels.purchase.billStatus[b.status] ?? b.status, inr2(b.total), inr2(b.balance)])}
-                />
+                {d.bills.length === 0 ? (
+                  <p className="muted">{t.noBillsYet}</p>
+                ) : (
+                  <PhoneRows
+                    rows={d.bills.map((b) => ({
+                      key: b.id,
+                      to: `/app/purchase/bills/${b.id}`,
+                      title: b.vendorBillNumber ?? billNumber(b.number),
+                      meta: [formatDate(b.billDate), b.balance > 0 && b.dueDate ? t.dueOn(formatDate(b.dueDate)) : null],
+                      amount: inr2(b.balance > 0 ? b.balance : b.total),
+                      tag: <Lozenge appearance={b.status === 'paid' ? 'success' : 'default'}>{labels.purchase.billStatus[b.status]}</Lozenge>,
+                    }))}
+                  />
+                )}
               </Panel>
             )}
             {tab === 'orders' && (
               <Panel>
-                <SimpleTable
-                  head={[labels.purchase.colNumber, labels.purchase.colDate, t.project, t.colStatus, t.total]}
-                  rows={d.orders.map((o) => [<Link key="n" to={`/app/purchase/${o.id}`}>{poNumber(o.number)}</Link>, formatDate(o.orderDate), o.projectName ?? '—', labels.purchase.status[o.status] ?? o.status, inr2(o.total)])}
-                />
+                {d.orders.length === 0 ? (
+                  <p className="muted">{t.noOrders}</p>
+                ) : (
+                  <PhoneRows
+                    rows={d.orders.map((o) => ({
+                      key: o.id,
+                      to: `/app/purchase/${o.id}`,
+                      title: poNumber(o.number),
+                      meta: [formatDate(o.orderDate), o.projectName],
+                      amount: inr2(o.total),
+                      tag: <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{labels.purchase.status[o.status]}</Lozenge>,
+                    }))}
+                  />
+                )}
               </Panel>
             )}
             {tab === 'rates' && <RateCard vendorId={v.id} />}
@@ -278,52 +344,30 @@ export function VendorPage() {
             )}
             {tab === 'payments' && (
               <Panel>
-                <SimpleTable
-                  head={[t.paidOn, labels.purchase.billNo, t.mode, t.reference, t.colAmount]}
-                  rows={d.payments.map((x) => [formatDate(x.paidOn), <Link key="b" to={`/app/purchase/bills/${x.billId}`}>{billNumber(x.billNumber)}</Link>, x.creditId ? t.viaCredit(x.reference ?? '') : (labels.quotes.modes[x.mode] ?? x.mode), x.creditId ? '—' : (x.reference ?? '—'), inr2(x.amount + x.tds)])}
-                />
+                {d.payments.length === 0 ? (
+                  <p className="muted">{t.noPaymentsYet}</p>
+                ) : (
+                  <PhoneRows
+                    rows={d.payments.map((x) => ({
+                      key: x.id,
+                      to: x.creditId ? `/app/purchase/bills/${x.billId}` : `/app/purchase/payments/${x.id}`,
+                      title: `${formatDate(x.paidOn)} · ${x.creditId ? t.viaCredit(x.reference ?? '') : (labels.quotes.modes[x.mode] ?? x.mode)}`,
+                      meta: [billNumber(x.billNumber), x.creditId ? null : x.reference],
+                      amount: inr2(x.amount + x.tds),
+                    }))}
+                  />
+                )}
               </Panel>
             )}
             {tab === 'statement' && <Statement vendorId={v.id} />}
-          </>
-        
           </div>
         }
         right={null}
       />
       {modal === 'profile' && <ProfileModal vendorId={v.id} profile={p} onClose={() => setModal(null)} onDone={refresh} />}
-      {(modal === 'advance' || modal === 'credit') && <CreditModal kind={modal === 'advance' ? 'advance' : 'credit_note'} vendor={{ id: v.id, label: v.company ?? v.name }} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'pay' && <PayVendor vendorId={v.id} onClose={() => { setModal(null); void refresh(); }} />}
+      {(modal === 'advance' || modal === 'credit') && <CreditModal kind={modal === 'advance' ? 'advance' : 'credit_note'} vendor={{ id: v.id, label: name }} onClose={() => setModal(null)} onDone={refresh} />}
     </>
-  );
-}
-
-function SimpleTable({ head, rows }: { head: string[]; rows: Array<Array<ReactNode>> }) {
-  if (!rows.length) return <p className="muted">—</p>;
-  return (
-    <div className="rate-matrix-wrap">
-      <table className="budget-table">
-        <thead>
-          <tr>
-            {head.map((h, i) => (
-              <th key={h} scope="col" className={i === head.length - 1 ? 'num' : undefined}>
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r, i) => (
-            <tr key={i}>
-              {r.map((c, j) => (
-                <td key={j} className={j === r.length - 1 ? 'num' : undefined}>
-                  {c}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -560,12 +604,9 @@ function CreditsTable({ credits, onChange, showVendor }: { credits: CreditRow[];
         <table className="budget-table">
           <thead>
             <tr>
-              <th scope="col">{t.colCredit}</th>
-              <th scope="col">{t.colKind}</th>
-              {showVendor && <th scope="col">{t.vendor}</th>}
-              <th scope="col">{t.colDate}</th>
-              <th scope="col" className="num">{t.colAmount}</th>
-              <th scope="col" className="num">{t.colUsed}</th>
+              <th scope="col">{showVendor ? t.vendor : t.colCredit}</th>
+              <th scope="col" className="num hide-phone">{t.colAmount}</th>
+              <th scope="col" className="num hide-phone">{t.colUsed}</th>
               <th scope="col" className="num">{t.colLeft}</th>
               <th scope="col">
                 <span className="visually-hidden">{t.more}</span>
@@ -579,7 +620,8 @@ function CreditsTable({ credits, onChange, showVendor }: { credits: CreditRow[];
                 <tr key={c.id}>
                   <th scope="row">
                     <span className="cell-stack">
-                      <span>{creditNumber(c.number)}</span>
+                      <span>{showVendor ? c.vendorName : creditNumber(c.number)}</span>
+                      <span className="muted">{[t.creditKinds[c.kind], showVendor ? creditNumber(c.number) : null, formatDate(c.date), voided ? labels.purchase.billStatus.void : null].filter(Boolean).join(' · ')}</span>
                       {c.orderId && c.orderNumber ? (
                         <Link to={`/app/purchase/${c.orderId}`} className="muted">
                           {poNumber(c.orderNumber)}
@@ -587,12 +629,9 @@ function CreditsTable({ credits, onChange, showVendor }: { credits: CreditRow[];
                       ) : null}
                     </span>
                   </th>
-                  <td>{voided ? `${t.creditKinds[c.kind]} · ${labels.purchase.billStatus.void}` : t.creditKinds[c.kind]}</td>
-                  {showVendor && <td>{c.vendorName}</td>}
-                  <td>{formatDate(c.date)}</td>
-                  <td className="num">{inr2(c.amount)}</td>
-                  <td className="num">{inr2(c.used + c.refunded)}</td>
-                  <td className="num strong">{inr2(c.balance)}</td>
+                  <td className="num hide-phone">{inr2(c.amount)}</td>
+                  <td className="num hide-phone">{c.used + c.refunded ? inr2(c.used + c.refunded) : ''}</td>
+                  <td className="num strong">{c.balance && !voided ? inr2(c.balance) : ''}</td>
                   <td>
                     {can('purchase.edit') && !voided && (
                       <MoreActions
@@ -678,20 +717,18 @@ export function CreditsList() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['vendor-credits'] });
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]}
-        title={t.credits}
-        description={t.creditsIntro}
+      <PurchaseHead
+        area="payments"
+        view="credits"
         actions={
           can('purchase.edit') && (
-            <span className="quick-actions">
+            <>
               <Button onClick={() => setModal('credit_note')}>{t.recordCredit}</Button>
               <Button appearance="primary" onClick={() => setModal('advance')}>{t.recordAdvance}</Button>
-            </span>
+            </>
           )
         }
       />
-      <PurchaseTabs active="credits" />
       <ErrorNotice error={q.error} />
       <Panel>{q.isPending ? <Loading /> : <CreditsTable credits={q.data?.credits ?? []} onChange={refresh} showVendor />}</Panel>
       {modal && <CreditModal kind={modal} onClose={() => setModal(null)} onDone={refresh} />}

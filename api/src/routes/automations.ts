@@ -71,7 +71,7 @@ const out = ({ hookToken, ...a }: typeof automation.$inferSelect) => ({ ...a, ho
 async function checked(ctx: WorkspaceContext, b: Body, before?: typeof automation.$inferSelect): Promise<{ trigger: AutomationTrigger; actions: AutomationAction[] }> {
   const ws = ctx.workspace.id;
   const t = b.trigger;
-  if ((t.type === 'stage_entered' || t.type === 'in_stage') && b.object !== 'deal') throw badRequest('Stage triggers are for deals.');
+  if ((t.type === 'stage_entered' || t.type === 'in_stage') && b.object !== 'deal') throw badRequest('Stage triggers are for leads in the pipeline.');
   if (t.type === 'in_stage') {
     const [st] = await db.select({ id: pipelineStage.id }).from(pipelineStage).innerJoin(pipeline, eq(pipeline.id, pipelineStage.pipelineId)).where(and(eq(pipelineStage.id, t.stageId), eq(pipeline.workspaceId, ws)));
     if (!st) throw badRequest('Choose the stage.');

@@ -13,7 +13,7 @@ import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, units } from '../../lib/quote-math';
 import { inr2, inrSigned } from '../../lib/quotations';
 import { labels } from '../../labels';
-import { PAPER, usePaperTheme } from '../../components/paper';
+import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 
@@ -23,6 +23,7 @@ const q = labels.quotes;
 export function InvoicePrint() {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceDetail>(`/api/invoices/${id}`) });
+  usePrintOnOpen(Boolean(query.data));
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   return <InvoiceSheet data={query.data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} toolbar={<LinkButton href={`/app/invoices/${id}`}>{labels.common.back}</LinkButton>} />;

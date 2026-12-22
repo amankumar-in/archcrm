@@ -68,24 +68,6 @@
   text-decoration: none;
 }
 
-.invoice-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-200);
-  align-items: start;
-}
-
-@media (width >= 64rem) {
-  .invoice-layout {
-    grid-template-columns: minmax(0, 1fr) 20rem;
-  }
-
-  .invoice-layout > aside {
-    position: sticky;
-    inset-block-start: var(--ds-space-200);
-  }
-}
-
 .print-pay {
   display: flex;
   align-items: center;
@@ -231,7 +213,6 @@
   gap: var(--ds-space-300);
   min-width: 12rem;
 }
-
 
 /* Short lists of documents and amounts (what a payment paid, where an advance went): kept to a readable width so each
    amount sits near its document instead of at the far edge of a wide card. */

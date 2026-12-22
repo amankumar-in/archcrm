@@ -3,7 +3,7 @@ import { Picks } from '../../ui/Picks';
 import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
 import { SendQuote } from '../quotations/SendQuote';
-import { ArrowRightIcon, ChevronDownIcon } from '../../ui/icons';
+import { ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
 import Button, { LinkButton } from '../../ui/Button';
@@ -16,7 +16,7 @@ import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
@@ -31,12 +31,12 @@ import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
 import { BoqOrderDialog } from './BoqOrderDialog';
-import { billNumber, creditNumber, PurchaseTabs } from './BillPages';
+import { billNumber, creditNumber } from './BillPages';
+import { PhoneRows, PurchaseHead } from './parts';
 import { useWarehouses } from './StockPage';
 import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
 import { mediaSrc } from '../../components/media/Gallery';
 import { CreditModal } from './VendorPages';
-import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import { DeclineModal, UpdateModal, VendorUpdates } from './VendorProgress';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions } from '../../components/Record';
@@ -48,6 +48,13 @@ import { rupeesInWords } from '../quotations/QuotationPrint';
 
 const t = labels.purchase;
 const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+
+const awaited = (status: string) => status === 'sent' || status === 'partly_received';
+/** When the material is due: the date the vendor gave, else the date ordered for. */
+function delivery(o: { status: string; expectedDate: string | null; vendorDeliveryDate?: string | null }) {
+  const day = o.vendorDeliveryDate ?? o.expectedDate;
+  return { day, late: Boolean(day && awaited(o.status) && day < today()) };
+}
 
 export function PurchaseList() {
   const [params, setParams] = useSearchParams();
@@ -88,8 +95,7 @@ export function PurchaseList() {
   const empty = <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.title} actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
-      <PurchaseTabs active="orders" />
+      <PurchaseHead area="orders" actions={can('purchase.create') && can('costs.view') && <Button appearance="primary" onClick={() => void create()}>{t.add}</Button>} />
       <div className="list-panel">
         <ErrorNotice error={error ?? query.error} />
         {query.isPending && !query.data ? (
@@ -112,6 +118,7 @@ export function PurchaseList() {
 
 function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactNode; toolbar: ReactNode }) {
   const statuses = Object.values(t.status).map((v) => ({ value: v, label: v }));
+  const { can } = useSession();
   return (
     <DataTable
       id="purchase"
@@ -123,36 +130,47 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
       empty={empty}
       toolbar={toolbar}
       columns={[
+        {
+          key: 'vendor',
+          label: t.colVendor,
+          fixed: true,
+          value: (o) => o.vendorName,
+          render: (o) => (
+            <span className="cell-stack">
+              <Link to={`/app/purchase/${o.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{o.vendorName}</Link>
+              <span className="muted">{[poNumber(o.number), o.itemSummary].filter(Boolean).join(' · ')}</span>
+            </span>
+          ),
+        },
+        { key: 'project', label: t.project, value: (o) => o.projectName, filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => (o.projectId ? <Link to={`/app/projects/${o.projectId}/purchase`} onClick={(e) => e.stopPropagation()}>{o.projectName}</Link> : '') },
         { tabletHidden: true, key: 'date', label: t.colDate, value: (o) => o.orderDate, filter: 'date', render: (o) => formatDate(o.orderDate) },
-        { key: 'number', label: t.colNumber, fixed: true, value: (o) => poNumber(o.number), render: (o) => <Link to={`/app/purchase/${o.id}`} onClick={(e) => e.stopPropagation()}>{poNumber(o.number)}</Link> },
-        { key: 'vendor', label: t.colVendor, value: (o) => o.vendorName, render: (o) => <span className="strong">{o.vendorName}</span> },
-        { secondary: true, key: 'project', label: labels.linked.col, value: (o) => linkedName(o), filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => <LinkedTo record={o} /> },
-        { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '—' },
-        { secondary: true, key: 'expected', label: t.expectedDate, value: (o) => o.expectedDate, filter: 'date', render: (o) => (o.expectedDate ? formatDate(o.expectedDate) : '—') },
+        { key: 'number', label: t.colNumber, hidden: true, value: (o) => poNumber(o.number), render: (o) => poNumber(o.number) },
+        { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '' },
+        { key: 'expected', label: t.expectedDate, value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
         { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <OrderStatus o={o} /> },
-        { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' ? labels.pay.billedStatus[o.billedStatus] : '—') },
-        { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '—') },
+        { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
+        { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '') },
       ]}
-      rowActions={(o) => <LinkButton spacing="compact" appearance="subtle" href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
+      rowActions={can('purchase.edit') ? (o) => awaited(o.status) && <LinkButton spacing="compact" appearance="subtle" href={`/app/purchase/${o.id}?receive=1`}>{t.receive}</LinkButton> : undefined}
     />
   );
 }
 
 function OrderList({ orders }: { orders: PoRow[] }) {
   return (
-    <ul className="doc-list">
-      {orders.map((o) => (
-        <li key={o.id}>
-          <Link to={`/app/purchase/${o.id}`} className="doc-row">
-            <span className="doc-main">
-              <span className="doc-title">{`${poNumber(o.number)} · ${o.vendorName}`}</span>
-              <span className="doc-meta">{[o.projectName, formatDate(o.orderDate), o.expectedDate ? `${t.expectedDate}: ${formatDate(o.expectedDate)}` : null, o.total !== null ? inr2(o.total) : null].filter(Boolean).join(' · ')}</span>
-            </span>
-            <OrderStatus o={o} />
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <PhoneRows
+      rows={orders.map((o) => {
+        const d = delivery(o);
+        return {
+          key: o.id,
+          to: `/app/purchase/${o.id}`,
+          title: o.vendorName,
+          meta: [o.itemSummary, o.projectName, d.day && awaited(o.status) ? labels.pay.dueOn(formatDate(d.day)) : null],
+          amount: o.total !== null ? inr2(o.total) : null,
+          tag: d.late ? <Lozenge appearance="removed">{labels.poView.late}</Lozenge> : <OrderStatus o={o} />,
+        };
+      })}
+    />
   );
 }
 
@@ -298,7 +316,13 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirm, setConfirm] = useState<'sent' | 'cancelled' | null>(null);
-  const [receiving, setReceiving] = useState(false);
+  // "Record delivery" on a row of the list lands here with the window open.
+  const [params, setParams] = useSearchParams();
+  const [receiving, setReceiving] = useState(() => params.get('receive') === '1' && awaited(data.order.status) && can('purchase.edit'));
+  const closeReceive = () => {
+    setReceiving(false);
+    if (params.has('receive')) setParams({}, { replace: true });
+  };
   const [extra, setExtra] = useState<'advance' | 'expected' | 'cancelItems' | 'reject' | null>(null);
   const estimates = rows.filter((r) => r.rateEstimated).length;
   const isOwner = data.approval.canApprove;
@@ -466,7 +490,12 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     { key: 'billed', state: data.bills.length ? (allPaid ? 'done' : 'now') : 'todo', sub: data.seeCosts && data.bills.length ? pv.billedN(data.bills.length) : undefined },
     { key: 'paid', state: allPaid ? 'done' : 'todo' },
   ];
-  const nextText = !wasSent ? null : data.bills.length ? pv.nextBilled : o.status === 'received' ? pv.nextReceived : o.status === 'partly_received' ? pv.nextPart : pv.nextSent;
+  // The one thing to do next: take the delivery, then enter the vendor's bill for what came, then pay it.
+  const unbilled = data.items.reduce((n, i) => n + Math.max(0, Number(i.receivedQty) - Number(i.billedQty ?? 0)), 0);
+  const canBill = data.seeCosts && can('purchase.create') && wasSent && (unbilled > 0 || !data.bills.length);
+  const toPay = data.bills.find((b) => b.status === 'open' || b.status === 'partially_paid' || b.status === 'overdue');
+  const due = delivery(o);
+  const dueText = due.day && awaited(o.status) ? (due.late ? pv.lateSince(formatDate(due.day)) : labels.pay.dueOn(formatDate(due.day))) : null;
   const unitOf = (k: string) => units.find((u) => u.key === k)?.label ?? k;
   const deliveries = data.receipts.length > 0 && (
     <Panel title={t.receipts}>
@@ -516,6 +545,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 </>
               )}
               {[formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
+              {dueText && <span className={due.late ? 'text-danger' : undefined}>{` · ${dueText}`}</span>}
             </span>
           </>
         }
@@ -533,21 +563,6 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
             </ol>
           </nav>
         }
-        lead={
-          !isDraft && !editSent && nextText ? (
-            <section className="card card-next whats-next">
-              <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
-              <span className="item-main">
-                <span className="item-title">{labels.next.title}</span>
-                <span className="item-detail">{nextText}</span>
-              </span>
-              <span className="item-acts">
-                {data.seeCosts && can('purchase.create') && <Button onClick={() => void convertToBill()}>{t.convertToBill}</Button>}
-                {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && <Button onClick={() => setExtra('advance')}>{labels.pay.recordAdvance}</Button>}
-              </span>
-            </section>
-          ) : null
-        }
         buttons={[]}
         primary={<>
             {data.seeCosts && !isMobile && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
@@ -561,7 +576,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 <Button appearance="primary" onClick={() => void decide('approve').catch((e: Error) => setError(e))}>{labels.pay.approve}</Button>
               </>
             )}
-            {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
+            {canBill && !isDraft && o.status !== 'sent' && <Button appearance={o.status === 'received' ? 'primary' : 'default'} onClick={() => void convertToBill()}>{labels.pay.newBill}</Button>}
+            {o.status === 'received' && !canBill && toPay && data.seeCosts && can('purchase.edit') && <LinkButton appearance="primary" href={`/app/purchase/bills/${toPay.id}`}>{labels.pay.recordPayment}</LinkButton>}
+            {awaited(o.status) && can('purchase.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receive}</Button>}
             <MoreActions
               label={labels.invoices.more}
               items={[
@@ -571,6 +588,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 isMobile && canEditSent && !editSent && { label: labels.common.edit, onClick: () => setEditSent(true) },
                 isMobile && data.seeCosts && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
                 data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.email.send, onClick: () => setEmailing(true) },
+                canBill && o.status === 'sent' && { label: labels.pay.newBill, onClick: () => void convertToBill() },
+                awaited(o.status) && can('purchase.edit') && data.seeCosts && { label: labels.pay.recordAdvance, onClick: () => setExtra('advance') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && { label: labels.pay.expectedDelivery, onClick: () => setExtra('expected') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: labels.pay.cancelItems, onClick: () => setExtra('cancelItems') },
                 data.seeCosts && can('purchase.create') && { label: labels.pay.clone, onClick: () => void clone() },
@@ -936,7 +955,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           </ModalFooter>
         </ModalDialog>
       )}
-      {receiving && <ReceiveModal data={data} onClose={() => setReceiving(false)} />}
+      {receiving && <ReceiveModal data={data} onClose={closeReceive} />}
       {emailing && (
         <EmailModal
           url={`/api/purchase-orders/${o.id}/email`}

@@ -2,13 +2,14 @@
 // and a printable payment voucher.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { DataTable } from '../../components/DataTable';
-import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import {MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
@@ -20,7 +21,8 @@ import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { rupeesInWords } from '../quotations/QuotationPrint';
-import { PayModal, PurchaseTabs } from './BillPages';
+import { PayAnyBill, PayModal } from './BillPages';
+import { PhoneRows, PurchaseHead } from './parts';
 
 const t = labels.pay;
 const modes = labels.quotes.modes as Record<string, string>;
@@ -43,37 +45,49 @@ interface MadeRow {
 }
 
 export function PaymentsMade() {
+  const { can } = useSession();
+  const isMobile = useIsMobile();
+  const [paying, setPaying] = useState(false);
   const q = useQuery({ queryKey: ['payments-made'], queryFn: () => api<{ payments: MadeRow[] }>('/api/payments-made') });
+  const rows = q.data?.payments ?? [];
+  const how = (p: MadeRow) => (p.fromCredit ? t.paidFromCredit : [modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · '));
+  const empty = <EmptyState header={t.noPaymentsMade} />;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.paymentsMade} description={t.paymentsMadeIntro} actions={<LinkButton appearance="primary" href="/app/purchase/bills?view=open">{t.payBills}</LinkButton>} />
-      <PurchaseTabs active="payments" />
+      <PurchaseHead area="payments" view="payments" actions={can('purchase.edit') && <Button appearance="primary" onClick={() => setPaying(true)}>{t.recordPayment}</Button>} />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
+        ) : isMobile ? (
+          rows.length === 0 ? (
+            empty
+          ) : (
+            <PhoneRows rows={rows.map((p) => ({ key: p.id, to: `/app/purchase/payments/${p.id}`, title: p.vendorName, meta: [formatDate(p.paidOn), p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode), p.vendorBillNumber ?? p.billNumber], amount: inr2(p.amount) }))} />
+          )
         ) : (
           <DataTable
             id="payments-made"
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
-            rows={q.data?.payments ?? []}
+            rows={rows}
             rowKey={(p) => p.id}
             rowHref={(p) => `/app/purchase/payments/${p.id}`}
             exportName="payments-made"
-            empty={<EmptyState header={t.noPaymentsMade} description={t.paymentsMadeIntro} />}
+            empty={empty}
             columns={[
               { key: 'date', label: t.paidOn, value: (p) => p.paidOn, filter: 'date', render: (p) => formatDate(p.paidOn) },
-              { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
-              { key: 'vendor', label: t.colVendor, value: (p) => p.vendorName, render: (p) => (p.vendorId ? <Link to={`/app/purchase/vendors/${p.vendorId}`}>{p.vendorName}</Link> : p.vendorName) },
-              { tabletHidden: true, key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`}>{p.vendorBillNumber ? `${p.billNumber} · ${p.vendorBillNumber}` : p.billNumber}</Link> },
-              { secondary: true, key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: (p) => (p.fromCredit ? t.paidFromCredit : [modes[p.mode] ?? p.mode, p.paidThrough].filter(Boolean).join(' · ')) },
-              { hidden: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
-              { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '—') },
-              { key: 'amount', label: t.amountPaid, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
+              { key: 'vendor', label: t.colVendor, fixed: true, value: (p) => p.vendorName, render: (p) => (p.vendorId ? <Link to={`/app/purchase/vendors/${p.vendorId}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.vendorName}</Link> : <span className="strong">{p.vendorName}</span>) },
+              { tabletHidden: true, key: 'bill', label: t.colBill, value: (p) => p.billNumber, render: (p) => <Link to={`/app/purchase/bills/${p.billId}`} onClick={(e) => e.stopPropagation()}>{p.vendorBillNumber ?? p.billNumber}</Link> },
+              { key: 'mode', label: t.mode, value: (p) => (p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode)), render: how },
+              { hidden: true, key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => p.number ?? '' },
+              { hidden: true, key: 'reference', label: t.reference, value: (p) => p.reference, render: (p) => p.reference ?? '' },
+              { secondary: true, key: 'tds', label: t.tdsWithheld, align: 'end', value: (p) => p.tds, filter: 'number', render: (p) => (p.tds ? inr2(p.tds) : '') },
+              { key: 'amount', label: t.colAmount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
             ]}
           />
         )}
       </div>
+      {paying && <PayAnyBill onClose={() => setPaying(false)} />}
     </>
   );
 }

@@ -43,9 +43,8 @@ export function CashPanel({ paidThrough }: { paidThrough: string[] }) {
   };
   const nameOf = (id: string) => d.people.find((p) => p.id === id)?.name ?? d.members.find((m) => m.id === id)?.name ?? '';
   return (
-    <Panel title={office ? c.title : c.mine} actions={d.canEdit && <Button onClick={() => setGiving(true)}>{c.give}</Button>}>
+    <Panel title={office ? undefined : c.mine} actions={d.canEdit && <Button onClick={() => setGiving(true)}>{c.give}</Button>}>
       <ErrorNotice error={error} />
-      {office && <p className="muted">{c.intro}</p>}
       {d.people.length > 0 && (
         <ul className="tool-list">
           {d.people.map((p) => (

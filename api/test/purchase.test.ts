@@ -52,6 +52,16 @@ describe('purchase orders', () => {
     expect(save.json().totals.total).toBe(Math.round((40 * 3200 + 30 * 1450) * 1.18));
   });
 
+  it('takes over an empty draft instead of leaving blank orders behind, and lists what is on an order', async () => {
+    const first = (await call(app, owner, 'POST', '/api/purchase-orders', {})).json().order;
+    const second = (await call(app, owner, 'POST', '/api/purchase-orders', { projectId })).json().order;
+    expect(second).toMatchObject({ number: first.number, projectId });
+    const list = (await call(app, owner, 'GET', '/api/purchase-orders')).json().orders as Array<{ id: string; itemSummary: string | null }>;
+    expect(list.map((o) => o.id)).not.toContain(first.id);
+    expect(list.find((o) => o.id === poId)!.itemSummary).toBe('BWP plywood 18 mm, 8x4 +1');
+    await call(app, owner, 'DELETE', `/api/purchase-orders/${second.id}`);
+  });
+
   it('records deliveries against lines and refuses more than ordered', async () => {
     expect((await call(app, owner, 'POST', `/api/purchase-orders/${poId}/receipts`, { receivedOn: '2026-12-01', lines: [] })).statusCode).toBe(400);
     await call(app, owner, 'POST', `/api/purchase-orders/${poId}/status`, { status: 'sent' });

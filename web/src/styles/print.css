@@ -258,9 +258,14 @@
     color: var(--ds-text-subtle);
   }
 
-  .print-items td.print-cell-meta::after {
-    content: " · ";
-    color: var(--ds-text-subtlest);
+  .print-items td.print-cell-meta {
+    display: inline-block;
+    margin-inline-end: var(--ds-space-150);
+  }
+
+  .print-tax :is(th, td) {
+    padding-inline: var(--ds-space-050);
+    font: var(--ds-font-body-small);
   }
 
   .print-items td.print-cell-sno,

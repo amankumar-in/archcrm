@@ -28,8 +28,9 @@ import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
 import { Rooms } from './Rooms';
 import { SendMark } from '../../components/WaitingList';
+import { roomsText } from './Measurements';
 import { VisitNotes } from './VisitNotes';
-import { CompleteFields, isOverdue } from './VisitActions';
+import { canFinish, CompleteFields, emptyFinish, isOverdue } from './VisitActions';
 import { useOnline } from '../../lib/offline';
 import { useVisitChanges } from '../../lib/outbox';
 import { saveAtVisit, visitRef, withPhoneChanges, type VisitResponse } from '../../lib/visit-changes';
@@ -59,7 +60,7 @@ export function VisitDetail() {
   const [aiDraft, setAiDraft] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  const [finish, setFinish] = useState({ outcome: '', nextStep: '', result: 'measured', rescheduleAt: '' });
+  const [finish, setFinish] = useState(emptyFinish);
   const [converting, setConverting] = useState(false);
   const [askConfirm, confirmDialog] = useConfirm();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -154,7 +155,7 @@ export function VisitDetail() {
         method: 'POST',
         path: '/complete',
         key: `visit:${visit.id}`,
-        json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: finish.result, outcome: finish.outcome || null, nextStep: finish.nextStep || null, rescheduleAt: finish.result === 'rescheduled' ? fromLocalInput(finish.rescheduleAt) : null },
+        json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: finish.result, outcome: finish.outcome || null, nextStep: finish.nextStep || null, nextFor: finish.nextFor, rescheduleAt: finish.result === 'rescheduled' ? fromLocalInput(finish.rescheduleAt) : null },
       }, at);
       next = res.result?.next ?? null;
     });
@@ -211,6 +212,7 @@ export function VisitDetail() {
             <MoreActions
               label={labels.invoices.more}
               items={[
+                rooms.length > 0 && { label: v.copyRooms, onClick: () => void navigator.clipboard.writeText(roomsText(visit.contactName, rooms)).then(() => toast(v.copiedRooms, { kind: 'success' })) },
                 Boolean(visit.contactPhone) && open && {
                   label: v.sendInvite,
                   onClick: () => window.open(`${whatsappUrl(visit.contactPhone!)}?text=${encodeURIComponent(v.inviteText(visit.contactName, formatDateTime(visit.scheduledAt), oneLineAddress(visit.address) ?? '', visit.landmark, dir, workspace?.name ?? ''))}`, '_blank', 'noopener'),
@@ -399,7 +401,7 @@ export function VisitDetail() {
             <h2 className="card-title">{v.complete}</h2>
             <CompleteFields value={finish} onChange={setFinish} />
             <div className="create-foot">
-              <Button appearance={visit.status === 'checked_in' || late ? 'primary' : 'default'} isLoading={busy} isDisabled={!finish.outcome.trim() || (finish.result === 'rescheduled' && !finish.rescheduleAt)} onClick={() => void completeVisit()}>{v.complete}</Button>
+              <Button appearance={visit.status === 'checked_in' || late ? 'primary' : 'default'} isLoading={busy} isDisabled={!canFinish(finish)} onClick={() => void completeVisit()}>{v.complete}</Button>
             </div>
           </section>
         )}

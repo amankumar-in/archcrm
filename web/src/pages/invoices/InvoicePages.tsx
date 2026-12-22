@@ -169,8 +169,9 @@ export function InvoiceList() {
                     <span>{formatDate(r.invoiceDate)}</span>
                     <span className="strong num">{amountOf(r)}</span>
                   </span>
-                  {r.balance > 0 && r.balance !== r.total && <span className="lead-card-sub">{`${t.balance} ${inrFull(r.balance)}`}</span>}
-                  {r.balance > 0 && r.dueDate && !r.overdue && <span className="lead-card-sub">{`${t.col.due} ${formatDate(r.dueDate)}`}</span>}
+                  {r.balance > 0 && (r.balance !== r.total || (r.dueDate && !r.overdue)) && (
+                    <span className="lead-card-sub">{[r.balance !== r.total && `${t.balance} ${inrFull(r.balance)}`, r.dueDate && !r.overdue && `${t.col.due} ${formatDate(r.dueDate)}`].filter(Boolean).join(' · ')}</span>
+                  )}
                 </Link>
               </li>
             ))}

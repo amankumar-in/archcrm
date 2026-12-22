@@ -77,74 +77,12 @@
 }
 
 /* ---------- Status views above the list ---------- */
-.quote-tabs {
-  margin-block-end: var(--ds-space-200);
-}
 
 /* ---------- New quotation dialog ---------- */
 .new-quote {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-250);
-}
-
-.new-quote-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  min-inline-size: 0;
-}
-
-.new-quote-label {
-  margin: 0;
-  color: var(--ds-text);
-  font: var(--ds-font-heading-xsmall);
-}
-
-.new-quote-row {
-  display: grid;
-  gap: var(--ds-space-200);
-}
-
-@media (width >= 48rem) {
-  .new-quote-row {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.new-quote-area {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-150);
-}
-
-.chip-radio {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-075);
-}
-
-.chip-radio-option {
-  min-block-size: var(--ds-space-400);
-  padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-full);
-  background: var(--ds-surface);
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  cursor: pointer;
-}
-
-.chip-radio-option:hover {
-  background: var(--ds-background-neutral-subtle-hovered);
-}
-
-.chip-radio-option.is-selected {
-  border-color: var(--ds-border-selected);
-  background: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-  font-weight: var(--ds-font-weight-semibold);
 }
 
 .choice-grid {
@@ -155,10 +93,6 @@
 @media (width >= 40rem) {
   .choice-grid {
     grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  }
-
-  .choice-grid-tiers {
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   }
 }
 
@@ -224,43 +158,7 @@
   font: var(--ds-font-heading-small);
 }
 
-.estimate-box {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-025);
-  padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-background-accent-blue-subtlest);
-}
-
-.estimate-label {
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.estimate-value {
-  color: var(--ds-text);
-  font: var(--ds-font-heading-medium);
-}
-
-.estimate-hint {
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-}
-
 /* ---------- Editor: work, tier switch, brand lines ---------- */
-.quote-work-grid {
-  display: grid;
-  gap: var(--ds-space-150);
-}
-
-@media (width >= 64rem) {
-  .quote-work-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
-    align-items: start;
-  }
-}
 
 .tier-switch {
   display: flex;
@@ -306,13 +204,6 @@
 .tier-switch-rate {
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-}
-
-.quote-item-material {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
 }
 
 .brand-picker {
@@ -794,17 +685,6 @@
   display: flex;
 }
 
-.quote-item-desc {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-075);
-  min-inline-size: 0;
-}
-
-.quote-item-desc .brand-picker {
-  max-inline-size: none;
-}
-
 /* ---------- Quote document (Zoho Books New Quote, PandaDoc pricing table) ---------- */
 .autosave {
   display: inline-block;
@@ -815,13 +695,6 @@
 
 .autosave-failed {
   color: var(--ds-text-danger);
-}
-
-.qdoc-number {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--ds-space-400);
-  font: var(--ds-font-heading-xsmall);
 }
 
 .qdoc-items {
@@ -1166,7 +1039,6 @@
     grid-column: 2 / -1;
     grid-row: 2;
   }
-
 }
 
 .signature-pad {
@@ -1213,16 +1085,6 @@
 }
 
 /* List: the quote number with the client-viewed eye and the files clip (Zoho's markers). */
-.quote-number-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-}
-
-.quote-mark {
-  display: inline-flex;
-  color: var(--ds-icon-subtle);
-}
 
 /* Under the totals: booking advance on acceptance, reverse charge. */
 
@@ -1380,8 +1242,7 @@
 }
 
 /* Details read as a list: the name of each on the left, its field on the right. */
-.qedit-details > .field,
-.qedit-details .branch-field {
+.qedit-details > .field {
   display: grid;
   grid-template-columns: 7.5rem minmax(0, 1fr);
   align-items: center;
@@ -1415,10 +1276,6 @@
   }
 }
 
-.qedit-note {
-  margin: 0;
-}
-
 .qedit-faster {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1426,17 +1283,7 @@
   gap: var(--ds-space-100);
 }
 
-.qt-add-hint {
-  margin-inline-start: var(--ds-space-075);
-  color: var(--ds-text-subtle);
-  font-weight: var(--ds-font-weight-regular);
-}
-
 /* Payment schedule */
-.qplan-hint {
-  margin: 0 0 var(--ds-space-100);
-  max-inline-size: 40rem;
-}
 
 .qplan-head,
 .qplan-row {
@@ -1608,12 +1455,10 @@
     visibility: hidden;
   }
 
-  .qedit-client > header > .t-detail,
-  .qt-add-hint {
+  .qedit-client > header > .t-detail {
     display: none;
   }
 }
-
 
 /* The sent quotation: the document is the page's working column, so it sits in the card without a second frame. */
 .rec-body .print-sheet-embedded {

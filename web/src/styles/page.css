@@ -26,23 +26,6 @@
   gap: var(--ds-space-100);
 }
 
-.back-link {
-  display: inline-block;
-  margin-block-end: var(--ds-space-025);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-/* Back links read as the parent crumb above the title: "‹ Projects". */
-.back-link:hover {
-  color: var(--ds-link);
-}
-
 .panel {
   padding: var(--ds-space-150);
   border: var(--ds-border-width, 1px) solid var(--ds-border);

@@ -15,20 +15,18 @@ import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/leads';
-import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
-import { RecordTasks } from '../tasks/TaskParts';
+import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import { CameraIcon, EditIcon, PhoneIcon, RupeeIcon, WhatsappIcon } from '../../ui/icons';
+import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
-import { ProjectTiles } from './ProjectHub';
+import { Measurements } from '../visits/Measurements';
 import {
-  isLate,
   photoUrl,
   uploadPhoto,
   projectNumber,
@@ -43,7 +41,11 @@ import { PersonField } from '../../components/People';
 import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
-import { Activity, Overview, Quotes, Site, Team, Visits } from './ProjectHub';
+import { Activity, Overview, ProjectTiles, Quotes, StageList, Visits } from './ProjectHub';
+import { StageModal } from './StageModal';
+import { Upcoming } from '../../components/Upcoming';
+import { SummaryCard } from '../../components/SummaryCard';
+import { Picks } from '../../ui/Picks';
 import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
@@ -121,20 +123,16 @@ export function ProjectsList() {
                 {projects.map((p) => (
                   <li key={p.id}>
                     <Link to={`/app/projects/${p.id}`} className="project-card">
-                      {p.coverUrl && <img className="project-card-cover" src={mediaSrc(p.coverUrl)} alt="" loading="lazy" />}
                       <span className="project-card-head">
                         <span className="project-card-title">{p.name}</span>
-                        <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
+                        {p.status !== 'in_progress' && <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>}
+                        {p.status === 'in_progress' && (p.overdue || p.lateStages > 0) && <Lozenge appearance="removed">{p.overdue ? t.overdue : t.late(p.lateStages)}</Lozenge>}
                       </span>
-                      <span className="muted">{[projectNumber(p.number), p.clientName, p.siteAddress].filter(Boolean).join(' · ')}</span>
                       <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
                       <span className="project-card-meta">
-                        <span>{t.progress(p.progress)}</span>
-                        {p.currentStage && p.status !== 'completed' && <span>{t.current(p.currentStage)}</span>}
-                        {p.lateStages > 0 && <span className="text-danger">{t.late(p.lateStages)}</span>}
-                        {p.overdue && <span className="text-danger">{t.overdue}</span>}
-                        {p.targetDate && <span>{`${t.targetDate}: ${formatDate(p.targetDate)}`}</span>}
-                        <span>{p.lastReport ? t.lastReport(formatDate(p.lastReport)) : t.noReport}</span>
+                        <span>{p.status !== 'completed' && p.currentStage ? p.currentStage : t.progress(p.progress)}</span>
+                        {p.targetDate && p.status !== 'completed' && <span>{labels.projectView.handover(formatDate(p.targetDate))}</span>}
+                        {Boolean(p.toCollect && p.toCollect > 0) && <span className="strong">{t.toCollect(inr(p.toCollect!))}</span>}
                       </span>
                     </Link>
                   </li>
@@ -163,12 +161,11 @@ export function ProjectsList() {
                     {p.coverUrl ? <img className="cell-thumb" src={mediaSrc(p.coverUrl)} alt="" loading="lazy" /> : <span className="cell-thumb cell-thumb-empty" aria-hidden="true" />}
                     <span>
                       <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                      <span className="cell-sub">{projectNumber(p.number)}</span>
+                      <span className="cell-sub">{[projectNumber(p.number), p.clientName].join(' · ')}</span>
                     </span>
                   </span>
                 ),
               },
-              { key: 'client', label: t.colClient, value: (p) => p.clientName, render: (p) => p.clientName ?? '—' },
               { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge> },
               {
                 key: 'stage',
@@ -176,7 +173,7 @@ export function ProjectsList() {
                 value: (p) => (p.status !== 'completed' ? p.currentStage : null),
                 render: (p) => (
                   <>
-                    {p.status !== 'completed' ? (p.currentStage ?? '—') : '—'}
+                    {p.status !== 'completed' ? (p.currentStage ?? '') : ''}
                     {p.lateStages > 0 && <span className="cell-sub text-danger">{t.late(p.lateStages)}</span>}
                   </>
                 ),
@@ -193,8 +190,11 @@ export function ProjectsList() {
                   </span>
                 ),
               },
-              { secondary: true, key: 'target', label: t.targetDate, value: (p) => p.targetDate, filter: 'date', render: (p) => <span className={p.overdue ? 'text-danger' : undefined}>{p.targetDate ? formatDate(p.targetDate) : '—'}</span> },
-              { key: 'report', label: t.colReport, value: (p) => p.lastReport, filter: 'date', render: (p) => (p.lastReport ? formatDate(p.lastReport) : t.noReport) },
+              { key: 'target', label: t.targetDate, value: (p) => p.targetDate, filter: 'date', render: (p) => <span className={p.overdue ? 'text-danger' : undefined}>{p.targetDate ? formatDate(p.targetDate) : ''}</span> },
+              ...(projects.some((p) => p.toCollect != null)
+                ? [{ key: 'collect', label: t.colCollect, align: 'end' as const, value: (p: ProjectRow) => p.toCollect ?? null, filter: 'number' as const, render: (p: ProjectRow) => (p.toCollect != null && p.toCollect > 0 ? inr(p.toCollect) : '') }]
+                : []),
+              { secondary: true, key: 'report', label: t.colReport, value: (p) => p.lastReport, filter: 'date', render: (p) => (p.lastReport ? formatDate(p.lastReport) : '') },
             ]}
           />
         )}
@@ -278,11 +278,14 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
             <TextField id="pr-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} error={errors.name} />
             <TextField id="pr-client" label={t.client} required value={v.clientName} onChange={(clientName) => setV({ ...v, clientName })} error={errors.clientName} />
             <TextField id="pr-phone" label={t.clientPhone} type="tel" inputMode="tel" value={v.clientPhone} onChange={(clientPhone) => setV({ ...v, clientPhone })} error={errors.clientPhone} />
-            {p && <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />}
-            <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />
+            {p ? (
+              <SelectField id="pr-status" label={labels.common.statusLabel} options={statusOptions} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'planning') as typeof v.status })} />
+            ) : (
+              <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />
+            )}
+            <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} error={errors.startDate} />
             <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
-            <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} hint={t.contractHint} />
-            {!p && <SelectField id="pr-type" label={t.jobType} options={Object.entries(t.jobTypes).map(([key, label]) => ({ key, label }))} value={v.jobType} onChange={(jobType) => setV({ ...v, jobType: jobType ?? 'full_home' })} />}
+            <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
             <PersonField id="pr-manager" label={t.manager} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
             <PersonField id="pr-supervisor" label={t.supervisor} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
           </div>
@@ -290,7 +293,7 @@ function ProjectFormInner({ data }: { data?: ProjectDetail }) {
           <TextAreaField id="pr-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
         </Panel>
         <div className="form-actions">
-          <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
+          <Button type="submit" appearance="primary" isLoading={saving}>{p ? labels.common.save : t.create}</Button>
           <LinkButton appearance="subtle" href={p ? `/app/projects/${p.id}` : '/app/projects'}>{labels.common.cancel}</LinkButton>
         </div>
       </form>
@@ -313,14 +316,17 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const p = data.project;
   const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [ask, askDialog] = useConfirm();
+  const [addingTask, setAddingTask] = useState(false);
+  const [view, setView] = useState<'list' | 'timeline'>('list');
+  const isMobile = useIsMobile();
   const [bookingVisit, setBookingVisit] = useState(false);
   const pv = labels.projectView;
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
-  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'purchase' | 'materials' | 'labour' | 'money' | 'documents' | 'team' | 'activity';
-  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'purchase', 'materials', 'labour', 'money', 'documents', 'team', 'activity'];
+  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'visits' | 'reports' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'materials' | 'money' | 'documents' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'visits', 'reports', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'materials', 'money', 'documents', 'activity'];
   // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
-  const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'quotes', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
+  const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'money', quotes: 'money', site: 'visits', measurements: 'visits', purchase: 'materials', labour: 'reports', team: 'overview', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
   const [params] = useSearchParams();
   const wanted = tabParam ?? params.get('tab') ?? 'overview';
@@ -330,7 +336,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const tools = useProjectTools(p.id).data;
   const clientLink = useClientLink(p.id);
   const newQuote = useNewQuote();
-  const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
   const [moneyError] = useState<Error | null>(null);
   const createInvoice = useCreateInvoice();
@@ -366,11 +371,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     const text = t.teamText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.materials ?? '', r.issues ?? '', r.nextPlan ?? '');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
-  // From the one source of figures (includes approved change orders), never worked out here.
-  const balance = data.figures?.balance ?? 0;
   const pm = labels.projectMoney;
   const dueNow = data.milestones.filter((m) => m.isDue && m.due && m.received < m.due);
-  const dueTotal = dueNow.reduce((n, m) => n + (m.due! - m.received), 0);
   const [reminding, setReminding] = useState<string | null>(null);
   const projectInvoices = useQuery({ queryKey: ['invoices', `projectId=${p.id}`], enabled: tab === 'money' && can('invoices.view'), queryFn: () => api<{ invoices: InvoiceRow[] }>(`/api/invoices?projectId=${p.id}`) }).data?.invoices ?? [];
   /** The invoice already raised for an instalment, so "Raise invoice" is not offered twice. */
@@ -393,24 +395,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             )}
             <h1 className="hs-name">{p.name}</h1>
             <span className="hs-tags">
-              <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-              {(p.status === 'in_progress' || p.status === 'planning') && data.stages.length > 0 && <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : 'success'}>{data.lateStages > 0 || data.overdue ? pv.late : pv.onTime}</Lozenge>}
+              {/* One tag: a running job says whether it is late, any other job says its status. */}
+              {p.status === 'in_progress' && data.stages.length > 0 ? (
+                <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : 'success'}>{data.overdue ? t.overdue : data.lateStages > 0 ? t.late(data.lateStages) : pv.onTime}</Lozenge>
+              ) : (
+                <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
+              )}
             </span>
             <span className="hs-sub">
-              {[projectNumber(p.number), p.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')}
-              {p.clientPhone && (
-                <>
-                  {' · '}
-                  <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a>
-                </>
-              )}
-              {[p.managerName ? pv.manager(p.managerName) : null, p.supervisorName ? pv.supervisor(p.supervisorName) : null, p.startDate && p.targetDate ? pv.dates(formatDate(p.startDate), formatDate(p.targetDate)) : null].filter(Boolean).map((x) => ` · ${x}`).join('')}
-              {can('projects.edit') && (
-                <>
-                  {' · '}
-                  <Link className="lk" to={`/app/projects/${p.id}/edit`}>{labels.common.edit}</Link>
-                </>
-              )}
+              {p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName}</Link> : p.clientName}
+              {[p.siteAddress?.split('\n')[0], p.targetDate && p.status !== 'completed' ? pv.handover(formatDate(p.targetDate)) : null, projectNumber(p.number)].filter(Boolean).map((x) => ` · ${x}`).join('')}
             </span>
           </>
         }
@@ -442,6 +436,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
+                  can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
                   can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   can('projects.edit') && {
                     label: labels.ptools.shareClientPage,
@@ -469,81 +464,67 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
-                  can('site_visits.create') && { label: labels.recordActions.visit!, onClick: () => setBookingVisit(true) },
                   can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
-                  can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
+                  can('projects.delete') && {
+                    label: labels.common.delete,
+                    onClick: async () => {
+                      if (!(await ask({ title: t.deleteConfirm, body: labels.common.cannotUndo, action: t.deleteYes, danger: true }))) return;
+                      await api(`/api/projects/${p.id}`, { method: 'DELETE' });
+                      await refresh();
+                      navigate('/app/projects', { replace: true });
+                    },
+                  },
                 ]}
               />
         }
         about={null}
         tabs={(() => {
-        const allTabs: Array<{ key: Tab; label: string; count?: number }> = [
-          { key: 'overview', label: labels.hub.tabs.overview },
-          { key: 'photos', label: labels.hub.tabs.photos },
-          ...(can('tasks.view') ? [{ key: 'board' as const, label: labels.hub.tabs.board }] : []),
-          { key: 'schedule', label: labels.hub.tabs.schedule, count: data.stages.length },
-          { key: 'site', label: labels.hub.tabs.site },
-          ...(can('site_visits.view') ? [{ key: 'visits' as const, label: labels.hub.tabs.visits }] : []),
-          { key: 'reports', label: labels.hub.tabs.reports, count: data.reports.length },
-          ...(can('quotations.view') ? [{ key: 'quotes' as const, label: labels.hub.tabs.quotes }] : []),
-          ...(data.canSeeMoney ? [{ key: 'changes' as const, label: labels.hub.tabs.changes, count: tools?.changeOrders.length }] : []),
-          { key: 'selections', label: labels.hub.tabs.selections, count: tools?.selections.length },
-          { key: 'punch', label: labels.hub.tabs.punch, count: tools?.punch.filter((x) => x.status !== 'closed').length },
-          { key: 'warranty', label: labels.hub.tabs.warranty },
-          { key: 'rfis', label: labels.hub.tabs.rfis, count: tools?.rfis.filter((x) => x.status === 'open').length },
-          ...(can('purchase.view') ? [{ key: 'purchase' as const, label: labels.hub.tabs.purchase }] : []),
-          { key: 'materials', label: labels.hub.tabs.materials },
-          { key: 'labour', label: labels.hub.tabs.labour },
-          ...(data.canSeeMoney ? [{ key: 'money' as const, label: labels.hub.tabs.money }] : []),
-          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.hub.tabs.documents }] : []),
-          { key: 'team', label: labels.hub.tabs.team },
-          { key: 'activity', label: labels.hub.tabs.activity },
-        ];
-          // Six main tabs; the project's other tools sit under More, so the tab row stays one line.
-          const mainKeys: Tab[] = ['overview', 'schedule', 'board', 'reports', 'photos', 'visits', 'money', 'purchase', 'documents', 'changes'];
-          allTabs.sort((x, y) => (mainKeys.indexOf(x.key) + 1 || 99) - (mainKeys.indexOf(y.key) + 1 || 99));
-          const extra = allTabs.filter((x) => !mainKeys.includes(x.key));
-          return [...allTabs.filter((x) => mainKeys.includes(x.key)), { key: 'more', label: labels.hub.moreTabs, count: extra.reduce((n, x) => n + (x.count ?? 0), 0) || undefined, items: extra.map((x) => ({ key: x.key, label: x.label, count: x.count })) }];
+          const h = labels.hub.tabs;
+          const count = (n: number | undefined) => n || undefined;
+          const main: Array<{ key: Tab; label: string; count?: number } | false> = [
+            { key: 'overview', label: h.overview },
+            { key: 'schedule', label: h.schedule },
+            can('tasks.view') && { key: 'board', label: h.board },
+            { key: 'reports', label: h.reports },
+            { key: 'photos', label: h.photos },
+            { key: 'punch', label: h.punch, count: count(tools?.punch.filter((x) => x.status !== 'closed').length) },
+            data.canSeeMoney && { key: 'money', label: h.money },
+            { key: 'materials', label: h.materials },
+            can('documents.view') && { key: 'documents', label: h.documents },
+            can('site_visits.view') && { key: 'visits', label: h.measurements },
+          ];
+          const extra: Array<{ key: Tab; label: string; count?: number } | false> = [
+            data.canSeeMoney && { key: 'changes', label: h.changes, count: count(tools?.changeOrders.filter((c) => c.status !== 'approved' && c.status !== 'declined').length) },
+            { key: 'selections', label: h.selections, count: count(tools?.selections.filter((x) => x.status !== 'approved').length) },
+            { key: 'warranty', label: h.warranty },
+            { key: 'rfis', label: h.rfis, count: count(tools?.rfis.filter((x) => x.status === 'open').length) },
+            { key: 'activity', label: h.activity },
+          ];
+          const shown = <T,>(list: Array<T | false>) => list.filter((x): x is T => Boolean(x));
+          return [...shown(main), { key: 'more', label: labels.hub.moreTabs, items: shown(extra) }];
         })()}
         active={tab}
         onTab={(k: string) => setTab(k as Tab)}
+        bare
         lead={
-          (
-            <>
-              {data.stages.length > 0 && (
-                <nav className="card journey stage-strip" aria-label={t.stages}>
-                  <ol className="jsteps">
-                    {data.stages.map((st) => (
-                      <li key={st.id} className="journey-step">
-                        <button type="button" className={`jstep${st.status === 'done' ? ' is-done' : isLate(st, data.today) ? ' is-late' : st.status === 'in_progress' ? ' is-now' : ''}`} onClick={() => (can('projects.edit') ? setStageFor(st) : setTab('schedule'))}>
-                          <span>{st.name}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                  {(() => {
-                    const now = data.stages.find((x) => x.status === 'in_progress') ?? data.stages.find((x) => x.status !== 'done');
-                    return now ? <p className="stage-strip-now">{pv.stageNow(data.stages.indexOf(now) + 1, data.stages.length, now.name)}</p> : null;
-                  })()}
-                </nav>
-              )}
-              {tab === 'overview' && <ProjectTiles data={data} tools={tools} base={base} />}
-              {tab === 'money' &&
-                data.canSeeMoney &&
-                dueNow.map((m) => {
+          <>
+            {tab === 'overview' && <ProjectTiles data={data} tools={tools} base={base} />}
+            {tab === 'money' && data.canSeeMoney && (
+              <>
+                <ProjectTiles data={data} tools={tools} base={base} money />
+                {dueNow.map((m) => {
                   const inv = invoiceFor(m.id);
                   return (
                     <section key={m.id} className="card card-late whats-next">
-                      <span className="ic ic-late" aria-hidden="true"><RupeeIcon label="" /></span>
                       <span className="item-main">
                         <span className="item-title">{pm.dueTitle(m.label, inr(m.due! - m.received))}</span>
                         <span className="item-detail">{pm.dueSub(inr(m.received), inr(m.due!), inv?.number ?? (inv ? labels.invoices.draftNumber : null))}</span>
                       </span>
                       <span className="item-acts">
                         {inv ? (
-                          <LinkButton appearance="primary" href={`/app/invoices/${inv.id}`}>{pm.openInvoice}</LinkButton>
+                          <LinkButton href={`/app/invoices/${inv.id}`}>{pm.openInvoice}</LinkButton>
                         ) : (
-                          can('invoices.create') && <Button appearance="primary" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button>
+                          can('invoices.create') && <Button onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button>
                         )}
                         {can('projects.edit') && <Button onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>}
                         {can('projects.edit') && <Button onClick={() => setReminding(m.id)}>{t.remindPayment}</Button>}
@@ -551,23 +532,34 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </section>
                   );
                 })}
-            </>
-          )
+              </>
+            )}
+          </>
         }
         main={
-          <div className="stack">
+          <div className="stack proj-tab">
       <ErrorNotice error={error} />
-            {tab === 'board' ? <TaskBoardPage projectId={p.id} embedded /> : (
+            {tab === 'board' ? <section className="card rec-card"><div className="rec-body"><TaskBoardPage projectId={p.id} embedded /></div></section> : (
               <>
           <>
-            {tab === 'overview' && <Overview data={data} tools={tools} base={base} onStart={(st) => void setStageStatus(st, 'in_progress')} onDone={(st) => void setStageStatus(st, 'done')} onStage={(st) => setStageFor(st)} />}
+            {tab === 'overview' && <Overview data={data} tools={tools} base={base} onSet={(st, status) => void setStageStatus(st, status)} onStage={setStageFor} />}
             {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
-            {tab === 'site' && <Site data={data} />}
-            {tab === 'materials' && <MaterialsTab projectId={p.id} projectName={p.name} />}
-            {tab === 'labour' && <LabourTab projectId={p.id} />}
-            {tab === 'visits' && <Visits data={data} />}
-            {tab === 'quotes' && <Quotes data={data} />}
-            {tab === 'team' && <Team data={data} tools={tools} />}
+            {tab === 'materials' && (
+              <>
+                <MaterialsTab projectId={p.id} projectName={p.name} />
+                {can('purchase.view') && (
+                  <Panel title={labels.purchase.title}>
+                    <ProjectPurchase projectId={p.id} />
+                  </Panel>
+                )}
+              </>
+            )}
+            {tab === 'visits' && (
+              <>
+                <Measurements name={p.name} projectId={p.id} />
+                <Visits data={data} />
+              </>
+            )}
             {tab === 'warranty' && <ProjectWarranty projectId={p.id} completedOn={p.completedOn ?? null} completed={p.status === 'completed'} />}
             {tab === 'activity' && <Activity data={data} tools={tools} />}
             {tab === 'reports' && (
@@ -617,7 +609,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               </p>
                             )}
                             {r.issues && (
-                              <p className="text-danger">
+                              <p className="text-warning">
                                 <strong>{`${t.issues}: `}</strong>
                                 {r.issues}{' '}
                                 {can('tasks.create') && (
@@ -671,6 +663,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </ol>
                   )}
                 </Panel>
+                <LabourTab projectId={p.id} />
               </>
             )}
             {tab === 'changes' && tools && <ChangeOrders data={data} tools={tools} />}
@@ -679,36 +672,24 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'rfis' && tools && <Rfis data={data} tools={tools} />}
             {tab === 'schedule' && (
               <>
-                <Timeline data={data} />
-                <Panel title={t.stages} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}>
-                  <ol className="stage-list-steps">
-                    {data.stages.map((s) => {
-                      const late = isLate(s, data.today);
-                      return (
-                        <li key={s.id} className={`step step-${s.status}${late ? ' is-late' : ''}`}>
-                          <button type="button" className="step-main library-row" onClick={() => can('projects.edit') && setStageFor(s)}>
-                            <span className="step-name">{s.name}</span>
-                            <span className="followup-when">
-                              {[t.stageStatus[s.status], late ? t.lateBadge : null, s.plannedStart && s.plannedEnd ? `${t.planned} ${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : null].filter(Boolean).join(' · ')}
-                            </span>
-                            {(s.actualStart || s.actualEnd) && <span className="followup-when">{`${t.actual} ${s.actualStart ? formatDate(s.actualStart) : '…'} – ${s.actualEnd ? formatDate(s.actualEnd) : '…'}`}</span>}
-                          </button>
-                          {can('projects.edit') && s.status !== 'done' && (
-                            <Button spacing="compact" appearance={s.status === 'in_progress' ? 'primary' : 'default'} onClick={() => (s.status === 'in_progress' ? setConfirmDone(s) : void setStageStatus(s, 'in_progress'))}>
-                              {s.status === 'in_progress' ? t.markDone : t.markStarted}
-                            </Button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </Panel>
+                <Card
+                  title={labels.hub.schedule}
+                  actions={
+                    <>
+                      {!isMobile && data.stages.some((x) => x.plannedStart && x.plannedEnd) && <Picks label={labels.hub.schedule} value={view} onChange={setView} options={(['list', 'timeline'] as const).map((key) => ({ key, label: pv.views[key]! }))} />}
+                      {can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
+                    </>
+                  }
+                >
+                  {data.stages.length === 0 ? <p className="muted">{labels.hub.noStages}</p> : (view === 'list' || isMobile) && <StageList data={data} onEdit={setStageFor} onSet={(st, status) => void setStageStatus(st, status)} />}
+                </Card>
+                {view === 'timeline' && !isMobile && <Timeline data={data} onStage={setStageFor} />}
               </>
             )}
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button><Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button></>}>
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>{!dueNow.length && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
                     {!p.contractValue && <p className="muted">{t.noContract}</p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">
@@ -791,16 +772,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
                   </Card>
                 )}
+                {can('quotations.view') && <Quotes data={data} />}
                 {tools && <Budget data={data} tools={tools} />}
-              </>
-            )}
-            {tab === 'purchase' && (
-              <>
-                {can('purchase.view') && (
-                  <Panel title={labels.purchase.title}>
-                    <ProjectPurchase projectId={p.id} />
-                  </Panel>
-                )}
               </>
             )}
             {tab === 'documents' && (
@@ -816,83 +789,26 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </div>
         }
         right={
-          tab === 'money' && data.canSeeMoney ? (
-            <>
-              <section className="card tile">
-                <span className="t-detail">{pv.received}</span>
-                <span className="t-num">{inr(data.received ?? 0)}</span>
-                {p.contractValue ? <span className="bar"><span className="bar-fill" data-w={String(Math.min(10, Math.round(((data.received ?? 0) / p.contractValue) * 10)))} /></span> : null}
-                <dl className="side-kv">
-                  <dt>{labels.hub.contract}</dt>
-                  <dd>{p.contractValue ? inr(p.contractValue) : '—'}</dd>
-                  <dt>{t.receivedTotal}</dt>
-                  <dd>{inr(data.received ?? 0)}</dd>
-                  <dt>{balance < 0 ? t.overpaid : t.outstanding}</dt>
-                  <dd className={balance < 0 ? 'strong text-warning' : 'strong'}>{inr(Math.abs(balance))}</dd>
-                  <dt>{pm.dueNowLine}</dt>
-                  <dd className={dueTotal > 0 ? 'text-danger strong' : undefined}>{inr(dueTotal)}</dd>
-                </dl>
-              </section>
-              {data.figures && (
-                <Link to={`${base}/purchase`} className="card tile">
-                  <span className="t-detail">{pv.spent}</span>
-                  <span className="t-num">{inr(data.figures.vendorBilled)}</span>
-                  <span className="tile-sub">{pm.spentSub(inr(data.figures.purchases), data.figures.purchaseOrders)}</span>
-                </Link>
-              )}
-            </>
-          ) : tab !== 'overview' ? (confirmDelete ? <></> : null) : (
+          tab !== 'overview' ? null : (
           <>
-            <Card title={labels.hub.lastReport} className="side-card" actions={<Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>}>
-              {data.reports[0] ? (
-                <>
-                  <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
-                  <p className="prewrap-inline side-text">{data.reports[0].workDone}</p>
-                </>
-              ) : (
-                <p className="t-detail side-text">{labels.hub.noReport}</p>
-              )}
-            </Card>
-            {can('tasks.view') && (
-              <HsCard title={labels.hub.tabs.board} action={<HsAdd label={labels.hub.openBoard} onClick={() => setTab('board')} />}>
-                <RecordTasks projectId={p.id} />
-              </HsCard>
+            <Upcoming projectId={p.id} contactId={p.contactId ?? undefined} name={p.clientName} onVisit={() => setBookingVisit(true)} adding={addingTask} onAdding={setAddingTask} />
+            {data.reports[0] && (
+              <Card title={labels.hub.lastReport} actions={<Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>}>
+                <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
+                <p className="prewrap-inline side-text">{data.reports[0].workDone}</p>
+              </Card>
             )}
-            <section className="card side-card">
-              <dl className="side-kv side-links">
-                <dt>{t.client}</dt>
-                <dd>{p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName}</Link> : p.clientName}</dd>
-                {data.deal && (
-                  <>
-                    <dt>{labels.tasks.board.groupKinds.deal}</dt>
-                    <dd><Link className="lk" to={`/app/pipeline/${data.deal.id}`}>{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage].filter(Boolean).join(' · ')}</Link></dd>
-                  </>
-                )}
-                {data.quote && (
-                  <>
-                    <dt>{labels.journey.steps.quotation}</dt>
-                    <dd><Link className="lk" to={`/app/quotations/${data.quote.id}`}>{data.quote.label}</Link></dd>
-                  </>
-                )}
-                {data.lead && (
-                  <>
-                    <dt>{labels.tasks.board.groupKinds.lead}</dt>
-                    <dd><Link className="lk" to={`/app/leads/${data.lead.id}`}>{`L-${String(data.lead.number).padStart(4, '0')}`}</Link></dd>
-                  </>
-                )}
-              </dl>
-            </section>
             <LayoutCards
               object="project"
-              action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
+              action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={t.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
               standard={{
                 client: (
                   <>
                     <dt>{t.client}</dt>
-                    <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
+                    <dd>{p.clientName}{p.clientPhone ? <> · <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a></> : null}</dd>
                   </>
                 ),
-                siteAddress: (
+                siteAddress: p.siteAddress && (
                   <>
                     <dt>{t.siteAddress}</dt>
                     <dd className="prewrap-inline">
@@ -900,16 +816,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </dd>
                   </>
                 ),
-                manager: (
+                manager: p.managerName && (
                   <>
                     <dt>{t.manager}</dt>
-                    <dd>{p.managerName ?? '—'}</dd>
+                    <dd>{p.managerName}</dd>
                   </>
                 ),
-                supervisor: (
+                supervisor: p.supervisorName && (
                   <>
                     <dt>{t.supervisor}</dt>
-                    <dd>{p.supervisorName ?? '—'}</dd>
+                    <dd>{p.supervisorName}</dd>
                   </>
                 ),
                 startDate: p.startDate && (
@@ -924,7 +840,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     <dd>{formatFullDate(p.targetDate)}</dd>
                   </>
                 ),
-                contractValue: p.contractValue && (
+                contractValue: data.canSeeMoney && p.contractValue && (
                   <>
                     <dt>{t.contractValue}</dt>
                     <dd>{inr(p.contractValue)}</dd>
@@ -937,56 +853,14 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               canEdit={can('projects.edit')}
               queryKey={['project', p.id]}
             />
-            {can('projects.delete') && confirmDelete && (
-              <div className="danger-row">
-                {(
-                  <SectionMessage appearance="error" title={t.deleteConfirm}>
-                    <div className="quick-actions">
-                      <Button
-                        appearance="danger"
-                        onClick={async () => {
-                          await api(`/api/projects/${p.id}`, { method: 'DELETE' });
-                          await refresh();
-                          navigate('/app/projects', { replace: true });
-                        }}
-                      >
-                        {t.deleteYes}
-                      </Button>
-                      <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-                    </div>
-                  </SectionMessage>
-                )}
-              </div>
-            )}
             <RelatedCustomRecords kind="project" id={p.id} label={p.name} />
+            <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
           </>
           )
         }
       />
       {bookingVisit && <BookVisit target={{ projectId: p.id, name: p.clientName, ref: projectNumber(p.number), phone: p.clientPhone }} onClose={() => setBookingVisit(false)} />}
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
-      {confirmDone && (
-        <ModalDialog onClose={() => setConfirmDone(null)} width="small">
-          <ModalHeader>
-            <ModalTitle>{t.markDoneTitle(confirmDone.name)}</ModalTitle>
-          </ModalHeader>
-          <ModalBody>
-            <p>{t.markDoneBody}</p>
-          </ModalBody>
-          <ModalFooter>
-            <Button appearance="subtle" onClick={() => setConfirmDone(null)}>{labels.common.cancel}</Button>
-            <Button
-              appearance="primary"
-              onClick={async () => {
-                await setStageStatus(confirmDone, 'done');
-                setConfirmDone(null);
-              }}
-            >
-              {t.markDone}
-            </Button>
-          </ModalFooter>
-        </ModalDialog>
-      )}
       {reminding &&
         (() => {
           const m = data.milestones.find((x) => x.id === reminding);
@@ -1016,7 +890,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
       {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
       {editingPayment && <PaymentModal data={data} milestoneId={editingPayment.milestoneId} payment={editingPayment} onClose={() => setEditingPayment(null)} />}
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
-      {stageFor && <StageModal projectId={p.id} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
+      {stageFor && <StageModal projectId={p.id} stages={data.stages} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
+      {askDialog}
     </>
   );
 }
@@ -1212,68 +1087,6 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button type="submit" form="dpr-form" appearance="primary" isLoading={progress !== null}>{labels.common.save}</Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
-function StageModal({ projectId, stage, onClose }: { projectId: string; stage: Stage | null; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [v, setV] = useState({
-    name: stage?.name ?? '',
-    status: stage?.status ?? 'not_started',
-    plannedStart: stage?.plannedStart ?? '',
-    plannedEnd: stage?.plannedEnd ?? '',
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<Error | null>(null);
-  const statusList = Object.entries(t.stageStatus).map(([key, label]) => ({ key, label }));
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['project'] });
-  const save = async () => {
-    setErrors({});
-    setError(null);
-    try {
-      const json = { name: v.name, status: v.status, plannedStart: v.plannedStart || null, plannedEnd: v.plannedEnd || null };
-      if (stage) await api(`/api/projects/${projectId}/stages/${stage.id}`, { method: 'PATCH', json });
-      else await api(`/api/projects/${projectId}/stages`, { method: 'POST', json });
-      await refresh();
-      onClose();
-    } catch (e) {
-      if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
-      setError(e as Error);
-    }
-  };
-  return (
-    <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false}>
-      <ModalHeader>
-        <ModalTitle>{stage ? stage.name : t.addStage}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <TextField id="st-name" label={t.stageName} required value={v.name} onChange={(name) => setV({ ...v, name })} error={errors.name} />
-          <SelectField id="st-status" label={labels.common.statusLabel} options={statusList} value={v.status} onChange={(status) => setV({ ...v, status: (status ?? 'not_started') as typeof v.status })} />
-          <div className="form-grid form-grid-pair">
-            <TextField id="st-ps" label={t.plannedStart} type="date" value={v.plannedStart} onChange={(plannedStart) => setV({ ...v, plannedStart })} />
-            <TextField id="st-pe" label={t.plannedEnd} type="date" value={v.plannedEnd} onChange={(plannedEnd) => setV({ ...v, plannedEnd })} error={errors.plannedEnd} />
-          </div>
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        {stage && (
-          <Button
-            appearance="subtle"
-            onClick={async () => {
-              await api(`/api/projects/${projectId}/stages/${stage.id}`, { method: 'DELETE' });
-              await refresh();
-              onClose();
-            }}
-          >
-            {labels.common.delete}
-          </Button>
-        )}
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" onClick={() => void save()}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
   );

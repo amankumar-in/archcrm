@@ -203,7 +203,7 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
                             />
                             <TextField id={`tq-${l.key}`} label={l.quantityBasis === 'per_sqft' ? `${tq.qty} ${t.perSqftShort}` : tq.qty} inputMode="decimal" value={l.quantity} onChange={(quantity) => setLine(l.key, { quantity })} />
                             <SelectField id={`tu-${l.key}`} label={tq.unit} options={options?.units ?? []} value={l.unit} onChange={(unit) => setLine(l.key, { unit: unit ?? 'nos' })} />
-                            <TextField id={`tr-${l.key}`} label={tq.rate} inputMode="decimal" value={l.material ? String(p.rate) : l.rate} onChange={(rate) => setLine(l.key, { rate })} hint={l.material ? t.lineRateHint : undefined} />
+                            <TextField id={`tr-${l.key}`} label={tq.rate} inputMode="decimal" value={l.material ? String(p.rate) : l.rate} onChange={(rate) => setLine(l.key, { rate })} />
                             <SelectField id={`tg-${l.key}`} label={tq.gst} options={gstOptions} value={l.gstRate} onChange={(gstRate) => setLine(l.key, { gstRate: gstRate ?? defaultGst })} />
                           </div>
                           <div className="quote-item-foot">

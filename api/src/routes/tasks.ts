@@ -148,7 +148,7 @@ async function endOfColumn(workspaceId: string, statusId: string) {
 /**
  * A task the app adds for someone (a follow-up carried from a lead to its deal): numbered and placed like any other.
  */
-export async function addTaskFor(workspaceId: string, by: string, input: { title: string; dueAt: Date | null; assignedTo: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null }) {
+export async function addTaskFor(workspaceId: string, by: string, input: { title: string; dueAt: Date | null; assignedTo: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null; projectId?: string | null }) {
   const statuses = await boardStatuses(workspaceId);
   const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
   const position = await endOfColumn(workspaceId, column.id);
@@ -157,7 +157,7 @@ export async function addTaskFor(workspaceId: string, by: string, input: { title
     const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, workspaceId));
     const [row] = await tx
       .insert(task)
-      .values({ title: input.title, priority: 'normal', labels: [], assignedTo: input.assignedTo, dealId: input.dealId ?? null, leadId: input.leadId ?? null, contactId: input.contactId ?? null, statusId: column.id, status: 'open', position, number: (max?.n ?? 0) + 1, dueAt: input.dueAt, workspaceId, createdBy: by })
+      .values({ title: input.title, priority: 'normal', labels: [], assignedTo: input.assignedTo, dealId: input.dealId ?? null, leadId: input.leadId ?? null, contactId: input.contactId ?? null, projectId: input.projectId ?? null, statusId: column.id, status: 'open', position, number: (max?.n ?? 0) + 1, dueAt: input.dueAt, workspaceId, createdBy: by })
       .returning();
     return row!;
   });

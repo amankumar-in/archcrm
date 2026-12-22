@@ -6,10 +6,11 @@ export const leadStatuses = [
   { key: 'new', label: 'New' },
   { key: 'attempting', label: 'Attempting contact' },
   { key: 'contacted', label: 'Contacted' },
-  { key: 'qualified', label: 'Qualified' },
+  // No longer offered: it was the wait before a conversion that people no longer do. Leads still in it read as Contacted.
+  { key: 'qualified', label: 'Contacted' },
   { key: 'not_now', label: 'Not now' },
-  { key: 'unqualified', label: 'Unqualified' },
-  { key: 'converted', label: 'Converted to deal' },
+  { key: 'unqualified', label: 'Lost' },
+  { key: 'converted', label: 'In pipeline' },
 ] as const;
 
 /** Statuses that are finished: they leave follow-up lists and "open leads". */

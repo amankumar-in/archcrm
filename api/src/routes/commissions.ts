@@ -118,8 +118,8 @@ export async function commissionRoutes(app: FastifyInstance) {
     assertCan(ctx, 'costs.view');
     assertCan(ctx, 'purchase.create');
     const c = await one(ctx, request.params.dealId);
-    if (c.status !== 'due') throw badRequest(c.bill ? 'The bill for this commission is already recorded.' : c.status === 'expected' ? 'Commission is owed once the deal is booked.' : c.status === 'waived' ? 'This commission is marked as not payable.' : 'Set the commission percentage first.');
-    if (c.amount <= 0) throw badRequest('There is nothing to pay. Check the deal’s value and the percentage.');
+    if (c.status !== 'due') throw badRequest(c.bill ? 'The bill for this commission is already recorded.' : c.status === 'expected' ? 'Commission is owed once the lead is booked.' : c.status === 'waived' ? 'This commission is marked as not payable.' : 'Set the commission percentage first.');
+    if (c.amount <= 0) throw badRequest('There is nothing to pay. Check the value and the percentage.');
     const today = istToday();
     const fyStart = `${Number(today.slice(5, 7)) >= 4 ? today.slice(0, 4) : Number(today.slice(0, 4)) - 1}-04-01`;
     // Claimed first, so pressing twice never makes two bills.

@@ -301,12 +301,12 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
   let contactId: string | null = null;
   if (fromDeal.dealId) {
     const [d] = await db.select().from(deal).where(and(eq(deal.id, fromDeal.dealId), eq(deal.workspaceId, ctx.workspace.id)));
-    if (!d) throw badRequest('That deal does not exist.');
+    if (!d) throw badRequest('That lead does not exist.');
     const [existing] = await db.select().from(project).where(eq(project.dealId, d.id));
     if (existing) return { project: existing, existing: true };
     // Starting the project books the deal, so a stage that needs approval is not skipped this way.
     const [won] = await db.select().from(pipelineStage).where(and(eq(pipelineStage.pipelineId, d.pipelineId), eq(pipelineStage.kind, 'won')));
-    if (won && d.stageId !== won.id && !mayEnter(ctx, won, d.ownerId)) throw badRequest(`Moving into ${won.name} needs approval. Mark the deal as ${won.name.toLowerCase()} first; the project starts once it is approved.`);
+    if (won && d.stageId !== won.id && !mayEnter(ctx, won, d.ownerId)) throw badRequest(`Moving into ${won.name} needs approval. Mark the lead as ${won.name.toLowerCase()} first; the project starts once it is approved.`);
     const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
     const [c] = d.contactId ? await db.select().from(contact).where(eq(contact.id, d.contactId)) : [];
     const [visit] = await db
@@ -391,7 +391,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
           receivedOn: (defaults.bookedOn as string | null) ?? istToday(),
           mode: fromDeal.mode ?? 'neft',
           reference: fromDeal.reference || null,
-          note: 'Booking advance recorded on the deal',
+          note: 'Booking advance recorded on the lead',
           createdBy: ctx.user.id,
         });
       }
@@ -442,8 +442,11 @@ export async function projectRoutes(app: FastifyInstance) {
           .groupBy(projectReport.projectId)
       : [];
     const today = istToday();
+    // What is still to collect on each job, for people who can see prices.
+    const figures = ctx.permissions.has('costs.view') ? await projectFigures(ids) : null;
     return {
       projects: rows.map(({ p, managerName, cover }) => ({
+        toCollect: figures?.get(p.id)?.balance ?? null,
         id: p.id,
         branchId: p.branchId,
         coverUrl: cover ? `/api/projects/${p.id}/photos/${cover}` : null,

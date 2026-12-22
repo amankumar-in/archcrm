@@ -340,14 +340,6 @@
   gap: var(--ds-space-025);
 }
 
-.settings-nav-heading {
-  margin: 0 0 var(--ds-space-050);
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-  text-transform: uppercase;
-}
-
 .settings-nav-item {
   display: flex;
   align-items: center;
@@ -371,7 +363,49 @@
   font-weight: var(--ds-font-weight-medium);
 }
 
+/* Settings, all of it: groups side by side, each line a name and what is behind it. */
+.settings-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  gap: var(--ds-space-300) var(--ds-space-400);
+}
+
+.settings-index ul {
+  margin: var(--ds-space-100) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-line {
+  display: grid;
+  gap: var(--ds-space-025);
+  padding-block: var(--ds-space-100);
+  text-decoration: none;
+}
+
+.settings-line-title {
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.settings-line:hover .settings-line-title {
+  text-decoration: underline;
+}
+
+.firm-lines,
+.role-lines {
+  grid-template-columns: 11rem minmax(0, 1fr);
+}
+
+@media (width < 48rem) {
+  .firm-lines,
+  .role-lines {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+  }
+}
+
 .settings-main {
+  display: grid;
+  gap: var(--ds-space-150);
   min-inline-size: 0;
   max-inline-size: 64rem;
 }

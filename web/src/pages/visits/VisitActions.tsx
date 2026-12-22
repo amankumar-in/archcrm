@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ErrorNotice, useConfirm } from '../../components/common';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
 import { TextAreaField, TextField } from '../../components/fields';
+import { PersonSelect } from '../../components/People';
 import { MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { WhenField } from '../../components/WhenField';
@@ -24,14 +25,18 @@ export interface Finish {
   outcome: string;
   nextStep: string;
   result: string;
+  /** Who does the next step; it becomes their task. */
+  nextFor: string | null;
   /** A datetime-local value, when the result is "Rescheduled". */
   rescheduleAt: string;
 }
-export const emptyFinish: Finish = { outcome: '', nextStep: '', result: 'measured', rescheduleAt: '' };
-export const canFinish = (f: Finish) => Boolean(f.outcome.trim()) && (f.result !== 'rescheduled' || Boolean(f.rescheduleAt));
+export const emptyFinish: Finish = { outcome: '', nextStep: '', nextFor: null, result: 'measured', rescheduleAt: '' };
+/** A measured visit speaks for itself; anything else needs its reason. */
+export const canFinish = (f: Finish) => (f.result === 'measured' || Boolean(f.outcome.trim())) && (f.result !== 'rescheduled' || Boolean(f.rescheduleAt));
 
 /** What completing a visit asks, the same on the visit's page and in the window opened from the list. */
 export function CompleteFields({ value, onChange }: { value: Finish; onChange: (f: Finish) => void }) {
+  const { user } = useSession();
   return (
     <>
       <div className="field">
@@ -39,8 +44,14 @@ export function CompleteFields({ value, onChange }: { value: Finish; onChange: (
         <Picks labelledBy="c-result" options={Object.entries(v.results).map(([key, label]) => ({ key, label }))} value={value.result} onChange={(result) => onChange({ ...value, result })} />
       </div>
       {value.result === 'rescheduled' && <WhenField id="c-new" label={v.newTime} value={value.rescheduleAt} onChange={(rescheduleAt) => onChange({ ...value, rescheduleAt })} />}
-      <TextAreaField id="c-outcome" label={v.outcome} required rows={2} value={value.outcome} onChange={(outcome) => onChange({ ...value, outcome })} />
+      <TextAreaField id="c-outcome" label={value.result === 'measured' ? v.outcomeNote : v.outcome} required={value.result !== 'measured'} rows={1} value={value.outcome} onChange={(outcome) => onChange({ ...value, outcome })} />
       <TextField id="c-next" label={v.nextStep} value={value.nextStep} onChange={(nextStep) => onChange({ ...value, nextStep })} />
+      {value.nextStep.trim() && (
+        <dl className="lines">
+          <dt>{v.assignedTo}</dt>
+          <dd><PersonSelect inline label={v.assignedTo} placeholder={labels.leads.unassigned} value={value.nextFor ?? user?.id ?? null} onChange={(nextFor) => onChange({ ...value, nextFor })} /></dd>
+        </dl>
+      )}
     </>
   );
 }
@@ -59,7 +70,7 @@ function CompleteForm({ visit, onDone }: { visit: VisitSummary; onDone: (saved: 
         setSaving(true);
         setError(null);
         try {
-          await api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', quiet: true, json: { result: f.result, outcome: f.outcome, nextStep: f.nextStep || null, rescheduleAt: f.result === 'rescheduled' ? fromLocalInput(f.rescheduleAt) : null } });
+          await api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', quiet: true, json: { result: f.result, outcome: f.outcome || null, nextStep: f.nextStep || null, nextFor: f.nextFor, rescheduleAt: f.result === 'rescheduled' ? fromLocalInput(f.rescheduleAt) : null } });
           toast(v.completed);
           onDone(true);
         } catch (err) {

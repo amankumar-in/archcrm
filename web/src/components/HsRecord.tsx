@@ -1,3 +1,4 @@
+import { BackLink } from '../ui/BackLink';
 import Button, { IconButton, LinkButton, LinkIconButton } from '../ui/Button';
 import { ChevronDownIcon } from '../ui/icons';
 import { ChevronLeftIcon } from '../ui/icons';
@@ -154,7 +155,7 @@ export function HsRecord({
   if (isMobile) {
     // One column: who it is, what you can do, where the job stands, then one wrapped row of sections.
     const first = allTabs[0];
-    const chips: Array<{ key: string; label: string; count?: number }> = hub && !bare
+    const chips: Array<{ key: string; label: string; count?: number }> = hub
       ? allTabs
       : [
           { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
@@ -213,9 +214,9 @@ export function HsRecord({
         </div>
         {phoneTab === 'activity' && (
           <>
-            {active === first?.key && lead}
+            {(hub || active === first?.key) && lead}
             {work}
-            {hub && !bare && (about || right) && (
+            {hub && (about || right) && (
               <div className="rec-side">
                 {about}
                 {right}
@@ -236,10 +237,7 @@ export function HsRecord({
   return (
     <div className={side && sideOpen ? 'rec' : 'rec is-wide'}>
       <div className="rec-back">
-        <Link className="lk rec-back-link" to={back.to}>
-          <ChevronLeftIcon label="" size="small" color="currentColor" />
-          {back.label}
-        </Link>
+        <BackLink to={back.to}>{back.label}</BackLink>
         <ListStepper />
       </div>
       <header className="rec-head">

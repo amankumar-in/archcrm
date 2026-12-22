@@ -15,6 +15,7 @@ import { useCustomObjects } from '../lib/custom-objects';
 import { ProfileMenu } from './ProfileMenu';
 import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar';
 import { useIsMobile } from './use-is-mobile';
+import { usePageScroll } from './use-page-scroll';
 import { ShellOverlays, openSearch } from './Search';
 import { SupportBanner } from './SupportBar';
 import { AnnouncementBanner } from './Announcements';
@@ -83,6 +84,7 @@ export function AppShell() {
   const isMobile = useIsMobile();
   const sections = useNavSections();
   const counts = useMenuCounts().data;
+  usePageScroll();
 
   return (
     <div className="shell">

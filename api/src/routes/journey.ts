@@ -4,15 +4,16 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { requireMember } from '../lib/context.js';
 import { projectFigures } from '../lib/figures.js';
+import { labelOf, leadOptions } from '../modules/lead-options.js';
 
-type Step = { key: 'enquiry' | 'visit' | 'deal' | 'quotation' | 'project' | 'paid'; state: 'done' | 'now' | 'todo'; ref: string | null; to: string | null };
+type Step = { key: 'enquiry' | 'visit' | 'quotation' | 'project' | 'paid'; state: 'done' | 'now' | 'todo'; ref: string | null; to: string | null };
 const pad = (n: number) => String(n).padStart(4, '0');
 const short = (n: number) => (n >= 1_00_00_000 ? `₹${Math.round(n / 1_00_000) / 100} Cr` : n >= 1_00_000 ? `₹${Math.round(n / 1_000) / 100} L` : `₹${Math.round(n).toLocaleString('en-IN')}`);
 
 /**
  * GET /api/journey: where one client's job stands, from enquiry to paid, with a link to each record. Any record of
- * the job can ask (?lead=, ?deal=, ?project=, ?quotation=, ?visit=, ?invoice=) and gets the same six steps, so the
- * lead, its deal, quotation and project are one click apart in both directions.
+ * the job can ask (?lead=, ?deal=, ?project=, ?quotation=, ?visit=, ?invoice=) and gets the same steps, so the
+ * lead, its quotation and project are one click apart in both directions.
  */
 export async function journeyRoutes(app: FastifyInstance) {
   app.get('/api/journey', async (request) => {
@@ -49,7 +50,7 @@ export async function journeyRoutes(app: FastifyInstance) {
     }
 
     const can = (p: Parameters<typeof ctx.permissions.has>[0]) => ctx.permissions.has(p);
-    const lead = leadId ? await one<{ id: string; number: number }>(sql`select id, number from lead where id = ${leadId} and workspace_id = ${ws}`) : undefined;
+    const lead = leadId ? await one<{ id: string; number: number; status: string }>(sql`select id, number, status from lead where id = ${leadId} and workspace_id = ${ws}`) : undefined;
     const deal = dealId ? await one<{ id: string; number: number; stage: string; kind: string }>(sql`select d.id, d.number, s.name as stage, s.kind from deal d join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId} and d.workspace_id = ${ws}`) : undefined;
     const project = projectId ? await one<{ id: string; number: number; status: string }>(sql`select id, number, status from project where id = ${projectId} and workspace_id = ${ws}`) : undefined;
     const visits = leadId || dealId || projectId
@@ -67,9 +68,9 @@ export async function journeyRoutes(app: FastifyInstance) {
     const doneVisits = visits.filter((v) => v.status === 'completed').length;
 
     const steps: Step[] = [
-      { key: 'enquiry', state: lead ? 'done' : 'todo', ref: lead ? `L-${pad(lead.number)}` : null, to: lead && can('leads.view') ? `/app/leads/${lead.id}` : null },
-      { key: 'visit', state: doneVisits ? 'done' : 'todo', ref: visits.length ? (doneVisits ? `${doneVisits} done` : 'Booked') : null, to: visits.length && can('site_visits.view') ? `/app/site-visits/${(visits.find((v) => v.status !== 'completed') ?? visits[visits.length - 1]!).id}` : null },
-      { key: 'deal', state: deal ? 'done' : 'todo', ref: deal ? `D-${pad(deal.number)} · ${deal.stage}` : null, to: deal && can('deals.view') ? `/app/pipeline/${deal.id}` : null },
+      // The lead and the deal behind it are one step: its number and the stage it is in.
+      { key: 'enquiry', state: lead || deal ? 'done' : 'todo', ref: lead ? [`L-${pad(lead.number)}`, deal ? deal.stage : labelOf(leadOptions.statuses, lead.status)].join(' · ') : deal ? `D-${pad(deal.number)} · ${deal.stage}` : null, to: lead && can('leads.view') ? `/app/leads/${lead.id}` : deal && can('deals.view') ? `/app/pipeline/${deal.id}` : null },
+      { key: 'visit', state: doneVisits ? 'done' : 'todo', ref: visits.length ? (doneVisits ? `${doneVisits} done` : 'Scheduled') : null, to: visits.length && can('site_visits.view') ? `/app/site-visits/${((doneVisits ? visits.filter((v) => v.status === 'completed').at(-1) : visits.find((v) => v.status !== 'completed')) ?? visits.at(-1)!).id}` : null },
       { key: 'quotation', state: quote && quote.status !== 'draft' ? 'done' : 'todo', ref: quote ? `Q-${pad(quote.number)}${quote.version > 1 ? ` v${quote.version}` : ''}${quote.status === 'draft' ? ' · Draft' : ''}` : null, to: quote && can('quotations.view') ? `/app/quotations/${quote.id}` : null },
       { key: 'project', state: project ? 'done' : 'todo', ref: project ? `P-${pad(project.number)}` : null, to: project && can('projects.view') ? `/app/projects/${project.id}` : null },
       { key: 'paid', state: paid ? 'done' : 'todo', ref: money && money.received > 0 ? `${short(money.received)} received` : null, to: project && money ? `/app/projects/${project.id}/money` : null },

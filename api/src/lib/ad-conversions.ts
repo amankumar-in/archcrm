@@ -15,7 +15,8 @@ import { decrypt } from './secrets.js';
  */
 
 const sha = (s: string) => createHash('sha256').update(s.trim().toLowerCase()).digest('hex');
-const statusName = (k: string) => leadStatuses.find((s) => s.key === k)?.label ?? k;
+/** Event names firms have already matched to their funnel in Meta, so they don't follow the words on our screens. */
+const statusName = (k: string) => ({ qualified: 'Qualified', unqualified: 'Unqualified', converted: 'Converted to deal' } as Record<string, string>)[k] ?? leadStatuses.find((s) => s.key === k)?.label ?? k;
 
 type Stage = { leadId: string; leadgenId: string; email: string | null; phone: string | null; event: string; at: Date };
 

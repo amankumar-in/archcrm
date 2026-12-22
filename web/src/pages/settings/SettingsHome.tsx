@@ -1,57 +1,36 @@
-import { Navigate } from 'react-router';
-import { useIsMobile } from '../../shell/use-is-mobile';
-import { ArrowRightIcon } from '../../ui/icons';
 import { Link } from 'react-router';
-import { PageHeader, Panel } from '../../components/common';
+import { PageHeader } from '../../components/common';
 import { labels } from '../../labels';
-import { useSettingsPages } from '../../shell/SettingsLayout';
+import { BackToSettings as Back, useSettingsPages } from '../../shell/SettingsLayout';
+import { useIsMobile } from '../../shell/use-is-mobile';
 
-const s = labels.settings;
-
+/** All of Settings on one page, by what you came to change; each line says what is behind it. */
 export function SettingsHome() {
-  const isMobile = useIsMobile();
-  const about: Record<string, string> = {
-    '/app/settings/firm': 'Name, type of firm and city.',
-    '/app/settings/users': 'Invite people, set their role, teams and manager, and see who reports to whom.',
-    '/app/settings/lead-sources': labels.capture.summary,
-    '/app/settings/lead-assignment': labels.capture.assignmentSummary,
-    '/app/settings/roles': 'What each role can see and do.',
-    '/app/settings/profile': 'Your name, password and theme.',
-  };
-  const groups = useSettingsPages();
-
-  const list = (items: Array<{ to: string; label: string }>) => (
-    <ul className="link-list">
-      {items.map((item) => (
-        <li key={item.to}>
-          <Link to={item.to} className="link-list-item">
-            <span className="link-list-text">
-              <span className="link-list-title">{item.label}</span>
-              {about[item.to] && <span className="link-list-body">{about[item.to]}</span>}
-            </span>
-            <ArrowRightIcon label="" color="currentColor" />
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-
-  // On a computer the settings menu is already on the left: open its first page instead of repeating it as cards (S9).
-  if (!isMobile) return <Navigate to="/app/settings/firm" replace />;
   return (
     <>
-      <PageHeader title={s.title} />
-      <div className="stack">
-        {groups.map((g) => <Panel key={g.title} title={g.title}>{list(g.items.filter((i) => i.show))}</Panel>)}
+      <PageHeader title={labels.settings.title} />
+      <div className="settings-index">
+        {useSettingsPages().map((g) => (
+          <section key={g.title}>
+            <h2 className="card-title">{g.title}</h2>
+            <ul>
+              {g.items.map((i) => (
+                <li key={i.to}>
+                  <Link to={i.to} className="settings-line">
+                    <span className="settings-line-title">{i.label}</span>
+                    <span className="t-detail">{i.about}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </>
   );
 }
 
+/** Beside the page on a computer already; on a phone there is no side list, so it sits above the title. */
 export function BackToSettings() {
-  return (
-    <Link to="/app/settings" className="back-link">
-      {s.title}
-    </Link>
-  );
+  return useIsMobile() ? <Back /> : null;
 }

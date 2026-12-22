@@ -120,6 +120,12 @@
   gap: var(--ds-space-100);
 }
 
+/* In a table, a person's e-mail sits under the name, so every row starts level. */
+.dtable .cell-person .person-opt-text {
+  flex-direction: column;
+  gap: 0;
+}
+
 .surface-flush {
   padding: 0;
 }
@@ -1759,13 +1765,15 @@ button.org-card:hover {
   }
 }
 
+/* What it is on a line of its own, then its sizes side by side. */
 .feature-line {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 7rem));
   align-items: end;
   gap: var(--ds-space-100);
 }
 
-.feature-line > .field {
-  inline-size: 6.5rem;
+.feature-line > .text-select {
+  grid-column: 1 / -1;
+  justify-self: start;
 }

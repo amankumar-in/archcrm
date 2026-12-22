@@ -271,10 +271,10 @@ const toDraft = (x?: Contact, userId?: string): Draft => ({
 export type ContactFieldId = 'name' | 'company' | 'phone' | 'altPhone' | 'email' | 'address' | 'city' | 'gstin' | 'notes';
 
 /** Quick create for a contact in the shared create window, as leads are created. */
-export function ContactCreatePanel({ onClose }: { onClose: () => void }) {
+export function ContactCreatePanel({ onClose, type, title, onCreated }: { onClose: () => void; /** Already answered when the window is opened from somewhere that knows, such as Vendors. */ type?: string; title?: string; /** Where to go with the new contact instead of its page. */ onCreated?: (id: string) => void }) {
   return (
-    <CreatePanel title={c.newTitle} onClose={onClose}>
-      {(round, another) => <ContactForm key={round} onClose={onClose} onAnother={another} />}
+    <CreatePanel title={title ?? c.newTitle} onClose={onClose}>
+      {(round, another) => <ContactForm key={round} type={type} onCreated={onCreated} onClose={onClose} onAnother={another} />}
     </CreatePanel>
   );
 }
@@ -288,13 +288,13 @@ export function ContactEditPanel({ contact, focus, onClose }: { contact: Contact
   );
 }
 
-function ContactForm({ existing, focus = 'name', onClose, onAnother }: { existing?: Contact; focus?: ContactFieldId; onClose: () => void; onAnother?: () => void }) {
+function ContactForm({ existing, focus = 'name', type, onCreated, onClose, onAnother }: { existing?: Contact; focus?: ContactFieldId; type?: string; onCreated?: (id: string) => void; onClose: () => void; onAnother?: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useSession();
   const types = useContactTypes().data?.types ?? [];
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
-  const [d, setD] = useState<Draft>(() => toDraft(existing, user?.id));
+  const [d, setD] = useState<Draft>(() => ({ ...toDraft(existing, user?.id), ...(type ? { type } : {}) }));
   const [custom, setCustom] = useState<Record<string, unknown>>({});
   const [customError, setCustomError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -331,6 +331,7 @@ function ContactForm({ existing, focus = 'name', onClose, onAnother }: { existin
       }
       toast(c.created(res.contact.name), { kind: 'success', actions: another ? [{ label: c.viewContact, run: () => navigate(`/app/contacts/${res.contact.id}`) }] : undefined });
       if (another && onAnother) return onAnother();
+      if (onCreated) return onCreated(res.contact.id);
       navigate(`/app/contacts/${res.contact.id}`);
     } catch (e) {
       setSaving(false);

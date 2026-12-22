@@ -8,7 +8,7 @@ let owner: Client;
 beforeAll(async () => {
   app = await freshApp();
   ({ owner } = await firmWithMember(app, 'accounts'));
-  await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
+  await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH', gstin: '27AAPFU0939F1ZV' });
 });
 afterAll(async () => {
   await app?.close();
@@ -107,5 +107,28 @@ describe('money owed', () => {
     expect(got.statusCode).toBe(201);
     const after = (await call(app, owner, 'GET', '/api/invoices')).json().invoices as Array<{ id: string; status: string; balance: number }>;
     for (const id of [tax, ret]) expect(after.find((i) => i.id === id)).toMatchObject({ status: 'paid', balance: 0 });
+  });
+});
+
+describe('a booking retainer nobody paid', () => {
+  it('is named on the tax invoice for the same quotation until it is voided, and never on the client page', async () => {
+    const q = await quote({ retainerPercent: 50 });
+    await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'accepted' });
+    const all = (await call(app, owner, 'GET', '/api/invoices')).json().invoices as Array<{ id: string; kind: string; status: string; clientName: string }>;
+    const ret = all.find((i) => i.kind === 'retainer' && i.clientName === 'Rhea Kapoor' && i.status === 'issued');
+    expect(ret).toBeTruthy();
+    const inv = (await call(app, owner, 'POST', '/api/invoices', { quotationId: q.id })).json().invoice;
+    const seen = async () => (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json().unpaidRetainers as Array<{ id: string }>;
+    expect((await seen()).map((r) => r.id)).toEqual([ret!.id]);
+    const issued = await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
+    expect(issued.statusCode, issued.body).toBeLessThan(300);
+    const { token } = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/share`, {})).json();
+    const page = await call(app, owner, 'GET', `/api/public/invoices/${token}`);
+    expect(page.statusCode, page.body).toBe(200);
+    const open = page.json();
+    expect(open.unpaidRetainers).toEqual([]);
+    expect(open.projectBilling).toBeNull();
+    expect((await call(app, owner, 'POST', `/api/invoices/${ret!.id}/void`, { reason: 'Billed on a tax invoice' })).statusCode).toBe(200);
+    expect(await seen()).toEqual([]);
   });
 });

@@ -1,11 +1,7 @@
-// Project hub tabs (Procore project home, Buildertrend job): overview, site rooms, visits, quotations,
-// team and activity. The other tabs live in ProjectsPages and ProjectTools.
+// Project hub tabs (Procore project home, Buildertrend job): overview, stages, visits, quotations and activity. The other tabs live in ProjectsPages and ProjectTools.
 import { Card } from '../../ui/Card';
-import { SummaryCard } from '../../components/SummaryCard';
-import { featureLine } from '../visits/RoomFeatures';
-import type { RoomFeature } from '../../lib/visits';
 import Button, { LinkButton } from '../../ui/Button';
-import EmptyState from '@atlaskit/empty-state';
+import { CheckMarkIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
 import { toast } from '../../components/Toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -17,8 +13,8 @@ import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/leads';
-import { isLate, type ProjectDetail, type Stage } from '../../lib/projects';
-import { displayStatus, inr0, inr2, quoteNumber, roomArea, statusAppearance, useNewQuote } from '../../lib/quotations';
+import { costsSoFar, isLate, type ProjectDetail, type Stage } from '../../lib/projects';
+import { displayStatus, inr0, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { type Tools, useProjectTools } from './ProjectTools';
@@ -115,59 +111,108 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
   );
 }
 
-/** The four things asked of a project every day: is it on time, what has come in, what has gone out, what is open. */
-export function ProjectTiles({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
+/** What is still to collect, what fell due and what has been spent: the same three figures on the overview and the Money tab. */
+export function ProjectTiles({ data, tools, base, money = false }: { data: ProjectDetail; tools?: Tools; base: string; money?: boolean }) {
   const pv = labels.projectView;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
-  const openSnags = tools?.punch.filter((x) => x.status !== 'closed').length ?? 0;
-  const openRfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
+  const late = data.stages.filter((s) => isLate(s, data.today));
+  const snags = tools?.punch.filter((x) => x.status !== 'closed') ?? [];
+  const toCheck = snags.filter((x) => x.status === 'ready_for_review').length;
+  const rfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
   const f = data.figures;
-  const contract = f?.contract ?? tools?.changeSummary?.revisedContract ?? data.project.contractValue;
+  const contract = f?.contract ?? data.project.contractValue;
   const received = f?.received ?? data.received ?? 0;
   const balance = contract !== null && contract !== undefined ? contract - received : null;
+  const dueNow = data.milestones.reduce((n, m) => n + (m.isDue && m.due && m.received < m.due ? m.due - m.received : 0), 0);
   return (
     <div className="g4 proj-tiles">
-      <Link to={`${base}/schedule`} className="card tile">
-        <span className="t-detail">{pv.progress}</span>
-        <span className="t-num">{`${data.progress}%`}</span>
-        <span className={data.lateStages > 0 ? 'tile-sub text-danger' : 'tile-sub text-success'}>
-          {data.lateStages > 0 ? pv.lateStages(data.lateStages) : !current ? (data.stages.length ? pv.allDone : pv.nothingLatePlain) : current.plannedEnd ? pv.nothingLate(current.name, formatDate(current.plannedEnd)) : pv.nothingLatePlain}
-        </span>
-      </Link>
+      {!money && (
+        <Link to={`${base}/schedule`} className="card tile">
+          <span className="t-detail">{pv.progress}</span>
+          <span className="t-num">{`${data.progress}%`}</span>
+          {late[0] ? (
+            <span className="tile-sub text-danger">{pv.wasDue(late[0].name, formatDate(late[0].plannedEnd!))}</span>
+          ) : current ? (
+            <span className="tile-sub">{current.plannedEnd ? pv.stageEnds(current.name, formatDate(current.plannedEnd)) : current.name}</span>
+          ) : data.stages.length ? (
+            <span className="tile-sub text-success">{pv.allDone}</span>
+          ) : null}
+        </Link>
+      )}
       {data.canSeeMoney && (
         <Link to={`${base}/money`} className="card tile">
-          <span className="t-detail">{pv.received}</span>
-          <span className="t-num">{inr0(received)}</span>
-          {contract ? <span className="tile-sub">{pv.contract(inr0(contract))}</span> : null}
-          {balance !== null && balance !== 0 && <span className={balance < 0 ? 'tile-sub text-warning' : 'tile-sub'}>{balance < 0 ? pv.overpaid(inr0(-balance)) : pv.toCollect(inr0(balance))}</span>}
+          <span className="t-detail">{balance !== null && balance < 0 ? pv.advanceHeld : pv.toCollect}</span>
+          <span className="t-num">{balance === null ? inr0(received) : inr0(Math.abs(balance))}</span>
+          <span className="tile-sub">{balance === null ? pv.noContract : pv.receivedOf(inr0(received), inr0(contract!))}</span>
+          {dueNow > 0 && <span className="tile-sub text-danger">{pv.dueNow(inr0(dueNow))}</span>}
         </Link>
       )}
       {data.canSeeMoney && f && (
-        <Link to={`${base}/purchase`} className="card tile">
+        <Link to={`${base}/${money ? 'materials' : 'money'}`} className="card tile">
           <span className="t-detail">{pv.spent}</span>
-          <span className="t-num">{inr0(f.purchases)}</span>
-          <span className="tile-sub">{pv.spentSub(f.purchaseOrders)}</span>
+          <span className="t-num">{inr0(costsSoFar(f))}</span>
+          <span className="tile-sub">{pv.spentSub(inr0(f.purchases), f.purchaseOrders)}</span>
         </Link>
       )}
-      <Link to={`${base}/punch`} className="card tile">
-        <span className="t-detail">{pv.openItems}</span>
-        <span className="t-num">{openSnags + openRfis}</span>
-        <span className="tile-sub">{pv.openSub(openSnags, openRfis)}</span>
-      </Link>
+      {!money && (
+        <Link to={`${base}/punch`} className="card tile">
+          <span className="t-detail">{pv.openSnags}</span>
+          <span className="t-num">{snags.length}</span>
+          {toCheck > 0 && <span className="tile-sub text-warning">{pv.toCheck(toCheck)}</span>}
+          {rfis > 0 && <span className="tile-sub">{pv.rfisOpen(rfis)}</span>}
+        </Link>
+      )}
     </div>
   );
 }
 
-export function Overview({ data, tools, base, onStart, onDone, onStage }: { data: ProjectDetail; tools?: Tools; base: string; onStart: (s: Stage) => void; onDone: (s: Stage) => void; onStage: (s: Stage) => void }) {
+/** The job's stages, one row each, on every screen size. Only the stage whose turn it is has a button. */
+export function StageList({ data, stages = data.stages, onEdit, onSet }: { data: ProjectDetail; stages?: Stage[]; onEdit: (s: Stage) => void; onSet: (s: Stage, status: Stage['status']) => void }) {
   const pv = labels.projectView;
   const { can } = useSession();
-  const p = data.project;
+  const edit = can('projects.edit');
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
+  return (
+    <ol className="stage-rows">
+      {stages.map((s) => {
+        const late = isLate(s, data.today);
+        const i = data.stages.indexOf(s);
+        const turn = edit && (s.status === 'in_progress' || (s.status === 'not_started' && (s.id === current?.id || data.stages[i - 1]?.status === 'in_progress')));
+        const planned = s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : s.plannedEnd ? formatDate(s.plannedEnd) : null;
+        const when = s.status === 'done' ? (s.actualEnd ? pv.doneOn(formatDate(s.actualEnd)) : null) : s.status === 'in_progress' && s.actualStart ? [pv.startedOn(formatDate(s.actualStart)), s.plannedEnd ? (late ? null : pv.dueOn(formatDate(s.plannedEnd))) : null].filter(Boolean).join(' · ') : late ? null : planned;
+        return (
+          <li key={s.id} className={`stage-row is-${s.status}${late ? ' is-late' : ''}`}>
+            <span className="stage-dot" aria-hidden="true">{s.status === 'done' && <CheckMarkIcon label="" size="small" />}</span>
+            <span className="stage-main">
+              {edit ? <button type="button" className="lk-plain stage-name" onClick={() => onEdit(s)}>{s.name}</button> : <span className="stage-name">{s.name}</span>}
+              <span className="stage-when">
+                {late && <span className="text-danger">{`${pv.lateSince(formatDate(s.plannedEnd!))}${when ? ' · ' : ''}`}</span>}
+                {when}
+              </span>
+            </span>
+            {turn && (
+              <Button spacing="compact" onClick={() => onSet(s, s.status === 'in_progress' ? 'done' : 'in_progress')}>
+                {s.status === 'in_progress' ? pv.markDone : pv.start}
+              </Button>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectDetail; tools?: Tools; base: string; onSet: (s: Stage, status: Stage['status']) => void; onStage: (s: Stage) => void }) {
+  const pv = labels.projectView;
+  const p = data.project;
   const pendingChanges = tools?.changeOrders.filter((c) => c.status === 'sent').length ?? 0;
   const openSelections = tools?.selections.filter((s) => s.status === 'open').length ?? 0;
   const closeout = useQuery({ queryKey: ['project-closeout', p.id], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
-  const [completing, setCompleting] = useState(false);
   const [params, setParams] = useSearchParams();
+  // What is late, what is being done and what comes next; the Schedule tab has the rest.
+  const open = data.stages.filter((s) => s.status !== 'done');
+  const next = open.filter((s) => s.status === 'not_started' && !isLate(s, data.today)).slice(0, 2);
+  const now = data.stages.filter((s) => s.status !== 'done' && (s.status === 'in_progress' || isLate(s, data.today) || next.includes(s)));
   const referral = () => {
     const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name, closeout?.reviewUrl ?? null);
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
@@ -176,93 +221,30 @@ export function Overview({ data, tools, base, onStart, onDone, onStage }: { data
     <div className="stack">
       {p.status === 'completed' && (
         <SectionMessage appearance="success" title={labels.hub.completedTitle}>
-          <p>{labels.hub.completedBody}</p>
           <div className="quick-actions">
             <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>
             <LinkButton href={`${base}/warranty`}>{labels.warranty.add}</LinkButton>
           </div>
         </SectionMessage>
       )}
-      {(completing || params.get('do') === 'complete') && closeout && (
-        <CompleteDialog
-          projectId={p.id}
-          closeout={closeout}
-          onClose={() => {
-            setCompleting(false);
-            setParams({}, { replace: true });
-          }}
-        />
-      )}
-      {(pendingChanges > 0 || openSelections > 0 || data.lateStages > 0) && (
-        <Panel title={t.needsAttention}>
-          <ul className="tool-list">
-            {data.lateStages > 0 && (
-              <li className="tool-row">
-                <Lozenge appearance="removed">{t.late}</Lozenge>
-                <Link to={`${base}/schedule`} className="tool-main">{labels.projects.late(data.lateStages)}</Link>
-              </li>
-            )}
+      {params.get('do') === 'complete' && closeout && <CompleteDialog projectId={p.id} closeout={closeout} onClose={() => setParams({}, { replace: true })} />}
+      {(pendingChanges > 0 || openSelections > 0) && (
+        <Card title={t.needsAttention}>
+          <ul className="go-list">
             {pendingChanges > 0 && (
-              <li className="tool-row">
-                <Lozenge appearance="inprogress">{t.waiting}</Lozenge>
-                <Link to={`${base}/changes`} className="tool-main">{t.changesWaiting(pendingChanges)}</Link>
-              </li>
+              <li><Link className="go-row" to={`${base}/changes`}><span className="item-main">{t.changesWaiting(pendingChanges)}</span></Link></li>
             )}
             {openSelections > 0 && (
-              <li className="tool-row">
-                <Lozenge appearance="inprogress">{t.waiting}</Lozenge>
-                <Link to={`${base}/selections`} className="tool-main">{t.selectionsOpen(openSelections)}</Link>
-              </li>
+              <li><Link className="go-row" to={`${base}/selections`}><span className="item-main">{t.selectionsOpen(openSelections)}</span></Link></li>
             )}
           </ul>
-        </Panel>
+        </Card>
       )}
-      <Card title={t.schedule} className="proj-schedule" actions={<Link className="lk" to={`${base}/schedule`}>{pv.openTimeline}</Link>}>
-        <table className="ptable">
-          <thead>
-            <tr>
-              <th scope="col">{t.stageCol}</th>
-              <th scope="col" className="wide-only">{t.startCol}</th>
-              <th scope="col" className="wide-only">{t.endCol}</th>
-              <th scope="col" className="sched-dates">{pv.datesCol}</th>
-              <th scope="col">{t.statusCol}</th>
-              <th scope="col" aria-label={labels.projectView.actions} />
-            </tr>
-          </thead>
-          <tbody>
-            {data.stages.map((s) => {
-              const late = isLate(s, data.today);
-              // One button, on the row whose turn it is: the stage in progress can be finished, the next one started.
-              const turn = can('projects.edit') && (s.status === 'in_progress' || (s.status === 'not_started' && s.id === current?.id) || (s.status === 'not_started' && data.stages[data.stages.indexOf(s) - 1]?.status === 'in_progress'));
-              return (
-                <tr key={s.id}>
-                  <th scope="row">
-                    {can('projects.edit') ? (
-                      <button type="button" className="lk-plain" onClick={() => onStage(s)}>{s.name}</button>
-                    ) : (
-                      s.name
-                    )}
-                  </th>
-                  <td className="wide-only">{s.plannedStart ? formatDate(s.plannedStart) : '—'}</td>
-                  <td className="wide-only">{s.plannedEnd ? formatDate(s.plannedEnd) : '—'}</td>
-                  <td className="sched-dates">{s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : '—'}</td>
-                  <td>
-                    <span className={`pill ${s.status === 'done' ? 'pill-done' : late ? 'pill-late' : s.status === 'in_progress' ? 'pill-now' : ''}`}>{late ? labels.projects.lateBadge : (labels.projects.stageStatus[s.status] ?? s.status)}</span>
-                  </td>
-                  <td className="num">
-                    {turn && (
-                      <Button spacing="compact" onClick={() => (s.status === 'in_progress' ? onDone(s) : onStart(s))}>
-                        {s.status === 'in_progress' ? pv.markDone : pv.start}
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </Card>
-      <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
+      {data.stages.length > 0 && (
+        <Card title={t.schedule} actions={<Link className="lk" to={`${base}/schedule`}>{pv.allStages(data.stages.length)}</Link>}>
+          {now.length ? <StageList data={data} stages={now} onEdit={onStage} onSet={onSet} /> : <p className="muted">{pv.allDone}</p>}
+        </Card>
+      )}
     </div>
   );
 }
@@ -277,79 +259,11 @@ interface SiteVisit {
   outcome: string | null;
   assignedName: string | null;
   mediaCount: number;
-  rooms: Array<{ id: string; name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null; notes: string | null; features?: RoomFeature[] }>;
+  rooms: Array<{ id: string }>;
 }
 
 function useSite(projectId: string) {
   return useQuery({ queryKey: ['project-site', projectId], queryFn: () => api<{ visits: SiteVisit[] }>(`/api/projects/${projectId}/site`) });
-}
-
-/** Rooms and sizes measured on the linked visits; the latest measurement of each room wins. */
-export function Site({ data }: { data: ProjectDetail }) {
-  const q = useSite(data.project.id);
-  if (q.isPending) return <Loading />;
-  if (!q.data) return <ErrorNotice error={q.error} />;
-  const seen = new Set<string>();
-  const rooms = q.data.visits.flatMap((v) => v.rooms.map((r) => ({ ...r, visit: v }))).filter((r) => (seen.has(r.name.toLowerCase()) ? false : (seen.add(r.name.toLowerCase()), true)));
-  const total = rooms.reduce((s, r) => s + (roomArea(r) ?? 0), 0);
-  return (
-    <Panel title={t.site} actions={data.project.siteAddress && <span className="muted">{data.project.siteAddress.split('\n')[0]}</span>}>
-      {rooms.length === 0 ? (
-        <EmptyState header={t.noRooms} description={t.noRoomsBody} />
-      ) : (
-        <div className="rate-matrix-wrap">
-          <table className="budget-table">
-            <thead>
-              <tr>
-                <th scope="col">{t.room}</th>
-                <th scope="col" className="num">{t.length}</th>
-                <th scope="col" className="num">{t.width}</th>
-                <th scope="col" className="num">{t.height}</th>
-                <th scope="col" className="num">{t.area}</th>
-                <th scope="col">{t.notes}</th>
-                <th scope="col">{t.measuredOn}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((r) => (
-                <tr key={r.id}>
-                  <th scope="row">{r.name}</th>
-                  <td className="num">{r.lengthFt ? `${r.lengthFt} ft` : '—'}</td>
-                  <td className="num">{r.widthFt ? `${r.widthFt} ft` : '—'}</td>
-                  <td className="num">{r.heightFt ? `${r.heightFt} ft` : '—'}</td>
-                  <td className="num strong">{roomArea(r) ? `${roomArea(r)!.toLocaleString('en-IN')} sq ft` : '—'}</td>
-                  <td>
-                    {r.notes ?? ''}
-                    {(r.features ?? []).length > 0 && (
-                      <ul className="room-feature-list">
-                        {r.features!.map((f) => (
-                          <li key={f.id} className="cell-sub">{featureLine(f)}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </td>
-                  <td>
-                    <Link to={`/app/site-visits/${r.visit.id}`}>{formatDate(r.visit.scheduledAt)}</Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row" colSpan={4}>{t.totalArea}</th>
-                <td className="num strong">
-                  {`${Math.round(total).toLocaleString('en-IN')} sq ft`}
-                  {/* The same area in gaj (9 sq ft), as North Indian clients say it. */}
-                  <span className="cell-sub">{t.inGaj(Math.round(total / 9))}</span>
-                </td>
-                <td colSpan={2} />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-    </Panel>
-  );
 }
 
 export function Visits({ data }: { data: ProjectDetail }) {
@@ -362,7 +276,7 @@ export function Visits({ data }: { data: ProjectDetail }) {
       {q.isPending ? (
         <Loading />
       ) : !q.data?.visits.length ? (
-        <EmptyState header={t.noVisits} description={t.noVisitsBody} />
+        <p className="muted">{t.noVisits}</p>
       ) : (
         <ul className="tool-list">
           {q.data.visits.map((v) => (
@@ -417,14 +331,14 @@ export function Quotes({ data }: { data: ProjectDetail }) {
               {t.tasksFromQuote}
             </Button>
           )}
-          {can('quotations.create') && <Button appearance="primary" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
+          {can('quotations.create') && <Button spacing="compact" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
         </span>
       }
     >
       {q.isPending ? (
         <Loading />
       ) : rows.length === 0 ? (
-        <EmptyState header={labels.quotes.empty} description={t.quotesBody} />
+        <p className="muted">{labels.quotes.empty}</p>
       ) : (
         <ul className="tool-list">
           {rows.map((x) => {
@@ -443,42 +357,6 @@ export function Quotes({ data }: { data: ProjectDetail }) {
           })}
         </ul>
       )}
-    </Panel>
-  );
-}
-
-/** Who works on the job: manager, supervisor, and everyone with tasks or snags on it. */
-export function Team({ data, tools }: { data: ProjectDetail; tools?: Tools }) {
-  const p = data.project;
-  const people = new Map<string, { name: string; roles: Set<string> }>();
-  const add = (id: string | null | undefined, name: string | null | undefined, role: string) => {
-    if (!id || !name) return;
-    const cur = people.get(id) ?? { name, roles: new Set<string>() };
-    cur.roles.add(role);
-    people.set(id, cur);
-  };
-  add(p.managerId, p.managerName, t.roleManager);
-  add(p.supervisorId, p.supervisorName, t.roleSupervisor);
-  for (const x of tools?.punch ?? []) add(x.assigneeId, x.assigneeName, t.roleSnags);
-  for (const x of tools?.rfis ?? []) add(x.assigneeId, x.assigneeName, t.roleRfis);
-  return (
-    <Panel title={t.team} actions={<LinkButton spacing="compact" href={`/app/projects/${p.id}/edit`}>{labels.common.edit}</LinkButton>}>
-      <ul className="tool-list">
-        <li className="tool-row">
-          <span className="tool-main">
-            <span className="strong">{p.clientName}</span>
-            <span className="muted">{[t.roleClient, p.clientPhone].filter(Boolean).join(' · ')}</span>
-          </span>
-        </li>
-        {[...people.entries()].map(([id, x]) => (
-          <li key={id} className="tool-row">
-            <span className="tool-main">
-              <span className="strong">{x.name}</span>
-              <span className="muted">{[...x.roles].join(', ')}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
     </Panel>
   );
 }
@@ -504,11 +382,13 @@ export function Activity({ data, tools }: { data: ProjectDetail; tools?: Tools }
       {events.length === 0 ? (
         <p className="muted">{t.noActivity}</p>
       ) : (
-        <ol className="quote-history">
+        <ol className="tool-list">
           {events.slice(0, 100).map((e, i) => (
-            <li key={`${e.at}-${i}`} className="quote-history-item">
-              <span className="quote-history-label">{e.text}</span>
-              <span className="quote-history-when">{[formatDate(e.at), e.who].filter(Boolean).join(' · ')}</span>
+            <li key={`${e.at}-${i}`} className="tool-row">
+              <span className="tool-main">
+                <span>{e.text}</span>
+                <span className="muted">{[formatDate(e.at), e.who].filter(Boolean).join(' · ')}</span>
+              </span>
             </li>
           ))}
         </ol>

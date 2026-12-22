@@ -846,37 +846,81 @@ details.linked-line > summary {
   vertical-align: middle;
 }
 
-/* Stages of a job. On a phone eight names do not fit, so the bars stay and one line names the stage you are on. */
-.stage-strip-now,
-.ptable .sched-dates {
-  display: none;
+/* Stages of a job: one row each, on every screen size. */
+.stage-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2.75rem;
+  padding-block: var(--ds-space-075);
+}
+
+.stage-row + .stage-row {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.stage-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  inline-size: var(--ds-space-200);
+  block-size: var(--ds-space-200);
+  border: var(--ds-border-width-selected) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-full);
+}
+
+.stage-row.is-done > .stage-dot {
+  border-color: transparent;
+  color: var(--ds-icon-success);
+}
+
+.stage-row.is-in_progress > .stage-dot {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected-bold);
+}
+
+.stage-row.is-late > .stage-dot {
+  border-color: var(--ds-border-danger);
+  background-color: var(--ds-background-danger-bold);
+}
+
+.stage-main {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+.stage-name {
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.stage-when {
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
 }
 
 @media (width < 48rem) {
-  .stage-strip .jstep > span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  .stage-main {
+    flex-direction: column;
+    align-items: flex-start;
   }
 
-  .stage-strip .jstep {
-    min-block-size: var(--ds-space-300);
-  }
-
-  .stage-strip-now {
-    display: block;
-    margin: 0;
-    font: var(--app-font-detail);
-    font-weight: var(--ds-font-weight-semibold);
-  }
-
-  .ptable .sched-dates {
-    display: table-cell;
-    color: var(--ds-text-subtle);
-    font: var(--app-font-detail);
+  /* Four figures in two rows, not a screen of their own. */
+  .proj-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ds-space-100);
   }
 
   .proj-schedule .ptable .wide-only {
@@ -886,6 +930,10 @@ details.linked-line > summary {
   .proj-schedule .ptable .pill {
     white-space: nowrap;
   }
+}
+
+.proj-tab > .rec-card + .rec-card {
+  margin-block-start: 0;
 }
 
 /* ---------- Purchase order ---------- */

@@ -62,7 +62,7 @@ const median = (xs: number[]) => {
 
 /** Leads created in the period, and how far each got. */
 async function leadCohort(q: Q) {
-  return rows<{ source: string; total: number; contacted: number; visited: number; deals: number; booked: number; booked_value: number }>(sql`
+  return rows<{ source: string; total: number; contacted: number; visited: number; quoted: number; booked: number; booked_value: number }>(sql`
     with l as (
       select id, source, status from lead
       where workspace_id = ${q.ws} and archived_at is null and ${inRange(sql`created_at`, q)} ${ownerIs(sql`owner_id`, q)}
@@ -70,7 +70,8 @@ async function leadCohort(q: Q) {
       select l.id, l.source,
         (l.status <> 'new' or exists (select 1 from lead_activity a where a.lead_id = l.id and a.type in ('call', 'note'))) as contacted,
         exists (select 1 from site_visit v where v.lead_id = l.id and v.status <> 'cancelled') as visited,
-        exists (select 1 from deal d where d.lead_id = l.id) as dealt,
+        exists (select 1 from deal d where d.lead_id = l.id and d.archived_at is null) as dealt,
+        exists (select 1 from quotation q left join deal qd on qd.id = q.deal_id where coalesce(q.lead_id, qd.lead_id) = l.id and q.status <> 'draft') as quoted,
         (select sum(d.value) from deal d join pipeline_stage s on s.id = d.stage_id where d.lead_id = l.id and s.kind = 'won') as won_value,
         exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.lead_id = l.id and s.kind = 'won') as booked
       from l
@@ -78,9 +79,9 @@ async function leadCohort(q: Q) {
     -- Each step counts leads that reached it or any later step, so the funnel only narrows.
     select source,
       count(*)::int as total,
-      count(*) filter (where contacted or visited or dealt or booked)::int as contacted,
-      count(*) filter (where visited or dealt or booked)::int as visited,
-      count(*) filter (where dealt or booked)::int as deals,
+      count(*) filter (where contacted or visited or dealt or quoted or booked)::int as contacted,
+      count(*) filter (where visited or dealt or quoted or booked)::int as visited,
+      count(*) filter (where quoted or booked)::int as quoted,
       count(*) filter (where booked)::int as booked,
       coalesce(sum(won_value), 0)::bigint as booked_value
     from f group by source`);
@@ -88,8 +89,8 @@ async function leadCohort(q: Q) {
 
 function sumCohort(list: Awaited<ReturnType<typeof leadCohort>>) {
   return list.reduce(
-    (a, r) => ({ total: a.total + n(r.total), contacted: a.contacted + n(r.contacted), visited: a.visited + n(r.visited), deals: a.deals + n(r.deals), booked: a.booked + n(r.booked), value: a.value + n(r.booked_value) }),
-    { total: 0, contacted: 0, visited: 0, deals: 0, booked: 0, value: 0 },
+    (a, r) => ({ total: a.total + n(r.total), contacted: a.contacted + n(r.contacted), visited: a.visited + n(r.visited), quoted: a.quoted + n(r.quoted), booked: a.booked + n(r.booked), value: a.value + n(r.booked_value) }),
+    { total: 0, contacted: 0, visited: 0, quoted: 0, booked: 0, value: 0 },
   );
 }
 
@@ -99,7 +100,7 @@ async function funnel(q: Q, p: Q): Promise<Report> {
     ['leads', cur.total],
     ['contacted', cur.contacted],
     ['visited', cur.visited],
-    ['deals', cur.deals],
+    ['quoted', cur.quoted],
     ['booked', cur.booked],
   ] as const;
   return {
@@ -138,7 +139,7 @@ async function sources(q: Q, p: Q): Promise<Report> {
       { key: 'source', format: 'text' },
       { key: 'leads', format: 'number' },
       { key: 'visited', format: 'number' },
-      { key: 'deals', format: 'number' },
+      { key: 'quoted', format: 'number' },
       { key: 'booked', format: 'number' },
       { key: 'bookRate', format: 'pct' },
       { key: 'bookedValue', format: 'inr' },
@@ -149,7 +150,7 @@ async function sources(q: Q, p: Q): Promise<Report> {
       source: labelOf(leadOptions.sources, r.source) + (best && best.source === r.source ? ' ★' : ''),
       leads: n(r.total),
       visited: n(r.visited),
-      deals: n(r.deals),
+      quoted: n(r.quoted),
       booked: n(r.booked),
       bookRate: pct(n(r.booked), n(r.total)),
       bookedValue: n(r.booked_value),
@@ -159,12 +160,11 @@ async function sources(q: Q, p: Q): Promise<Report> {
 }
 
 async function teamRows(q: Q) {
-  return rows<{ id: string; name: string; email: string; leads: number; calls: number; visits: number; deals: number; booked: number; booked_value: number; tasks_done: number; tasks_overdue: number }>(sql`
+  return rows<{ id: string; name: string; email: string; leads: number; calls: number; visits: number; booked: number; booked_value: number; tasks_done: number; tasks_overdue: number }>(sql`
     select u.id, u.name, u.email,
       (select count(*) from lead l where l.workspace_id = ${q.ws} and l.archived_at is null and l.owner_id = u.id and ${inRange(sql`l.created_at`, q)})::int as leads,
       (select count(*) from lead_activity a where a.workspace_id = ${q.ws} and a.created_by = u.id and a.type = 'call' and ${inRange(sql`a.created_at`, q)})::int as calls,
       (select count(*) from site_visit v where v.workspace_id = ${q.ws} and v.assigned_to = u.id and v.status = 'completed' and ${inRange(sql`v.scheduled_at`, q)})::int as visits,
-      (select count(*) from deal d where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and ${inRange(sql`d.created_at`, q)})::int as deals,
       (select count(*) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::int as booked,
       (select coalesce(sum(d.value), 0) from deal d join pipeline_stage s on s.id = d.stage_id where d.workspace_id = ${q.ws} and d.archived_at is null and d.owner_id = u.id and s.kind = 'won' and ${inRange(sql`d.closed_at`, q)})::bigint as booked_value,
       (select count(*) from task t where t.workspace_id = ${q.ws} and t.assigned_to = u.id and t.status = 'done' and ${inRange(sql`t.completed_at`, q)})::int as tasks_done,
@@ -191,13 +191,12 @@ async function team(q: Q, p: Q): Promise<Report> {
       { key: 'leads', format: 'number' },
       { key: 'calls', format: 'number' },
       { key: 'visitsDone', format: 'number' },
-      { key: 'deals', format: 'number' },
       { key: 'booked', format: 'number' },
       { key: 'bookedValue', format: 'inr' },
       { key: 'tasksDone', format: 'number' },
       { key: 'tasksOverdue', format: 'number' },
     ],
-    rows: sorted.map((r) => ({ _link: `/app/leads?status=all&owner=${r.id}`, person: sorted.filter((x) => x.name === r.name).length > 1 ? `${r.name} (${r.email})` : r.name, leads: n(r.leads), calls: n(r.calls), visitsDone: n(r.visits), deals: n(r.deals), booked: n(r.booked), bookedValue: n(r.booked_value), tasksDone: n(r.tasks_done), tasksOverdue: n(r.tasks_overdue) })),
+    rows: sorted.map((r) => ({ _link: `/app/leads?status=all&owner=${r.id}`, person: sorted.filter((x) => x.name === r.name).length > 1 ? `${r.name} (${r.email})` : r.name, leads: n(r.leads), calls: n(r.calls), visitsDone: n(r.visits), booked: n(r.booked), bookedValue: n(r.booked_value), tasksDone: n(r.tasks_done), tasksOverdue: n(r.tasks_overdue) })),
   };
 }
 
@@ -502,8 +501,8 @@ async function forecast(q: Q): Promise<Report> {
       { key: 'commit', format: 'inr' },
     ],
     rows: [
-      ...dated.map((r) => ({ _link: '/app/pipeline?view=list', month: monthName(r.month!), deals: n(r.deals), openValue: Math.round(n(r.value)), weighted: Math.round(n(r.weighted)), commit: Math.round(n(r.commit)) })),
-      ...(undated ? [{ _link: '/app/pipeline?view=list', month: 'No close date', deals: n(undated.deals), openValue: Math.round(n(undated.value)), weighted: Math.round(n(undated.weighted)), commit: Math.round(n(undated.commit)) }] : []),
+      ...dated.map((r) => ({ _link: '/app/leads', month: monthName(r.month!), deals: n(r.deals), openValue: Math.round(n(r.value)), weighted: Math.round(n(r.weighted)), commit: Math.round(n(r.commit)) })),
+      ...(undated ? [{ _link: '/app/leads', month: 'No close date', deals: n(undated.deals), openValue: Math.round(n(undated.value)), weighted: Math.round(n(undated.weighted)), commit: Math.round(n(undated.commit)) }] : []),
     ],
   };
 }

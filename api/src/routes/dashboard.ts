@@ -62,6 +62,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const startCur = sql`(date_trunc(${unit}, ${ist}) at time zone 'Asia/Kolkata')`;
     const startPrev = sql`((date_trunc(${unit}, ${ist}) - ${back}) at time zone 'Asia/Kolkata')`;
     const prevSameAt = sql`(${sqlNow()} - ${back})`;
+    // Added on the IST calendar: a month added to the UTC instant of an IST midnight drops the month's last day.
+    const endCur = sql`((date_trunc(${unit}, ${ist}) + ${back}) at time zone 'Asia/Kolkata')`;
     const out: Record<string, unknown> = { range };
 
     // Weekly sparkline: counts for the last 8 weeks (IST), oldest first.
@@ -105,7 +107,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (can('site_visits.view')) {
       const mine = among(ctx, siteVisit.assignedTo, siteVisit.createdBy);
       const base = and(eq(siteVisit.workspaceId, ws), mine, sql`${siteVisit.status} <> 'cancelled'`);
-      const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, sql`${startCur} + ${back}`)));
+      const [cur] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startCur), lt(siteVisit.scheduledAt, endCur)));
       const [prev] = await db.select({ n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, startPrev), lt(siteVisit.scheduledAt, startCur)));
       const spark = await db.select({ w: wk(siteVisit.scheduledAt), n: count() }).from(siteVisit).where(and(base, gte(siteVisit.scheduledAt, since8))).groupBy(wk(siteVisit.scheduledAt));
       out.visits = { count: cur?.n ?? 0, prev: prev?.n ?? 0, spark: weeks(spark) };

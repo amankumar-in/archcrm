@@ -286,7 +286,8 @@ export async function contactRoutes(app: FastifyInstance) {
     const [leads, referred, deals] = await Promise.all([
       db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(and(eq(lead.contactId, row.id), isNull(lead.archivedAt))).orderBy(desc(lead.createdAt)),
       db.select({ id: lead.id, number: lead.number, name: lead.name, status: lead.status, createdAt: lead.createdAt }).from(lead).where(and(eq(lead.referredById, row.id), isNull(lead.archivedAt))).orderBy(desc(lead.createdAt)),
-      db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt, stage: sql<string>`(select name from pipeline_stage where id = ${deal.stageId})`, kind: sql<string>`(select kind from pipeline_stage where id = ${deal.stageId})` }).from(deal).where(eq(deal.contactId, row.id)).orderBy(desc(deal.createdAt)),
+      // Set aside or archived, a deal is not where the lead stands.
+      db.select({ id: deal.id, leadId: deal.leadId, number: deal.number, name: deal.name, value: deal.value, stageId: deal.stageId, closedAt: deal.closedAt, stage: sql<string>`(select name from pipeline_stage where id = ${deal.stageId})`, kind: sql<string>`(select kind from pipeline_stage where id = ${deal.stageId})` }).from(deal).where(and(eq(deal.contactId, row.id), isNull(deal.archivedAt))).orderBy(desc(deal.createdAt)),
     ]);
     // Everything this person has touched, as HubSpot shows associations: leads, deals, projects, visits, quotes, money, POs, files.
     const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;

@@ -136,7 +136,7 @@ async function checkLinks(ctx: WorkspaceContext, body: { leadId?: string | null;
   let leadId = body.leadId ?? null;
   if (body.dealId) {
     const [d] = await db.select({ id: deal.id, leadId: deal.leadId }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
-    if (!d) throw badRequest('That deal does not exist.');
+    if (!d) throw badRequest('That lead does not exist.');
     leadId = leadId ?? d.leadId;
   }
   if (leadId) {

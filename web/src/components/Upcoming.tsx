@@ -18,16 +18,16 @@ const FEW = 5;
 const isLate = (i: CalendarItem, now: number) => i.kind === 'visit' && i.status === 'scheduled' && new Date(i.end).getTime() < now;
 
 /**
- * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal or contact.
+ * What is planned with this client: site visits, meetings and open tasks, in one card, on a lead, deal, contact or project.
  * Meetings and tasks are added from here, over the page, and site visits from the booking window.
  */
-export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, onVisit, planned }: { /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
+export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, onAdding, onVisit, planned }: { /** Something else on this page is planned (a follow-up), so "nothing scheduled" would be untrue. */ planned?: boolean; /** Opens the booking window; without it, visits are not booked from here. */ onVisit?: () => void; leadId?: string; dealId?: string; /** A project's card; `contactId` is then only the client to invite. */ projectId?: string; contactId?: string; name: string; adding: boolean; onAdding: (on: boolean) => void }) {
   const { can } = useSession();
   const [meeting, setMeeting] = useState<'new' | string | null>(null);
   const [all, setAll] = useState(false);
   const purposes = useVisitOptions().data?.purposes ?? [];
   const from = addDays(new Date(), 0);
-  const key = leadId ? `leadId=${leadId}` : dealId ? `dealId=${dealId}` : `contactId=${contactId}`;
+  const key = projectId ? `projectId=${projectId}` : leadId ? `leadId=${leadId}` : dealId ? `dealId=${dealId}` : `contactId=${contactId}`;
   const plan = useQuery({
     queryKey: ['calendar', 'upcoming', key],
     enabled: can('calendar.view'),
@@ -50,7 +50,7 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, on
         {can('calendar.create') && <Button spacing="compact" iconBefore={AddIcon} aria-label={t.scheduleMeeting} onClick={() => setMeeting('new')}>{t.meeting}</Button>}
         {can('tasks.create') && !adding && <Button spacing="compact" iconBefore={AddIcon} aria-label={labels.tasks.add} onClick={() => onAdding(true)}>{t.task}</Button>}
       </div>
-      {adding && <QuickAddTask leadId={leadId} dealId={dealId} contactId={contactId} onDone={() => onAdding(false)} onCancel={() => onAdding(false)} />}
+      {adding && <QuickAddTask leadId={leadId} dealId={dealId} projectId={projectId} contactId={projectId ? undefined : contactId} onDone={() => onAdding(false)} onCancel={() => onAdding(false)} />}
       {items.length > 0 && (
         <ul className="go-list">
           {(all ? items : items.slice(0, FEW)).map((i) => {
@@ -73,13 +73,13 @@ export function Upcoming({ leadId, dealId, contactId, name, adding, onAdding, on
           })}
         </ul>
       )}
-      {open.length > 0 && <TaskList tasks={all ? open : open.slice(0, Math.max(2, FEW - items.length))} showLinks={Boolean(contactId)} />}
+      {open.length > 0 && <TaskList tasks={all ? open : open.slice(0, Math.max(2, FEW - items.length))} showLinks={Boolean(contactId) && !projectId} />}
       {!all && items.length + open.length > FEW + 1 && <div><Button spacing="compact" onClick={() => setAll(true)}>{labels.contactRecord.showAll(items.length + open.length)}</Button></div>}
       {!plan.isPending && !tasks.isPending && !items.length && !open.length && !adding && !planned && <p className="muted">{t.none}</p>}
       {meeting && (
         <EventModal
           eventId={meeting === 'new' ? undefined : meeting}
-          defaults={meeting === 'new' ? { leadId, dealId, clientLabel: leadId || dealId ? name : undefined, title: t.meetingWith(name), guests: contactId ? [{ id: contactId, name }] : undefined } : undefined}
+          defaults={meeting === 'new' ? { leadId, dealId, projectId, clientLabel: leadId || dealId || projectId ? name : undefined, title: t.meetingWith(name), guests: contactId ? [{ id: contactId, name }] : undefined } : undefined}
           onClose={() => {
             setMeeting(null);
             void plan.refetch();

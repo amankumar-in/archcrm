@@ -43,12 +43,12 @@ const names: Record<string, string> = {
 };
 const kpiNames: Record<string, string> = {
   leads: 'Leads', visitRate: 'Got a site visit', bookRate: 'Booked', bookedValue: 'Booked value', sourcesUsed: 'Sources', calls: 'Calls logged',
-  visitsDone: 'Visits done', booked: 'Deals booked', medianResponse: 'Typical first response', withinHour: 'Answered within 1 hour',
+  visitsDone: 'Visits done', booked: 'Booked', medianResponse: 'Typical first response', withinHour: 'Answered within 1 hour',
   notContacted: 'Not contacted yet', winRate: 'Win rate', avgDeal: 'Average booking', daysToBook: 'Typical days to book', visitsScheduled: 'Visits planned',
   completionRate: 'Visits done (of past)', noShows: 'No-shows', received: 'Received', outstanding: 'Due by schedule', over60: 'Due by schedule, over 60 days',
   projectsOwing: 'Projects owing', creditDue: 'Credit or refund due to clients', contractValue: 'Contract value', contractBeforeGst: 'Contract value before GST',
   purchases: 'Purchases before GST', materialMargin: 'Margin after costs', marginPct: 'Margin %', costs: 'Costs before GST', weighted: 'Weighted forecast',
-  commit: 'Commit', openValue: 'Open pipeline', noCloseDate: 'Open deals without a close date', spend: 'Spend', costPerLead: 'Cost per lead',
+  commit: 'Commit', openValue: 'Open pipeline', noCloseDate: 'Open leads without a booking date', spend: 'Spend', costPerLead: 'Cost per lead',
   returnOnSpend: 'Booked value per ₹1 spent',
 };
 const fmt = (v: number | null, f: string) => {

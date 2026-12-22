@@ -7,7 +7,7 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@a
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { DataTable } from '../../components/DataTable';
 import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import Lozenge from '../../components/Lozenge';
@@ -22,7 +22,8 @@ import { inr2 } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { PurchaseTabs } from './BillPages';
+import { PhoneRows, PurchaseHead } from './parts';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { num, ProjectSelect } from './pickers';
 
 const t = labels.stock;
@@ -68,20 +69,19 @@ export function StockPage() {
       navigate(`/app/purchase/${res.order.id}`);
     });
   const canMove = can('purchase.edit') && place && !place.closedAt;
+  const isMobile = useIsMobile();
+  const picker = all.length > 1 && place ? <ViewPicker label={t.title} views={all.map((l) => ({ key: l.id, label: l.closedAt ? `${l.name} (${t.closed})` : l.name }))} active={place.id} onChange={(k) => setParams({ place: k })} /> : undefined;
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]}
-        title={t.title}
-        description={t.intro}
+      <PurchaseHead
+        area="stock"
         actions={
           <>
-            {canMove && <Button appearance="primary" onClick={() => setMoving({ row: null, kind: q.data?.stock.length ? 'transfer_out' : 'opening' })}>{t.move}</Button>}
             {office && <Button onClick={() => setEditing('new')}>{t.add}</Button>}
+            {canMove && <Button appearance="primary" onClick={() => setMoving({ row: null, kind: q.data?.stock.length ? 'transfer_out' : 'opening' })}>{t.move}</Button>}
           </>
         }
       />
-      <PurchaseTabs active="stock" />
       <ErrorNotice error={error ?? list.error ?? q.error} />
       {list.isPending ? (
         <Loading />
@@ -137,6 +137,22 @@ export function StockPage() {
             <Loading />
           ) : (
             <div className="list-panel">
+              {isMobile ? (
+                <>
+                {picker && <div className="toolbar">{picker}</div>}
+                {!q.data?.stock.length && <EmptyState header={t.empty} description={t.emptyBody} />}
+                <PhoneRows
+                  rows={(q.data?.stock ?? []).map((row) => ({
+                    key: `${row.material}|${row.unit}`,
+                    onClick: () => canMove && setMoving({ row, kind: 'transfer_out' }),
+                    title: row.material,
+                    meta: [row.minimum === null ? null : `${t.minimum} ${row.minimum}`, office && row.value !== null ? inr2(row.value) : null],
+                    amount: `${row.inStock} ${unitLabel(row.unit)}`,
+                    tag: row.low ? <Lozenge appearance="moved">{t.low}</Lozenge> : null,
+                  }))}
+                />
+                </>
+              ) : (
               <DataTable
                 id="warehouse-stock"
                 noun={t.count}
@@ -145,16 +161,17 @@ export function StockPage() {
                 onRowClick={canMove ? (s) => setMoving({ row: s, kind: 'transfer_out' }) : undefined}
                 exportName={`stock-${place.name}`}
                 empty={<EmptyState header={t.empty} description={t.emptyBody} />}
-                toolbar={all.length > 1 ? <ViewPicker label={t.title} views={all.map((l) => ({ key: l.id, label: l.closedAt ? `${l.name} (${t.closed})` : l.name }))} active={place.id} onChange={(k) => setParams({ place: k })} /> : undefined}
+                toolbar={picker}
                 columns={[
                   { key: 'material', label: labels.siteOps.colMaterial, fixed: true, value: (s) => s.material, render: (s) => <span className="title-with-tag"><span className="strong">{s.material}</span>{s.low && <Lozenge appearance="moved">{t.low}</Lozenge>}</span> },
                   { key: 'inStock', label: t.inStock, align: 'end', value: (s) => s.inStock, filter: 'number', render: (s) => <span className="strong">{`${s.inStock} ${unitLabel(s.unit)}`}</span> },
-                  { key: 'minimum', label: t.minimum, align: 'end', value: (s) => s.minimum, filter: 'number', render: (s) => (office ? <Button spacing="compact" appearance="subtle" onClick={(e) => { e.stopPropagation(); setMinimum(s); }} aria-label={t.setMinimum(s.material)}>{s.minimum === null ? t.set : String(s.minimum)}</Button> : (s.minimum ?? '—')) },
+                  { key: 'minimum', label: t.minimum, align: 'end', value: (s) => s.minimum, filter: 'number', render: (s) => (office ? <Button spacing="compact" appearance="subtle" onClick={(e) => { e.stopPropagation(); setMinimum(s); }} aria-label={t.setMinimum(s.material)}>{s.minimum === null ? t.set : String(s.minimum)}</Button> : (s.minimum ?? '')) },
                   { secondary: true, key: 'in', label: t.cameIn, align: 'end', value: (s) => s.received + s.movedIn, filter: 'number', render: (s) => s.received + s.movedIn },
                   { secondary: true, key: 'out', label: t.wentOut, align: 'end', value: (s) => s.used + s.movedOut, filter: 'number', render: (s) => s.used + s.movedOut },
-                  ...(office ? [{ key: 'rate', label: t.lastRate, align: 'end' as const, value: (s: WarehouseRow) => s.rate, filter: 'number' as const, render: (s: WarehouseRow) => (s.rate === null ? '—' : inr2(s.rate)) }, { key: 'value', label: t.value, align: 'end' as const, value: (s: WarehouseRow) => s.value, filter: 'number' as const, render: (s: WarehouseRow) => (s.value === null ? '—' : inr2(s.value)) }] : []),
+                  ...(office ? [{ key: 'rate', label: t.lastRate, align: 'end' as const, value: (s: WarehouseRow) => s.rate, filter: 'number' as const, render: (s: WarehouseRow) => (s.rate === null ? '' : inr2(s.rate)) }, { key: 'value', label: t.value, align: 'end' as const, value: (s: WarehouseRow) => s.value, filter: 'number' as const, render: (s: WarehouseRow) => (s.value === null ? '' : inr2(s.value)) }] : []),
                 ]}
               />
+              )}
             </div>
           )}
           {(q.data?.moves ?? []).length > 0 && (

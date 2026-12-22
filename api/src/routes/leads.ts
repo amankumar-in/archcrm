@@ -23,6 +23,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { canSeeRecord, peopleFor, recordScope } from '../lib/record-access.js';
+import { convertLead, plainMove, setDealAside } from './deals.js';
 import { budgetBands, labelOf, leadOptionKeys, leadOptions, leadStatuses } from '../modules/lead-options.js';
 
 const k = leadOptionKeys;
@@ -104,7 +105,7 @@ const createBody = z
   })
   .refine((v) => v.status !== 'unqualified' || v.unqualifiedReason, {
     path: ['unqualifiedReason'],
-    message: 'Choose why the lead is unqualified.',
+    message: 'Choose why the lead was lost.',
   })
   .refine((v) => v.phone || v.email, { path: ['phone'], message: NO_WAY_TO_REACH });
 const updateBody = z.object(leadFields).partial();
@@ -212,6 +213,16 @@ export async function loadLead(ctx: WorkspaceContext, id: string) {
     .where(and(eq(lead.id, parsed.data), eq(lead.workspaceId, ctx.workspace.id)));
   if (!row || !canSeeRecord(ctx, row)) throw notFound('Lead');
   return row;
+}
+
+/**
+ * Archives leads with the open deal each one is in, at the same moment, so restoring one brings both back. A booked or
+ * lost deal stays: it is in the reports, and a booking has its project.
+ */
+async function archiveLeads(ctx: WorkspaceContext, ids: string[]) {
+  const at = now();
+  await db.update(lead).set({ archivedAt: at, archivedBy: ctx.user.id }).where(inArray(lead.id, ids));
+  await db.update(deal).set({ archivedAt: at }).where(and(inArray(deal.leadId, ids), isNull(deal.archivedAt), isNull(deal.closedAt)));
 }
 
 /** "L-0012 Rohan Mehta" for notifications. */
@@ -353,7 +364,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const ids = allowed.map((r) => r.id);
     if (body.action === 'delete') {
       // Archived, never deleted: the person stays in Contacts with their history (spec step 8).
-      await db.update(lead).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(inArray(lead.id, ids));
+      await archiveLeads(ctx, ids);
       return { updated: ids.length };
     }
     let set: Partial<typeof lead.$inferInsert> = {};
@@ -367,7 +378,7 @@ export async function leadRoutes(app: FastifyInstance) {
       set = { branchId: b.id };
       note = `Branch set to ${b.name} (bulk)`;
     } else if (body.action === 'status') {
-      const v = z.enum(k.status).refine((x) => x !== 'unqualified' && x !== 'converted', 'Use the lead page to mark a lead unqualified or converted.').parse(body.value);
+      const v = z.enum(k.status).refine((x) => x !== 'unqualified' && x !== 'converted', 'Use the lead page to mark a lead lost or booked.').parse(body.value);
       set = { status: v };
       note = `Status set to ${leadOptions.statuses.find((x) => x.key === v)?.label ?? v} (bulk)`;
     } else if (body.action === 'priority') {
@@ -377,8 +388,11 @@ export async function leadRoutes(app: FastifyInstance) {
       set = { nextFollowUpAt: body.value ? new Date(z.iso.datetime({ offset: true }).parse(body.value)) : null };
       note = 'Follow-up changed (bulk)';
     }
+    if (body.action === 'status' && allowed.some((x) => x.status === 'converted')) throw badRequest('Some of these are already in the pipeline. Change their stage instead.');
     for (const x of allowed) await assertRules(ctx.workspace.id, 'lead', x, set, x.name);
     await db.update(lead).set(set).where(inArray(lead.id, ids));
+    // One lead, one owner and branch, whichever of its records is asked.
+    if (body.action === 'owner' || body.action === 'branch') await db.update(deal).set(body.action === 'owner' ? { ownerId: set.ownerId } : { branchId: set.branchId }).where(inArray(deal.leadId, ids));
     if (body.action === 'owner' && body.value) {
       for (const x of allowed) await notify([body.value], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(x), link: `/app/leads/${x.id}` });
     }
@@ -557,23 +571,24 @@ export async function leadRoutes(app: FastifyInstance) {
       db.execute(sql`select m.id, m.visit_id as "visitId", m.caption, m.created_at as "createdAt" from site_media m join site_visit v on v.id = m.visit_id
         where v.lead_id = ${row.id} and m.kind in ('photo', 'pano') order by m.created_at desc limit 24`),
       db.execute(sql`select count(*)::int as n from site_media m join site_visit v on v.id = m.visit_id where v.lead_id = ${row.id} and m.kind in ('photo', 'pano')`),
+      db.execute(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt", created_at as "createdAt" from quotation where workspace_id = ${ctx.workspace.id} and (lead_id = ${row.id} or deal_id = ${dealId}) order by created_at desc`),
+      db.execute(sql`select (select count(*)::int from task where (lead_id = ${row.id} or deal_id = ${dealId}) and status = 'open') as tasks,
+        (select count(*)::int from document where lead_id = ${row.id} or deal_id = ${dealId}) as documents`),
       dealId
-        ? db.execute(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt", created_at as "createdAt" from quotation where deal_id = ${dealId} order by created_at desc`)
-        : Promise.resolve({ rows: [] }),
-      db.execute(sql`select (select count(*)::int from task where lead_id = ${row.id} and status = 'open') as tasks,
-        (select count(*)::int from document where lead_id = ${row.id}) as documents`),
-      dealId
-        ? db.execute(sql`select d.value::float as value, s.name as "stageName" from deal d left join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId}`)
+        ? db.execute(sql`select d.value::float as value, s.name as "stageName", s.kind, d.pipeline_id as "pipelineId" from deal d left join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId}`)
         : Promise.resolve({ rows: [] }),
       row.ownerId ? db.select({ image: user.image }).from(user).where(eq(user.id, row.ownerId)) : Promise.resolve([]),
     ]);
     const rowsOf = (r: unknown) => ((r as { rows?: unknown[] }).rows ?? (r as unknown[])) as Array<Record<string, unknown>>;
+    // Set aside, the deal is out of sight until the lead moves forward again; without "See deals" its money is not sent.
+    const { value, ...stageInfo } = (rowsOf(dealInfo)[0] ?? {}) as { value?: number | null; stageName?: string };
+    for (const a of activities) a.body = plainMove(a.body, stageInfo.stageName);
     return {
       lead: { ...row, ownerName: owner[0]?.name ?? null, ownerImage: ownerImage[0]?.image ?? null },
       following: row.watchers.includes(ctx.user.id),
       activities,
       duplicates,
-      deal: linkedDeal[0] ? { ...linkedDeal[0], ...(rowsOf(dealInfo)[0] ?? {}) } : null,
+      deal: linkedDeal[0] && row.status === 'converted' ? { ...linkedDeal[0], ...stageInfo, value: ctx.permissions.has('deals.view') ? (value ?? null) : null } : null,
       project: madeProject ?? null,
       referredBy: referredBy ?? null,
       client: client ?? null,
@@ -609,7 +624,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const status = body.status ?? current.status;
     const reason = body.unqualifiedReason !== undefined ? body.unqualifiedReason : current.unqualifiedReason;
     if (status === 'unqualified' && !reason) {
-      throw new HttpError(400, 'invalid_input', 'Choose why the lead is unqualified.');
+      throw new HttpError(400, 'invalid_input', 'Choose why the lead was lost.');
     }
     if (status === 'unqualified' && body.unqualifiedReason && !(await reasonsFor(ctx.workspace.id, 'unqualified')).some((r) => r.key === body.unqualifiedReason)) {
       throw badRequest('Choose one of your organization’s reasons.');
@@ -621,9 +636,8 @@ export async function leadRoutes(app: FastifyInstance) {
     if (status !== 'not_now') body.reengageOn = null;
     // Not now: the follow-up moves to the re-engage day at 10 am IST, so it shows in Calendar and the follow-up lists.
     if (body.status === 'not_now' && reengage) (body as { nextFollowUpAt?: string | null }).nextFollowUpAt = new Date(`${reengage}T10:00:00+05:30`).toISOString();
-    if (body.status === 'converted' && current.status !== 'converted') {
-      throw badRequest('Use Convert to deal to convert a lead.');
-    }
+    if (body.status === 'converted' && current.status !== 'converted') throw badRequest('Choose the pipeline stage to move the lead to.');
+    if (body.status === 'unqualified' && current.status === 'converted') throw badRequest('Mark it lost in its pipeline stage.');
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
     if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
@@ -631,6 +645,13 @@ export async function leadRoutes(app: FastifyInstance) {
 
     const changes: Array<typeof leadActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };
+    // Out of the pipeline, back to an earlier stage or Not now: its deal is set aside with its value and quotations.
+    let left: string | null = null;
+    if (body.status && current.status === 'converted' && body.status !== 'converted') {
+      const aside = await setDealAside(ctx, current.id, body.status === 'not_now' ? (reengage ?? null) : null);
+      left = aside.from;
+      if (body.status !== 'not_now' && aside.followUpAt && body.nextFollowUpAt === undefined) body.nextFollowUpAt = aside.followUpAt.toISOString();
+    }
     if (body.status && body.status !== current.status) {
       const why =
         body.status === 'unqualified' && reason
@@ -641,7 +662,7 @@ export async function leadRoutes(app: FastifyInstance) {
       changes.push({
         ...base,
         type: 'status',
-        body: `Status changed from ${labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, body.status)}${why}`,
+        body: `Moved from ${left ?? labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, body.status)}${why}`,
       });
     }
     if (body.ownerId !== undefined && body.ownerId !== current.ownerId) {
@@ -660,6 +681,7 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id))
         .returning();
       if (changes.length) await tx.insert(leadActivity).values(changes);
+      if (body.ownerId !== undefined) await tx.update(deal).set({ ownerId: body.ownerId }).where(eq(deal.leadId, current.id));
       // The person in Contacts gets a phone number or e-mail they were missing.
       if (row!.contactId && (body.phone || body.email)) {
         // A corrected number or email replaces the old one there too; a different number the contact already had is kept.
@@ -676,6 +698,11 @@ export async function leadRoutes(app: FastifyInstance) {
     if (body.ownerId && body.ownerId !== current.ownerId) {
       await notify([body.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(current), link: `/app/leads/${current.id}` });
     }
+    // Not now is over for one that was in the pipeline: it goes back to the stage it left.
+    if (current.status === 'not_now' && body.status === 'contacted') {
+      const [paused] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, current.id), isNotNull(deal.archivedAt), isNotNull(deal.revisitOn)));
+      if (paused) await convertLead(ctx, updated!);
+    }
     await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'lead', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: LEAD_HISTORY_FIELDS.filter((f) => f in body), userId: ctx.user.id });
     return { lead: updated };
   });
@@ -690,7 +717,7 @@ export async function leadRoutes(app: FastifyInstance) {
       if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the organization owner can delete a lead for good. Archive it instead.');
       await db.delete(lead).where(eq(lead.id, current.id));
     } else {
-      await db.update(lead).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(eq(lead.id, current.id));
+      await archiveLeads(ctx, [current.id]);
     }
     return reply.code(204).send();
   });
@@ -806,7 +833,7 @@ export async function leadRoutes(app: FastifyInstance) {
           leadId: current.id,
           createdBy: ctx.user.id,
           type: 'status',
-          body: `Status changed from ${labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, nextStatus)}`,
+          body: `Moved from ${labelOf(leadOptions.statuses, current.status)} to ${labelOf(leadOptions.statuses, nextStatus)}`,
         });
       }
       await tx

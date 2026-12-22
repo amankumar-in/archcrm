@@ -142,7 +142,8 @@ function test(raw: string | number | null | undefined, c: Condition, kind: Filte
   if (kind === 'date') {
     const d = new Date(String(raw)).getTime();
     if (c.op === 'lastDays') return d >= Date.now() - Number(c.value || 0) * 86_400_000;
-    const v = new Date(c.value).getTime();
+    // A day alone means that day where the person is, not from midnight UTC.
+    const v = new Date(c.value.length === 10 ? `${c.value}T00:00:00` : c.value).getTime();
     return c.op === 'after' ? d >= v : d <= v + 86_399_999;
   }
   const s = String(raw).toLowerCase();

@@ -13,6 +13,8 @@ export interface PoRow {
   total: number | null;
   taxable: number | null;
   referenceNumber?: string | null;
+  /** The first line on the order, and how many more. */
+  itemSummary?: string | null;
   billedStatus?: 'unbilled' | 'partly' | 'billed';
   vendorDeliveryDate?: string | null;
 }
@@ -97,11 +99,12 @@ export interface PoDetail {
 
 export const poNumber = (n: number) => `PO-${String(n).padStart(4, '0')}`;
 
-export const statusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = {
+// Green is done and amber needs someone today. The rest is grey: blue is for things to press.
+export const statusAppearance: Record<string, 'default' | 'success' | 'moved'> = {
   draft: 'default',
   pending_approval: 'moved',
-  sent: 'inprogress',
-  partly_received: 'moved',
+  sent: 'default',
+  partly_received: 'default',
   received: 'success',
-  cancelled: 'removed',
+  cancelled: 'default',
 };

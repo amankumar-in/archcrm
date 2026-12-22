@@ -8,6 +8,7 @@ import { SendMark } from '../../components/WaitingList';
 import { featureFields, removeAtVisit, saveAtVisit, seen, type Mark, type VisitRef } from '../../lib/visit-changes';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { featureKinds, featureLevel, type Room, type RoomFeature } from '../../lib/visits';
+import { walkOnEnter } from '../../lib/walk-on-enter';
 import { labels } from '../../labels';
 
 const f = labels.visits.features;
@@ -100,6 +101,7 @@ function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: 
     <form
       className="feature-form"
       noValidate
+      onKeyDown={walkOnEnter}
       onSubmit={async (e) => {
         e.preventDefault();
         const parsed = { widthFt: parseLength(v.widthFt), heightFt: parseLength(v.heightFt), levelFt: parseLength(v.levelFt), offsetFt: parseLength(v.offsetFt) };
@@ -123,16 +125,16 @@ function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: 
     >
       <div className="feature-line">
         <TextSelect label={f.kind} options={featureKinds.map((k) => ({ key: k, label: f.kinds[k]! }))} value={v.kind} onChange={(kind) => setV({ ...v, kind })} />
-        {sized && <TextField id={`ft-w-${key}`} label={f.width} value={v.widthFt} onChange={(widthFt) => setV({ ...v, widthFt })} error={errors.widthFt} autoComplete="off" placeholder={`4'`} />}
-        {sized && v.kind !== 'beam' && <TextField id={`ft-h-${key}`} label={f.height} value={v.heightFt} onChange={(heightFt) => setV({ ...v, heightFt })} error={errors.heightFt} autoComplete="off" placeholder={`4'`} />}
-        {lv && <TextField id={`ft-l-${key}`} label={lv === 'drop' ? f.drop : lv === 'sill' ? f.sill : f.atHeight} value={v.levelFt} onChange={(levelFt) => setV({ ...v, levelFt })} error={errors.levelFt} autoComplete="off" placeholder={`3'`} />}
+        {sized && <TextField id={`ft-w-${key}`} label={f.width} value={v.widthFt} onChange={(widthFt) => setV({ ...v, widthFt })} error={errors.widthFt} autoComplete="off" selectOnFocus placeholder={`4'`} />}
+        {sized && v.kind !== 'beam' && <TextField id={`ft-h-${key}`} label={f.height} value={v.heightFt} onChange={(heightFt) => setV({ ...v, heightFt })} error={errors.heightFt} autoComplete="off" selectOnFocus placeholder={`4'`} />}
+        {lv && <TextField id={`ft-l-${key}`} label={lv === 'drop' ? f.drop : lv === 'sill' ? f.sill : f.atHeight} value={v.levelFt} onChange={(levelFt) => setV({ ...v, levelFt })} error={errors.levelFt} autoComplete="off" selectOnFocus placeholder={`3'`} />}
       </div>
       {errors.kind && <p className="field-error" role="alert">{errors.kind}</p>}
       {more ? (
         <>
           <div className="feature-line">
             <TextSelect label={f.wall} options={[{ key: '', label: f.anyWall }, ...Object.entries(f.walls).map(([k, label]) => ({ key: k, label }))]} value={v.wall} onChange={(wall) => setV({ ...v, wall })} />
-            <TextField id={`ft-o-${key}`} label={f.offset} value={v.offsetFt} onChange={(offsetFt) => setV({ ...v, offsetFt })} error={errors.offsetFt} autoComplete="off" placeholder={`2'`} />
+            <TextField id={`ft-o-${key}`} label={f.offset} value={v.offsetFt} onChange={(offsetFt) => setV({ ...v, offsetFt })} error={errors.offsetFt} autoComplete="off" selectOnFocus placeholder={`2'`} />
             <TextField id={`ft-c-${key}`} label={f.count} inputMode="numeric" value={v.count} onChange={(count) => setV({ ...v, count })} />
           </div>
           <TextField id={`ft-n-${key}`} label={f.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />

@@ -47,7 +47,7 @@ export const sources: Record<string, Source> = {
       source: { label: 'Source', expr: sql`r.source`, labels: leadSources },
       campaign: { label: 'Campaign', expr: sql`coalesce(nullif(r.campaign, ''), nullif(r.utm_campaign, ''))` },
       adName: { label: 'Ad', expr: sql`r.ad_name` },
-      status: { label: 'Status', expr: sql`r.status`, labels: leadStatuses },
+      status: { label: 'Stage', expr: sql`case when r.status = 'qualified' then 'contacted' when r.status = 'converted' then coalesce((select s.name from deal d join pipeline_stage s on s.id = d.stage_id where d.lead_id = r.id limit 1), 'converted') else r.status end`, labels: leadStatuses },
       priority: { label: 'Priority', expr: sql`r.priority`, labels: leadPriorities },
       city: { label: 'City', expr: sql`initcap(r.city)` },
       propertyType: { label: 'Property type', expr: sql`r.property_type`, labels: propertyTypes },
@@ -58,12 +58,12 @@ export const sources: Record<string, Source> = {
     },
   },
   deal: {
-    label: 'Deals',
+    label: 'Leads in pipeline',
     permission: 'deals.view',
     from: (ws) => sql`deal r join pipeline_stage s on s.id = r.stage_id join pipeline pl on pl.id = s.pipeline_id where r.workspace_id = ${ws} and r.archived_at is null`,
     date: sql`r.created_at`,
     owner: sql`r.owner_id`,
-    measures: { count, value: { label: 'Deal value', expr: sql`coalesce(sum(r.value), 0)`, money: true } },
+    measures: { count, value: { label: 'Value', expr: sql`coalesce(sum(r.value), 0)`, money: true } },
     groups: {
       stage: { label: 'Stage', expr: sql`s.name` },
       pipeline: { label: 'Pipeline', expr: sql`pl.name` },

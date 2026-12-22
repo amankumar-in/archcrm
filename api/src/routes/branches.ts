@@ -180,6 +180,9 @@ export async function branchRoutes(app: FastifyInstance) {
       await db.update(target).set({ cgst, sgst, igst }).where(eq(target.id, rec.id));
     }
     const note = `Moved to ${to.name}`;
+    // A lead and its deal are one thing to the people who use them, so they stay in one branch.
+    if (kind === 'lead') await db.update(deal).set({ branchId: to.id }).where(eq(deal.leadId, rec.id));
+    if (kind === 'deal' && (rec as { leadId?: string | null }).leadId) await db.update(lead).set({ branchId: to.id }).where(eq(lead.id, (rec as { leadId: string }).leadId));
     if (kind === 'lead') await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: rec.id, type: 'owner', body: note, createdBy: ctx.user.id });
     else if (kind === 'deal') await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: rec.id, type: 'owner', body: note, createdBy: ctx.user.id });
     else if (kind !== 'project') await logPurchase(ctx.workspace.id, kind, rec.id, note, ctx.user.id);

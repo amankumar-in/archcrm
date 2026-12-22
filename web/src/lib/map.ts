@@ -53,6 +53,9 @@ export function circle(c: Point, km: number): Array<[number, number]> {
 
 export const directionsTo = (p: Point) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 
+/** The Google Maps link inside a text, even when it was pasted straight after what was already there. */
+export const linkIn = (s: string) => /https:\/\/(?:maps\.app\.goo\.gl\/|goo\.gl\/maps|maps\.google\.com|(?:www\.)?google\.[a-z.]+\/maps)\S*/i.exec(s)?.[0] ?? null;
+
 /** A Google Maps link, long or short, as people paste it. */
 export const isMapsLink = (s: string) => /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps|maps\.google\.com|(www\.)?google\.[a-z.]+\/maps)/i.test(s);
 

@@ -237,7 +237,7 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
           </div>
           <div className="form-grid">
             <TextField id="rcv-amt" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-            <TextField id="rcv-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+            <TextField id="rcv-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
             <SelectField id="rcv-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
             <TextField id="rcv-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
             <TextField id="rcv-dep" label={t.depositTo} value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} />

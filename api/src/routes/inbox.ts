@@ -160,7 +160,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     if (t.kind === 'lead') {
       // As with any first message sent, a new lead moves to Attempting contact.
       const [moved] = await db.update(lead).set({ status: 'attempting', updatedAt: now() }).where(and(eq(lead.id, t.id), eq(lead.status, 'new'))).returning({ id: lead.id });
-      if (moved) await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: t.id, createdBy: ctx.user.id, type: 'status', body: `Status changed from ${labelOf(leadOptions.statuses, 'new')} to ${labelOf(leadOptions.statuses, 'attempting')}` });
+      if (moved) await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: t.id, createdBy: ctx.user.id, type: 'status', body: `Moved from ${labelOf(leadOptions.statuses, 'new')} to ${labelOf(leadOptions.statuses, 'attempting')}` });
       else await db.update(lead).set({ updatedAt: now() }).where(eq(lead.id, t.id));
     }
     return reply.code(201).send({ id });

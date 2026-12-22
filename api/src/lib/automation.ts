@@ -270,7 +270,7 @@ async function perform(a: Automation, run: Run, after: Row, action: AutomationAc
       if (e.object === 'lead') await db.execute(sql`insert into lead_activity (workspace_id, lead_id, type, body, created_by) values (${e.workspaceId}, ${id}, 'note', ${body}, ${e.actorId})`);
       else if (e.object === 'deal') await db.execute(sql`insert into deal_activity (workspace_id, deal_id, type, body, created_by) values (${e.workspaceId}, ${id}, 'note', ${body}, ${e.actorId})`);
       else if (e.object === 'contact') await db.execute(sql`insert into contact_activity (workspace_id, contact_id, type, body, created_by) values (${e.workspaceId}, ${id}, 'note', ${body}, ${e.actorId})`);
-      else throw new Error('notes go on leads, deals and contacts');
+      else throw new Error('notes go on leads and contacts');
       return 'Note added';
     }
     case 'webhook': {

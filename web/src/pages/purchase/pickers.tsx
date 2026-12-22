@@ -3,7 +3,7 @@
 import Button from '../../ui/Button';
 import { Label } from '@atlaskit/form';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import { AsyncSelect, CreatableSelect } from '@atlaskit/select';
+import { AsyncCreatableSelect, AsyncSelect, CreatableSelect } from '@atlaskit/select';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
@@ -24,28 +24,31 @@ export interface VendorOption {
   state: string | null;
 }
 
-export function VendorSelect({ id, label, value, onChange, hint, isDisabled }: { id: string; label: string; value: { id: string; label: string } | null; onChange: (v: VendorOption | null) => void; hint?: string; isDisabled?: boolean }) {
+/** One vendor box: pick a vendor, or (with `onName`) type a new one, which is saved as a vendor. */
+export function VendorSelect({ id, label, value, onChange, onName, hint, error, isDisabled }: { id: string; label: string; value: { id: string; label: string } | null; onChange: (v: VendorOption | null) => void; /** A name that is not in the list yet. */ onName?: (name: string) => void; hint?: string; error?: string; isDisabled?: boolean }) {
+  const shared = {
+    inputId: id,
+    cacheOptions: true,
+    defaultOptions: true,
+    isClearable: true,
+    isDisabled,
+    placeholder: '',
+    loadOptions: async (q: string) => {
+      const res = await api<{ contacts: Array<Omit<VendorOption, 'label'>> }>(`/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`);
+      return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
+    },
+    value: (value ? { value: value.id, label: value.label } : null) as never,
+    onChange: (opt: unknown) => {
+      const sel = opt as { value: string; label: string; c: Omit<VendorOption, 'label'> } | null;
+      onChange(sel ? { ...sel.c, id: sel.value, label: sel.label } : null);
+    },
+    ...menu,
+  };
   return (
     <div className="field">
       <Label htmlFor={id}>{label}</Label>
-      <AsyncSelect
-        inputId={id}
-        cacheOptions
-        defaultOptions
-        isClearable
-        isDisabled={isDisabled}
-        loadOptions={async (q: string) => {
-          const res = await api<{ contacts: Array<Omit<VendorOption, 'label'>> }>(`/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`);
-          return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
-        }}
-        value={(value ? { value: value.id, label: value.label } : null) as never}
-        onChange={(opt) => {
-          const sel = opt as { value: string; label: string; c: Omit<VendorOption, 'label'> } | null;
-          onChange(sel ? { ...sel.c, id: sel.value, label: sel.label } : null);
-        }}
-        {...menu}
-      />
-      {hint && <span className="muted">{hint}</span>}
+      {onName ? <AsyncCreatableSelect {...shared} formatCreateLabel={(x: string) => labels.poView.useName(x)} onCreateOption={(x: string) => onName(x.trim().slice(0, 160))} /> : <AsyncSelect {...shared} />}
+      {error ? <span className="field-error">{error}</span> : hint && <span className="muted">{hint}</span>}
     </div>
   );
 }

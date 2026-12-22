@@ -19,7 +19,12 @@ export interface ProjectRow {
   lateStages: number;
   currentStage: string | null;
   overdue: boolean;
+  /** Contract less money received; null when there is no contract value or prices are hidden. */
+  toCollect?: number | null;
 }
+
+/** Money gone out on the job: orders placed, labour, site expenses and warehouse stock, the same costs its margin takes. */
+export const costsSoFar = (f: { purchases: number; labour: number; siteExpenses: number; warehouseStock: number }) => f.purchases + f.labour + f.siteExpenses + f.warehouseStock;
 
 export type ProjectStatus = 'planning' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled';
 
@@ -169,6 +174,9 @@ export interface ProjectFigures {
   purchaseOrders: number;
   vendorBilled: number;
   vendorPaid: number;
+  labour: number;
+  siteExpenses: number;
+  warehouseStock: number;
   margin: number | null;
   marginPct: number | null;
 }

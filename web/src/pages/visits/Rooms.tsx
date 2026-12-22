@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { Checkbox } from '@atlaskit/checkbox';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { SendMark } from '../../components/WaitingList';
+import { walkOnEnter } from '../../lib/walk-on-enter';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { RefusedError } from '../../lib/outbox';
 import { removeAtVisit, roomFields, saveAtVisit, seen, type Mark, type VisitRef } from '../../lib/visit-changes';
@@ -62,7 +63,7 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
   const id = room?.id ?? 'new';
   // What the person saw when they opened it, so a change by someone else in the meantime is noticed.
   const [base] = useState(() => room && seen(room, roomFields));
-  const [r, setR] = useState(room ? { name: room.name, lengthFt: feetInchesInput(room.lengthFt), widthFt: feetInchesInput(room.widthFt), heightFt: feetInchesInput(room.heightFt), notes: room.notes ?? '', inCarpet: room.inCarpet ?? true } : blank);
+  const [r, setR] = useState(room ? { name: room.name, lengthFt: feetInchesInput(room.lengthFt), widthFt: feetInchesInput(room.widthFt), heightFt: feetInchesInput(room.heightFt), notes: room.notes ?? '', inCarpet: room.inCarpet ?? true } : { ...blank, heightFt: feetInchesInput([...rooms].reverse().find((x) => x.heightFt)?.heightFt) });
   const [more, setMore] = useState(Boolean(room));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
@@ -97,24 +98,15 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
       setSaving(false);
     }
   };
-  // Enter walks along the line: name, length, width, height, then adds the room.
-  const onKeyDown = (e: KeyboardEvent<HTMLFormElement>) => {
-    if (e.key !== 'Enter' || !(e.target instanceof HTMLInputElement)) return;
-    const order = ['name', ...dims.map(([k]) => k)];
-    const at = order.findIndex((k) => (e.target as HTMLInputElement).id === `room-${k}-${id}`);
-    if (at < 0 || at === order.length - 1) return;
-    e.preventDefault();
-    focus(order[at + 1]!);
-  };
   return (
-    <form ref={line} className="room-line" noValidate onKeyDown={onKeyDown} onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form ref={line} className="room-line" noValidate onKeyDown={walkOnEnter} onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <ErrorNotice error={error} />
       {!room && left.length > 0 && !r.name && <Picks label={v.roomName} options={left.slice(0, 6).map((x) => ({ key: x, label: x }))} value={null} onChange={(x) => { name(x); focus('lengthFt'); }} />}
       <div className="room-boxes">
         <TextField id={`room-name-${id}`} label={v.roomName} value={r.name} onChange={name} error={errors.name} autoComplete="off" suggestions={v.roomSuggestions} />
         {dims.map(([k, label]) => {
           const n = parseLength(r[k]);
-          return <TextField key={k} id={`room-${k}-${id}`} label={label} value={r[k]} onChange={(x) => setR((s) => ({ ...s, [k]: x }))} error={errors[k]} autoComplete="off" placeholder={`10'6"`} hint={n && !Number.isNaN(n) && r[k].trim() !== feetInchesInput(n) ? formatFeetInches(n) : undefined} />;
+          return <TextField key={k} id={`room-${k}-${id}`} label={label} value={r[k]} onChange={(x) => setR((s) => ({ ...s, [k]: x }))} error={errors[k]} autoComplete="off" selectOnFocus placeholder={`10'6"`} hint={n && !Number.isNaN(n) && r[k].trim() !== feetInchesInput(n) ? formatFeetInches(n) : undefined} />;
         })}
         {!room && <Button type="submit" appearance="primary" isLoading={saving} isDisabled={!r.name.trim()}>{v.addMedia}</Button>}
       </div>
@@ -131,7 +123,7 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
           <Button type="submit" spacing="compact" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
           <Button spacing="compact" appearance="subtle" onClick={onDone}>{labels.common.cancel}</Button>
           <span className="fill" />
-          <Button spacing="compact" appearance="danger" onClick={() => void removeAtVisit(visit, { kind: 'room.delete', method: 'DELETE', path: `/rooms/${room.id}`, json: { base }, about: room.name, key: `room:${room.id}` }).then(onDone, setError)}>{v.deleteRoom}</Button>
+          <button type="button" className="lk text-danger" onClick={() => void removeAtVisit(visit, { kind: 'room.delete', method: 'DELETE', path: `/rooms/${room.id}`, json: { base }, about: room.name, key: `room:${room.id}` }).then(onDone, setError)}>{v.deleteRoom}</button>
         </div>
       )}
     </form>

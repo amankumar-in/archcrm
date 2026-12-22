@@ -60,7 +60,7 @@ export function positionInLink(value: string): Position | null {
 
 /** Text that carries a Google Maps link (what Share gives, or a pasted link): the link on its own, and the words around it. */
 export function splitMapsLink(value: string): { text: string; mapsUrl: string | null } {
-  const mapsUrl = value.split(/\s+/).find(isGoogleMapsUrl) ?? null;
+  const mapsUrl = value.match(/https:\/\/\S+/g)?.find(isGoogleMapsUrl) ?? null;
   return { text: mapsUrl ? value.replace(mapsUrl, '').split('\n').map((x) => x.trim()).filter(Boolean).join('\n') : value, mapsUrl };
 }
 

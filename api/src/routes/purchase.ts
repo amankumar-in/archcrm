@@ -166,6 +166,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         declinedAt: purchaseOrder.declinedAt,
         percent: sql<number | null>`(select u.percent from vendor_update u where u.order_id = "purchase_order"."id" order by u.created_at desc limit 1)`,
         referenceNumber: purchaseOrder.referenceNumber,
+        // What is on it, so an order can be recognised without opening it: the first line, and how many more.
+        itemSummary: sql<string | null>`(select (array_agg(i.description order by i.position))[1] || case when count(*) > 1 then ' +' || (count(*) - 1) else '' end from purchase_order_item i where i.order_id = "purchase_order"."id")`,
         billedStatus: sql<'unbilled' | 'partly' | 'billed'>`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`,
         total: purchaseOrder.total,
         taxable: purchaseOrder.taxable,
@@ -225,11 +227,19 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`po:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${purchaseOrder.number}), 0)::int` }).from(purchaseOrder).where(eq(purchaseOrder.workspaceId, ctx.workspace.id));
+      // "New purchase order" pressed and left empty leaves a draft behind; the next press takes its number over, so
+      // the list does not fill with blank orders.
+      const [blank] = await tx
+        .select({ id: purchaseOrder.id, number: purchaseOrder.number })
+        .from(purchaseOrder)
+        .where(and(eq(purchaseOrder.workspaceId, ctx.workspace.id), eq(purchaseOrder.createdBy, ctx.user.id), eq(purchaseOrder.status, 'draft'), eq(purchaseOrder.vendorName, 'Vendor'), sql`not exists (select 1 from purchase_order_item i where i.order_id = "purchase_order"."id")`))
+        .limit(1);
+      if (blank) await tx.delete(purchaseOrder).where(eq(purchaseOrder.id, blank.id));
       const [row] = await tx
         .insert(purchaseOrder)
         .values({
           workspaceId: ctx.workspace.id,
-          number: (max?.value ?? 0) + 1,
+          number: blank?.number ?? (max?.value ?? 0) + 1,
           projectId: body.projectId ?? null,
           vendorId: body.vendorId ?? null,
           vendorName: v ? (v.company ?? v.name) : 'Vendor',

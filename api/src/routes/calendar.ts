@@ -193,7 +193,7 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
   }
   if (body.dealId) {
     const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
-    if (!d) throw badRequest('The linked deal does not exist.');
+    if (!d) throw badRequest('The linked lead does not exist.');
   }
   if (body.projectId) {
     const [p] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));

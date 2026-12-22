@@ -525,7 +525,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     }
     if (dealId && !body.projectId && !body.leadId && !body.visitId) {
       const [d] = await db.select().from(deal).where(and(eq(deal.id, dealId), eq(deal.workspaceId, ctx.workspace.id)));
-      if (!d) throw badRequest('That deal does not exist.');
+      if (!d) throw badRequest('That lead does not exist.');
       contactId = contactId ?? d.contactId;
       const [l] = d.leadId ? await db.select().from(lead).where(eq(lead.id, d.leadId)) : [];
       // Title from the work and the place ("Modular kitchen, Baner"), not the client's name.
@@ -833,7 +833,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     assertCan(ctx, 'deals.create');
     const q = await loadQuote(ctx, request.params.id);
     if (q.dealId) return { dealId: q.dealId };
-    if (!q.leadId) throw badRequest('This quotation is not linked to a lead or deal.');
+    if (!q.leadId) throw badRequest('This quotation is not linked to a lead.');
     const [l] = await db.select().from(lead).where(and(eq(lead.id, q.leadId), eq(lead.workspaceId, ctx.workspace.id)));
     if (!l) throw badRequest('The lead for this quotation no longer exists.');
     // The deal is named for the client and place ("Kavya Iyer – Baner"), never the quote's default subject.
@@ -927,7 +927,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
         // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
         if (status === 'accepted' && updateDealValue) {
           const value = Math.round(w.dealValueIncludesGst ? q.total : q.taxable);
-          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance on the deal is more than this quotation. Change the advance first.');
+          if (d.advanceAmount && d.advanceAmount > value) throw badRequest('The booking advance is more than this quotation. Change the advance first.');
           changes.value = value;
         }
         if (Object.keys(changes).length) await db.update(deal).set(changes).where(eq(deal.id, d.id));

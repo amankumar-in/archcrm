@@ -10,7 +10,7 @@ import { Link } from 'react-router';
 import { DataTable } from '../../components/DataTable';
 import { HsCard } from '../../components/HsRecord';
 import Lozenge from '../../components/Lozenge';
-import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { ErrorNotice, Loading } from '../../components/common';
 import { MoneyField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -19,7 +19,7 @@ import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { PurchaseTabs } from './BillPages';
+import { PurchaseHead } from './parts';
 
 const t = labels.commissions;
 
@@ -40,7 +40,7 @@ interface Commission {
   status: 'due' | 'expected' | 'billed' | 'paid' | 'waived' | 'no_rate';
 }
 
-const look = { due: 'moved', expected: 'default', billed: 'inprogress', paid: 'success', waived: 'default', no_rate: 'default' } as const;
+const look = { due: 'moved', expected: 'default', billed: 'default', paid: 'success', waived: 'default', no_rate: 'default' } as const;
 
 const useCommissions = (query: string, enabled = true) => useQuery({ queryKey: ['commissions', query], enabled, queryFn: () => api<{ commissions: Commission[]; due: number }>(`/api/commissions${query}`) });
 
@@ -141,8 +141,7 @@ export function CommissionsList() {
   const [open, setOpen] = useState<Commission | null>(null);
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={t.title} description={t.intro} />
-      <PurchaseTabs active="commissions" />
+      <PurchaseHead area="bills" view="commissions" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
@@ -154,14 +153,14 @@ export function CommissionsList() {
             rows={q.data?.commissions ?? []}
             rowKey={(c) => c.dealId}
             exportName="commissions"
-            toolbar={<span className="muted">{t.totalDue(inr2(q.data?.due ?? 0))}</span>}
+            toolbar={q.data?.due ? <span className="muted">{t.totalDue(inr2(q.data.due))}</span> : undefined}
             empty={<EmptyState header={t.none} description={t.noneBody} />}
             columns={[
               { key: 'who', label: t.colWho, fixed: true, value: (c) => c.contactName, render: (c) => <Link to={`/app/contacts/${c.contactId}`} className="cell-main">{c.contactName}</Link> },
               { key: 'deal', label: t.colDeal, value: (c) => c.dealName, render: (c) => <Link to={`/app/pipeline/${c.dealId}`}>{`${dealNumber(c.dealNumber)} ${c.dealName}`}</Link> },
-              { key: 'booked', label: t.colBooked, filter: 'date', value: (c) => c.bookedOn, render: (c) => (c.bookedOn ? formatDate(c.bookedOn) : '—') },
+              { key: 'booked', label: t.colBooked, filter: 'date', value: (c) => c.bookedOn, render: (c) => (c.bookedOn ? formatDate(c.bookedOn) : '') },
               { key: 'status', label: t.colStatus, value: (c) => t.status[c.status], render: (c) => <Lozenge appearance={look[c.status]}>{t.status[c.status]}</Lozenge> },
-              { key: 'percent', label: t.percent, align: 'end', filter: 'number', value: (c) => c.percent, render: (c) => (c.percent != null ? `${c.percent}%` : '—') },
+              { key: 'percent', label: t.percent, align: 'end', filter: 'number', value: (c) => c.percent, render: (c) => (c.percent != null ? `${c.percent}%` : '') },
               { key: 'base', label: t.base, align: 'end', filter: 'number', secondary: true, value: (c) => c.base, render: (c) => inr2(c.base) },
               { key: 'received', label: t.colReceived, align: 'end', filter: 'number', secondary: true, value: (c) => c.received, render: (c) => inr2(c.received) },
               { key: 'amount', label: t.colAmount, align: 'end', filter: 'number', value: (c) => c.amount, render: (c) => <span className="strong">{inr2(c.amount)}</span> },

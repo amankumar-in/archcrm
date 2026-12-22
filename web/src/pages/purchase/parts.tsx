@@ -1,0 +1,115 @@
+// What every purchase screen shares: one header with the same tabs in the same place, the rows a phone shows instead of
+// a table, the day something happened, and a line of figures.
+import type { ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { DayPick } from '../../components/DayPick';
+import { PageHeader } from '../../components/common';
+import { Picks } from '../../ui/Picks';
+import { Tabs } from '../../ui/Tabs';
+import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { addDays, nowIst } from './pickers';
+
+const t = labels.pay;
+
+export type PurchaseArea = keyof typeof t.tabs;
+const areaPath: Record<PurchaseArea, string> = { orders: '/app/purchase', bills: '/app/purchase/bills', payments: '/app/purchase/payments', expenses: '/app/purchase/expenses', vendors: '/app/purchase/vendors', rates: '/app/purchase/rates', stock: '/app/purchase/stock' };
+const subPath = { bills: '/app/purchase/bills', ageing: '/app/purchase/ageing', commissions: '/app/purchase/commissions', payments: '/app/purchase/payments', credits: '/app/purchase/credits' };
+const subs = { bills: ['bills', 'ageing', 'commissions'], payments: ['payments', 'credits'] } as const;
+
+/** The header of every purchase list: the title, this screen's buttons, the tabs, and the views of the open tab. */
+export function PurchaseHead({ area, view, actions, sub }: { area: PurchaseArea; /** Which of the tab's views is open (bills, payments). */ view?: keyof typeof subPath; actions?: ReactNode; sub?: ReactNode }) {
+  const { can } = useSession();
+  const navigate = useNavigate();
+  // Site staff see orders, what is in the warehouse and their own expenses.
+  const keys: PurchaseArea[] = can('costs.view') ? ['orders', 'bills', 'payments', 'expenses', 'vendors', 'rates', 'stock'] : ['orders', 'expenses', 'stock'];
+  const views = area === 'bills' || area === 'payments' ? subs[area] : null;
+  return (
+    <>
+      <PageHeader title={labels.purchase.module} actions={actions} />
+      <Tabs label={labels.purchase.module} value={area} onChange={(k) => navigate(areaPath[k])} tabs={keys.map((key) => ({ key, label: t.tabs[key] }))} />
+      {(views || sub) && (
+        <div className="purchase-sub">
+          {views && <Picks label={t.tabs[area]} options={views.map((key) => ({ key, label: t.sub[key] }))} value={view ?? views[0]} onChange={(k) => navigate(subPath[k])} />}
+          {sub}
+        </div>
+      )}
+    </>
+  );
+}
+
+export interface PhoneRow {
+  key: string;
+  to?: string;
+  onClick?: () => void;
+  title: ReactNode;
+  meta: Array<string | null | undefined | false>;
+  amount?: ReactNode;
+  tag?: ReactNode;
+}
+
+/** A list on a phone: a name, a quiet line under it, the amount and the state at the end. The whole row opens. */
+export function PhoneRows({ rows }: { rows: PhoneRow[] }) {
+  return (
+    <ul className="doc-list">
+      {rows.map((r) => {
+        const inner = (
+          <>
+            <span className="doc-main">
+              <span className="doc-title">{r.title}</span>
+              <span className="doc-meta">{r.meta.filter(Boolean).join(' · ')}</span>
+            </span>
+            {(r.amount || r.tag) && (
+              <span className="phone-row-end">
+                {r.amount && <span className="strong">{r.amount}</span>}
+                {r.tag}
+              </span>
+            )}
+          </>
+        );
+        return (
+          <li key={r.key}>
+            {r.to ? <Link to={r.to} className="doc-row">{inner}</Link> : <button type="button" className="doc-row phone-row-press" onClick={r.onClick}>{inner}</button>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** When money or material moved: today or yesterday in one press, any other day from the calendar. */
+export function DayChoice({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (day: string) => void }) {
+  const today = nowIst();
+  const yesterday = addDays(today, -1);
+  return (
+    <div className="field">
+      <span className="field-legend">{label}</span>
+      <span className="line-picks">
+        <Picks label={label} value={value} onChange={onChange} options={[{ key: today, label: t.today }, { key: yesterday, label: t.yesterday }]} />
+        <DayPick id={id} label={label} empty={t.pickDate} value={value === today || value === yesterday ? '' : value} onChange={onChange} />
+      </span>
+    </div>
+  );
+}
+
+/** A line of totals above a list. One that can be pressed shows what it is made of. A nil total is left out. */
+export function Figures({ items }: { items: Array<{ label: string; value: string; late?: boolean; hide?: boolean; onClick?: () => void }> }) {
+  return (
+    <p className="purchase-figures">
+      {items
+        .filter((x) => !x.hide)
+        .map((x) => {
+          const value = <strong className={x.late ? 'text-danger' : undefined}>{x.value}</strong>;
+          return x.onClick ? (
+            <button key={x.label} type="button" className="purchase-figure" onClick={x.onClick}>
+              <span className="lk">{x.label}</span> {value}
+            </button>
+          ) : (
+            <span key={x.label}>
+              <span className="muted">{x.label}</span> {value}
+            </span>
+          );
+        })}
+    </p>
+  );
+}

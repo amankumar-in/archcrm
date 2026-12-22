@@ -87,6 +87,7 @@ import { mediaRoutes } from './routes/media.js';
 import { taskRoutes } from './routes/tasks.js';
 import { visitRoutes } from './routes/visits.js';
 import { leadRoutes } from './routes/leads.js';
+import { leadPathRoutes } from './routes/lead-path.js';
 import { platformRoutes } from './routes/platform.js';
 import { publicRoutes } from './routes/public.js';
 import { settingsRoutes } from './routes/settings.js';
@@ -199,6 +200,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(automationRoutes);
   await app.register(automationHookRoutes);
   await app.register(leadRoutes);
+  await app.register(leadPathRoutes);
   await app.register(dashboardRoutes);
   await app.register(notificationRoutes);
   await app.register(reasonRoutes);

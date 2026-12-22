@@ -47,14 +47,14 @@ const greetingWord = () => {
 const setupOrder = ['company', 'lead', 'team', 'quotation', 'bank'] as const;
 const setupLinks: Record<(typeof setupOrder)[number], string> = { company: '/app/settings/firm', lead: '/app/leads/new', team: '/app/settings/users', quotation: '/app/quotations', bank: '/app/settings/firm#bank' };
 
-/** Midnight IST at the start of the first and of the last day of this week, month or quarter. */
+/** The first and the last day (IST) of this week, month or quarter, as the lists' date filters take them. */
 const periodOf = (range: Range): [string, string] => {
   const d = new Date(Date.now() + 330 * 60_000);
   const y = d.getUTCFullYear();
   const m = d.getUTCMonth();
   const first = range === 'week' ? Date.UTC(y, m, d.getUTCDate() - ((d.getUTCDay() + 6) % 7)) : Date.UTC(y, range === 'month' ? m : m - (m % 3), 1);
   const next = range === 'week' ? first + 7 * 86_400_000 : Date.UTC(y, new Date(first).getUTCMonth() + (range === 'month' ? 1 : 3), 1);
-  const at = (t: number) => `${new Date(t).toISOString().slice(0, 10)}T00:00:00+05:30`;
+  const at = (t: number) => new Date(t).toISOString().slice(0, 10);
   return [at(first), at(next - 86_400_000)];
 };
 

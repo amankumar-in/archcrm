@@ -1,5 +1,4 @@
 // The starts and steps of the automation builder that need more than one box (docs/research/automations.md).
-import { TimePick } from '../../components/DayPick';
 import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import Toggle from '@atlaskit/toggle';
@@ -36,7 +35,7 @@ export function DateStart({ object, fields, value, onChange }: { object: Automat
           onChange={(s) => onChange({ ...value, days: s === 'on' ? 0 : (Math.abs(value.days) || 1) * (s === 'before' ? -1 : 1) })}
         />
         {side !== 'on' && <TextField id="auto-days" label={t.days} type="number" inputMode="numeric" value={String(Math.abs(value.days))} onChange={(v) => onChange({ ...value, days: whole(v, 1) * (side === 'before' ? -1 : 1) })} />}
-        <div className="field"><span className="field-label">{t.time}</span><TimePick label={t.time} value={value.time} onChange={(time) => onChange({ ...value, time })} /></div>
+        <TextField id="auto-time" label={t.time} type="time" value={value.time} onChange={(time) => onChange({ ...value, time })} />
       </div>
       <span className="auto-toggle">
         <Toggle id="auto-yearly" isChecked={Boolean(value.yearly)} onChange={() => onChange({ ...value, yearly: !value.yearly })} />
@@ -54,7 +53,7 @@ export function StageStart({ stages, value, onChange }: { stages: Array<{ value:
       <div className="cmp-fields">
         <SelectField id="auto-stage" label={t.stage} options={stages.map((s) => ({ key: s.value, label: s.label }))} value={value.stageId || null} onChange={(v) => onChange({ ...value, stageId: v ?? '' })} />
         <TextField id="auto-days" label={t.daysInStage} type="number" inputMode="numeric" value={String(value.days)} onChange={(v) => onChange({ ...value, days: whole(v, 1) })} />
-        <div className="field"><span className="field-label">{t.time}</span><TimePick label={t.time} value={value.time} onChange={(time) => onChange({ ...value, time })} /></div>
+        <TextField id="auto-time" label={t.time} type="time" value={value.time} onChange={(time) => onChange({ ...value, time })} />
       </div>
       <p className="muted">{t.stageHint}</p>
     </>

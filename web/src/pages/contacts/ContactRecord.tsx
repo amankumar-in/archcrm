@@ -1,3 +1,4 @@
+import { Measurements } from '../visits/Measurements';
 import { EditIcon } from '../../ui/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
@@ -374,12 +375,15 @@ export function ContactRecord() {
             )}
             {tab === 'projects' && <Section title={r.projects} rows={d.projects.map(projectRow)} empty={r.noProjects} />}
             {tab === 'visits' && (
+              <>
               <Section
                 title={r.visits}
                 action={visitBtn}
                 empty={r.noVisits}
                 rows={d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, title: purposes.find((p) => p.key === v.purpose)?.label ?? pad('SV', v.number), detail: [formatDateTime(v.scheduledAt), v.address, v.assignedName], status: labels.leadRecord.visitStatus[v.status] ?? v.status, tone: visitTone[v.status] }))}
               />
+              <Measurements name={x.name} contactId={x.id} />
+              </>
             )}
             {tab === 'quotes' && (
               <Section

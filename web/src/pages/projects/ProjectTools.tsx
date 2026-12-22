@@ -135,7 +135,7 @@ const toDay = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
 const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
 const monthShort = (n: number) => new Date(n * DAY).toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' });
 
-export function Timeline({ data }: { data: ProjectDetail }) {
+export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: Stage) => void }) {
   const { can } = useSession();
   const refresh = useRefresh(data.project.id);
   const span = (() => {
@@ -146,7 +146,6 @@ export function Timeline({ data }: { data: ProjectDetail }) {
   const [zoom, setZoom] = useState<'week' | 'month'>(span > 45 ? 'month' : 'week');
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [baseline, setBaseline] = useState(true);
-  const [editing, setEditing] = useState<Stage | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [drag, setDrag] = useState<{ id: string; mode: 'move' | 'end'; startX: number; delta: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -205,7 +204,7 @@ export function Timeline({ data }: { data: ProjectDetail }) {
     const d = drag;
     setDrag(null);
     if (!d.delta) {
-      setEditing(s);
+      onStage(s);
       return;
     }
     const { a, b } = bar(s);
@@ -242,7 +241,7 @@ export function Timeline({ data }: { data: ProjectDetail }) {
         <ol className="gantt-names" aria-label={t.timeline}>
           {stages.map((s) => (
             <li key={s.id} className={`gantt-name${isLate(s) ? ' is-late' : ''}`}>
-              <button type="button" className="link-button gantt-name-btn" onClick={() => editable && setEditing(s)}>
+              <button type="button" className="link-button gantt-name-btn" onClick={() => editable && onStage(s)}>
                 {s.name}
               </button>
               <span className="gantt-name-meta">{`${formatDate(s.plannedStart!)} – ${formatDate(s.plannedEnd!)}${s.dependsOnId ? ` · ${t.after(data.stages.find((x) => x.id === s.dependsOnId)?.name ?? '')}` : ''}`}</span>
@@ -334,58 +333,7 @@ export function Timeline({ data }: { data: ProjectDetail }) {
           </svg>
         </div>
       </div>
-      {editing && <StageScheduleModal data={data} stage={editing} onClose={() => setEditing(null)} />}
     </Panel>
-  );
-}
-
-function StageScheduleModal({ data, stage, onClose }: { data: ProjectDetail; stage: Stage; onClose: () => void }) {
-  const refresh = useRefresh(data.project.id);
-  const [v, setV] = useState({ plannedStart: stage.plannedStart ?? '', plannedEnd: stage.plannedEnd ?? '', dependsOnId: stage.dependsOnId ?? '', progress: String(stage.progress), shiftLinked: true });
-  const [error, setError] = useState<Error | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{`${t.editStage}: ${stage.name}`}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <div className="form-grid form-grid-pair">
-            <TextField id="sch-start" label={t.start} type="date" value={v.plannedStart} onChange={(plannedStart) => setV({ ...v, plannedStart })} />
-            <TextField id="sch-end" label={t.end} type="date" value={v.plannedEnd} onChange={(plannedEnd) => setV({ ...v, plannedEnd })} />
-          </div>
-          <SelectField id="sch-dep" label={t.dependsOn} options={[{ key: '', label: t.noLink }, ...data.stages.filter((s) => s.id !== stage.id).map((s) => ({ key: s.id, label: s.name }))]} value={v.dependsOnId} onChange={(dependsOnId) => setV({ ...v, dependsOnId: dependsOnId ?? '' })} />
-          <TextField id="sch-prog" label={t.progress} inputMode="numeric" value={v.progress} onChange={(progress) => setV({ ...v, progress })} />
-          <Checkbox label={t.shiftLinked} isChecked={v.shiftLinked} onChange={(e) => setV({ ...v, shiftLinked: e.currentTarget.checked })} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await api(`/api/projects/${data.project.id}/stages/${stage.id}/schedule`, {
-                method: 'PATCH',
-                json: { plannedStart: v.plannedStart || null, plannedEnd: v.plannedEnd || null, dependsOnId: v.dependsOnId || null, progress: Math.min(100, Math.max(0, Math.round(num(v.progress)))), shiftLinked: v.shiftLinked },
-              });
-              await refresh();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
   );
 }
 

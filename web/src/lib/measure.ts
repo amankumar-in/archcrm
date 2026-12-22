@@ -1,7 +1,7 @@
 /**
  * Lengths as site staff write them, stored in feet (decimal).
  * Accepts: 10'6"  10' 6  10'  10ft 6in  10 ft  6in  10.5  3.2m  3200mm  320cm
- * A bare number is feet, or millimetres from 200 up (no room is 200 feet long). "10 6" is 10 feet 6 inches. Returns null for empty input and NaN when it can't be read.
+ * "11.2" is 11 feet 2 inches, as it is called out on site; "10.75" can only be decimal feet. A bare number is feet, or millimetres from 200 up (no room is 200 feet long). "10 6" is 10 feet 6 inches. Returns null for empty input and NaN when it can't be read.
  */
 export function parseLength(input: string): number | null {
   const s = input.trim().toLowerCase().replace(/[’′]/g, "'").replace(/[”″]/g, '"').replace(/''/g, '"');
@@ -15,7 +15,7 @@ export function parseLength(input: string): number | null {
   }
 
   if (/^\d{3,}$/.test(s) && Number(s) >= 200) return round(Number(s) / 304.8);
-  const pair = /^(\d+)[\s-]+(\d{1,2}(?:\.\d+)?)$/.exec(s);
+  const pair = /^(\d+)(?:[\s-]+|\.(?=\d$|1[01]$))(\d{1,2}(?:\.\d+)?)$/.exec(s);
   if (pair) return Number(pair[2]) < 12 ? round(Number(pair[1]) + Number(pair[2]) / 12) : Number.NaN;
 
   // feet and/or inches: 10'6", 10' 6, 10ft 6in, 10 feet 6 inches, 6in, 6"

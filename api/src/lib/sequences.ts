@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/client.js';
 import { deal, lead, leadActivity, messageTemplate, sequence, sequenceEnrollment, user, workspace, type SequenceStep } from '../db/schema/index.js';
@@ -28,8 +28,8 @@ export function dueAt(start: Date, step: SequenceStep | undefined): Date | null 
 
 async function stopReason(e: typeof sequenceEnrollment.$inferSelect, l: typeof lead.$inferSelect): Promise<string | null> {
   if (closed.includes(l.status)) return `Lead ${l.status.replace('_', ' ')}`;
-  const [d] = await db.select({ id: deal.id }).from(deal).where(eq(deal.leadId, l.id));
-  if (d) return 'Became a deal';
+  const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.leadId, l.id), isNull(deal.archivedAt)));
+  if (d) return 'Moved into the pipeline';
   const [reached] = await db
     .select({ id: leadActivity.id })
     .from(leadActivity)

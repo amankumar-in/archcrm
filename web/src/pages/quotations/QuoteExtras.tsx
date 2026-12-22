@@ -84,7 +84,7 @@ export function evalMaths(raw: string): string | null {
 export function QuoteApprovalBanner({ id, status, canApprove, onChange }: { id: string; status: string; canApprove?: boolean; onChange: () => Promise<unknown> }) {
   const [reason, setReason] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  if (status !== 'pending_approval' && status !== 'approved') return null;
+  if (status !== 'pending_approval') return null;
   const decide = async (decision: 'approve' | 'reject') => {
     setError(null);
     try {
@@ -95,16 +95,14 @@ export function QuoteApprovalBanner({ id, status, canApprove, onChange }: { id: 
       setError(e as Error);
     }
   };
-  if (status === 'approved') return <SectionMessage appearance="success" title={t.approvedTitle}></SectionMessage>;
   return (
     <>
       <ErrorNotice error={error} />
       <SectionMessage
         appearance="warning"
-        title={t.pendingTitle}
         actions={canApprove ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
       >
-        {null}
+        <p>{t.pendingTitle}</p>
       </SectionMessage>
       {reason !== null && (
         <ModalDialog onClose={() => setReason(null)} width="small">

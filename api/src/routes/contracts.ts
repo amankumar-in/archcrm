@@ -19,7 +19,7 @@ import { filePath } from './media.js';
 
 const body = z.string().trim().min(1, 'Write the contract.').max(60_000);
 const templateBody = z.object({ name: z.string().trim().min(1, 'Name the template.').max(120), body });
-const target = z.object({ projectId: z.uuid().nullish(), dealId: z.uuid().nullish(), leadId: z.uuid().nullish() }).refine((v) => v.projectId || v.dealId || v.leadId, 'Choose the project, deal or lead.');
+const target = z.object({ projectId: z.uuid().nullish(), dealId: z.uuid().nullish(), leadId: z.uuid().nullish() }).refine((v) => v.projectId || v.dealId || v.leadId, 'Choose the project or lead.');
 
 function checkFields(text: string) {
   const bad = unknownFields(text);

@@ -4,7 +4,7 @@ import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
-import { ilike, inArray, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { ilike, inArray, isNull, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
@@ -15,6 +15,10 @@ import { contact, pipelineStage, project, deal, lead, leadActivity, membership, 
 import { isGoogleMapsUrl, metres, placeVisit, splitMapsLink } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { loadDeal } from './deals.js';
+import { loadLead } from './leads.js';
+import { loadProject } from './projects.js';
+import { addTaskFor } from './tasks.js';
 import { findOrCreateClient, loadContact } from './contacts.js';
 import { normalizePhone } from '../lib/phone.js';
 import { changedElsewhere, mergeEdit, sameValue, type FieldClash } from '../lib/merge-edit.js';
@@ -345,6 +349,36 @@ export async function visitRoutes(app: FastifyInstance) {
     return { visits: visits.map((v) => ({ ...v, address: cleanAddress(v.address) })), overdue: late!.n };
   });
 
+  /** Rooms measured for one job or person, by visit, newest first. */
+  app.get('/api/site-visits/measurements', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.view');
+    const id = z.uuid().optional();
+    const q = z.object({ leadId: id, dealId: id, projectId: id, contactId: id }).refine((x) => Object.values(x).some(Boolean)).parse(request.query);
+    // Whoever may open the job may read its sizes, whoever measured them: the designer was rarely at the visit.
+    if (q.projectId) await loadProject(ctx, q.projectId);
+    else if (q.dealId) await loadDeal(ctx, q.dealId);
+    else if (q.leadId) await loadLead(ctx, q.leadId);
+    const of = q.projectId
+      ? sql`(${siteVisit.projectId} = ${q.projectId} or ${siteVisit.dealId} = (select deal_id from project where id = ${q.projectId}) or ${siteVisit.leadId} = (select coalesce(p.lead_id, d.lead_id) from project p left join deal d on d.id = p.deal_id where p.id = ${q.projectId}))`
+      : q.dealId
+        ? sql`(${siteVisit.dealId} = ${q.dealId} or ${siteVisit.leadId} = (select lead_id from deal where id = ${q.dealId}))`
+        : q.leadId
+          ? sql`(${siteVisit.leadId} = ${q.leadId} or ${siteVisit.dealId} in (select id from deal where lead_id = ${q.leadId}))`
+          : visitOfContact(q.contactId!);
+    const visits = await db
+      .select({ id: siteVisit.id, number: siteVisit.number, scheduledAt: siteVisit.scheduledAt, by: user.name })
+      .from(siteVisit)
+      .leftJoin(user, eq(user.id, siteVisit.assignedTo))
+      .where(and(eq(siteVisit.workspaceId, ctx.workspace.id), q.contactId ? scope(ctx) : undefined, of, sql`exists (select 1 from site_room r where r.visit_id = ${siteVisit.id})`))
+      .orderBy(desc(siteVisit.scheduledAt))
+      .limit(20);
+    if (!visits.length) return { visits: [] };
+    const rooms = await db.select().from(siteRoom).where(inArray(siteRoom.visitId, visits.map((v) => v.id))).orderBy(asc(siteRoom.position), asc(siteRoom.createdAt));
+    const features = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))) : [];
+    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id).map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id) })) })) };
+  });
+
   app.post('/api/site-visits', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.create');
@@ -372,7 +406,7 @@ export async function visitRoutes(app: FastifyInstance) {
     body.dealId = spine.dealId;
     if (body.dealId) {
       const [d] = await db.select().from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
-      if (!d) throw badRequest('That deal does not exist.');
+      if (!d) throw badRequest('That lead does not exist.');
       leadId = leadId ?? d.leadId;
       contactName = contactName || d.name;
     }
@@ -546,13 +580,18 @@ export async function visitRoutes(app: FastifyInstance) {
     const body = z
       .object({
         result: z.enum(['measured', 'partly_measured', 'client_absent', 'rescheduled', 'site_not_ready', 'cancelled']).default('measured'),
-        outcome: z.string().trim().min(1, 'Write what happened at the visit.').max(4000),
+        outcome: text(4000),
         nextStep: text(1000),
+        /** Who does the next step: it becomes their task. */
+        nextFor: z.string().max(80).nullish(),
         rescheduleAt: z.iso.datetime({ offset: true }).nullish(),
         lat: z.number().min(-90).max(90).optional(),
         lng: z.number().min(-180).max(180).optional(),
       })
       .parse(request.body ?? {});
+    // A measured visit speaks for itself; one that went otherwise needs its reason.
+    if (body.result !== 'measured' && !body.outcome) throw badRequest('Write what happened at the visit.');
+    if (body.nextFor) await assertActiveMember(ctx, body.nextFor);
     if (body.result === 'rescheduled' && !body.rescheduleAt) throw badRequest('Pick the new date and time for the visit.');
     const [updated] = await db
       .update(siteVisit)
@@ -565,13 +604,15 @@ export async function visitRoutes(app: FastifyInstance) {
       current.leadId,
       [body.result === 'measured' ? `Site visit ${visitNumber(current.number)} completed` : `Site visit ${visitNumber(current.number)}: ${resultText[body.result]}`, rooms.length ? `${rooms.length} rooms measured` : null, body.outcome].filter(Boolean).join('. '),
     );
-    // Measuring fills the enquiry: carpet area and flat type, where the lead has none yet, so quotes and the deal use them.
-    if ((body.result === 'measured' || body.result === 'partly_measured') && current.leadId) {
-      const all = await db.select().from(siteRoom).where(eq(siteRoom.visitId, current.id));
-      const carpet = Math.round(all.filter((r) => r.inCarpet).reduce((x, r) => x + (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0), 0));
-      const [l] = await db.select({ carpetArea: lead.carpetArea, configuration: lead.configuration }).from(lead).where(eq(lead.id, current.leadId));
-      const patch = { ...(l?.carpetArea == null && carpet ? { carpetArea: carpet } : {}), ...(l && !l.configuration && current.bhk ? { configuration: current.bhk } : {}) };
-      if (l && Object.keys(patch).length) await db.update(lead).set(patch).where(eq(lead.id, current.leadId));
+    // The flat type goes to the lead where it has none. The rooms measured are not its carpet area: they may be three of nine.
+    if ((body.result === 'measured' || body.result === 'partly_measured') && current.leadId && current.bhk) {
+      await db.update(lead).set({ configuration: current.bhk }).where(and(eq(lead.id, current.leadId), isNull(lead.configuration)));
+    }
+    // What has to happen next is someone's task, not a line in the history.
+    if (body.nextStep) {
+      const to = body.nextFor ?? ctx.user.id;
+      const made = await addTaskFor(ctx.workspace.id, ctx.user.id, { title: body.nextStep.slice(0, 200), dueAt: null, assignedTo: to, leadId: current.leadId, dealId: current.dealId, projectId: current.projectId, contactId: current.contactId });
+      await notify([to], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a task', recordType: 'task', recordLabel: `T-${made.number} ${made.title}`, link: `/app/tasks?task=${made.id}`, snippet: `After ${visitNumber(current.number)}, ${current.contactName}` });
     }
     // A rescheduled visit books the next one at once, with the same people, site and notes, so it shows on the calendar.
     let next: typeof siteVisit.$inferSelect | null = null;

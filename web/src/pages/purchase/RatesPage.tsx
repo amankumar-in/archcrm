@@ -6,14 +6,15 @@ import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { ErrorNotice, Loading } from '../../components/common';
 import { DataTable } from '../../components/DataTable';
 import Lozenge from '../../components/Lozenge';
 import { api } from '../../lib/api';
 import { inr2 } from '../../lib/quotations';
 import { formatDate } from '../../lib/leads';
 import { labels } from '../../labels';
-import { PurchaseTabs } from './BillPages';
+import { PhoneRows, PurchaseHead } from './parts';
+import { useIsMobile } from '../../shell/use-is-mobile';
 
 const r = labels.pay.rates;
 
@@ -34,15 +35,35 @@ export function RatesPage() {
   const list = useQuery({ queryKey: ['purchase-rates', q, days], queryFn: () => api<{ items: RateItem[] }>(`/api/purchase/rates?days=${days}${q ? `&q=${encodeURIComponent(q)}` : ''}`), placeholderData: keepPreviousData });
   const periods = Object.entries(r.periods).map(([value, label]) => ({ value, label }));
   const items = list.data?.items ?? [];
+  const isMobile = useIsMobile();
+  const filters = (
+    <>
+      <div className="toolbar-search">
+        <Textfield isCompact aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+      </div>
+      <div className="toolbar-select">
+        <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', o?.value ?? '365'); return n; }, { replace: true })} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+      </div>
+    </>
+  );
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={r.title} description={r.intro} />
-      <PurchaseTabs active="rates" />
+      <PurchaseHead area="rates" />
       <ErrorNotice error={list.error} />
       {list.isPending && !list.data ? (
         <Loading />
       ) : (
         <div className="list-panel">
+          {isMobile ? (
+            <>
+              <div className="toolbar">{filters}</div>
+              {items.length === 0 ? (
+                <EmptyState header={r.empty} description={r.emptyBody} />
+              ) : (
+                <PhoneRows rows={items.map((x) => ({ key: x.key, onClick: () => setOpen(x), title: x.description, meta: [x.best?.vendorName, x.last ? formatDate(x.last.date) : null], amount: x.best ? r.perUnit(inr2(x.best.rate), x.unit) : null }))} />
+              )}
+            </>
+          ) : (
           <DataTable
             id="purchase-rates"
             noun={r.count}
@@ -51,27 +72,19 @@ export function RatesPage() {
             onRowClick={(x) => setOpen(x)}
             exportName="vendor-rates"
             empty={<EmptyState header={r.empty} description={r.emptyBody} />}
-            toolbar={
-              <>
-                <div className="toolbar-search">
-                  <Textfield isCompact aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-                </div>
-                <div className="toolbar-select">
-                  <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', o?.value ?? '365'); return n; }, { replace: true })} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
-                </div>
-              </>
-            }
+            toolbar={filters}
             columns={[
               { key: 'item', label: r.item, fixed: true, value: (x) => x.description, render: (x) => <button type="button" className="link-button strong" onClick={() => setOpen(x)}>{x.description}</button> },
-              { key: 'unit', label: r.unit, value: (x) => x.unit, render: (x) => x.unit },
-              { key: 'vendors', label: r.vendors, align: 'end', value: (x) => x.vendors.length, filter: 'number', render: (x) => x.vendors.length },
-              { key: 'best', label: r.best, align: 'end', value: (x) => x.best?.rate ?? null, filter: 'number', render: (x) => !x.best ? '—' : <span className="cell-stack"><span className="strong">{inr2(x.best.rate)}</span><span className="cell-sub">{x.best.vendorName}</span></span> },
-              { key: 'agreed', label: labels.rateCard.agreed, align: 'end', value: (x) => x.agreed[0]?.rate ?? null, filter: 'number', render: (x) => (!x.agreed[0] ? '—' : <span className="cell-stack"><span className="strong">{inr2(x.agreed[0].rate)}</span><span className="cell-sub">{x.agreed[0].vendorName}</span></span>) },
-              { key: 'last', label: r.last, align: 'end', value: (x) => x.last?.date ?? null, filter: 'date', render: (x) => !x.last ? '—' : <span className="cell-stack"><span>{inr2(x.last.rate)}</span><span className="cell-sub">{`${x.last.vendorName} · ${formatDate(x.last.date)}`}</span></span> },
-              { key: 'spread', label: r.spread, align: 'end', value: (x) => x.spread ?? -1, filter: 'number', render: (x) => (x.spread == null ? '—' : <span title={r.spreadTip} className={x.spread >= 10 ? 'text-warning strong' : undefined}>{`${x.spread}%`}</span>) },
-              { key: 'orders', label: r.orders, align: 'end', value: (x) => x.orders, filter: 'number', render: (x) => x.orders },
+              { key: 'unit', label: r.unit, hidden: true, value: (x) => x.unit, render: (x) => x.unit },
+              { key: 'vendors', hidden: true, label: r.vendors, align: 'end', value: (x) => x.vendors.length, filter: 'number', render: (x) => x.vendors.length },
+              { key: 'best', label: r.best, align: 'end', value: (x) => x.best?.rate ?? null, filter: 'number', render: (x) => !x.best ? '' : <span className="cell-stack"><span className="strong">{r.perUnit(inr2(x.best.rate), x.unit)}</span><span className="cell-sub">{x.best.vendorName}</span></span> },
+              { key: 'agreed', hidden: !items.some((x) => x.agreed.length), label: labels.rateCard.agreed, align: 'end', value: (x) => x.agreed[0]?.rate ?? null, filter: 'number', render: (x) => (!x.agreed[0] ? '' : <span className="cell-stack"><span className="strong">{inr2(x.agreed[0].rate)}</span><span className="cell-sub">{x.agreed[0].vendorName}</span></span>) },
+              { key: 'last', label: r.last, align: 'end', value: (x) => x.last?.date ?? null, filter: 'date', render: (x) => !x.last ? '' : <span className="cell-stack"><span>{inr2(x.last.rate)}</span><span className="cell-sub">{`${x.last.vendorName} · ${formatDate(x.last.date)}`}</span></span> },
+              { key: 'spread', hidden: !items.some((x) => x.spread), label: r.spread, align: 'end', value: (x) => x.spread ?? -1, filter: 'number', render: (x) => (!x.spread ? '' : <span title={r.spreadTip} className={x.spread >= 10 ? 'text-warning strong' : undefined}>{`${x.spread}%`}</span>) },
+              { key: 'orders', hidden: true, label: r.orders, align: 'end', value: (x) => x.orders, filter: 'number', render: (x) => x.orders },
             ]}
           />
+          )}
         </div>
       )}
       {open && (

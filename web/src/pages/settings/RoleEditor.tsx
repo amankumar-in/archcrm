@@ -1,4 +1,5 @@
 import Button from '../../ui/Button';
+import { BackLink } from '../../ui/BackLink';
 import { Checkbox } from '@atlaskit/checkbox';
 import { Label } from '@atlaskit/form';
 import { RadioGroup } from '@atlaskit/radio';
@@ -6,7 +7,9 @@ import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
+import { TextSelect } from '../../components/TextSelect';
+import { Picks } from '../../ui/Picks';
 import { useNavigate, useParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { api } from '../../lib/api';
@@ -18,6 +21,13 @@ import { useRoles } from './RolesSettings';
 const s = labels.settings;
 
 type Draft = Pick<Role, 'name' | 'description' | 'recordAccess' | 'permissions'>;
+
+// Nearly every role fits one of these; the four actions stay for the odd one that doesn't.
+const wanted: Record<string, string[]> = { none: [], view: ['view'], edit: ['view', 'create', 'edit'], full: ['view', 'create', 'edit', 'delete'] };
+const levels = (actions: string[]) => (Object.keys(s.levels) as Array<keyof typeof s.levels>).filter((k) => (actions.length === 1 ? k === 'none' || k === 'view' : true)).map((key) => ({ key: key as string, label: s.levels[key] }));
+function levelOf(on: string[], actions: string[]) {
+  return ['none', 'view', 'edit', 'full'].find((k) => { const want = actions.filter((x) => wanted[k]!.includes(x)); return want.length === on.length && want.every((x) => on.includes(x)); }) ?? 'custom';
+}
 
 export function RoleEditor() {
   const { id } = useParams();
@@ -56,6 +66,15 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
     setDraft({ ...draft, permissions: [...new Set(next)] });
   };
 
+  /** Modules whose actions are being chosen one by one. */
+  const [each, setEach] = useState<string[]>([]);
+  const setLevel = (m: PermissionCatalog['modules'][number], level: string) => {
+    if (level === 'custom') return setEach([...each, m.key]);
+    setEach(each.filter((x) => x !== m.key));
+    const rest = draft.permissions.filter((x) => !x.startsWith(`${m.key}.`));
+    setDraft({ ...draft, permissions: [...rest, ...m.actions.filter((x) => wanted[level]!.includes(x)).map((x) => `${m.key}.${x}`)] });
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -84,9 +103,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
 
   return (
     <>
-      <button type="button" className="back-link" onClick={() => navigate('/app/settings/roles')}>
-        {s.roles}
-      </button>
+      <div><BackLink to="/app/settings/roles">{s.roles}</BackLink></div>
       <PageHeader title={role ? role.name : s.newRole} />
       <div className="stack">
         {locked && (
@@ -131,31 +148,28 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
         </Panel>
 
         <Panel title={s.modulePermissions}>
-          <div className="perm-grid" role="table" aria-label={s.modulePermissions}>
-            <div className="perm-row perm-head" role="row">
-              <span role="columnheader">Module</span>
-              {catalog.actions.map((a) => (
-                <span key={a} role="columnheader" className="perm-cell">{s.action[a] ?? a}</span>
-              ))}
-            </div>
-            {catalog.modules.map((m) => (
-              <div className="perm-row" role="row" key={m.key}>
-                <span role="rowheader" className="perm-module">{m.label}</span>
-                {catalog.actions.map((a) => (
-                  <span role="cell" className="perm-cell" key={a}>
-                    {m.actions.includes(a) && (
-                      <Checkbox
-                        aria-label={`${m.label}: ${s.action[a] ?? a}`}
-                        isChecked={has(`${m.key}.${a}`)}
-                        isDisabled={!editable}
-                        onChange={(e) => toggle(`${m.key}.${a}`, e.currentTarget.checked)}
-                      />
+          <dl className="lines role-lines">
+            {catalog.modules.map((m) => {
+              const on = m.actions.filter((x) => has(`${m.key}.${x}`));
+              const level = levelOf(on, m.actions);
+              const custom = level === 'custom' || each.includes(m.key);
+              return (
+                <Fragment key={m.key}>
+                  <dt>{m.label}</dt>
+                  <dd>
+                    {editable ? (
+                      <TextSelect label={m.label} value={custom ? 'custom' : level} options={levels(m.actions)} onChange={(x) => setLevel(m, x)} />
+                    ) : (
+                      levels(m.actions).find((x) => x.key === level)?.label
                     )}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
+                    {custom && editable && (
+                      <Picks label={m.label} options={m.actions.map((x) => ({ key: x, label: s.action[x] ?? x }))} value={on} onChange={(x) => toggle(`${m.key}.${x}`, !has(`${m.key}.${x}`))} />
+                    )}
+                  </dd>
+                </Fragment>
+              );
+            })}
+          </dl>
         </Panel>
 
         <Panel title={s.otherPermissions}>

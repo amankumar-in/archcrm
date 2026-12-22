@@ -49,6 +49,7 @@ export function TextField({
   autoFocus,
   placeholder,
   suggestions,
+  selectOnFocus,
   ...common
 }: FieldProps & {
   value: string;
@@ -61,6 +62,8 @@ export function TextField({
   placeholder?: string;
   /** Offered while typing; anything else can still be typed. */
   suggestions?: readonly string[];
+  /** Typing replaces what is there, as for a number. */
+  selectOnFocus?: boolean;
 }) {
   // A date or a time is a choice, not typing: words that open the calendar or the list in one press.
   if (type === 'date' || type === 'time' || type === 'datetime-local') {
@@ -92,6 +95,7 @@ export function TextField({
         isCompact
         list={suggestions && `${common.id}-list`}
         onChange={(e) => onChange(e.currentTarget.value)}
+        onFocus={selectOnFocus ? (e) => e.currentTarget.select() : undefined}
       />
       {suggestions && <datalist id={`${common.id}-list`}>{suggestions.map((x) => <option key={x} value={x} />)}</datalist>}
     </Wrap>
