@@ -4,6 +4,7 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { now } from '../lib/clock.js';
+import { sendSms } from '../lib/sms.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
@@ -336,7 +337,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const row = await loadContact(ctx, request.params.id);
     const body = z
       .object({
-        type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
+        type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting', 'sms']),
         body: z.string().trim().max(4000).default(''),
         outcome: z.enum(leadOptionKeys.callOutcome).nullish(),
         subject: z.string().trim().max(200).optional(),
@@ -348,6 +349,7 @@ export async function contactRoutes(app: FastifyInstance) {
       await sendRecordEmail(ctx, row.email, body.subject || ctx.workspace.name, body.body);
       body.body = emailLog(body.subject || ctx.workspace.name, body.body);
     }
+    if (body.type === 'sms' && body.send) await sendSms(row.phone, body.body);
     const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : null;
     const [created] = await db.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: row.id, type: body.type, body: body.body, outcome, createdBy: ctx.user.id }).returning();
     return reply.code(201).send({ activity: created });

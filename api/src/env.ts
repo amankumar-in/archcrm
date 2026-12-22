@@ -43,6 +43,14 @@ const schema = z.object({
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
   INBOUND_EMAIL_SECRET: z.string().optional(),
   /** Online payments on invoices (Razorpay Payment Links). Without them the client pays by UPI QR or bank transfer. */
+  /** Twilio (SMS): account, an API key and its secret, and the sending number or sender ID. */
+  TWILIO_ACCOUNT_SID: z.string().optional(),
+  TWILIO_API_KEY_SID: z.string().optional(),
+  TWILIO_API_KEY_SECRET: z.string().optional(),
+  TWILIO_FROM: z.string().optional(),
+  /** DeepSeek (AI assist): the API key from platform.deepseek.com. */
+  DEEPSEEK_API_KEY: z.string().optional(),
+  DEEPSEEK_MODEL: z.string().default('deepseek-chat'),
   /** PayU (payments): merchant key and salt from the PayU dashboard > Developer > API keys. */
   PAYU_KEY: z.string().optional(),
   PAYU_SALT: z.string().optional(),

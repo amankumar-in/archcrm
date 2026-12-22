@@ -1,3 +1,5 @@
+import { useFirmTypes } from '../auth/fields';
+import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { ClientStatement } from './ClientStatement';
@@ -119,7 +121,8 @@ export function ContactRecord() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { can, role } = useSession();
-  const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
+  const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
+  const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
   const [erasing, setErasing] = useState(false);
   const leadOptions = useLeadOptions().data;
   const [tab, setTab] = useState<Tab>('overview');
@@ -233,6 +236,7 @@ export function ContactRecord() {
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone },
           { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !x.phone },
           { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !x.email },
+          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !x.phone }] : []),
           ...(can('leads.create') ? [{ key: 'lead', label: r.newLead, icon: AddIcon, onClick: () => navigate(`/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}`) }] : []),
           ...(can('tasks.create') ? [{ key: 'task', label: r.taskBtn, icon: TaskIcon, onClick: () => compose('task') }] : []),
           ...(can('contacts.edit') ? [{ key: 'log', label: r.logCallBtn, icon: PhoneIcon, onClick: () => compose('call') }] : []),

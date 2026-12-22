@@ -103,7 +103,7 @@ export const leadActivity = pgTable(
     leadId: uuid('lead_id')
       .notNull()
       .references(() => lead.id, { onDelete: 'cascade' }),
-    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'created' | 'status' | 'owner' | 'enquiry'>().notNull(),
+    type: text('type').$type<'note' | 'call' | 'email' | 'whatsapp' | 'meeting' | 'sms' | 'created' | 'status' | 'owner' | 'enquiry'>().notNull(),
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
     outcome: text('outcome'),

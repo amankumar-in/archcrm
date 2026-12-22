@@ -1213,3 +1213,12 @@ dl.qdoc-totals dd {
   font: var(--ds-font-body);
   cursor: pointer;
 }
+
+/* Write with AI in a message window: the ask, then its button. */
+.ai-ask {
+  display: grid;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-neutral-subtle-hovered);
+}

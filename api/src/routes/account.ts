@@ -1,3 +1,5 @@
+import { smsEnabled } from '../lib/sms.js';
+import { aiEnabled } from '../lib/ai.js';
 import { env } from '../env.js';
 import { featuresOf } from '../lib/features.js';
 import { asc, desc, eq, sql } from 'drizzle-orm';
@@ -55,7 +57,7 @@ export async function accountRoutes(app: FastifyInstance) {
     return { announcements: rows };
   });
 
-  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled(), googleEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }));
+  app.get('/api/meta', async () => ({ firmTypes, permissions: permissionCatalog, states: indianStates, emailEnabled: emailEnabled(), googleEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), smsEnabled: smsEnabled(), aiEnabled: aiEnabled() }));
 
   const createBody = z.object({
     name: z.string().trim().min(2).max(120),

@@ -1,3 +1,5 @@
+import { useFirmTypes } from '../auth/fields';
+import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
@@ -121,7 +123,8 @@ export function LeadDetail() {
   const shown = useLayout('lead');
   const queryClient = useQueryClient();
   const { can, workspace } = useSession();
-  const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
+  const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
+  const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
   const options = useLeadOptions().data;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [statusError, setStatusError] = useState<Error | null>(null);
@@ -267,6 +270,7 @@ export function LeadDetail() {
           { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}` },
           { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp') },
           { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email },
+          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !lead.phone }] : []),
           { key: 'task', label: labels.hsLead.task, icon: TaskIcon, onClick: () => compose('task') },
           { key: 'visit', label: labels.hsLead.visit, icon: CalendarIcon, onClick: () => navigate(`/app/site-visits/new?leadId=${lead.id}`) },
         ]}

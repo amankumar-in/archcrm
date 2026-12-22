@@ -1,3 +1,4 @@
+import { sendSms } from '../lib/sms.js';
 import { activeEnrollments, dueAt, runEnrollment } from '../lib/sequences.js';
 import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { LEAD_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
@@ -659,7 +660,7 @@ export async function leadRoutes(app: FastifyInstance) {
 
   const activityBody = z
     .object({
-      type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting']),
+      type: z.enum(['note', 'call', 'email', 'whatsapp', 'meeting', 'sms']),
       body: z.string().trim().max(4000).default(''),
       outcome: z.enum(k.callOutcome).optional(),
       /** Set or clear the next follow-up while logging. Leave out to keep it. */
@@ -718,6 +719,7 @@ export async function leadRoutes(app: FastifyInstance) {
       await sendRecordEmail(ctx, current.email, subject || `${ctx.workspace.name}`, body.body);
       body.body = emailLog(subject || ctx.workspace.name, body.body);
     }
+    if (body.type === 'sms' && send) await sendSms(current.phone, body.body);
     const outcomeLabel = body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : '';
 
     // A logged call moves a new lead along: connected means Contacted, anything else Attempting contact.
@@ -729,7 +731,7 @@ export async function leadRoutes(app: FastifyInstance) {
     }
     // HubSpot's lead progression, with WhatsApp counted as outreach (India): a WhatsApp or e-mail sent moves a new
     // lead to Attempting; a meeting held means the client was reached.
-    if ((body.type === 'whatsapp' || body.type === 'email') && current.status === 'new') nextStatus = 'attempting';
+    if ((body.type === 'whatsapp' || body.type === 'email' || body.type === 'sms') && current.status === 'new') nextStatus = 'attempting';
     if (body.type === 'meeting' && (current.status === 'new' || current.status === 'attempting')) nextStatus = 'contacted';
 
     const created = await db.transaction(async (tx) => {
@@ -763,7 +765,7 @@ export async function leadRoutes(app: FastifyInstance) {
         .where(eq(lead.id, current.id));
       return row;
     });
-    const verb = { call: 'logged a call on', note: 'added a note to', email: 'logged an email on', whatsapp: 'logged a WhatsApp message on', meeting: 'logged a meeting on' }[body.type];
+    const verb = { call: 'logged a call on', note: 'added a note to', email: 'logged an email on', whatsapp: 'logged a WhatsApp message on', meeting: 'logged a meeting on', sms: 'sent a text to' }[body.type];
     await notify([...current.watchers, current.ownerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, channel: 'watching', kind: 'activity', action: verb, recordType: 'lead', recordLabel: `L-${String(current.number).padStart(4, '0')} ${current.name}`, link: `/app/leads/${current.id}`, snippet: body.body || outcomeLabel || null });
     return reply.code(201).send({ activity: created, status: nextStatus ?? current.status });
   });
