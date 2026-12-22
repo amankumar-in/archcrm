@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { now } from './clock.js';
+import { extraNotBilled } from './client-money.js';
 import { allocate, stepDues } from './milestones.js';
 
 /**
@@ -66,6 +67,8 @@ export interface DealFigures {
   billed: number;
   received: number;
   due: number;
+  /** Still to collect on its project: the same figure the project shows. Null with no project or no contract value. */
+  balance: number | null;
 }
 
 type On = Pick<typeof db, 'execute'>;
@@ -131,8 +134,8 @@ export async function contactFigures(list: string[]): Promise<Map<string, Contac
 
 export async function dealFigures(list: string[]): Promise<Map<string, DealFigures>> {
   if (!list.length) return new Map();
-  const r = await rows<Record<string, unknown>>(sql`select * from figures_deal where id in (${ids(list)})`);
-  return new Map(r.map((x) => [x.id as string, { id: x.id as string, value: num(x.value), acceptedQuote: num(x.accepted_quote), latestQuote: num(x.latest_quote), contract: num(x.contract)!, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)! }]));
+  const r = await rows<Record<string, unknown>>(sql`select d.*, (select sum(p.balance) from figures_project p where p.deal_id = d.id) as balance from figures_deal d where d.id in (${ids(list)})`);
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, value: num(x.value), acceptedQuote: num(x.accepted_quote), latestQuote: num(x.latest_quote), contract: num(x.contract)!, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, balance: num(x.balance) }]));
 }
 
 export interface ProjectReceipt {
@@ -163,9 +166,12 @@ const loose = sql.raw(`coalesce(oi.kind = 'tax' and oi.milestone_id is null and 
 /** Steps with a tax invoice of their own already issued. */
 const billedStep = sql.raw(`exists (select 1 from invoice bi where bi.milestone_id = m.id and bi.kind = 'tax' and bi.status not in ('draft', 'void', 'pending_approval')) as billed`);
 
+/** A step falls due at the start of the job, or when the stage it waits for is done. */
+const stepIsDue = sql.raw(`(m.stage_id is null or st.status = 'done')`);
+
 /** A project's payment schedule with what each step comes to and what the client has paid for it. The one answer to "is this step paid", for the project, its invoices and every reminder. */
 export async function schedule(p: { id: string; contractValue: number | null }, receipts?: ProjectReceipt[], on: On = db) {
-  const steps = await rows<{ id: string; percent: number; billed: boolean }>(sql`select m.id, m.percent::float as percent, ${billedStep} from project_milestone m where m.project_id = ${p.id} order by m.position`, on);
+  const steps = await rows<{ id: string; label: string; percent: number; billed: boolean; isDue: boolean }>(sql`select m.id, m.label, m.percent::float as percent, ${billedStep}, ${stepIsDue} as "isDue" from project_milestone m left join project_stage st on st.id = m.stage_id where m.project_id = ${p.id} order by m.position`, on);
   const dues = stepDues(p.contractValue, steps);
   const paid = (receipts ?? (await projectReceipts(p.id, on))).filter((r) => !r.extra).reverse();
   return allocate(steps.map((s, i) => ({ ...s, due: dues[i] ?? null })), paid.map((r) => ({ milestoneId: r.milestoneId, amount: r.value, loose: r.loose })));
@@ -269,7 +275,7 @@ export async function scheduleDues(workspaceId: string, managers?: string[] | nu
   const ms = await rows<{ id: string; project_id: string; number: number; name: string; client_name: string; contract: number; percent: number; billed: boolean; is_due: boolean; due_on: string | null; position: number }>(sql`
     select m.id, pr.id as project_id, pr.number, pr.name, pr.client_name, m.position,
       pr.contract_value::float as contract, m.percent::float as percent, ${billedStep},
-      (m.stage_id is null or st.status = 'done') as is_due,
+      ${stepIsDue} as is_due,
       coalesce(st.actual_end, pr.start_date, (pr.created_at at time zone 'Asia/Kolkata')::date)::text as due_on
     from project_milestone m
     join project pr on pr.id = m.project_id
@@ -315,22 +321,24 @@ export async function dueNotBilled(workspaceId: string, contactId?: string) {
   const waiting = await rows<{ project_id: string; milestone_id: string | null; due: number }>(sql`
     select f.project_id, i.milestone_id, sum(f.due)::float as due from figures_invoice f join invoice i on i.id = f.id join project p on p.id = f.project_id
       left join quotation q on q.id = i.quotation_id
-    where f.workspace_id = ${workspaceId} and f.due > 0 and (i.milestone_id is not null or q.id is null or q.created_at <= p.created_at)
+    where f.workspace_id = ${workspaceId} and f.due > 0 and (i.milestone_id is not null or q.id is null or quotation_began(q.workspace_id, q.number) <= p.created_at)
     group by f.project_id, i.milestone_id`);
   const byProject = new Map<string, number>();
   for (const s of open) {
     const own = waiting.filter((w) => w.milestone_id === s.id).reduce((n, w) => n + Number(w.due), 0);
     byProject.set(s.project_id, (byProject.get(s.project_id) ?? 0) + Math.max(0, s.balance - own));
   }
-  const left = [...byProject].map(([pid, x]) => Math.max(0, x - waiting.filter((w) => w.project_id === pid && !w.milestone_id).reduce((n, w) => n + Number(w.due), 0))).filter((x) => x > 0.5);
+  const extra = await extraNotBilled(workspaceId, contactId);
+  for (const pid of extra.keys()) if (!byProject.has(pid)) byProject.set(pid, 0);
+  const left = [...byProject].map(([pid, x]) => Math.max(0, x - waiting.filter((w) => w.project_id === pid && !w.milestone_id).reduce((n, w) => n + Number(w.due), 0)) + (extra.get(pid) ?? 0)).filter((x) => x > 0.5);
   return { amount: Math.round(left.reduce((s, x) => s + x, 0) * 100) / 100, projects: left.length };
 }
 
-/** Advances a client paid that no project holds for a step of its own: money on account, by contact. */
-export async function onAccount(contactIds: string[]): Promise<Map<string, number>> {
+/** Advances a client paid that no project holds for a step of its own: money on account, by contact. `unasked` leaves out money paid on an advance invoice, which is for that invoice's work. */
+export async function onAccount(contactIds: string[], unasked = false): Promise<Map<string, number>> {
   if (!contactIds.length) return new Map();
   const r = await rows<{ id: string; balance: number }>(sql`select x.contact_id as id, sum(b.balance)::float as balance from client_receipt x join advance_balance b on b.id = x.id
-    where x.src = 'a' and x.project_id is null and x.contact_id in (${ids(contactIds)}) group by x.contact_id`);
+    where x.src = 'a' and x.project_id is null ${unasked ? sql`and x.invoice_id is null` : sql``} and x.contact_id in (${ids(contactIds)}) group by x.contact_id`);
   return new Map(r.map((x) => [x.id, Number(x.balance)]));
 }
 

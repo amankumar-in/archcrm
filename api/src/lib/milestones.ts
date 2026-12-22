@@ -32,11 +32,4 @@ export function allocate<M extends { id: string; due: number | null; billed?: bo
   return milestones.map((m) => ({ ...m, received: got.get(m.id)! }));
 }
 
-/** What each step of the schedule comes to, in whole rupees. The last step takes what rounding leaves, so the steps add up to the contract. */
-export function stepDues(contract: number | null, steps: Array<{ percent: number | string }>): Array<number | null> {
-  if (!contract) return steps.map(() => null);
-  const dues = steps.map((s) => Math.round((contract * Number(s.percent)) / 100));
-  const whole = Math.abs(steps.reduce((sum, s) => sum + Number(s.percent), 0) - 100) < 0.005;
-  if (whole && dues.length) dues[dues.length - 1]! += contract - dues.reduce((sum, x) => sum + x, 0);
-  return dues;
-}
+export { stepDues } from '../modules/quote-math.js';

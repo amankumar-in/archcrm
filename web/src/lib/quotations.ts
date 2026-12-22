@@ -39,6 +39,8 @@ export interface Quotation {
   quoteDate: string;
   validUntil: string | null;
   placeOfSupply: string | null;
+  /** A person picked the state. Otherwise it is read from the site address. */
+  placeChosen?: boolean;
   clientName: string;
   clientAddress: string | null;
   clientGstin: string | null;
@@ -91,6 +93,15 @@ export interface Quotation {
   createdByName?: string | null;
 }
 
+/** What a client has paid and what is asked of them now, worked out by the server. */
+export interface ClientMoney {
+  steps: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }>;
+  received: number;
+  due: number;
+  cancelled: boolean;
+  running?: boolean;
+}
+
 export interface QuoteDetail {
   quotation: Quotation;
   items: QuoteItem[];
@@ -99,6 +110,12 @@ export interface QuoteDetail {
   versions: Array<{ id: string; version: number; status: string; total: number }>;
   rooms: Array<{ name: string; lengthFt: number | null; widthFt: number | null; heightFt: number | null }>;
   interState: boolean;
+  /** Once accepted: each payment step with what has come in, and what is left to pay now. */
+  money?: ClientMoney | null;
+  /** Extra work on a project already running: agreed, billed and paid on its own. */
+  extra?: boolean;
+  /** The state the site address is in, for the team. */
+  site?: string | null;
   firm: {
     quoteTemplate?: 'standard' | 'compact' | 'detailed';
     quoteAccent?: string;

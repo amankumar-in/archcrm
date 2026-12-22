@@ -100,7 +100,7 @@ export async function portalRoutes(app: FastifyInstance) {
     rateLimit(`po-decline:${request.ip}`, 10);
     const { o } = await orderByToken(request.params.token);
     const b = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), reason: z.string().trim().min(3, 'Say why you cannot take this order.').max(500) }).parse(request.body);
-    if (o.status !== 'sent') throw badRequest('Material has already been delivered on this order. Please call the organization.');
+    if (o.status !== 'sent') throw badRequest('Material has already been delivered on this order. Please call us.');
     await db.update(purchaseOrder).set({ declinedAt: now(), declineReason: `${b.reason} (${b.name})`, acknowledgedAt: null, acknowledgedBy: null, vendorDeliveryDate: null }).where(eq(purchaseOrder.id, o.id));
     await logPurchase(o.workspaceId, 'order', o.id, `Declined by the vendor, ${b.name}: ${b.reason}`, null);
     await tell(o, { kind: 'rejected', action: 'declined by the vendor', snippet: `${b.name}: ${b.reason}` });

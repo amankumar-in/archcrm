@@ -63,35 +63,50 @@ export const isValidGstin = (gstin: string) => GSTIN_PATTERN.test(gstin) && gsti
 export const IFSC_PATTERN = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 export const UPI_PATTERN = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/;
 
-// First digits of an Indian PIN code and the state they belong to (India Post's postal circles), longest prefix first.
-const pinStates: Array<[string, string]> = [
-  ['403', 'GA'], ['744', 'AN'], ['682', 'LD'], ['605', 'PY'], ['737', 'SK'], ['194', 'LA'], ['160', 'CH'], ['396', 'DH'],
-  ['793', 'ML'], ['794', 'ML'], ['795', 'MN'], ['796', 'MZ'], ['797', 'NL'], ['798', 'NL'], ['799', 'TR'], ['790', 'AR'], ['791', 'AR'], ['792', 'AR'],
-  ['11', 'DL'], ['12', 'HR'], ['13', 'HR'], ['14', 'PB'], ['15', 'PB'], ['16', 'PB'], ['17', 'HP'], ['18', 'JK'], ['19', 'JK'],
-  ['20', 'UP'], ['21', 'UP'], ['22', 'UP'], ['23', 'UP'], ['24', 'UK'], ['25', 'UP'], ['26', 'UK'], ['27', 'UP'], ['28', 'UP'],
-  ['30', 'RJ'], ['31', 'RJ'], ['32', 'RJ'], ['33', 'RJ'], ['34', 'RJ'], ['36', 'GJ'], ['37', 'GJ'], ['38', 'GJ'], ['39', 'GJ'],
-  ['40', 'MH'], ['41', 'MH'], ['42', 'MH'], ['43', 'MH'], ['44', 'MH'], ['45', 'MP'], ['46', 'MP'], ['47', 'MP'], ['48', 'MP'], ['49', 'CG'],
-  ['50', 'TS'], ['51', 'AP'], ['52', 'AP'], ['53', 'AP'], ['56', 'KA'], ['57', 'KA'], ['58', 'KA'], ['59', 'KA'],
-  ['60', 'TN'], ['61', 'TN'], ['62', 'TN'], ['63', 'TN'], ['64', 'TN'], ['67', 'KL'], ['68', 'KL'], ['69', 'KL'],
-  ['70', 'WB'], ['71', 'WB'], ['72', 'WB'], ['73', 'WB'], ['74', 'WB'], ['75', 'OD'], ['76', 'OD'], ['77', 'OD'], ['78', 'AS'],
-  ['80', 'BR'], ['81', 'BR'], ['82', 'JH'], ['83', 'JH'], ['84', 'BR'], ['85', 'BR'],
+// First digits of an Indian PIN code and the state they belong to (India Post's postal circles), the longest prefix first.
+// A prefix two states share is left as null, so nobody is given the wrong one.
+const pinStates: Array<[string, string | null]> = (
+  [
+    ['11', 'DL'], ['12', 'HR'], ['13', 'HR'], ['14', 'PB'], ['15', 'PB'], ['16', 'PB'], ['160', 'CH'], ['16005', 'PB'], ['16006', null], ['16007', 'PB'], ['17', 'HP'], ['18', 'JK'], ['19', 'JK'], ['194', 'LA'],
+    ['20', 'UP'], ['21', 'UP'], ['22', 'UP'], ['23', 'UP'], ['24', 'UP'], ['25', 'UP'], ['26', 'UP'], ['27', 'UP'], ['28', 'UP'],
+    ['24471', 'UK'], ['246', 'UK'], ['2467', 'UP'], ['24766', 'UK'], ['24767', 'UK'], ['248', 'UK'], ['249', 'UK'], ['2623', 'UK'], ['2624', 'UK'], ['2625', 'UK'], ['263', 'UK'],
+    ['30', 'RJ'], ['31', 'RJ'], ['32', 'RJ'], ['33', 'RJ'], ['34', 'RJ'], ['36', 'GJ'], ['37', 'GJ'], ['38', 'GJ'], ['39', 'GJ'], ['362520', 'DH'], ['362540', 'DH'], ['39619', null], ['3962', 'DH'],
+    ['40', 'MH'], ['41', 'MH'], ['42', 'MH'], ['43', 'MH'], ['44', 'MH'], ['403', 'GA'], ['45', 'MP'], ['46', 'MP'], ['47', 'MP'], ['48', 'MP'], ['49', 'CG'],
+    ['50', 'TS'], ['51', 'AP'], ['52', 'AP'], ['53', 'AP'], ['56', 'KA'], ['57', 'KA'], ['58', 'KA'], ['59', 'KA'],
+    ['60', 'TN'], ['61', 'TN'], ['62', 'TN'], ['63', 'TN'], ['64', 'TN'], ['605', null], ['60500', 'PY'], ['60501', 'PY'], ['67', 'KL'], ['68', 'KL'], ['69', 'KL'], ['673310', 'PY'], ['68255', 'LD'],
+    ['70', 'WB'], ['71', 'WB'], ['72', 'WB'], ['73', 'WB'], ['74', 'WB'], ['737', 'SK'], ['744', 'AN'], ['75', 'OD'], ['76', 'OD'], ['77', 'OD'], ['78', 'AS'],
+    ['790', 'AR'], ['791', 'AR'], ['792', 'AR'], ['793', 'ML'], ['794', 'ML'], ['795', 'MN'], ['796', 'MZ'], ['797', 'NL'], ['798', 'NL'], ['799', 'TR'],
+    ['80', 'BR'], ['81', 'BR'], ['82', 'BR'], ['84', 'BR'], ['85', 'BR'], ['83', 'JH'], ['814', 'JH'], ['815', 'JH'], ['816', 'JH'], ['822', 'JH'], ['825', 'JH'], ['826', 'JH'], ['827', 'JH'], ['828', 'JH'], ['829', 'JH'],
+  ] as Array<[string, string | null]>
+).sort((a, b) => b[0].length - a[0].length);
+// Cities a site address often names without its state. A name two states share is not here.
+const cityStates: Array<[string, string]> = [
+  ['pune|mumbai|thane|nagpur|nashik|nasik|kolhapur|solapur|sangli|satara|amravati|pimpri|chinchwad|kalyan|dombivli|vasai|virar|panvel|navi mumbai|lonavala|alibaug|chhatrapati sambhajinagar|akola|jalgaon|nanded|latur|ratnagiri', 'MH'],
+  ['bengaluru|bangalore|mysuru|mysore|mangaluru|mangalore|hubballi|hubli|dharwad|belagavi|belgaum|udupi|manipal|tumakuru|kalaburagi|shivamogga', 'KA'],
+  ['chennai|coimbatore|madurai|tiruchirappalli|trichy|salem|tiruppur|vellore|hosur|erode|tirunelveli|thoothukudi', 'TN'],
+  ['hyderabad|secunderabad|warangal|karimnagar|nizamabad|khammam', 'TS'], ['visakhapatnam|vizag|vijayawada|guntur|tirupati|nellore|rajahmundry|kakinada|kurnool', 'AP'],
+  ['new delhi|delhi', 'DL'], ['gurugram|gurgaon|faridabad|panipat|ambala|panchkula|karnal|sonipat|rohtak|hisar', 'HR'], ['mohali|ludhiana|amritsar|jalandhar|patiala|bathinda|zirakpur', 'PB'],
+  ['noida|greater noida|lucknow|ghaziabad|kanpur|varanasi|agra|meerut|prayagraj|allahabad|bareilly|gorakhpur|jhansi|aligarh|moradabad', 'UP'], ['dehradun|haridwar|rishikesh|haldwani|nainital|roorkee', 'UK'],
+  ['ahmedabad|surat|vadodara|baroda|rajkot|gandhinagar|bhavnagar|jamnagar|vapi|navsari|bharuch', 'GJ'], ['jaipur|udaipur|jodhpur|kota|ajmer|bikaner|alwar|bhilwara', 'RJ'],
+  ['kolkata|howrah|siliguri|durgapur|asansol|darjeeling', 'WB'], ['kochi|cochin|ernakulam|thiruvananthapuram|trivandrum|kozhikode|calicut|thrissur|kannur|kottayam|kollam', 'KL'],
+  ['indore|bhopal|gwalior|jabalpur|ujjain', 'MP'], ['raipur|bhilai|durg', 'CG'], ['patna|gaya|muzaffarpur|bhagalpur|darbhanga', 'BR'], ['ranchi|jamshedpur|dhanbad|bokaro', 'JH'],
+  ['bhubaneswar|cuttack|rourkela', 'OD'], ['guwahati|dibrugarh|silchar', 'AS'], ['panaji|panjim|margao|mapusa|vasco da gama', 'GA'], ['shimla|manali|dharamshala|solan', 'HP'], ['srinagar|jammu', 'JK'], ['shillong', 'ML'], ['gangtok', 'SK'], ['agartala', 'TR'], ['imphal', 'MN'], ['aizawl', 'MZ'], ['kohima|dimapur', 'NL'], ['itanagar', 'AR'], ['silvassa', 'DH'],
 ];
-// Cities a site address often names without its state.
-const cityStates: Array<[RegExp, string]> = [
-  [/\b(pune|mumbai|thane|navi mumbai|nagpur|nashik|aurangabad|kolhapur)\b/i, 'MH'], [/\b(bengaluru|bangalore|mysuru|mysore|mangaluru)\b/i, 'KA'],
-  [/\b(chennai|coimbatore|madurai)\b/i, 'TN'], [/\b(hyderabad|secunderabad)\b/i, 'TS'], [/\b(new delhi|delhi)\b/i, 'DL'], [/\b(gurugram|gurgaon|faridabad)\b/i, 'HR'],
-  [/\b(noida|lucknow|ghaziabad)\b/i, 'UP'], [/\b(ahmedabad|surat|vadodara)\b/i, 'GJ'], [/\b(kolkata)\b/i, 'WB'], [/\b(jaipur|udaipur)\b/i, 'RJ'], [/\b(kochi|thiruvananthapuram)\b/i, 'KL'],
-];
+// "Delhi Road, Meerut" is in Meerut.
+const named = (names: string) => new RegExp(`\\b(?:${names})\\b(?!\\s+(?:road|rd|marg|highway|nagar|colony|street|society)\\b)`, 'i');
+const places = [...indianStates.map((s): [RegExp, string] => [named(s.label), s.key]), ...cityStates.map(([names, key]): [RegExp, string] => [named(names), key])];
 
-/** The state an address is in, from its PIN code, a state name or a well-known city; null when it cannot tell. */
+/** The state an address is in, from its PIN code, else the state or city it names; null when it does not say, or names two. */
 export function stateFromAddress(address: string | null | undefined): string | null {
   if (!address) return null;
-  const pin = /\b([1-8]\d{2})\s?\d{3}\b/.exec(address)?.[0]?.replace(/\s/g, '');
-  if (pin) for (const [p, s] of pinStates) if (pin.startsWith(p)) return s;
-  const named = indianStates.find((s) => new RegExp(`\\b${s.label}\\b`, 'i').test(address));
-  if (named) return named.key;
-  return cityStates.find(([re]) => re.test(address))?.[1] ?? null;
+  const pin = [...address.matchAll(/(?<![\d.+-])([1-8]\d{2})\s?(\d{3})(?![\d.])/g)].pop();
+  const at = pin && pinStates.find(([p]) => `${pin[1]}${pin[2]}`.startsWith(p));
+  if (at?.[1]) return at[1];
+  const found = new Set(places.filter(([re]) => re.test(address)).map(([, key]) => key));
+  return found.size === 1 ? [...found][0]! : null;
 }
 
 /** The state of a GSTIN, from its first two digits. */
-export const stateFromGstin = (gstin: string | null | undefined) => (gstin ? (indianStates.find((s) => s.code === gstin.slice(0, 2))?.key ?? null) : null);
+export const stateFromGstin = (gstin: string | null | undefined): string | null => (gstin ? (indianStates.find((s) => s.code === gstin.slice(0, 2))?.key ?? null) : null);
+
+export const stateLabel = (key: string | null | undefined) => indianStates.find((s) => s.key === key)?.label ?? '';

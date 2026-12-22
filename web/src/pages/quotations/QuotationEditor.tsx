@@ -28,6 +28,7 @@ import { toast } from '../../components/Toast';
 import { SaveTemplateDialog } from './QuoteParts';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { useFirmTypes } from '../auth/fields';
 
 const t = labels.quotes;
 const s2 = labels.quoteSent;
@@ -36,6 +37,7 @@ export function QuotationEditor() {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`), refetchOnMount: 'always' });
   const { can } = useSession();
+  const queryClient = useQueryClient();
   const [rev, setRev] = useState(0);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
@@ -50,6 +52,8 @@ export function QuotationEditor() {
         data={query.data}
         onReload={async () => {
           await query.refetch();
+          // Sent, held or replaced: the strip, the lead and the lists say so at once, not after a reload.
+          for (const k of ['journey', 'quotations', 'quote-activity', 'deal', 'lead', 'lead-path', 'tasks']) void queryClient.invalidateQueries({ queryKey: [k] });
           setRev((r) => r + 1);
         }}
       />
@@ -74,6 +78,8 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
   const [emailing, setEmailing] = useState(false);
   const [sendAgain, setSendAgain] = useState(false);
   const shown = displayStatus(q);
+  const states = useFirmTypes().data?.states ?? [];
+  const stateName = (k: string) => states.find((x) => x.key === k)?.label ?? k;
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['quotation'] });
@@ -144,7 +150,7 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
   const canSend = withClient && can('quotations.edit');
   const canRevise = !['draft', 'superseded', 'pending_approval'].includes(q.status) && can('quotations.create');
   // Once there is a project its payment schedule raises the invoices, and a quotation becomes an invoice only once.
-  const canInvoice = (q.status === 'accepted' || q.status === 'sent') && !q.projectId && !q.invoicedAt && can('invoices.create');
+  const canInvoice = (q.status === 'accepted' || q.status === 'sent') && (!q.projectId || data.extra) && !q.invoicedAt && can('invoices.create');
   const answer = q.status === 'sent' && can('quotations.edit');
   // Out of date or declined: the next thing is a new version. Otherwise the client's answer, then the project.
   const reviseFirst = canRevise && (shown === 'expired' || shown === 'rejected');
@@ -152,6 +158,8 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
     <Button appearance="primary" onClick={() => void askRevise()}>{t.newVersion}</Button>
   ) : q.status === 'approved' && canSend ? (
     <Button appearance="primary" onClick={() => setSendAgain(true)}>{labels.quoteEdit.send}</Button>
+  ) : q.status === 'accepted' && data.extra && canInvoice ? (
+    <Button appearance="primary" onClick={() => void toInvoice()}>{labels.quoteX.toInvoice}</Button>
   ) : q.status === 'accepted' ? (
     q.projectId ? (
       <LinkButton appearance="primary" href={`/app/projects/${q.projectId}`}>{t.openProject}</LinkButton>
@@ -196,7 +204,7 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
                 isMobile && again,
                 isMobile && { label: t.print, onClick: () => navigate(pdf) },
                 !reviseFirst && canRevise && { label: t.newVersion, onClick: () => void askRevise() },
-                canInvoice && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
+                canInvoice && !(data.extra && q.status === 'accepted') && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
                 can('quotations.create') && { label: t.clone, onClick: () => void copyAs('clone') },
                 can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },
                 can('quotations.edit') &&
@@ -237,6 +245,15 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
                   <>
                     <dt>{t.histViewed}</dt>
                     <dd>{q.viewedAt ? formatDateTime(q.viewedAt) : s2.notOpened}</dd>
+                  </>
+                )}
+                {q.placeOfSupply && (
+                  <>
+                    <dt>{t.placeOfSupply}</dt>
+                    <dd>
+                      {stateName(q.placeOfSupply)}
+                      {data.site && data.site !== q.placeOfSupply && <span className="field-hint text-warning">{t.placeDiffers(stateName(data.site))}</span>}
+                    </dd>
                   </>
                 )}
                 {q.workTypeName && (

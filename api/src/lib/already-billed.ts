@@ -1,6 +1,6 @@
 // The same work is billed once. A quotation can be billed whole, or step by step on its project's payment schedule, never both.
 import { and, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import type { db as Db } from '../db/client.js';
+import { db, type db as Db } from '../db/client.js';
 import { invoice, project, quotation } from '../db/schema/index.js';
 import { HttpError } from './errors.js';
 
@@ -22,9 +22,17 @@ const stands = and(
 );
 const fields = { id: invoice.id, number: invoice.number, status: invoice.status, kind: invoice.kind, milestoneId: invoice.milestoneId, quotationId: invoice.quotationId };
 
+/** When a quotation was first made: a new version is the same work. */
+const began = sql`quotation_began(${quotation.workspaceId}, ${quotation.number})`;
+/** Whether a quotation is the job a project was started from, not extra work agreed later. */
+export async function isJobQuote(q: { workspaceId: string; number: number }, p: { createdAt: Date }, tx: Pick<typeof Db, 'execute'> = db) {
+  const [r] = (await tx.execute(sql`select quotation_began(${q.workspaceId}, ${q.number}) <= ${p.createdAt.toISOString()}::timestamptz as job`)).rows as Array<{ job: boolean | null }>;
+  return Boolean(r?.job);
+}
+
 /** Quotations a project was started from. One made later is for extra work and is billed on its own. */
 export const startedFrom = (p: { id: string; createdAt: Date; dealId: string | null }): SQL =>
-  and(or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined), sql`${quotation.createdAt} <= ${p.createdAt.toISOString()}::timestamptz`)!;
+  and(or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined), sql`${began} <= ${p.createdAt.toISOString()}::timestamptz`)!;
 
 /** Invoices that already bill all of this project's agreed work, whichever way they were made. */
 export const wholeJobInvoices = async (tx: Tx, p: typeof project.$inferSelect): Promise<Billed[]> =>
@@ -53,7 +61,7 @@ export async function assertNotBilled(tx: Tx, workspaceId: string, of: { quote?:
     const [own] = await tx.select(fields).from(invoice).where(and(stands, eq(invoice.workspaceId, workspaceId), inArray(invoice.quotationId, versions)));
     if (own) refuse(of.quoteLabel ?? 'This quotation', own);
     const [p] = await tx.select().from(project).where(and(eq(project.workspaceId, workspaceId), or(q.projectId ? eq(project.id, q.projectId) : undefined, q.dealId ? eq(project.dealId, q.dealId) : undefined, sql`false`)));
-    if (p && q.createdAt <= p.createdAt) {
+    if (p && (await isJobQuote(q, p, tx))) {
       const [step] = await tx.select(fields).from(invoice).where(and(stands, eq(invoice.projectId, p.id), sql`${invoice.milestoneId} is not null`));
       if (step) refuse(`Part of ${of.quoteLabel ?? 'this quotation'}`, step);
     }

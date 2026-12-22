@@ -1,9 +1,8 @@
+import { ListSearch } from '../../components/ListSearch';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import { SearchIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
 import { ViewPicker } from '../../components/ViewPicker';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -102,9 +101,7 @@ export function QuotationsList() {
     />
   );
   const search_ = (
-    <div className="toolbar-search">
-      <Textfield aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
-    </div>
+    <ListSearch aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
   );
   const empty = <EmptyState header={q || tab !== 'all' ? t.noneFound : t.empty} primaryAction={!q && tab === 'all' && can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
   return (

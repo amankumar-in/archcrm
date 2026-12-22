@@ -803,6 +803,10 @@
   padding-inline: var(--ds-space-125, 0.625rem);
 }
 
+.proj-schedule .cell-sub .lk {
+  white-space: nowrap;
+}
+
 .proj-schedule .ptable th[scope="row"],
 .proj-schedule .ptable td {
   vertical-align: middle;

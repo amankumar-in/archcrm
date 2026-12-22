@@ -14,7 +14,7 @@ afterAll(async () => {
 
 type Stage = { id: string; name: string; kind: string; probability: number; rottingDays: number | null; requiredFields: string[]; approverIds: string[] };
 const newDeal = async (who: Client, name: string, phone: string, extra: Record<string, unknown> = {}) => {
-  const l = (await call(app, who, 'POST', '/api/leads', { name, phone, source: 'referral', ...extra })).json().lead;
+  const l = (await call(app, who, 'POST', '/api/leads', { name, phone, source: 'referral', city: 'Pune', ...extra })).json().lead;
   const d = (await call(app, who, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
   return { lead: l, deal: d };
 };

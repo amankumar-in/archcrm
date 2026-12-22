@@ -394,6 +394,15 @@
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
 
+.cq-plan-got {
+  display: block;
+}
+
+.cq-ask {
+  font: var(--ds-font-heading-small);
+  font-variant-numeric: tabular-nums;
+}
+
 .cq-plan-amount {
   font-weight: var(--ds-font-weight-semibold);
   font-variant-numeric: tabular-nums;

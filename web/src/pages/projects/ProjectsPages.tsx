@@ -45,6 +45,7 @@ import {
 } from '../../lib/projects';
 import { PersonField } from '../../components/People';
 import { SameReference } from '../invoices/SameReference';
+import { useFirmTypes } from '../auth/fields';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { Activity, type Closeout, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCosts } from './ProjectHub';
@@ -229,6 +230,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
   const markDirty = useMarkDirty();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const states = useFirmTypes().data?.states ?? [];
   const p = data?.project;
   const [v, setV] = useState({
     name: p?.name ?? '',
@@ -267,10 +269,17 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
         notes: v.notes || null,
       };
       const res = p
-        ? await api<{ project: { id: string } }>(`/api/projects/${p.id}`, { method: 'PATCH', json })
-        : await api<{ project: { id: string } }>('/api/projects', { method: 'POST', json: { ...json, withStages: v.jobType !== 'custom' } });
+        ? await api<{ project: { id: string }; place?: { from: string | null; to: string | null } | null }>(`/api/projects/${p.id}`, { method: 'PATCH', json })
+        : await api<{ project: { id: string }; place?: null }>('/api/projects', { method: 'POST', json: { ...json, withStages: v.jobType !== 'custom' } });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['project'] });
+      await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      // The tax on this job's drafts follows its address, and the person who moved it is told.
+      if (res.place) {
+        const name = (k: string) => states.find((s) => s.key === k)?.label ?? k;
+        const { from, to } = res.place;
+        toast(to ? (from ? t.placeMoved(name(from), name(to)) : t.placeSet(name(to))) : t.placeGone, to ? {} : { kind: 'warning' });
+      }
       navigate(`/app/projects/${res.project.id}`, { replace: true });
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
@@ -420,6 +429,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   };
   const pm = labels.projectMoney;
   const dueNow = data.milestones.filter((m) => m.isDue && m.due && m.received < m.due);
+  // Agreed after booking and billed on its own: with the steps it adds up to what the project comes to.
+  const extraWork = p.contractValue && data.figures?.contract != null ? Math.round(data.figures.contract - p.contractValue) : 0;
+  const states = useFirmTypes().data?.states ?? [];
   const [reminding, setReminding] = useState<string | null>(null);
   /** The invoice already raised for an instalment, so "Raise invoice" is not offered twice. */
 
@@ -568,7 +580,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && data.canSeeMoney && (
               <>
                 <ProjectTiles data={data} tools={tools} base={base} money />
-                {dueNow.slice(0, 1).map((m) => {
+                {dueNow.map((m) => {
                   const inv = m.invoice;
                   return (
                     <section key={m.id} className="card card-late whats-next">
@@ -794,7 +806,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
                               </td>
                               <td>
-                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : pm.notDue}</span>
+                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>
                                 {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
                                 {m.canBill && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
@@ -805,10 +817,22 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       </tbody>
                       {p.contractValue ? (
                         <tfoot>
+                          {extraWork !== 0 && (
+                            <tr>
+                              <th scope="row">{pm.extraWork}</th>
+                              <td className="r wide-only" />
+                              <td className="r">{inr(extraWork)}</td>
+                              <td className="wide-only" />
+                              <td>
+                                {(data.extra?.due ?? 0) > 0 && <span className="pill pill-late">{pv.dueNow(inr(data.extra!.due))}</span>}
+                                {(data.extra?.received ?? 0) > 0 && <span className="cell-sub">{pm.receivedPart(inr(data.extra!.received))}</span>}
+                              </td>
+                            </tr>
+                          )}
                           <tr>
                             <th scope="row">{pm.total}</th>
-                            <td className="r wide-only">{`${data.milestoneTotal}%`}</td>
-                            <td className="r">{inr(p.contractValue)}</td>
+                            <td className="r wide-only">{extraWork ? '' : `${data.milestoneTotal}%`}</td>
+                            <td className="r">{inr(p.contractValue + extraWork)}</td>
                             <td className="wide-only" />
                             <td>{pm.receivedPart(inr(data.received ?? 0))}</td>
                           </tr>
@@ -888,6 +912,12 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     <dd className="prewrap-inline">
                       {p.siteAddress} <MapPlace kind="project" id={p.id} address={p.siteAddress} />
                     </dd>
+                    {data.placeOfSupply && (
+                      <>
+                        <dt>{t.placeOfSupply}</dt>
+                        <dd>{states.find((x) => x.key === data.placeOfSupply)?.label ?? data.placeOfSupply}</dd>
+                      </>
+                    )}
                   </>
                 ),
                 manager: p.managerName && (

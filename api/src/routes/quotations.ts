@@ -1,5 +1,5 @@
 import { feetInches } from '../lib/feet.js';
-import { firmAt, firmFor, type FirmAt } from '../lib/branches.js';
+import { firmAt, type FirmAt } from '../lib/branches.js';
 import { among, approvesFor, sees } from '../lib/record-access.js';
 import { notify } from '../lib/notify.js';
 import { asksForQuotation, completeTasks } from './tasks.js';
@@ -16,7 +16,10 @@ import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
-import { afterAccepted, holdForApproval } from './quotations-more.js';
+import { afterAccepted, assertQuotePlace, holdForApproval } from './quotations-more.js';
+import { quoteMoney } from '../lib/client-money.js';
+import { isJobQuote } from '../lib/already-billed.js';
+import { jobPlace, stateOfQuote, stateOfSite } from '../lib/place-of-supply.js';
 import { logPurchase } from '../lib/purchase-log.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
 import { serviceTypes } from '../modules/lead-options.js';
@@ -79,6 +82,8 @@ const headerBody = z.object({
   quoteDate: z.iso.date(),
   validUntil: z.iso.date().nullish(),
   placeOfSupply: z.enum(stateKeys).nullish(),
+  /** The person picked the state. Left out, a state that differs from the saved one counts as picked. */
+  placeChosen: z.boolean().optional(),
   clientName: z.string().trim().min(1, 'Enter the client’s name.').max(160),
   clientAddress: text(500),
   clientPhone: text(20),
@@ -485,7 +490,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     let clientPhone: string | null = null;
     let clientEmail: string | null = null;
     let siteAddress: string | null = null;
-    let placeOfSupply: string | null = (await firmFor(ctx, body.projectId)).state;
+    let fromProject: typeof project.$inferSelect | null = null;
     let contactId = body.contactId ?? null;
     let title = body.title ?? '';
     let dealId = body.dealId ?? null;
@@ -505,6 +510,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (body.projectId) {
       const [pr] = await db.select().from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
       if (!pr) throw badRequest('That project does not exist.');
+      fromProject = pr;
       dealId = dealId ?? pr.dealId;
       contactId = contactId ?? pr.contactId;
       clientName = pr.clientName;
@@ -559,12 +565,12 @@ export async function quotationRoutes(app: FastifyInstance) {
       clientEmail = c.email ?? clientEmail;
       clientAddress = clientAddress ?? ([c.address, c.city].filter(Boolean).join(', ') || null);
       clientGstin = c.gstin;
-      placeOfSupply = c.state ?? placeOfSupply;
     }
     if (dealId && !leadId) {
       const [d] = await db.select({ leadId: deal.leadId }).from(deal).where(eq(deal.id, dealId));
       leadId = d?.leadId ?? null;
     }
+    const placeOfSupply = fromProject ? await jobPlace(fromProject) : await stateOfQuote({ siteAddress, clientAddress, leadId: leadId ?? null, dealId, contactId });
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
@@ -591,6 +597,7 @@ export async function quotationRoutes(app: FastifyInstance) {
           clientEmail,
           siteAddress,
           placeOfSupply,
+          placeChosen: Boolean(fromProject?.placeOfSupply),
           quoteDate: date,
           validUntil: addDays(date, fromTemplate?.tpl.validDays ?? ctx.workspace.quoteValidityDays),
           terms: fromTemplate?.tpl.terms ?? ctx.workspace.defaultQuoteTerms ?? defaultTerms,
@@ -613,7 +620,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
       coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
       // A change is paid on its own terms, not the original booking plan.
-      await db.update(quotation).set({ title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
+      await db.update(quotation).set({ changeOrderId: co.id, title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }
     const roomLines = coLines.length ? coLines : !fromTemplate && !packageLine ? ctxInfo.rooms : [];
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);
@@ -658,7 +665,8 @@ export async function quotationRoutes(app: FastifyInstance) {
     // The latest visit wins when a room was measured twice.
     const seen = new Set<string>();
     const uniqueRooms = rooms.filter((r) => (seen.has(r.name.toLowerCase()) ? false : (seen.add(r.name.toLowerCase()), true)));
-    return { ...view, canApprove: approvesFor(ctx, q.submittedBy, 'quotations.edit'), quotation: { ...view.quotation, createdByName: author?.name ?? null, salespersonName: salesperson?.name ?? null }, versions, rooms: uniqueRooms };
+    const [onProject] = q.projectId ? await db.select({ createdAt: project.createdAt }).from(project).where(eq(project.id, q.projectId)) : [];
+    return { ...view, site: await stateOfQuote(q), extra: Boolean(onProject && !(await isJobQuote(q, onProject))), canApprove: approvesFor(ctx, q.submittedBy, 'quotations.edit'), quotation: { ...view.quotation, createdByName: author?.name ?? null, salespersonName: salesperson?.name ?? null }, versions, rooms: uniqueRooms };
   });
 
   /** A view-only link for the client, shared on WhatsApp. The same link keeps working for this version. */
@@ -671,6 +679,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       if (!ctx.permissions.has('quotations.edit')) throw badRequest('Ask someone who can edit quotations to send it.');
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sharing the quotation.');
+      await assertQuotePlace(ctx.workspace, q);
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
       q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     } else if (q.status === 'approved') {
@@ -686,6 +695,14 @@ export async function quotationRoutes(app: FastifyInstance) {
     return { token, phone: q.clientPhone, expiresOn: expires };
   });
 
+  /** The state a typed site address is in, for a draft before it is saved. */
+  app.get('/api/place-of-supply', async (request) => {
+    const ctx = await requireMember(request);
+    const { address, quotationId } = z.object({ address: z.string().trim().max(500).default(''), quotationId: z.uuid() }).parse(request.query);
+    const q = await loadQuote(ctx, quotationId);
+    return { place: await stateOfSite({ address: address || null, leadId: q.leadId, dealId: q.dealId, contactId: q.contactId }) };
+  });
+
   /** Save header and all items of a draft. Sent quotations are revised as a new version instead. */
   app.put<{ Params: { id: string } }>('/api/quotations/:id', async (request) => {
     const ctx = await requireMember(request);
@@ -699,9 +716,10 @@ export async function quotationRoutes(app: FastifyInstance) {
     const rates = firmGstRates(ctx.workspace);
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
     if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your organization uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Organization settings.`);
-    await db.update(quotation).set(header).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, items, (await firmAt(ctx.workspace, q.branchId)).state, header.placeOfSupply ?? null, quoteOpts(header));
-    return { totals };
+    const place = await placeFrom(q, header);
+    await db.update(quotation).set({ ...header, ...place }).where(eq(quotation.id, q.id));
+    const totals = await saveItems(q.id, items, (await firmAt(ctx.workspace, q.branchId)).state, place.placeOfSupply, quoteOpts(header));
+    return { totals, ...place };
   });
 
   /** The planners' plans (kitchen, and a wardrobe per room), kept with the draft they were added to. */
@@ -750,6 +768,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (status === 'sent' || status === 'accepted') {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest(status === 'sent' ? 'Add items with rates before sending the quotation.' : 'This quotation has no items with rates, so there is nothing to accept.');
+      if (q.status === 'draft') await assertQuotePlace(ctx.workspace, q);
       const held = status === 'sent' ? await holdForApproval(ctx, q) : null;
       if (held) return { quotation: held, pendingApproval: true };
     }
@@ -857,7 +876,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1), version: 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
+        .values({ ...rest, number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1), version: 1, status: 'draft', changeOrderId: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       return row!;
@@ -884,6 +903,14 @@ export async function quotationRoutes(app: FastifyInstance) {
   });
 }
 
+/** A draft's place of supply: the state a person picked, else the one its site address says, worked out on every save. */
+async function placeFrom(q: typeof quotation.$inferSelect, h: { placeOfSupply?: string | null; placeChosen?: boolean; siteAddress?: string | null; clientAddress?: string | null; contactId?: string | null }) {
+  const chosen = Boolean(h.placeOfSupply) && (h.placeChosen ?? (q.placeChosen || h.placeOfSupply !== q.placeOfSupply));
+  if (chosen) return { placeOfSupply: h.placeOfSupply!, placeChosen: true };
+  const [p] = q.projectId ? await db.select().from(project).where(eq(project.id, q.projectId)) : [];
+  return { placeOfSupply: (await stateOfQuote({ ...q, siteAddress: h.siteAddress ?? null, clientAddress: h.clientAddress ?? null, contactId: h.contactId ?? null })) ?? (p ? await jobPlace(p) : null), placeChosen: false };
+}
+
 /** Recalculates and stores a quotation's totals from its saved lines (after the client picks optional lines). */
 export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect) {
   const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id));
@@ -900,6 +927,17 @@ export async function sentToLead(ctx: WorkspaceContext, q: typeof quotation.$inf
   if (!d) return q;
   await db.update(quotation).set({ dealId: d.id }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.leadId, q.leadId), isNull(quotation.dealId)));
   return { ...q, dealId: d.id };
+}
+
+/** The client agreed a new version of the quotation a project runs on: the project's contract is the new total, unless someone set it by hand. */
+async function reviseContract(q: typeof quotation.$inferSelect, userId: string | null) {
+  if (q.version < 2) return;
+  const [p] = q.projectId || q.dealId ? await db.select().from(project).where(and(eq(project.workspaceId, q.workspaceId), or(q.projectId ? eq(project.id, q.projectId) : undefined, q.dealId ? eq(project.dealId, q.dealId) : undefined))).limit(1) : [];
+  if (!p || p.contractValue === null || p.contractValue === Math.round(q.total) || !(await isJobQuote(q, p))) return;
+  const before = await db.select({ total: quotation.total }).from(quotation).where(and(eq(quotation.workspaceId, q.workspaceId), eq(quotation.number, q.number), ne(quotation.id, q.id)));
+  if (!before.some((v) => Math.round(v.total) === p.contractValue)) return;
+  await db.update(project).set({ contractValue: Math.round(q.total) }).where(eq(project.id, p.id));
+  await logPurchase(q.workspaceId, 'quotation', q.id, `Contract value of P-${String(p.number).padStart(4, '0')} changed from ₹${p.contractValue.toLocaleString('en-IN')} to ₹${Math.round(q.total).toLocaleString('en-IN')}`, userId);
 }
 
 /** Records a status change and its effects on the deal, other versions and notifications. Used by the team and by the client's link. */
@@ -920,6 +958,9 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
       await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });
     }
+    if (status === 'accepted') await reviseContract(updated!, actorId);
+    // Extra work the client agreed on its quotation is an approved change on the project.
+    if (status === 'accepted' && q.changeOrderId) await db.update(changeOrder).set({ status: 'approved', decidedAt: now(), decidedBy: by ?? null }).where(and(eq(changeOrder.id, q.changeOrderId), inArray(changeOrder.status, ['draft', 'sent'])));
     // Only one version can be the client's agreed price: accepting one supersedes the others.
     if (status === 'accepted') {
       await db
@@ -940,7 +981,9 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
         if (status === 'sent' && sentStage && !sentStage.approverIds.length && current?.kind === 'open' && current.position < sentStage.position) changes.stageId = sentStage.id;
         // The client's yes sets the deal value to the accepted total (the booking advance can't exceed it).
         // Firms choose once whether deal values include GST (Firm settings); the default is before GST.
-        if (status === 'accepted' && updateDealValue) {
+        // Extra work on a running project is not what the lead was booked for.
+        const [running] = q.projectId ? await db.select({ createdAt: project.createdAt }).from(project).where(eq(project.id, q.projectId)) : [];
+        if (status === 'accepted' && updateDealValue && !(running && !(await isJobQuote(q, running)))) {
           const value = leadValueOf(w, q);
           if (d.advanceAmount && d.advanceAmount > q.total) throw badRequest('The advance is more than this quotation. Change the advance first.');
           changes.value = value;
@@ -963,6 +1006,8 @@ export async function quoteView(org: Workspace, q: typeof quotation.$inferSelect
   return {
     quotation: { ...quote, shared: Boolean(q.shareToken), workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
     items,
+    /** Once accepted: each payment step with what has come in, and what is left to pay now. */
+    money: await quoteMoney(q),
     interState: Boolean(firm.state && q.placeOfSupply && firm.state !== q.placeOfSupply),
     firm: firmDetails(firm),
   };

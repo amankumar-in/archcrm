@@ -27,7 +27,7 @@ describe('what booking and finishing do to the tasks', () => {
   });
 
   it('closes the follow-up and the quotation task at booking, and ends trade tasks with their stage', async () => {
-    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Meera Nair', phone: '9812345611', source: 'referral', nextFollowUpAt: '2027-01-02T05:30:00.000Z' })).json().lead;
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Meera Nair', phone: '9812345611', source: 'referral', city: 'Pune', nextFollowUpAt: '2027-01-02T05:30:00.000Z' })).json().lead;
     const deal = (await call(app, owner, 'POST', `/api/leads/${lead.id}/convert`, {})).json().deal;
     await call(app, owner, 'POST', '/api/tasks', { title: 'Make the quotation from these sizes', leadId: lead.id });
     await call(app, owner, 'POST', '/api/tasks', { title: 'Ask about the lift timings', leadId: lead.id });

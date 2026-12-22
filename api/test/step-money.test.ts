@@ -39,7 +39,7 @@ interface Job { id: string; contactId: string; name: string; steps: () => Promis
 
 /** A quotation accepted and booked with this advance; the schedule is 50/40/10 unless told otherwise. */
 async function book(name: string, advance: number, { rate = 423032.2, terms = '50% advance\n40% when materials reach site\n10% on handover' } = {}): Promise<Job> {
-  const l = (await post('/api/leads', { name, phone: String(++phone), source: 'referral' })).lead;
+  const l = (await post('/api/leads', { name, phone: String(++phone), source: 'referral', city: 'Pune' })).lead;
   const d = (await post(`/api/leads/${l.id}/convert`)).deal;
   const q = (await post('/api/quotations', { dealId: d.id })).quotation;
   const put = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { ...q, paymentTerms: terms, items: [{ section: 'Home', description: 'Interiors', unit: 'nos', quantity: 1, rate, gstRate: 18 }] });
@@ -119,9 +119,9 @@ describe('the money of each payment step', () => {
     expect((await get(`/api/invoices/${second}`)).invoice).toMatchObject({ status: 'issued', total: 199671 });
     expect((await get(`/api/invoices/${second}`)).projectBilling.held).toEqual([{ label: 'Advance', amount: 249589 }]);
     expect(await oneStory(job, 'second billed')).toMatchObject({ due: 199671, held: 249589, notBilled: 49918 });
-    // The client's own page asks for it too, and shows the advance beside it.
+    // The client's own page asks for it, and for the last step, which has fallen due too.
     const { token } = await post(`/api/contacts/${job.contactId}/portal`, { enabled: true });
-    expect((await app.inject({ method: 'GET', url: `/api/public/portal/${token}` })).json()).toMatchObject({ payable: 199671, credit: 249589 });
+    expect((await app.inject({ method: 'GET', url: `/api/public/portal/${token}` })).json()).toMatchObject({ payable: 249589, credit: 0 });
 
     await pay(second, 199671);
     expect(await oneStory(job, 'second paid')).toMatchObject({ due: 0, held: 249589 });

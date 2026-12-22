@@ -1,6 +1,7 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
-import { stepDues } from '../lib/milestones.js';
+import { extraMoney, projectMoney } from '../lib/client-money.js';
+import { isJobQuote } from '../lib/already-billed.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -116,15 +117,6 @@ async function assertUser(ctx: WorkspaceContext, id: string | null | undefined) 
   if (!id) return;
   const [r] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.userId, id), eq(membership.workspaceId, ctx.workspace.id)));
   if (!r) throw badRequest('Choose someone in your organization.');
-}
-
-/** Approved change orders with GST, which add to the contract value (contract values include GST). */
-export async function approvedChanges(projectId: string) {
-  const [row] = await db
-    .select({ sum: sql<number>`coalesce(sum(round(${changeOrder.amount} * (1 + ${changeOrder.gstRate} / 100))), 0)::float` })
-    .from(changeOrder)
-    .where(and(eq(changeOrder.projectId, projectId), eq(changeOrder.status, 'approved')));
-  return Number(row?.sum ?? 0);
 }
 
 /** Lines of the project's accepted quotation (linked to the project, or to its deal), with catalogue category and cost. */
@@ -354,6 +346,8 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
     .where(and(eq(quotation.workspaceId, p.workspaceId), eq(quotation.status, 'accepted'), or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined)))
     .orderBy(desc(quotation.version))
     .limit(1);
+  // The state someone gave because the address does not say it goes with the job.
+  if (q?.placeChosen && q.placeOfSupply && !p.placeOfSupply && (await isJobQuote(q, p))) await db.update(project).set({ placeOfSupply: q.placeOfSupply }).where(eq(project.id, p.id));
   let stages = await db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position));
   // A job started without a known type ('custom') takes the template its quotation's work type points to.
   let jobType = p.jobType;
@@ -1138,15 +1132,14 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const { p, w } = await shared(request.params.token);
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
-    const [stages, milestones, tools] = await Promise.all([
+    const extra = await extraMoney(p);
+    const [stages, money, tools] = await Promise.all([
       db.select({ id: projectStage.id, name: projectStage.name, status: projectStage.status, plannedStart: projectStage.plannedStart, plannedEnd: projectStage.plannedEnd, progress: projectStage.progress }).from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
-      db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
+      projectMoney(p),
       toolsView(p, true),
     ]);
-    const approved = await approvedChanges(p.id);
-    const contract = p.contractValue === null ? null : p.contractValue + approved;
-    // The same amounts the team sees and bills; approved extra work is billed on its own.
-    const dues = stepDues(p.contractValue, milestones);
+    // The same figures the team sees: the contract with approved changes, what was received and what is left.
+    const fig = (await projectFigures([p.id])).get(p.id);
     return {
       firm: { name: w.legalName || w.name, phone: w.phone, email: w.email },
       brand: brand(w),
@@ -1155,9 +1148,14 @@ export async function projectToolRoutes(app: FastifyInstance) {
       project: { name: p.name, number: projectNumber(p.number), clientName: p.clientName, siteAddress: p.siteAddress, status: p.status, startDate: p.startDate, targetDate: p.targetDate },
       stages,
       payments: {
-        contract: shows(w, 'value') ? contract : null,
-        received: !shows(w, 'value') ? 0 : (await projectFigures([p.id])).get(p.id)?.received ?? 0,
-        schedule: !shows(w, 'value') ? [] : milestones.map((m, n) => ({ label: m.label, percent: Number(m.percent), amount: dues[n] ?? null })),
+        contract: shows(w, 'value') ? (fig?.contract ?? null) : null,
+        received: shows(w, 'value') ? (fig?.received ?? 0) : 0,
+        balance: shows(w, 'value') ? (fig?.balance ?? null) : null,
+        /** Approved changes, billed on their own: with the steps they add up to the contract. */
+        changes: shows(w, 'value') && fig?.contract != null && p.contractValue !== null ? fig.contract - p.contractValue : 0,
+        due: shows(w, 'value') ? money.due + extra.due : 0,
+        extra: shows(w, 'value') ? extra : { received: 0, due: 0 },
+        schedule: shows(w, 'value') ? money.steps : [],
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),
@@ -1189,7 +1187,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const body = z.object({ optionId: z.uuid(), name: z.string().trim().min(1, 'Enter your name.').max(120) }).parse(request.body);
     const [sel] = await db.select().from(projectSelection).where(and(eq(projectSelection.id, uuidOr404(request.params.selId, 'Selection')), eq(projectSelection.projectId, p.id)));
     if (!sel) throw notFound('Selection');
-    if (sel.status === 'approved') throw badRequest('This choice is already approved by the organization.');
+    if (sel.status === 'approved') throw badRequest('This choice is already approved.');
     const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, body.optionId), eq(projectSelectionOption.selectionId, sel.id)));
     if (!o) throw badRequest('That option is not part of this choice.');
     await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)` }).where(eq(projectSelection.id, sel.id));

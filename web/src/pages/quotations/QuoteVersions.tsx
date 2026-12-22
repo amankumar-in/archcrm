@@ -32,7 +32,7 @@ export function VersionsPanel({ data }: { data: QuoteDetail }) {
           </li>
         ))}
       </ul>
-      <Button appearance="subtle" onClick={() => setOpen(true)}>{c.open}</Button>
+      <Button onClick={() => setOpen(true)}>{c.open}</Button>
       {open && <CompareVersions data={data} onClose={() => setOpen(false)} />}
     </Panel>
   );

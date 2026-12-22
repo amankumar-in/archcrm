@@ -84,7 +84,7 @@ describe('the client’s pages', () => {
     expect((await call(app, owner, 'PUT', '/api/portal-settings', { accent: 'teal', welcome: 'Welcome home', hide: ['quotes', 'invoices', 'value', 'documents'] })).statusCode).toBe(200);
     const p = (await pub('GET', `/api/public/portal/${token}`)).json();
     expect(p).toMatchObject({ kind: 'client', brand: { accent: 'teal', welcome: 'Welcome home', hasLogo: false }, quotes: [], documents: [], invoices: [], payments: [], payable: 0, showsMoney: false });
-    expect((await pub('GET', `/api/public/projects/${projectToken}`)).json().payments).toEqual({ contract: null, received: 0, schedule: [] });
+    expect((await pub('GET', `/api/public/projects/${projectToken}`)).json().payments).toEqual({ contract: null, received: 0, balance: null, changes: 0, extra: { received: 0, due: 0 }, due: 0, schedule: [] });
   });
 
   it('does not count the team’s own look as the client’s visit', async () => {

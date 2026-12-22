@@ -24,7 +24,7 @@ interface Portal {
   firm: { name: string; phone: string | null; email: string | null };
   project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
   stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
-  payments: { contract: number | null; received: number; schedule: Array<{ label: string; percent: number; amount: number | null }> };
+  payments: { contract: number | null; received: number; balance: number | null; changes: number; extra: { received: number; due: number }; due: number; schedule: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
   selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
   warranty?: { covers: Array<{ id: string; item: string; startsOn: string; endsOn: string; terms: string | null }>; claims: Array<{ id: string; number: number; title: string; status: string; resolution: string | null; createdAt: string; visitAt: string | null }> } | null;
@@ -65,7 +65,8 @@ export function ClientProject() {
   const d = query.data;
   const done = d.stages.filter((s) => s.status === 'done').length;
   const progress = d.stages.length ? Math.round(d.stages.reduce((sum, s) => sum + (s.status === 'done' ? 100 : s.progress), 0) / d.stages.length) : 0;
-  const balance = d.payments.contract === null ? null : d.payments.contract - d.payments.received;
+  const balance = d.payments.balance ?? 0;
+  const cancelled = d.project.status === 'cancelled';
   const submit = async () => {
     if (!pending) return;
     setBusy(true);
@@ -200,22 +201,42 @@ export function ClientProject() {
         <section className="portal-card" aria-labelledby="pp-pay">
           <h2 id="pp-pay" className="portal-h2">{t.portalPayments}</h2>
           <dl className="details quote-totals">
-            <dt>{t.portalContract}</dt>
-            <dd>{inr0(d.payments.contract)}</dd>
+            {!cancelled && <dt>{t.portalContract}</dt>}
+            {!cancelled && <dd>{inr0(d.payments.contract)}</dd>}
             <dt>{t.portalReceived}</dt>
             <dd>{inr0(d.payments.received)}</dd>
-            <dt className="quote-grand">{t.portalBalance}</dt>
-            <dd className="quote-grand">{inr0(balance ?? 0)}</dd>
+            <dt className="quote-grand">{balance < 0 ? t.portalAdvance : t.portalBalance}</dt>
+            <dd className="quote-grand">{inr0(Math.abs(balance))}</dd>
+            {d.payments.due > 0 && (
+              <>
+                <dt>{t.portalDueNow}</dt>
+                <dd className="strong">{inr0(d.payments.due)}</dd>
+              </>
+            )}
           </dl>
-          <ul className="tool-list">
+          {!cancelled && <ul className="portal-plan">
             {d.payments.schedule.map((m) => (
-              <li key={m.label} className="tool-row">
-                <span className="tool-main">{m.label}</span>
-                <span className="muted">{`${m.percent}%`}</span>
-                <span className="tool-amount strong">{m.amount === null ? '—' : inr0(m.amount)}</span>
+              <li key={m.label}>
+                <span>
+                  {`${m.percent}% ${m.label}`}
+                  {m.received > 0 && <span className="muted">{m.received + 0.5 >= m.amount ? labels.quotes.cq.paid : labels.quotes.cq.paidPart(inr0(m.received))}</span>}
+                  {m.due && <span className="text-warning">{m.by ? t.portalPayBy(formatFullDate(m.by)) : t.portalDueNow}</span>}
+                </span>
+                <span className="strong">{inr0(m.amount)}</span>
               </li>
             ))}
-          </ul>
+            {d.payments.changes !== 0 && (
+              <li>
+                <span>
+                  {t.portalExtra}
+                  {d.payments.extra.received > 0 && <span className="muted">{d.payments.extra.received + 0.5 >= d.payments.changes ? labels.quotes.cq.paid : labels.quotes.cq.paidPart(inr0(d.payments.extra.received))}</span>}
+                  {d.payments.extra.due > 0 && <span className="text-warning">{t.portalExtraDue(inr0(d.payments.extra.due))}</span>}
+                </span>
+                <span className="strong">{inr0(d.payments.changes)}</span>
+              </li>
+            )}
+          </ul>}
+          {cancelled && <p className="muted">{t.portalCancelled}</p>}
         </section>
       )}
 

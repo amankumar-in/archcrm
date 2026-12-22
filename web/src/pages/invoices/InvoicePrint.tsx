@@ -84,8 +84,9 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const isTax = inv.kind === 'tax';
   const isCredit = inv.kind === 'credit_note';
   const isDebit = inv.kind === 'debit_note';
-  // A proforma asks for its whole amount; everything else asks for what is still due.
-  const due = isTax || isDebit || inv.kind === 'retainer' ? data.balance : isCredit ? 0 : Number(inv.total);
+  // Only what is still to come in: received money, and money the client has on account, is never asked for again.
+  const due = isCredit || inv.status === 'void' ? 0 : data.ask.due;
+  const settled = !isCredit && inv.status !== 'void' && due <= 0;
   const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
   const original = isCredit || isDebit ? data.related?.find((r) => r.kind === 'tax') : null;
   const tds = (data.payments ?? []).reduce((s, p) => s + (p.tds ?? 0), 0);
@@ -97,6 +98,8 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   // A column of nothing only squeezes the rest.
   const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number(i.discountAmount ?? 0) > 0);
   const coded = items.some((i) => i.hsnSac);
+  // Lines about paying go once there is nothing to pay.
+  const terms = settled ? (inv.terms ?? '').split('\n').filter((x) => !t.payTerms.includes(x.trim())).join('\n') : inv.terms;
   const sheet = (
       <article className={`${embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} print-tpl-${template}`} {...PAPER}>
         <header className="print-head">
@@ -116,7 +119,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : isDebit ? t.debitNo : isRetainer ? t.retainerNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
             {original && <p>{t.againstInvoice(original.number ?? '')}</p>}
             <p>{`${t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
-            {inv.dueDate && !isCredit && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
+            {inv.dueDate && due > 0 && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
             {inv.status === 'void' && <p className="print-strong">{t.status.void}</p>}
             {(isTax || isDebit || isRetainer) && inv.status === 'paid' && data.paid > 0 && <p className="print-strong">{t.paidStamp}</p>}
           </div>
@@ -219,7 +222,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
           <div className="print-words">
             <h3>{q.amountWords}</h3>
             <p>{rupeesInWords(Number(inv.total))}</p>
-            {(firm.bank.number || firm.bank.upi) && (
+            {due > 0 && (firm.bank.number || firm.bank.upi) && (
               <>
                 <h3>{q.bankDetails}</h3>
                 {firm.bank.name && <p>{firm.bank.name}</p>}
@@ -281,7 +284,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                 <td>{q.total}</td>
                 <td className="num">{inr2(Number(inv.total))}</td>
               </tr>
-              {(isTax || isDebit || isRetainer) && (data.paid > 0 || credited > 0) && (
+              {(isTax || isDebit || isRetainer) && (data.paid > 0 || credited > 0 || data.ask.account > 0) && (
                 <>
                   {data.paid > 0 && (
                     <tr>
@@ -301,19 +304,25 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                       <td className="num">{`− ${inr2(credited)}`}</td>
                     </tr>
                   )}
+                  {data.ask.account > 0 && (
+                    <tr>
+                      <td>{t.advanceUsed}</td>
+                      <td className="num">{`− ${inr2(data.ask.account)}`}</td>
+                    </tr>
+                  )}
                   <tr className="print-grand">
                     <td>{t.balance}</td>
-                    <td className="num">{inr2(data.balance)}</td>
+                    <td className="num">{inr2(data.balance - data.ask.account)}</td>
                   </tr>
                 </>
               )}
             </tbody>
           </table>
         </div>
-        {inv.terms && (
+        {terms && (
           <section className="print-terms">
             <h3>{t.termsText}</h3>
-            <p className="prewrap-inline">{inv.terms}</p>
+            <p className="prewrap-inline">{terms}</p>
           </section>
         )}
         {inv.notes && (

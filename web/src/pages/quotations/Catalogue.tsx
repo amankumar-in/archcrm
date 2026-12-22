@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom';
+import { Tabs } from '../../ui/Tabs';
+import { ListSearch } from '../../components/ListSearch';
 // Quotation catalogue (Zoho Books Items + Price Lists, tailored for builders): materials with a brand
 // and rate per tier, package rates per sq ft, base templates, and the firm's kinds of work and tiers.
 import Button, { IconButton, LinkButton } from '../../ui/Button';
@@ -7,7 +10,6 @@ import { StarStarredIcon as StarIcon } from '../../ui/icons';
 import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
 import { ArrowUpIcon, ChevronDownIcon } from '../../ui/icons';
 import { ArrowDownIcon } from '../../ui/icons';
-import { SearchIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
@@ -37,26 +39,22 @@ export function Catalogue() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = (tabKeys as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'items';
   const cat = query.data;
+  /** Each section puts its main button in the page's top right corner, where every page has it. */
+  const [corner, setCorner] = useState<HTMLElement | null>(null);
   return (
     <>
       <div className="rec-back"><BackLink to="/app/quotations">{tq.title}</BackLink></div>
-      <PageHeader title={t.title} />
-      <div className="stage-tabs" role="tablist" aria-label={t.title}>
-        {tabKeys.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={`stage-tab${tab === k ? ' is-active' : ''}`} onClick={() => setParams(k === 'items' ? {} : { tab: k })}>
-            {t.tabs[k]}
-          </button>
-        ))}
-      </div>
+      <PageHeader title={t.title} actions={<span ref={setCorner} className="quick-actions" />} />
+      <Tabs label={t.title} value={tab} onChange={(k) => setParams(k === 'items' ? {} : { tab: k })} tabs={tabKeys.map((k) => ({ key: k, label: t.tabs[k] }))} />
       <ErrorNotice error={query.error} />
-      {!cat ? <Loading /> : tab === 'items' ? <ItemsTab cat={cat} /> : tab === 'rates' ? <RatesTab cat={cat} /> : tab === 'templates' ? <TemplatesTab cat={cat} /> : <SetupTab cat={cat} />}
+      {!cat ? <Loading /> : tab === 'items' ? <ItemsTab cat={cat} corner={corner} /> : tab === 'rates' ? <RatesTab cat={cat} /> : tab === 'templates' ? <TemplatesTab cat={cat} corner={corner} /> : <SetupTab cat={cat} />}
     </>
   );
 }
 
 // ---------------- Items and brands ----------------
 
-function ItemsTab({ cat }: { cat: Cat }) {
+function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -116,21 +114,17 @@ function ItemsTab({ cat }: { cat: Cat }) {
     <div className="stack">
       <ErrorNotice error={error} />
       <div className="cat-toolbar">
-        <div className="toolbar-search">
-          <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
-        </div>
+        <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
         <TextSelect label={labels.quotes.category} options={[{ key: '', label: t.allCategories }, ...categories.map((c) => ({ key: c, label: c }))]} value={category ?? ''} onChange={(v) => setCategory(v || null)} />
         <TextSelect label={t.tier} options={[{ key: '', label: t.allTiers }, ...cat.tiers.map((x) => ({ key: x.id, label: x.name }))]} value={tier ?? ''} onChange={(v) => setTier(v || null)} />
         <TextSelect label={t.work} options={[{ key: '', label: t.allWork }, ...cat.workTypes.map((x) => ({ key: x.id, label: x.name }))]} value={work ?? ''} onChange={(v) => setWork(v || null)} />
         {vendors.length > 0 && <TextSelect label={t.vendor} options={[{ key: '', label: t.allVendors }, ...vendors.map(([key, label]) => ({ key, label })), { key: 'none', label: t.noVendor }]} value={vendor ?? ''} onChange={(v) => setVendor(v || null)} />}
-        <span className="cat-toolbar-end">
-          {selected.size > 0 && can('quotations.edit') && <Button onClick={() => setBulkOpen(true)}>{`${t.bulkRate} (${selected.size})`}</Button>}
+        {corner && createPortal(<>{selected.size > 0 && can('quotations.edit') && <Button onClick={() => setBulkOpen(true)}>{`${t.bulkRate} (${selected.size})`}</Button>}
           {can('quotations.create') && (
             <Button appearance="primary" onClick={() => setEditing({ active: true, preferred: false })}>
               {t.addItem}
             </Button>
-          )}
-        </span>
+          )}</>, corner)}
       </div>
       {groups.length === 0 ? (
         <EmptyState header={t.emptySearch} />
@@ -167,7 +161,6 @@ function ItemsTab({ cat }: { cat: Cat }) {
                       {can('quotations.create') && brands[0]?.material && (
                         <Button
                           spacing="compact"
-                          appearance="subtle"
                           onClick={() => setEditing({ material: brands[0]!.material, category: brands[0]!.category, unit: brands[0]!.unit, hsnSac: brands[0]!.hsnSac, gstRate: brands[0]!.gstRate, workTypeId: brands[0]!.workTypeId, active: true, preferred: false })}
                         >
                           {t.addBrand}
@@ -513,7 +506,7 @@ function RatesTab({ cat }: { cat: Cat }) {
 
 // ---------------- Templates ----------------
 
-function TemplatesTab({ cat }: { cat: Cat }) {
+function TemplatesTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
   const { can } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -523,7 +516,7 @@ function TemplatesTab({ cat }: { cat: Cat }) {
   return (
     <div className="stack">
       <div className="cat-toolbar">
-        <span className="cat-toolbar-end">{can('quotations.create') && <LinkButton appearance="primary" href="/app/quotations/catalogue/templates/new">{t.newTemplate}</LinkButton>}</span>
+        {corner && createPortal(<>{can('quotations.create') && <LinkButton appearance="primary" href="/app/quotations/catalogue/templates/new">{t.newTemplate}</LinkButton>}</>, corner)}
       </div>
       <ErrorNotice error={error} />
       <ul className="template-grid">
@@ -539,7 +532,6 @@ function TemplatesTab({ cat }: { cat: Cat }) {
               {can('quotations.create') && (
                 <Button
                   spacing="compact"
-                  appearance="subtle"
                   onClick={async () => {
                     try {
                       const res = await api<{ template: { id: string } }>(`/api/quote-templates/${tp.id}/duplicate`, { method: 'POST' });

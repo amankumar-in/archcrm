@@ -123,8 +123,9 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
   const f = data.figures;
   const contract = f?.contract ?? data.project.contractValue;
   const received = f?.received ?? data.received ?? 0;
-  const balance = contract !== null && contract !== undefined ? contract - received : null;
-  const dueNow = data.milestones.reduce((n, m) => n + (m.isDue && m.due && m.received < m.due ? m.due - m.received : 0), 0);
+  // From the one source of figures: a cancelled job has no contract left to collect.
+  const balance = f ? f.balance : contract !== null && contract !== undefined ? contract - received : null;
+  const dueNow = data.milestones.reduce((n, m) => n + (m.isDue && m.due && m.received < m.due ? m.due - m.received : 0), 0) + (data.extra?.due ?? 0);
   return (
     <div className="g4 proj-tiles">
       {!money && (
@@ -144,7 +145,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
         <Link to={`${base}/money`} className="card tile">
           <span className="t-detail">{balance !== null && balance < 0 ? pv.advanceHeld : pv.toCollect}</span>
           <span className="t-num">{balance === null ? inr0(received) : inr0(Math.abs(balance))}</span>
-          <span className="tile-sub">{balance === null ? pv.noContract : pv.receivedOf(inr0(received), inr0(contract!))}</span>
+          <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received)) : pv.receivedOf(inr0(received), inr0(contract!))}</span>
           {dueNow > 0 && <span className="tile-sub text-danger">{pv.dueNow(inr0(dueNow))}</span>}
         </Link>
       )}

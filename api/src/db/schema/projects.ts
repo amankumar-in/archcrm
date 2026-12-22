@@ -29,6 +29,8 @@ export const project = pgTable(
     clientName: text('client_name').notNull(),
     clientPhone: text('client_phone'),
     siteAddress: text('site_address'),
+    /** The state a person gave when the site address does not say it (lib/place-of-supply.ts). */
+    placeOfSupply: text('place_of_supply'),
     /** The pin someone set on the map. Without one, the map uses the latest site visit's position. */
     lat: doublePrecision('lat'),
     lng: doublePrecision('lng'),

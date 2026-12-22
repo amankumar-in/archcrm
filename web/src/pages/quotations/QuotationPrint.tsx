@@ -7,7 +7,7 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
-import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
+import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
@@ -164,6 +164,9 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number((i as { discountAmount?: number | null }).discountAmount ?? 0) > 0);
   const template = firm.quoteTemplate ?? 'standard';
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
+  // The same steps and rupees as the client's page, the project and its invoices.
+  const steps = data.money?.steps.length ? data.money.steps : paymentSteps(q.paymentTerms, totals.total).map((x) => ({ ...x, received: 0 }));
+  const otherTerms = (q.paymentTerms ?? '').split('\n').filter((x) => x.trim() && !/^\s*\d+(?:\.\d+)?\s*%/.test(x)).join('\n');
   const rooms = sectionTotals(items);
   // A quotation with no section headings is one plain list: no "Other items" heading and no section total.
   const sectioned = rooms.some((r) => r.section);
@@ -337,7 +340,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           <div className="print-words">
             <h3>{t.amountWords}</h3>
             <p>{rupeesInWords(totals.total)}</p>
-            {(firm.bank.number || firm.bank.upi) && (
+            {(!data.money || data.money.due > 0) && (firm.bank.number || firm.bank.upi) && (
               <>
                 <h3>{t.bankDetails}</h3>
                 {firm.bank.name && <p>{firm.bank.name}</p>}
@@ -410,7 +413,22 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
         {q.paymentTerms && (
           <section className="print-terms">
             <h3>{t.paymentTerms}</h3>
-            <p className="prewrap-inline">{q.paymentTerms}</p>
+            {steps.length ? (
+              <table className="print-table print-plan">
+                <tbody>
+                  {steps.map((x) => (
+                    <tr key={x.label}>
+                      <td>{`${x.percent}% ${x.label}`}</td>
+                      <td className="num">{x.received > 0 ? (x.received + 0.5 >= x.amount ? t.cq.paid : t.cq.paidPart(inr2(x.received))) : ''}</td>
+                      <td className="num">{inr2(x.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="prewrap-inline">{q.paymentTerms}</p>
+            )}
+            {steps.length > 0 && otherTerms && <p className="prewrap-inline">{otherTerms}</p>}
           </section>
         )}
         {q.terms && (

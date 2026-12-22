@@ -9,6 +9,10 @@ import { startProject } from '../lib/booking.js';
 import { asksForQuotation, completeTasks, finishStageTasks, reopenStageTasks } from './tasks.js';
 import { contractFromLead, leadValueFromContract } from '../lib/lead-value.js';
 import { stepInvoices } from '../lib/already-billed.js';
+import { extraMoney } from '../lib/client-money.js';
+import { followAddress } from '../lib/place-change.js';
+import { jobPlace } from '../lib/place-of-supply.js';
+import { stepsOfTerms } from '../modules/quote-math.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -162,7 +166,7 @@ export function stageTriggers(rows: Array<{ label: string; percent: number; stag
     // Materials reach site when the factory work is done (the end of the carpentry or production stage), not at civil work.
     if (/material|delivery|reach/.test(l)) return { ...r, stage: find(/carpentry|modular|factory|production/i) ?? find(/installation/i) ?? (last !== null ? Math.max(0, Math.floor(last / 2)) : null) };
     if (/installation|fitting/.test(l)) return { ...r, stage: find(/installation/i) ?? last };
-    if (/false ceiling/.test(l)) return { ...r, stage: find(/ceiling/i) };
+    if (/false ceiling/.test(l) && find(/ceiling/i) !== null) return { ...r, stage: find(/ceiling/i) };
     if (/foundation|slab|plinth/.test(l)) return { ...r, stage: find(/civil|structure|foundation/i) ?? 0 };
     // Otherwise spread the rest over the stages in order.
     return { ...r, stage: last !== null ? Math.min(last, Math.round((i / (rows.length - 1)) * last)) : null };
@@ -171,14 +175,8 @@ export function stageTriggers(rows: Array<{ label: string; percent: number; stag
 
 /** "50% booking advance" lines from a quotation's payment terms, when they add up to 100%. */
 export function scheduleFromTerms(terms: string | null | undefined) {
-  if (!terms) return null;
-  const rows = terms
-    .split('\n')
-    .map((line) => /^\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line))
-    .filter((m): m is RegExpExecArray => Boolean(m))
-    .map((m) => ({ label: (m[2] ?? '').replace(/^[-–:,\s]+/, '').trim() || `${m[1]}%`, percent: Number(m[1]), stage: null as number | null }));
-  const sum = rows.reduce((t, r) => t + r.percent, 0);
-  return rows.length && Math.abs(sum - 100) < 0.01 ? rows.map((r) => ({ ...r, label: r.label.charAt(0).toUpperCase() + r.label.slice(1) })) : null;
+  const rows = stepsOfTerms(terms).map((r) => ({ ...r, stage: null as number | null }));
+  return rows.length && Math.abs(rows.reduce((t, r) => t + r.percent, 0) - 100) < 0.01 ? rows : null;
 }
 
 export const projectNumber = (n: number) => `P-${String(n).padStart(4, '0')}`;
@@ -346,7 +344,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
     // What the client pays, always with GST: the accepted quotation's total, else the lead's value with GST added when
     // the firm keeps lead values before GST.
     const [accepted] = await db
-      .select({ total: quotation.total, taxable: quotation.taxable, paymentTerms: quotation.paymentTerms })
+      .select({ total: quotation.total, taxable: quotation.taxable, paymentTerms: quotation.paymentTerms, siteAddress: quotation.siteAddress })
       .from(quotation)
       .where(and(eq(quotation.dealId, d.id), eq(quotation.status, 'accepted')))
       .orderBy(desc(quotation.version))
@@ -358,7 +356,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
       name: [service, l?.locality].filter(Boolean).join(' – ') || (d.name !== clientName && !/^(quotation|interior work)$/i.test(d.name) ? d.name : [clientName, l?.locality].filter(Boolean).join(' – ') || `${clientName} – interiors`),
       clientName,
       clientPhone: c?.phone || l?.phone || null,
-      siteAddress: visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
+      siteAddress: accepted?.siteAddress || visit?.address || [c?.address, c?.city].filter(Boolean).join(', ') || [l?.locality, l?.city].filter(Boolean).join(', ') || null,
       contractValue: accepted ? Math.round(accepted.total) : d.value === null ? null : contractFromLead(ctx.workspace, d.value),
       managerId: d.ownerId,
       jobType: fromDeal.jobType ?? templateFor(l?.service),
@@ -366,6 +364,12 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
       bookedOn: d.bookedOn,
       quoteTerms: accepted?.paymentTerms ?? null,
     };
+  }
+  // Started from a quotation with no lead behind it: the payment steps are the ones the client agreed, not the usual plan.
+  const fromQuote = z.uuid().nullish().parse(raw.quotationId);
+  if (fromQuote && !defaults.quoteTerms) {
+    const [q] = await db.select({ paymentTerms: quotation.paymentTerms, siteAddress: quotation.siteAddress }).from(quotation).where(and(eq(quotation.id, fromQuote), eq(quotation.workspaceId, ctx.workspace.id)));
+    defaults = { ...(q?.siteAddress ? { siteAddress: q.siteAddress } : {}), ...defaults, quoteTerms: q?.paymentTerms ?? null };
   }
   const body = projectBody.parse({ ...defaults, ...raw, jobType: raw.jobType ?? defaults.jobType ?? 'full_home', startDate: raw.startDate ?? fromDeal.startDate ?? istToday() });
   const template = jobTemplates[body.jobType];
@@ -575,13 +579,17 @@ export async function projectRoutes(app: FastifyInstance) {
         return c?.cover ? `/api/projects/${p.id}/photos/${c.cover}` : null;
       })(),
       lead: assocLead ?? null,
+      /** The state everything billed on this project is supplied in. */
+      placeOfSupply: money ? await jobPlace(p) : null,
+      /** Extra work agreed since: received, and due now. */
+      extra: money ? await extraMoney(p) : null,
       // The quotation the client accepted, so the project links back to its contract.
       quote: await (async () => {
         const [row] = await db
           .select({ id: quotation.id, number: quotation.number, version: quotation.version })
           .from(quotation)
           .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.status, 'accepted'), p.dealId ? or(eq(quotation.projectId, p.id), eq(quotation.dealId, p.dealId)) : eq(quotation.projectId, p.id)))
-          .orderBy(desc(quotation.decidedAt))
+          .orderBy(asc(quotation.number), desc(quotation.version))
           .limit(1);
         return row ? { id: row.id, label: `${ctx.workspace.quotePrefix ?? 'Q'}-${String(row.number).padStart(4, '0')}${row.version > 1 ? ` v${row.version}` : ''}` } : null;
       })(),
@@ -603,8 +611,7 @@ export async function projectRoutes(app: FastifyInstance) {
         stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
         due: plan.find((s) => s.id === m.id)?.due ?? null,
         received: plan.find((s) => s.id === m.id)?.received ?? 0,
-        // Due once its trigger has happened: the first instalment at once, the others when their stage is done.
-        isDue: m.stageId ? stages.find((s) => s.id === m.stageId)?.status === 'done' : m.position === 0,
+        isDue: p.status !== 'cancelled' && (plan.find((s) => s.id === m.id)?.isDue ?? false),
       })),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
       received: money ? ((await projectFigures([p.id])).get(p.id)?.received ?? 0) : null,
@@ -636,7 +643,8 @@ export async function projectRoutes(app: FastifyInstance) {
     const [row] = await db.update(project).set({ ...body, completedOn, contactId }).where(eq(project.id, p.id)).returning();
     // A finished job makes the client a past client (Buildertrend's warranty stage), ready for a referral ask.
     if (body.status === 'completed' && p.status !== 'completed' && row?.contactId) await tagPastClient(ctx.workspace.id, row.contactId);
-    return { project: row };
+    const moved = await followAddress(ctx, p, row!);
+    return { project: row, place: moved };
   });
 
   app.delete<{ Params: { id: string } }>('/api/projects/:id', async (request, reply) => {
@@ -757,7 +765,9 @@ export async function projectRoutes(app: FastifyInstance) {
         if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${steps.find((s) => s.id === m.id)?.label}".` : `"${steps.find((s) => s.id === m.id)?.label}" is already paid in full.`);
       }
     } else if (p.contractValue) {
-      const left = p.contractValue - others.reduce((sum, x) => sum + x.value, 0);
+      // With the extra work agreed since, which is paid here too.
+      const contract = (await projectFigures([p.id])).get(p.id)?.contract ?? p.contractValue;
+      const left = contract - others.reduce((sum, x) => sum + x.value, 0);
       if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
     }
   }

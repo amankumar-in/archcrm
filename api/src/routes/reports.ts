@@ -351,11 +351,11 @@ async function collections(q: Q, p: Q): Promise<Report> {
     cur.b[buckets.findIndex(([, lo, hi]) => r.days >= lo && r.days <= hi)]! += r.balance;
     byProject.set(r.project_id, cur);
   }
-  // Clients who paid more than the contract: the firm owes them a credit or refund.
+  // Clients who paid more than the contract, or paid for a job since cancelled: the firm owes them a credit or refund.
   const credits = await rows<{ id: string; number: number; name: string; client_name: string; credit: number }>(sql`
     select pr.id, pr.number, pr.name, pr.client_name, (-f.balance)::bigint as credit
     from project pr join figures_project f on f.id = pr.id
-    where pr.workspace_id = ${q.ws} and pr.status <> 'cancelled' and f.balance < 0 ${ownerIs(sql`pr.manager_id`, q)}`);
+    where pr.workspace_id = ${q.ws} and f.balance < 0 ${ownerIs(sql`pr.manager_id`, q)}`);
   const outstanding = open.reduce((s, r) => s + r.balance, 0);
   const over60 = open.filter((r) => r.days > 60).reduce((s, r) => s + r.balance, 0);
   return {

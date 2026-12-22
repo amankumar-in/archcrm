@@ -8,6 +8,7 @@ import { contact, deal, lead, project, projectMilestone, quotation } from '../db
 import { now } from './clock.js';
 import type { WorkspaceContext } from './context.js';
 import { resolveLinks } from './spine.js';
+import { stepDues, stepsOfTerms } from '../modules/quote-math.js';
 
 export const contractFields = [
   { group: 'Client', fields: [['client_name', 'Client name'], ['client_phone', 'Client phone'], ['client_email', 'Client e-mail'], ['client_address', 'Client address'], ['client_gstin', 'Client GSTIN']] },
@@ -69,7 +70,12 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
   const money = ctx.permissions.has('quotations.view') || ctx.permissions.has('costs.view');
   const total = money ? (p?.contractValue ?? (q ? Number(q.total) : d?.value ? contractFromLead(ws, Number(d.value)) : null)) : null;
   const steps = p ? await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)) : [];
-  const schedule = steps.length && money ? steps.map((m) => `- ${m.label}: ${Number(m.percent)}%${total ? `, ${inr((total * Number(m.percent)) / 100)}` : ''}`).join('\n') : (q?.paymentTerms ?? '');
+  // The same rupees as the quotation and the project's payment schedule.
+  const terms = stepsOfTerms(q?.paymentTerms);
+  const everyLine = terms.length === (q?.paymentTerms ?? '').split('\n').filter((x) => x.trim()).length;
+  const agreed = steps.length ? steps.map((m) => ({ label: m.label, percent: Number(m.percent) })) : everyLine ? terms : [];
+  const dues = stepDues(total, agreed);
+  const schedule = agreed.length && money ? agreed.map((m, i) => `- ${m.label}: ${m.percent}%${dues[i] ? `, ${inr(dues[i])}` : ''}`).join('\n') : (q?.paymentTerms ?? '');
   const values: Record<string, string> = {
     client_name: p?.clientName ?? q?.clientName ?? c?.name ?? l?.name ?? d?.name ?? '',
     client_phone: p?.clientPhone ?? q?.clientPhone ?? l?.phone ?? c?.phone ?? '',

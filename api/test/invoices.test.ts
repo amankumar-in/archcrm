@@ -49,10 +49,10 @@ describe('invoices', () => {
     expect((await call(app, owner, 'PUT', `/api/invoices/${invId}`, { clientName: 'x', invoiceDate: today, items: [] })).statusCode).toBe(400);
     // The next one gets 0002; proformas have their own series.
     const second = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
-    await call(app, owner, 'PUT', `/api/invoices/${second.id}`, { clientName: 'B', invoiceDate: today, items: [{ description: 'Fee', quantity: 1, rate: 1000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/invoices/${second.id}`, { clientName: 'B', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Fee', quantity: 1, rate: 1000, gstRate: 18 }] });
     expect((await call(app, owner, 'POST', `/api/invoices/${second.id}/issue`, {})).json().invoice.number).toBe(`INV/${financialYear(today)}/0002`);
     const pi = (await call(app, owner, 'POST', '/api/invoices', { kind: 'proforma' })).json().invoice;
-    await call(app, owner, 'PUT', `/api/invoices/${pi.id}`, { clientName: 'C', invoiceDate: today, items: [{ description: 'Advance', quantity: 1, rate: 5000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/invoices/${pi.id}`, { clientName: 'C', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Advance', quantity: 1, rate: 5000, gstRate: 18 }] });
     expect((await call(app, owner, 'POST', `/api/invoices/${pi.id}/issue`, {})).json().invoice.number).toBe(`PI/${financialYear(today)}/0001`);
     const tax = await call(app, owner, 'POST', `/api/invoices/${pi.id}/convert`, {});
     expect(tax.statusCode).toBe(201);
@@ -79,7 +79,7 @@ describe('invoices', () => {
   });
 
   it('bills a project milestone and records the payment on the project', async () => {
-    projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Mehta 3BHK', clientName: 'Rohan Mehta', contractValue: 1180000 })).json().project.id;
+    projectId = (await call(app, owner, 'POST', '/api/projects', { name: 'Mehta 3BHK', clientName: 'Rohan Mehta', siteAddress: 'Baner, Pune', contractValue: 1180000 })).json().project.id;
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     const advance = detail.milestones[0];
     const draft = (await call(app, owner, 'POST', '/api/invoices', { milestoneId: advance.id })).json().invoice;
@@ -95,7 +95,7 @@ describe('invoices', () => {
 
   it('takes TDS with a payment, and reduces an invoice with a credit note', async () => {
     const inv = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
-    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Acme Builders', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Design fee', quantity: 1, rate: 100000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Acme Builders', placeOfSupply: 'MH', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Design fee', quantity: 1, rate: 100000, gstRate: 18 }] });
     await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
     // ₹1,18,000: the client pays ₹1,06,000 and deducts ₹10,000 TDS, leaving ₹2,000.
     expect((await call(app, owner, 'POST', `/api/invoices/${inv.id}/payments`, { amount: 106000, tds: 10000, receivedOn: today, mode: 'neft' })).statusCode).toBe(201);
@@ -104,10 +104,10 @@ describe('invoices', () => {
     // A credit note for the ₹2,000 (₹1,694.92 + 18%) closes it.
     const cn = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/credit-note`, {})).json().invoice;
     expect(cn.kind).toBe('credit_note');
-    const big = await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 5000, gstRate: 18 }], creditReason: 'discount' });
+    const big = await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 5000, gstRate: 18 }], creditReason: 'discount' });
     expect(big.statusCode).toBe(200);
     expect((await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().message).toMatch(/more than the ₹2,000 still open/);
-    await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 1694.92, gstRate: 18 }], creditReason: 'discount' });
+    await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 1694.92, gstRate: 18 }], creditReason: 'discount' });
     const issued = (await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().invoice;
     expect(issued.number).toBe(`CN/${financialYear(today)}/0001`);
     d = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
@@ -118,7 +118,7 @@ describe('invoices', () => {
 
   it('adds to an issued invoice with a debit note, collected like an invoice', async () => {
     const inv = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
-    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Kitchen carpentry', quantity: 1, rate: 200000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { clientName: 'Kaya Homes', placeOfSupply: 'MH', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Kitchen carpentry', quantity: 1, rate: 200000, gstRate: 18 }] });
     await call(app, owner, 'POST', `/api/invoices/${inv.id}/issue`, {});
     // A proforma or draft cannot take one.
     const pi = (await call(app, owner, 'POST', '/api/invoices', { kind: 'proforma' })).json().invoice;
@@ -126,9 +126,9 @@ describe('invoices', () => {
     const dn = (await call(app, owner, 'POST', `/api/invoices/${inv.id}/debit-note`, {})).json().invoice;
     expect(dn).toMatchObject({ kind: 'debit_note', creditForId: inv.id, clientName: 'Kaya Homes' });
     expect(Number(dn.total)).toBe(0);
-    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }] });
+    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', placeOfSupply: 'MH', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }] });
     expect((await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().message).toMatch(/reason for the debit note/);
-    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }], creditReason: 'extra_work' });
+    await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', placeOfSupply: 'MH', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }], creditReason: 'extra_work' });
     const issued = (await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().invoice;
     expect(issued.number).toBe(`DN/${financialYear(today)}/0001`);
     // It is owed like an invoice: unpaid tab, payment, paid.

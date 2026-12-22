@@ -140,7 +140,7 @@ export function WardrobePlanner({
                         </button>
                       </span>
                     ))}
-                    <Button spacing="compact" appearance="subtle" onClick={() => setUnits([...units, { fit: 'shelves', width: 450 }])}>
+                    <Button spacing="compact" onClick={() => setUnits([...units, { fit: 'shelves', width: 450 }])}>
                       {`+ ${k.addUnit}`}
                     </Button>
                   </div>

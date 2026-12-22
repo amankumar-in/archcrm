@@ -59,7 +59,7 @@ describe('quotations', () => {
     const created = await call(app, owner, 'POST', '/api/quotations', { dealId: d.id });
     expect(created.statusCode).toBe(201);
     const q = created.json().quotation;
-    expect(q).toMatchObject({ number: 1, version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', clientPhone: '+919876500000', placeOfSupply: 'MH', status: 'draft' });
+    expect(q).toMatchObject({ number: 1, version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', clientPhone: '+919876500000', placeOfSupply: null, status: 'draft' });
     expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' })).statusCode).toBe(400);
 
     const save = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {

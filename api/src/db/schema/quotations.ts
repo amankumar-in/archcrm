@@ -26,6 +26,8 @@ export const quotation = pgTable(
     /** The enquiry this quotation answers, when there is no deal yet (spine rule). */
     leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'set null' }),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),
+    /** The change order it prices for the client. */
+    changeOrderId: uuid('change_order_id'),
     contactId: uuid('contact_id').references(() => contact.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     status: text('status').$type<'draft' | 'pending_approval' | 'approved' | 'sent' | 'accepted' | 'rejected' | 'superseded'>().notNull().default('draft'),
@@ -33,6 +35,8 @@ export const quotation = pgTable(
     validUntil: date('valid_until'),
     /** State key of the place of supply; decides CGST+SGST (same state as the firm) or IGST. */
     placeOfSupply: text('place_of_supply'),
+    /** A person chose it. Otherwise it is read from the site address. */
+    placeChosen: boolean('place_chosen').notNull().default(false),
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),
     clientGstin: text('client_gstin'),

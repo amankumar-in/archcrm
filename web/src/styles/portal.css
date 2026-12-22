@@ -243,3 +243,27 @@
   gap: var(--ds-space-100);
   margin-block-end: var(--ds-space-150);
 }
+
+/* Payment steps: the name and what came in on the left, the amount on the right. */
+.portal-plan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-plan li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-100);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.portal-plan li > span > span {
+  display: block;
+}
+
+.portal-plan .strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

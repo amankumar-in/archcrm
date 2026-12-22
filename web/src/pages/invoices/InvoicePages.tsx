@@ -1,3 +1,4 @@
+import { ListSearch } from '../../components/ListSearch';
 import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
@@ -10,7 +11,6 @@ import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -22,7 +22,7 @@ import { invoiceState, type InvoiceDetail, type InvoiceRow } from '../../lib/inv
 import { formatDate, formatFullDate } from '../../lib/leads';
 import { projectNumber } from '../../lib/projects';
 import { quoteTotals } from '../../lib/quote-math';
-import { inr2, inrFull, inrSigned } from '../../lib/quotations';
+import { inr2, inrFull, inrSigned, quoteNumber } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
@@ -149,9 +149,7 @@ export function InvoiceList() {
           <>
             <div className="toolbar is-line">
           <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />
-          <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          </div>
+          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
             </div>
             {rows.length === 0 ? (
               <EmptyState header={tab !== 'all' || params.get('q') ? t.noneFound : t.empty} />
@@ -209,9 +207,7 @@ export function InvoiceList() {
             toolbar={
               <>
           <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />
-          <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          </div>
+          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
               </>
             }
             columns={[
@@ -239,7 +235,7 @@ export function InvoiceList() {
                 ),
               },
               { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : invoiceState(r).label), filter: [...Object.values(t.status), t.creditedState, t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <StateTag row={r} /> },
-              { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => (r.dueDate ? <span className={r.overdue ? 'text-danger' : undefined}>{formatDate(r.dueDate)}</span> : '') },
+              { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => (r.dueDate && (r.balance > 0 || r.status === 'draft') ? <span className={r.overdue ? 'text-danger' : undefined}>{formatDate(r.dueDate)}</span> : '') },
               { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => <span className="strong">{amountOf(r)}</span> },
               { key: 'balance', label: t.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? inrFull(r.balance) : '') },
               { key: 'kind', label: t.col.kind, hidden: true, value: (r) => kindLabel(r.kind), filter: ['tax', 'proforma', 'retainer', 'credit_note', 'debit_note'].map((k) => ({ value: kindLabel(k), label: kindLabel(k) })), render: (r) => kindLabel(r.kind) },
@@ -415,6 +411,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const states = (useFirmTypes().data?.states ?? []).map((s) => ({ key: s.key, label: s.label }));
+  const stateName = (k: string) => states.find((s) => s.key === k)?.label ?? k;
   const inv = data.invoice;
   const [editIssued, setEditIssued] = useState(false);
   const isMobile = useIsMobile();
@@ -451,6 +448,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const discountOf = (r: Row) => (r.discountMode === 'amt' ? { discountPercent: 0, discountAmount: num(r.discountAmount) } : { discountPercent: num(r.discountPercent), discountAmount: null });
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), ...discountOf(r), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
+  const placeUnknown = isDraft && !h.placeOfSupply && Boolean(data.firm.state) && totals.cgst + totals.sgst + totals.igst > 0;
   // While an issued invoice is being edited, the balance follows the new total.
   const balanceNow = editable && !isDraft ? Math.max(0, Math.round((totals.total - data.paid - data.credited) * 100) / 100) : data.balance;
   const refresh = async () => {
@@ -549,7 +547,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       } else {
         const c = await clientLink();
         phone = c.phone;
-        textMsg = t.shareText(firm, inv.number ?? '', inr2(Number(inv.total)), inv.dueDate ? formatFullDate(inv.dueDate) : '', c.link);
+        textMsg = `${sendText(Number(inv.total))} ${c.link}`;
       }
       const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(textMsg)}`;
       if (win) win.location.href = target;
@@ -560,7 +558,16 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       setError(e as Error);
     }
   };
+  // Money is collected on tax invoices, debit notes and retainers.
+  const payableKind = inv.kind === 'tax' || inv.kind === 'debit_note' || inv.kind === 'retainer';
   const iv = labels.invoiceView;
+  /** The words that go with the invoice. Money already received, or held and about to be used on it, is not asked for again. */
+  const sendText = (total: number) => {
+    const taken = Number(inv.total) - data.ask.due;
+    const left = Math.max(0, Math.round((total - taken) * 100) / 100);
+    const asks = inv.kind === 'proforma' || payableKind;
+    return iv.message(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(total), !asks || taken < 0.5 ? null : left ? inr2(left) : '', asks && left && h.dueDate ? formatFullDate(h.dueDate) : '');
+  };
   const [sending, setSendingState] = useState(() => afterSave.id === data.invoice.id && afterSave.open === 'send' && data.invoice.status === 'draft');
   const setSending = (on: boolean) => {
     if (!on) afterSave.open = '';
@@ -611,8 +618,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       setError(e as Error);
     }
   };
-  // Money is collected on tax invoices, debit notes and retainers.
-  const payableKind = inv.kind === 'tax' || inv.kind === 'debit_note' || inv.kind === 'retainer';
   const open = payableKind && (inv.status === 'issued' || inv.status === 'partly_paid');
   const today = todayIst();
   const overdueDays = open && inv.dueDate && inv.dueDate < today ? Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${inv.dueDate}T00:00:00Z`)) / 86_400_000) : 0;
@@ -668,7 +673,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               <MenuButton
                 label={labels.quoteX.send}
                 items={[
-                  open && { label: t.remind, onClick: () => setReminding(true) },
+                  open && data.ask.due > 0 && { label: t.remind, onClick: () => setReminding(true) },
                   { label: t.share, onClick: () => void whatsapp(false) },
                   inv.status !== 'pending_approval' && { label: t.emailInvoice, onClick: () => setModal('email') },
                   {
@@ -793,6 +798,20 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           <Button spacing="compact" onClick={() => void act(() => api(`/api/invoices/${r.id}/void`, { method: 'POST', json: { reason: t.retainerVoidReason } }))}>{t.voidRetainer}</Button>
         </div>
       ))}
+      {data.place && (data.place.site || data.place.quotation) && (
+        <div className="next-strip next-strip-warn" role="status">
+          <span className="next-strip-text">
+            {data.place.site ? (
+              t.placeSite(stateName(data.place.site), stateName(inv.placeOfSupply!))
+            ) : (
+              <>
+                <Link className="lk" to={`/app/quotations/${data.place.quotation!.id}`}>{quoteNumber(data.place.quotation!.number, data.place.quotation!.version)}</Link>
+                {t.placeQuote(stateName(data.place.quotation!.place), stateName(inv.placeOfSupply!))}
+              </>
+            )}
+          </span>
+        </div>
+      )}
       {inv.status === 'written_off' && inv.writeOffAmount != null && (
         <SectionMessage appearance="discovery">
           <p>{t.writtenOff(inr2(Number(inv.writeOffAmount)), inv.writtenOffOn ? formatFullDate(inv.writtenOffOn) : '', inv.writeOffReason ?? '')}</p>
@@ -934,7 +953,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 </div>
                 )}
                 <div className="folds">
-                  <details className="fold">
+                  <details className="fold" open={placeUnknown || undefined}>
                     <summary>
                       <span className="fold-title">{labels.quoteEdit.address}</span>
                       <span className="fill">{[h.clientAddress.split('\n')[0], h.clientGstin, states.find((x) => x.key === h.placeOfSupply)?.label].filter(Boolean).join(' · ')}</span>
@@ -950,6 +969,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     options={states}
                     value={h.placeOfSupply || null}
                     onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })}
+                    error={placeUnknown ? q.placeAsk : undefined}
                     hint={h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? q.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : undefined}
                   />
                       </div>
@@ -1141,7 +1161,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       {sending && (
         <SendQuote
           title={iv.sendTitle(kindLabel(inv.kind), h.clientName)}
-          initialMessage={iv.message(workspace?.legalName || workspace?.name || '', inr2(totals.total), h.dueDate ? formatFullDate(h.dueDate) : '')}
+          initialMessage={sendText(totals.total)}
           number=""
           client={h.clientName}
           phone={h.clientPhone}
@@ -1160,7 +1180,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         <SendQuote
           whatsappOnly
           title={iv.remindTitle(inv.number ?? '', h.clientName)}
-          initialMessage={t.reminderDue(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.balance), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
+          initialMessage={t.reminderDue(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
           number=""
           client={h.clientName}
           phone={inv.clientPhone ?? ''}
@@ -1228,7 +1248,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           title={`${t.emailInvoice} ${inv.number ?? ''}`}
           to={inv.clientEmail}
           subject={t.invoiceSubject(inv.number ?? '', workspace?.legalName || workspace?.name || '')}
-          message={t.invoiceMessage(inv.clientName, inv.number ?? '')}
+          message={t.invoiceMessage(inv.clientName, inv.number ?? '', data.ask.due > 0 ? inr2(data.ask.due) : '', inv.dueDate ? formatFullDate(inv.dueDate) : '')}
           note={t.invoiceEmailNote}
           onClose={() => setModal(null)}
           onDone={refresh}
@@ -1418,12 +1438,12 @@ function WriteOffModal({ id, balance, onDone, onClose }: { id: string; balance: 
 
 /** Receivables ageing (Zoho's Aging Summary): what each client owes, by how late it is. */
 export function InvoiceAgeing() {
-  const query = useQuery({ queryKey: ['invoice-ageing'], queryFn: () => api<{ rows: Array<{ clientName: string; contactId: string | null; current: number; d15: number; d30: number; d45: number; over45: number; total: number; credit: number; net: number }> }>('/api/invoices/ageing') });
+  const query = useQuery({ queryKey: ['invoice-ageing'], queryFn: () => api<{ rows: Array<{ clientName: string; contactId: string | null; current: number; d15: number; d30: number; d45: number; over45: number; total: number; credit: number }> }>('/api/invoices/ageing') });
   const rows = query.data?.rows ?? [];
   const isMobile = useIsMobile();
-  // Advances are shown only when a client who owes money has one. A phone shows only the columns that hold something.
-  const cols = (['current', 'd15', 'd30', 'd45', 'over45', 'total', 'credit', 'net'] as const).filter((c) => (c === 'credit' || c === 'net' ? rows.some((r) => r.credit > 0) : !isMobile || rows.some((r) => r[c] > 0)));
-  const head: Record<(typeof cols)[number], string> = { ...t.ageCols, credit: t.colCredit, net: t.colNet };
+  // Advances held are money for work not billed yet: beside what is owed, never taken off it. A phone shows only the columns that hold something.
+  const cols = (['current', 'd15', 'd30', 'd45', 'over45', 'total', 'credit'] as const).filter((c) => (c === 'credit' ? rows.some((r) => r.credit > 0) : !isMobile || rows.some((r) => r[c] > 0)));
+  const head: Record<(typeof cols)[number], string> = { ...t.ageCols, credit: t.colCredit };
   return (
     <>
       {/* The same header as the other Invoices tabs, so the page doesn't jump when you change tabs. */}
@@ -1455,14 +1475,14 @@ export function InvoiceAgeing() {
                       <Link to={r.contactId ? `/app/contacts/${r.contactId}?tab=money` : `/app/invoices?tab=unpaid&q=${encodeURIComponent(r.clientName)}`}>{r.clientName}</Link>
                     </th>
                     {cols.map((c) => (
-                      <td key={c} className={`num${c === 'total' || c === 'net' ? ' strong' : ''}${(c === 'd15' || c === 'd30' || c === 'd45' || c === 'over45') && r[c] > 0 ? ' text-danger' : ''}`}>
+                      <td key={c} className={`num${c === 'total' ? ' strong' : ''}${(c === 'd15' || c === 'd30' || c === 'd45' || c === 'over45') && r[c] > 0 ? ' text-danger' : ''}`}>
                         {r[c] ? inrFull(r[c]) : ''}
                       </td>
                     ))}
                   </tr>
                 ))}
                 <tr>
-                  <th scope="row" className="strong">{t.ageCols.total}</th>
+                  <th scope="row" className="strong">{labels.projectMoney.total}</th>
                   {cols.map((c) => {
                     const sum = rows.reduce((x, r) => x + r[c], 0);
                     return <td key={c} className="num strong">{sum ? inrFull(sum) : ''}</td>;

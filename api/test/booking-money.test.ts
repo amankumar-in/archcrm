@@ -22,7 +22,7 @@ let phone = 9812300100;
 const get = async (url: string) => (await call(app, owner, 'GET', url)).json();
 const post = (url: string, body: object = {}) => call(app, owner, 'POST', url, body);
 const newLead = async (name: string) => {
-  const l = (await post('/api/leads', { name, phone: String(++phone), source: 'referral' })).json().lead;
+  const l = (await post('/api/leads', { name, phone: String(++phone), source: 'referral', city: 'Pune' })).json().lead;
   const d = (await post(`/api/leads/${l.id}/convert`, {})).json().deal;
   return { leadId: l.id as string, dealId: d.id as string };
 };
@@ -100,7 +100,7 @@ describe('booking from a lead with only an empty draft quotation', () => {
 
 describe('one job is billed once', () => {
   it('refuses a second invoice for a quotation, whoever asks and however fast', async () => {
-    const c = (await post('/api/contacts', { type: 'client', name: 'Twice Client', phone: String(++phone) })).json().contact;
+    const c = (await post('/api/contacts', { type: 'client', name: 'Twice Client', city: 'Pune', phone: String(++phone) })).json().contact;
     const q = await quoteFor({ contactId: c.id });
     const both = await Promise.all([post(`/api/quotations/${q.id}/invoice`), post(`/api/quotations/${q.id}/invoice`), post('/api/invoices', { quotationId: q.id })]);
     expect(both.filter((r) => r.statusCode < 300)).toHaveLength(1);

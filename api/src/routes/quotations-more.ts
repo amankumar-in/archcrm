@@ -24,8 +24,10 @@ import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { notify } from '../lib/notify.js';
 import { assertNotBilled } from '../lib/already-billed.js';
 import { invoiceLines } from '../lib/quote-lines.js';
+import { paymentSteps } from '../modules/quote-math.js';
+import { assertPlace, placeMissing, quotePlace } from '../lib/place-of-supply.js';
 import { logPurchase, ownerIds, purchaseHistory } from '../lib/purchase-log.js';
-import { numberAndIssue, saveItems } from './invoices.js';
+import { gstOf, numberAndIssue, saveItems } from './invoices.js';
 import { filePath } from './media.js';
 import { applyStatus, sentToLead, quoteNumber } from './quotations.js';
 
@@ -45,6 +47,9 @@ export function approvalReason(w: Workspace, q: Quote) {
   return null;
 }
 
+/** A quotation goes out only once the state its GST depends on is known. */
+export const assertQuotePlace = async (w: Workspace, q: Quote) => assertPlace((await firmAt(w, q.branchId)).state, q.placeOfSupply, gstOf(q));
+
 /** Hold a quotation for approval when the firm's rules say so (owners send straight away). Returns the held quote. */
 export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
   if (q.approvedAt || ctx.role.key === OWNER_ROLE_KEY) return null;
@@ -62,12 +67,13 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
     await assertNotBilled(tx, w.id, { quote: q, quoteLabel: quoteNumber(q.number, q.version, w.quotePrefix) });
     return tx
     .insert(invoice)
-    .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
+    .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
     .returning();
   });
   await saveItems(row!, await invoiceLines(q), w);
   let inv = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
-  if (issue && ((await firmAt(w, inv.branchId)).gstin || Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) === 0) && (w.invoiceApprovalLimit === null || Number(inv.total) <= w.invoiceApprovalLimit)) inv = await numberAndIssue(w.id, inv);
+  const at = await firmAt(w, inv.branchId);
+  if (issue && (at.gstin || gstOf(inv) === 0) && !placeMissing(at.state, inv.placeOfSupply, gstOf(inv)) && (w.invoiceApprovalLimit === null || Number(inv.total) <= w.invoiceApprovalLimit)) inv = await numberAndIssue(w.id, inv);
   await db.update(quotation).set({ invoicedAt: now() }).where(eq(quotation.id, q.id));
   await logPurchase(w.id, 'quotation', q.id, `Converted to invoice ${inv.number ?? '(draft)'}`, userId);
   return inv;
@@ -83,10 +89,12 @@ export async function afterAccepted(w: Workspace, q: Quote, userId: string | nul
   // A new version of an accepted quotation does not ask for the advance again.
   const [asked] = await db.select({ id: invoice.id }).from(invoice).innerJoin(quotation, eq(quotation.id, invoice.quotationId)).where(and(eq(invoice.workspaceId, w.id), eq(quotation.number, q.number), eq(invoice.kind, 'retainer'), sql`${invoice.status} <> 'void'`)).limit(1);
   if (!advanceReceived && !asked && q.retainerPercent && Number(q.retainerPercent) > 0) {
-    const amount = Math.round((q.total * Number(q.retainerPercent)) / 100);
+    // The same rupees the payment schedule shows for its first step.
+    const [first] = paymentSteps(q.paymentTerms, q.total);
+    const amount = first && Math.abs(first.percent - Number(q.retainerPercent)) < 0.005 ? first.amount : Math.round((q.total * Number(q.retainerPercent)) / 100);
     const [ret] = await db
       .insert(invoice)
-      .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
+      .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
       .returning();
     await saveItems(ret!, [{ description: `Advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
     // Someone in the team asked for it when they accepted. When the client accepts on their link it waits as a draft:
@@ -145,6 +153,7 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
     if (q.status === 'pending_approval') throw badRequest('This quotation is waiting for an owner’s approval.');
     if (q.status === 'draft') {
       if (q.total <= 0) throw badRequest('Add items with rates before sending the quotation.');
+      await assertQuotePlace(ctx.workspace, q);
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
     }
     if (q.status === 'draft' || q.status === 'approved') q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
@@ -169,6 +178,9 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
     if (q.status !== 'accepted' && q.status !== 'sent') throw badRequest('Send the quotation, or mark it accepted, before invoicing it.');
     if (q.total <= 0) throw badRequest('This quotation has no items with rates, so there is nothing to bill.');
     const inv = await makeInvoice(ctx.workspace, q, ctx.user.id, false);
+    // A draft that asked for this quotation's advance and was never sent would ask for part of the same money again.
+    const [unsent] = await db.delete(invoice).where(and(eq(invoice.workspaceId, ctx.workspace.id), eq(invoice.kind, 'retainer'), eq(invoice.status, 'draft'), eq(invoice.quotationId, q.id))).returning({ id: invoice.id });
+    if (unsent) await logPurchase(ctx.workspace.id, 'quotation', q.id, 'Draft advance invoice removed: the whole quotation is billed', ctx.user.id);
     return { invoice: inv };
   });
 

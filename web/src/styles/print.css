@@ -176,6 +176,10 @@
   max-inline-size: 24rem;
 }
 
+.print-plan {
+  max-inline-size: 32rem;
+}
+
 .print-subtotal td {
   font-weight: var(--ds-font-weight-semibold);
   text-align: end;

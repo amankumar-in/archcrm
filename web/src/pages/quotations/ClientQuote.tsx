@@ -13,8 +13,8 @@ import { TextAreaField, TextField } from '../../components/fields';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
 import { formatFullDate, formatPhone } from '../../lib/leads';
-import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, sizeOf } from '../../lib/quotations';
+import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
+import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type ClientMoney, type QuoteDetail, sizeOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { rupeesInWords, SignaturePad } from './QuotationPrint';
 
@@ -48,12 +48,10 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
   const statusAppearance = { accepted: 'success', declined: 'removed', older: 'default', expired: 'moved', awaiting: 'inprogress' } as const;
   const firmName = firm.legalName || firm.name;
   const [asking, setAsking] = useState(false);
-  // "50% booking advance" lines with what each comes to on this total.
-  const plan = (q.paymentTerms ?? '')
-    .split('\n')
-    .map((line) => /^\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line))
-    .filter((m): m is RegExpExecArray => Boolean(m))
-    .map((m) => ({ percent: Number(m[1]), label: (m[2] ?? '').trim() || `${m[1]}%`, amount: Math.round((totals.total * Number(m[1])) / 100) }));
+  // Before the client answers, the steps follow the total on the page. Once accepted the server says what each step is,
+  // what has come in and what is left to pay now.
+  const money = data.money ?? null;
+  const plan = money?.steps.length ? money.steps : paymentSteps(q.paymentTerms, totals.total).map((x) => ({ ...x, received: 0, due: false }));
   const contactPhone = firm.phone ? formatPhone(firm.phone) : null;
 
   return (
@@ -68,8 +66,8 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             </div>
           </div>
           <div className="cq-brand-actions">
-            {firm.phone && <LinkButton href={`tel:${firm.phone}`} iconBefore={PhoneIcon} appearance="subtle">{contactPhone}</LinkButton>}
-            {firm.email && <LinkButton href={`mailto:${firm.email}`} appearance="subtle">{firm.email}</LinkButton>}
+            {firm.phone && <LinkButton href={`tel:${firm.phone}`} iconBefore={PhoneIcon}>{contactPhone}</LinkButton>}
+            {firm.email && <LinkButton href={`mailto:${firm.email}`}>{firm.email}</LinkButton>}
             <LinkButton href={`/q/${token}?print=1`} target="_blank">{c.download}</LinkButton>
           </div>
         </div>
@@ -108,9 +106,9 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
 
         {q.status === 'accepted' && (
           <section className="cq-card cq-next" aria-labelledby="cq-next">
-            <h2 id="cq-next" className="cq-h2">{c.nextTitle}</h2>
-            <p>{plan[0] ? c.nextAdvance(plan[0].label, inr0(plan[0].amount)) : c.nextGeneric}</p>
-            {(firm.bank.number || firm.bank.upi) && (
+            <h2 id="cq-next" className="cq-h2">{!money || money.due > 0 || !plan.length ? c.nextTitle : money.cancelled || plan.every((x) => x.received + 0.5 >= x.amount) ? c.payments : c.nextPayment}</h2>
+            <NextPayment plan={plan} money={money} />
+            {(money?.due ?? 0) > 0 && (firm.bank.number || firm.bank.upi) && (
               <dl className="cq-bank">
                 <dt>{c.bank}</dt>
                 <dd>{[firm.bank.name, firm.bank.bank, firm.bank.number ? `A/c ${firm.bank.number}` : null, firm.bank.ifsc ? `IFSC ${firm.bank.ifsc}` : null, firm.bank.upi ? `UPI ${firm.bank.upi}` : null].filter(Boolean).join(' · ')}</dd>
@@ -223,14 +221,17 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
           </section>
 
           <div className="cq-side">
-            {q.paymentTerms && (
+            {q.paymentTerms && !money?.cancelled && (
               <section className="cq-card" aria-labelledby="cq-pay">
                 <h2 id="cq-pay" className="cq-h2">{c.payment}</h2>
                 {plan.length ? (
                   <ol className="cq-plan">
                     {plan.map((x) => (
                       <li key={x.label} className="cq-plan-row">
-                        <span>{`${x.percent}% ${x.label}`}</span>
+                        <span>
+                          {`${x.percent}% ${x.label}`}
+                          {x.received > 0 && <span className="cq-muted cq-plan-got">{x.received + 0.5 >= x.amount ? c.paid : c.paidPart(inr0(x.received))}</span>}
+                        </span>
                         <span className="cq-plan-amount">{inr0(x.amount)}</span>
                       </li>
                     ))}
@@ -238,7 +239,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                 ) : (
                   <p className="cq-prose">{q.paymentTerms}</p>
                 )}
-                {(firm.bank.number || firm.bank.upi) && (
+                {q.status !== 'accepted' && (firm.bank.number || firm.bank.upi) && (
                   <dl className="cq-bank">
                     <dt>{c.bank}</dt>
                     <dd>{[firm.bank.name, firm.bank.bank, firm.bank.number ? `A/c ${firm.bank.number}` : null, firm.bank.ifsc ? `IFSC ${firm.bank.ifsc}` : null, firm.bank.upi ? `UPI ${firm.bank.upi}` : null].filter(Boolean).join(' · ')}</dd>
@@ -300,8 +301,8 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
               <span className="cq-bar-amount">{inr0(totals.total)}</span>
             </div>
             <div className="cq-bar-actions">
-              <span className="cq-bar-ask"><Button appearance="subtle" onClick={() => setAsking(true)}>{c.ask}</Button></span>
-              <Button appearance="subtle" onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
+              <span className="cq-bar-ask"><Button onClick={() => setAsking(true)}>{c.ask}</Button></span>
+              <Button onClick={() => setOpen('rejected')}>{t.clientDecline}</Button>
               <Button appearance="primary" onClick={() => setOpen('accepted')}>{t.clientAccept}</Button>
             </div>
           </div>
@@ -311,6 +312,35 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
       {asking && <QuestionModal token={token} onClose={() => setAsking(false)} />}
       {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} quantities={qty} onClose={() => setOpen(null)} onDone={onChanged} />}
     </div>
+  );
+}
+
+/** What the client does next about money: only what is still to come in, never what they have already paid. */
+function NextPayment({ plan, money }: { plan: ClientMoney['steps']; money: ClientMoney | null }) {
+  if (money?.cancelled) return <p>{[c.cancelled, money.received > 0 ? c.receivedSoFar(inr0(money.received)) : ''].filter(Boolean).join(' ')}</p>;
+  const got = money && money.received > 0 ? <p className="cq-muted">{c.receivedSoFar(inr0(money.received))}</p> : null;
+  const due = plan.filter((x) => x.due);
+  if (due.length) {
+    return (
+      <>
+        {due.length > 1 && due[0]!.by ? (
+          <p className="cq-ask">{c.toPayAll(inr0(money!.due), formatFullDate(due[0]!.by))}</p>
+        ) : due.map((x) => (
+          <p key={x.label} className="cq-ask">{c.toPay(x.label, inr0(x.amount - x.received), x.by ? formatFullDate(x.by) : '')}</p>
+        ))}
+        {got}
+        {due[0] === plan[0] && !money?.running && <p className="cq-muted">{c.startOnce}</p>}
+      </>
+    );
+  }
+  const later = plan.find((x) => x.received + 0.5 < x.amount);
+  if (!plan.length || !money) return <p>{c.nextGeneric}</p>;
+  if (!later) return <p className="cq-ask">{c.paidFull}</p>;
+  return (
+    <>
+      <p className="cq-ask">{c.later(later.label, inr0(later.amount - later.received))}</p>
+      {got}
+    </>
   );
 }
 

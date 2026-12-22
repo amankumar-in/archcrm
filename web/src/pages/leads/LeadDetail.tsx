@@ -81,7 +81,7 @@ interface DealAnswer {
   lead: Partial<Lead> & { id: string; number: number; name: string; phone: string | null; email: string | null } | null;
   activities: LeadActivity[];
   followUp: { id: string; dueAt: string } | null;
-  figures: { acceptedQuote: number | null; latestQuote: number | null; billed: number; received: number; due: number } | null;
+  figures: { acceptedQuote: number | null; latestQuote: number | null; billed: number; received: number; due: number; balance: number | null } | null;
   approval: { stageName: string; byName: string | null; at: string; canDecide: boolean; mine: boolean; approvers: string[] } | null;
 }
 
@@ -516,10 +516,12 @@ function MoneyRows({ answer, canEdit, onSave, reason }: { answer: DealAnswer; ca
         <>
           <Row label={d.figBilled}>{inr(Math.round(fig.billed))}</Row>
           <Row label={d.figReceived}>{inr(Math.round(fig.received))}</Row>
-          <Row label={d.figDue}>{inr(Math.round(fig.due))}</Row>
+          {/* The project's own figure, so the lead and its project never disagree. */}
+          {fig.balance != null && <Row label={fig.balance < 0 ? labels.projectView.advanceHeld : labels.projectView.toCollect}>{inr(Math.abs(Math.round(fig.balance)))}</Row>}
         </>
       )}
-      {Boolean(deal.advanceAmount) && <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row>}
+      {/* Once received says the same amount, the advance is not said twice. */}
+      {Boolean(deal.advanceAmount) && Math.round(fig?.received ?? 0) !== Math.round(deal.advanceAmount!) && <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row>}
       {answer.lead && deal.name !== answer.lead.name && <Row label={p.projectName}>{deal.name}</Row>}
       {deal.lostReason && <Row label={p.reason}>{reason}</Row>}
       <Row label={p.wentWith}>{deal.lostTo}</Row>

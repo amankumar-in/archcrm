@@ -57,11 +57,11 @@ export async function journeyRoutes(app: FastifyInstance) {
       ? await all<{ id: string; status: string; scheduled_at: string }>(sql`select id, status, scheduled_at from site_visit where workspace_id = ${ws} and status <> 'cancelled'
           and (lead_id = ${leadId} or deal_id = ${dealId} or project_id = ${projectId}) order by scheduled_at`)
       : [];
-    // The quotation that counts: the accepted one, else the latest version sent, else the latest draft.
+    // The quotation that counts: the accepted one the job was booked on (extra work comes later), else the latest version sent, else the latest draft.
     const quote = leadId || dealId || projectId
       ? await one<{ id: string; number: number; version: number; status: string }>(sql`select id, number, version, status from quotation where workspace_id = ${ws}
           and (lead_id = ${leadId} or deal_id = ${dealId} or project_id = ${projectId})
-          order by (status = 'accepted') desc, (status = 'sent') desc, version desc, created_at desc limit 1`)
+          order by (status = 'accepted') desc, (status = 'sent') desc, case when status = 'accepted' then number end, version desc, created_at desc limit 1`)
       : undefined;
     const money = project && can('costs.view') ? (await projectFigures([project.id])).get(project.id) : undefined;
     const paid = Boolean(money && (money.contract ?? 0) > 0 && money.received >= (money.contract ?? 0));

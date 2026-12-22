@@ -103,6 +103,10 @@ export interface InvoiceDetail {
   paid: number;
   credited: number;
   balance: number;
+  /** What the client is asked for: the balance less money they have on account. A draft counts the advance it will use. */
+  ask: { due: number; account: number };
+  /** Where its place of supply differs from the site's state or the accepted quotation (the team's page only). */
+  place?: { site: string | null; quotation: { id: string; number: number; version: number; place: string } | null } | null;
   overdue: boolean;
   interState: boolean;
   taxBreakup: Array<{ rate: number; taxable: number; cgst: number; sgst: number; igst: number; tax: number }>;

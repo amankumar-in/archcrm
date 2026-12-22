@@ -525,7 +525,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .where(eq(document.shareToken, token));
     // Nothing is visible until a revision has been marked as sent; drafts are never shown.
     if (!row || row.doc.deletedAt) throw notFound('Document');
-    if (row.doc.shareExpiresOn && row.doc.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the organization for a fresh one.');
+    if (row.doc.shareExpiresOn && row.doc.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask for a new one.');
     if (row.doc.sharedRevision === null) throw new HttpError(404, 'not_shared', 'This document has not been shared yet. The designer will send it when it is ready.');
     const [rev] = await db
       .select()

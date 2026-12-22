@@ -1,3 +1,5 @@
+import { Tabs } from '../../ui/Tabs';
+import { ListSearch } from '../../components/ListSearch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
@@ -47,15 +49,8 @@ const sectionPath: Record<Section, string> = { invoices: '/app/invoices', paymen
 
 /** Tabs across the sales money screens (Zoho's Sales group: Invoices, Payments Received, Recurring Invoices). */
 export function InvoiceSections({ active }: { active: Section }) {
-  return (
-    <nav className="stage-tabs" aria-label={t.title}>
-      {(Object.keys(sectionPath) as Section[]).map((k) => (
-        <Link key={k} to={sectionPath[k]} className={`stage-tab${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
-          {t.sections[k]}
-        </Link>
-      ))}
-    </nav>
-  );
+  const navigate = useNavigate();
+  return <Tabs label={t.title} value={active} onChange={(k) => navigate(sectionPath[k])} tabs={(Object.keys(sectionPath) as Section[]).map((k) => ({ key: k, label: t.sections[k] }))} />;
 }
 
 // ---------- Payments received ----------
@@ -90,9 +85,7 @@ export function PaymentsReceived() {
   const toolbar = (
     <>
                 <ViewPicker label={t.sections.payments} views={Object.keys(t.paymentViews).map((key) => ({ key, label: t.paymentViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />
-                <div className="toolbar-search">
-                  <Textfield isCompact aria-label={t.searchPayments} placeholder={t.searchPayments} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-                </div>
+                <ListSearch aria-label={t.searchPayments} placeholder={t.searchPayments} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
     </>
   );
   const empty = <EmptyState header={needle || view !== 'all' ? t.nonePayments : t.noPaymentsYet} />;
@@ -1197,7 +1190,7 @@ export function PayuSettingsPanel() {
             {labels.common.save}
           </Button>
           {q.data.key && (
-            <Button appearance="subtle" isDisabled={busy} onClick={() => void save(null)}>
+            <Button isDisabled={busy} onClick={() => void save(null)}>
               {t.payuOff}
             </Button>
           )}

@@ -18,7 +18,7 @@ import SectionMessage from '@atlaskit/section-message';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -26,7 +26,7 @@ import { toast } from '../../components/Toast';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
 import { feetInchesInput, formatFeetInches as feetInches, parseLength } from '../../lib/measure';
-import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
+import { lineAmount, quoteTotals, stepDues, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
 import { PersonSelect } from '../../components/People';
 import { TextSelect } from '../../components/TextSelect';
@@ -291,7 +291,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [askConfirm, confirmDialog] = useConfirm();
   const catalogue = useQuoteCatalogue().data;
   const options = useQuoteOptions().data;
-  const states = useFirmTypes().data?.states ?? [];
+  const firmTypes = useFirmTypes().data;
+  const states = useMemo(() => firmTypes?.states ?? [], [firmTypes]);
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
   const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
@@ -314,6 +315,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     retainerPercent: q.retainerPercent ? String(q.retainerPercent) : '',
     contactId: q.contactId ?? '',
     placeOfSupply: q.placeOfSupply ?? '',
+    placeChosen: Boolean(q.placeChosen),
     quoteDate: q.quoteDate,
     validUntil: q.validUntil ?? '',
     referenceNumber: q.referenceNumber ?? '',
@@ -355,6 +357,31 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const items = withSections(lines);
   const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment), shipping: { amount: num(h.shipping), gstRate: num(h.shippingGstRate) } };
   const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null, opts);
+  // The state the site is in, read from the address by the server. It fills the place of supply unless someone picked another.
+  const [site, setSite] = useState<string | null>(null);
+  const [placeNote, setPlaceNote] = useState<string | null>(null);
+  const address = h.siteAddress || h.clientAddress;
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (asked.current === `${address}|${h.contactId}`) return;
+    const timer = setTimeout(
+      () => {
+        asked.current = `${address}|${h.contactId}`;
+        void api<{ place: string | null }>(`/api/place-of-supply?quotationId=${q.id}&address=${encodeURIComponent(address)}`, { quiet: true })
+          .then(({ place }) => {
+            setSite(place);
+            if (h.placeChosen || (place ?? '') === h.placeOfSupply) return;
+            const name = (k: string) => states.find((s) => s.key === k)?.label ?? k;
+            setPlaceNote(place ? t.placeMoved(h.placeOfSupply ? name(h.placeOfSupply) : '', name(place)) || null : null);
+            setH((x) => ({ ...x, placeOfSupply: place ?? '' }));
+            setState({ kind: 'dirty' });
+          })
+          .catch(() => undefined);
+      },
+      asked.current === null ? 0 : 700,
+    );
+    return () => clearTimeout(timer);
+  }, [address, h.contactId, h.placeChosen, h.placeOfSupply, q.id, states]);
   const library = (catalogue?.items ?? []).filter((i) => i.active);
   /** The catalogue cost of a line, for people who see costs (PandaDoc's hidden Cost column). */
   const costOf = (l: Item) => {
@@ -378,6 +405,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     setPlanFocus(step.key);
     writePlan([...plan, step]);
   };
+  /** The same rupees as the client's page, the print and the project: the last step takes what rounding leaves. */
+  const stepAmount = stepDues(totals.total, plan.map((r) => ({ percent: num(r.share) })));
   const planSum = Math.round(plan.reduce((n, r) => n + num(r.share), 0) * 100) / 100;
   /** Measured lines whose size is being changed; the others say it in one line. */
   const [sizing, setSizing] = useState<string[]>([]);
@@ -539,6 +568,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     retainerPercent: (plan[0] && num(plan[0].share)) || null,
     contactId: h.contactId || null,
     placeOfSupply: h.placeOfSupply || null,
+    placeChosen: h.placeChosen,
     quoteDate: h.quoteDate,
     validUntil: h.validUntil || null,
     referenceNumber: h.referenceNumber || null,
@@ -675,6 +705,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   /** Saves first, so the window shows what is on the page; a missing rate or quantity is asked about before anything can go. */
   const openSend = async () => {
     if (!(await zeroCheck())) return;
+    if (placeUnknown) {
+      setError(new Error(t.placeAsk));
+      document.getElementById('qd-place')?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    setError(null);
     if (await save(true, true)) setSendOpen(true);
   };
   const openPreview = async () => {
@@ -704,7 +740,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         clientPhone: x.phone ?? h.clientPhone,
         clientAddress: [x.address, x.city].filter(Boolean).join(', ') || h.clientAddress,
         clientGstin: x.gstin ?? h.clientGstin,
-        placeOfSupply: x.state ?? h.placeOfSupply,
       });
       if (x.gstin || x.address) setBillingOpen(true);
     } catch (e) {
@@ -740,6 +775,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     }
     return sum;
   };
+  const stateName = (k: string) => states.find((s) => s.key === k)?.label ?? k;
+  const placeUnknown = !h.placeOfSupply && Boolean(data.firm.state) && totals.cgst + totals.sgst + totals.igst > 0;
   const otherState = h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? (states.find((s) => s.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : null;
   const priced = totals.subtotal > 0 || num(h.discountValue) > 0 || num(h.shipping) > 0 || num(h.adjustment) !== 0;
   const missing: string[] = [];
@@ -861,9 +898,21 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="field-label">{t.salesperson}</span>
               <PersonSelect id="qd-sales" label={t.salesperson} inline value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
             </div>
-            <div className="field">
+            <div className="field" id="qd-place">
               <span className="field-label">{t.placeOfSupply}</span>
-              <TextSelect label={t.placeOfSupply} options={[...(h.placeOfSupply ? [] : [{ key: '', label: labels.leads.choose }]), ...states.map((s) => ({ key: s.key as string, label: s.label }))]} value={h.placeOfSupply} onChange={(placeOfSupply) => change({ placeOfSupply })} />
+              <TextSelect
+                label={t.placeOfSupply}
+                options={[...(h.placeOfSupply ? [] : [{ key: '', label: labels.leads.choose }]), ...states.map((s) => ({ key: s.key as string, label: s.label }))]}
+                value={h.placeOfSupply}
+                onChange={(placeOfSupply) => {
+                  setPlaceNote(null);
+                  setError(null);
+                  change({ placeOfSupply, placeChosen: placeOfSupply !== site });
+                }}
+              />
+              {placeUnknown && <span className="field-hint text-warning">{t.placeAsk}</span>}
+              {site && h.placeOfSupply && site !== h.placeOfSupply && <span className="field-hint text-warning">{t.placeDiffers(stateName(site))}</span>}
+              {placeNote && <span className="field-hint text-warning" role="status">{placeNote}</span>}
               {otherState && <span className="field-hint">{t.posOtherState(otherState)}</span>}
             </div>
             {refOpen ? (
@@ -881,9 +930,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <h2 id="qd-items-title" className="card-title fill">{e.items}</h2>
             {can('quotations.edit') && (
               <span className="qedit-faster">
-                <Button appearance="subtle" spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
-                {catalogue && <Button appearance="subtle" spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
-                {catalogue && <Button appearance="subtle" spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
+                <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
+                {catalogue && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
+                {catalogue && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
               </span>
             )}
           </header>
@@ -1094,7 +1143,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         <span role="cell">
                           <Textfield aria-label={e.share} inputMode="decimal" value={r.share} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => setStep(r.key, { share: ev.currentTarget.value })} elemAfterInput={<span className="field-affix field-affix-after">%</span>} />
                         </span>
-                        <span role="cell" className="num qplan-amount">{num(r.share) > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</span>
+                        <span role="cell" className="num qplan-amount">{num(r.share) > 0 ? inr2(stepAmount[i] ?? 0) : ''}</span>
                         <span role="cell">
                           <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={`${e.removeStep} ${i + 1}`} onClick={() => writePlan(plan.filter((x) => x.key !== r.key))} />
                         </span>
@@ -1108,10 +1157,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 </>
               ) : (
                 <dl className="qplan-read">
-                  {plan.map((r) => (
+                  {plan.map((r, i) => (
                     <div key={r.key}>
                       <dt>{[num(r.share) ? `${num(r.share)}%` : '', r.label].filter(Boolean).join(' ')}</dt>
-                      <dd className="num">{num(r.share) > 0 && totals.total > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</dd>
+                      <dd className="num">{num(r.share) > 0 && totals.total > 0 ? inr2(stepAmount[i] ?? 0) : ''}</dd>
                     </div>
                   ))}
                 </dl>

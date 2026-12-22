@@ -14,6 +14,7 @@ import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { contractFromLead, leadValueOf } from '../../lib/lead-value';
 import { projectNumber } from '../../lib/projects';
+import { paymentSteps } from '../../lib/quote-math';
 import { inrFull, quoteNumber, type Quotation, type QuoteDetail } from '../../lib/quotations';
 import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
@@ -26,8 +27,7 @@ const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 1
 
 /** The advance a quotation's payment schedule asks for first ("50% advance"). */
 const firstPayment = (q: Quotation | null | undefined) => {
-  const m = /^\s*(\d+(?:\.\d+)?)\s*%/m.exec(q?.paymentTerms ?? '');
-  return q && m ? Math.round((q.total * Number(m[1])) / 100) : 0;
+  return q ? (paymentSteps(q.paymentTerms, q.total)[0]?.amount ?? 0) : 0;
 };
 
 interface DealBrief {
@@ -43,7 +43,9 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
   const queryClient = useQueryClient();
   const dealId = deal?.id ?? quote?.dealId ?? null;
   const fromLead = leadId ?? quote?.leadId ?? null;
-  const onLead = Boolean(dealId || fromLead);
+  // On a project already running it is only the client's yes: the job is booked, and this work is billed on its own.
+  const running = Boolean(quote?.projectId && accept);
+  const onLead = Boolean(dealId || fromLead) && !running;
   // Opened from the lead: its accepted quotation, if it has one, sets the price, stages, payment schedule, budget and tasks.
   const accepted = useQuery({
     queryKey: ['quotations', 'accepted', dealId],
@@ -60,7 +62,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
   });
   const q = quote ?? accepted.data ?? null;
   const has = existing.data?.projects[0] ?? null;
-  const [v, setV] = useState({ value: deal?.value ? String(deal.value) : '', advance: '', got: null as 'yes' | 'other' | 'no' | null, receivedOn: today(), mode: 'upi', reference: '', ask: true, book: onLead, project: can('projects.create'), startDate: today(), jobType: '' });
+  const [v, setV] = useState({ value: deal?.value ? String(deal.value) : '', advance: '', got: null as 'yes' | 'other' | 'no' | null, receivedOn: today(), mode: 'upi', reference: '', ask: !running, book: onLead, project: can('projects.create'), startDate: today(), jobType: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   // What the client agreed: the quotation's total, else the lead's value with GST added when values are kept before GST.
@@ -71,9 +73,9 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
   const advance = v.got === 'yes' ? expected : v.got === 'other' ? Math.round(num(v.advance)) : 0;
   const tooMuch = advance > contract && contract > 0;
   // Accepting a quotation that asks for an advance can send the client an advance invoice. Said here, and up to the person.
-  const asks = Boolean(quote && accept && v.got === 'no' && Number(quote.retainerPercent) > 0);
+  const asks = Boolean(quote && accept && (running || v.got === 'no') && Number(quote.retainerPercent) > 0);
   // Money received is kept on the project, so a job with an advance always starts one.
-  const starts = can('projects.create') && (v.project || advance > 0) && !has && (startOnly || !onLead || v.book);
+  const starts = can('projects.create') && (v.project || advance > 0) && !has && !running && (startOnly || !onLead || v.book);
   const start = { startDate: v.startDate, mode: v.mode, reference: v.reference || null, ...(v.jobType ? { jobType: v.jobType, withStages: v.jobType !== 'custom' } : {}) };
 
   const run = async () => {
@@ -106,7 +108,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
           const title = /^(quotation|interior work)$/i.test(quote.title.trim()) ? [quote.clientName, quote.siteAddress?.split(',')[0]].filter(Boolean).join(' – ') : quote.title;
           const res = await api<{ project: { id: string } }>('/api/projects', {
             method: 'POST',
-            json: { setUp: true, quotationId: quote.id, name: title, clientName: quote.clientName, clientPhone: quote.clientPhone ?? undefined, siteAddress: quote.clientAddress ?? undefined, contractValue: contract, advance: advance || null, receivedOn: v.receivedOn, ...start },
+            json: { setUp: true, quotationId: quote.id, name: title, clientName: quote.clientName, clientPhone: quote.clientPhone ?? undefined, siteAddress: quote.siteAddress || quote.clientAddress || undefined, contractValue: contract, advance: advance || null, receivedOn: v.receivedOn, ...start },
           });
           projectId = res.project.id;
         }
@@ -149,11 +151,11 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
                   <dd>{inrFull(leadValue)}</dd>
                 </>
               )}
-              <dt>{b.contract}</dt>
+              <dt>{running ? t.total : b.contract}</dt>
               <dd className="strong">{inrFull(contract)}</dd>
             </dl>
           )}
-          {!startOnly && (
+          {!startOnly && !running && (
             <div className="field">
               <span className="field-label" id="bk-got">{b.advanceAsk}</span>
               <Picks labelledBy="bk-got" value={v.got} onChange={(got) => setV({ ...v, got })} options={[...(expected > 0 ? [{ key: 'yes' as const, label: b.gotYes(inrFull(expected)) }] : []), { key: 'other' as const, label: expected > 0 ? b.gotOther : b.gotSome }, { key: 'no' as const, label: b.gotNo }]} />
@@ -168,9 +170,9 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
               <SameReference reference={v.reference} />
             </div>
           )}
-          {asks && <Checkbox label={b.raiseAdvance(inrFull(Math.round((quote!.total * Number(quote!.retainerPercent)) / 100)))} isChecked={v.ask} onChange={(e) => setV({ ...v, ask: e.currentTarget.checked })} />}
+          {asks && <Checkbox label={b.raiseAdvance(inrFull(firstPayment(quote)))} isChecked={v.ask} onChange={(e) => setV({ ...v, ask: e.currentTarget.checked })} />}
           {quote && onLead && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
-          {has ? (
+          {running ? null : has ? (
             <p>
               {b.already} <Link className="lk" to={`/app/projects/${has.id}`}>{`${projectNumber(has.number)} ${has.name}`}</Link>
             </p>
@@ -192,7 +194,7 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={busy} isDisabled={existing.isLoading || accepted.isLoading || (!startOnly && (v.got === null || tooMuch || (v.got === 'other' && !advance) || (onLead && v.book && !leadValue)))} onClick={() => void run()}>
+        <Button appearance="primary" isLoading={busy} isDisabled={existing.isLoading || accepted.isLoading || (!startOnly && !running && (v.got === null || tooMuch || (v.got === 'other' && !advance) || (onLead && v.book && !leadValue)))} onClick={() => void run()}>
           {heading}
         </Button>
       </ModalFooter>

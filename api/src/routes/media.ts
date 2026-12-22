@@ -67,7 +67,7 @@ export async function sharedQuote(token: string) {
   const [row] = await db.select({ q: quotation, w: workspace }).from(quotation).innerJoin(workspace, eq(workspace.id, quotation.workspaceId)).where(eq(quotation.shareToken, token));
   if (!row || row.q.status === 'draft' || row.q.status === 'pending_approval' || row.q.status === 'approved') throw notFound('Quotation');
   // A link past its expiry date stops working (Zoho's Link Expiration Date).
-  if (row.q.shareExpiresOn && row.q.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask the organization for a fresh one.');
+  if (row.q.shareExpiresOn && row.q.shareExpiresOn < new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10)) throw new HttpError(410, 'link_expired', 'This link has expired. Ask for a new one.');
   return row;
 }
 
@@ -239,7 +239,7 @@ export async function mediaRoutes(app: FastifyInstance) {
         quantities: z.record(z.uuid(), z.number().positive().max(1_000_000)).optional(),
       })
       .parse(request.body);
-    if (!w.quoteClientAccept) throw badRequest('Please confirm with the organization directly: this quotation is accepted by the team.');
+    if (!w.quoteClientAccept) throw badRequest('Please call us to confirm this quotation.');
     if (q.status !== 'sent') throw badRequest(q.status === 'accepted' ? 'This quotation is already accepted.' : 'This quotation can no longer be accepted or declined.');
     if (q.validUntil && q.validUntil < now().toISOString().slice(0, 10)) throw badRequest('This quotation has expired. Ask for a fresh one.');
     let current = q;

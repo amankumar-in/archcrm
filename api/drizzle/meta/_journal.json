@@ -1072,6 +1072,34 @@
       "when": 1797971003000,
       "tag": "0153_step_money",
       "breakpoints": true
+    },
+    {
+      "idx": 153,
+      "version": "7",
+      "when": 1797971004000,
+      "tag": "0154_place_of_supply",
+      "breakpoints": true
+    },
+    {
+      "idx": 154,
+      "version": "7",
+      "when": 1797971005000,
+      "tag": "0155_extra_work_in_contract",
+      "breakpoints": true
+    },
+    {
+      "idx": 155,
+      "version": "7",
+      "when": 1797971006000,
+      "tag": "0156_revised_quotation_same_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 156,
+      "version": "7",
+      "when": 1797971007000,
+      "tag": "0157_job_quotation_first",
+      "breakpoints": true
     }
   ]
 }

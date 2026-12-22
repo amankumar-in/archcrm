@@ -98,6 +98,10 @@ export interface ProjectDetail {
   lead?: { id: string; number: number; name: string } | null;
   quote?: { id: string; label: string } | null;
   received: number | null;
+  /** The state everything billed on this project is supplied in; null when its address does not say. */
+  placeOfSupply?: string | null;
+  /** Extra work agreed since booking: received, and due now. */
+  extra?: { received: number; due: number } | null;
   /** Every money figure for the project from the server's one source (GET /api/figures uses the same). */
   figures: ProjectFigures | null;
   canSeeMoney: boolean;

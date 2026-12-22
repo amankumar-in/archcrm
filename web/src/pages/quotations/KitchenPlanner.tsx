@@ -160,7 +160,7 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
                                 </button>
                               </span>
                             ))}
-                            <Button spacing="compact" appearance="subtle" onClick={() => addMod(i, row)}>
+                            <Button spacing="compact" onClick={() => addMod(i, row)}>
                               {`+ ${t.addUnit}`}
                             </Button>
                           </div>
