@@ -333,6 +333,7 @@ const en = {
     } as Record<string, { name: string; about: string }>,
   },
   leadRecord: {
+    whatsappReceived: 'WhatsApp reply from the client',
     follow: 'Follow',
     following: 'Following',
     followed: 'You’ll get this lead’s updates under Watching',
@@ -359,7 +360,6 @@ const en = {
       note: () => 'Note',
       email: () => 'Email logged',
       whatsapp: () => 'WhatsApp message',
-      whatsappReceived: () => 'WhatsApp reply from the client',
       meeting: () => 'Meeting',
     } as Record<string, (o: string) => string>,
     visitDone: (n: string) => `Site visit completed (${n})`,

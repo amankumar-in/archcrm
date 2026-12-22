@@ -57,7 +57,7 @@ export function MessageComposer({
     const tpl = waTemplates.find((x) => `${x.name}|${x.language}` === key) ?? null;
     setWaPick(tpl);
     if (!tpl) return;
-    const params = Array.from({ length: tpl.params }, (_, i) => (i === 0 ? vars.first_name : ''));
+    const params = Array.from({ length: tpl.params }, (_, i) => (i === 0 ? (vars.first_name ?? '') : ''));
     setWaParams(params);
     setBody(fillWa(tpl, params));
   };
