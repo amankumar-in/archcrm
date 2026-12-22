@@ -27,6 +27,7 @@ export function SiteLayout() {
   const links = (
     <>
       <NavLink to="/features" className="site-link">{site.nav.product}</NavLink>
+      <NavLink to="/solutions" className="site-link">{site.nav.solutions}</NavLink>
       <NavLink to="/pricing" className="site-link">{site.nav.pricing}</NavLink>
       <NavLink to="/contact" className="site-link">{site.nav.contact}</NavLink>
     </>
@@ -95,6 +96,9 @@ export function SiteLayout() {
               <Link key={m.key} to={`/features#${m.key}`}>{m.name}</Link>
             ))}
             <Link to="/pricing">{site.nav.pricing}</Link>
+            <Link to="/solutions">{site.nav.solutions}</Link>
+            <Link to="/example-project">{site.nav.example}</Link>
+            <Link to="/guides">{site.nav.guides}</Link>
           </nav>
           <nav className="site-footer-col" aria-label="Company">
             <span className="site-footer-title">Company</span>

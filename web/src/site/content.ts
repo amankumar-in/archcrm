@@ -16,7 +16,7 @@ export const site = {
   logIn: 'Log in',
   openApp: 'Open ArchCRM',
   ready: 'Ready to get started?',
-  nav: { product: 'Features', pricing: 'Pricing', contact: 'Contact us' },
+  nav: { product: 'Features', pricing: 'Pricing', contact: 'Contact us', solutions: 'Solutions', example: 'Example project', guides: 'Guides' },
   demoThanksTitle: 'Thank you, we have your request',
   demoThanksBody: 'Someone from our team will call you to fix a time.',
   demoConsent: 'We use these details only to arrange your demo and reply to you.',

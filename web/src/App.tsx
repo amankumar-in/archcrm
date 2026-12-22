@@ -1,3 +1,4 @@
+import { ExampleProjectPage, GuidesPage, SolutionsPage } from './site/MorePages';
 import { TwoFactorSignIn } from './pages/auth/TwoFactor';
 import { useEffect, useState } from 'react';
 import { labels } from './labels';
@@ -184,6 +185,9 @@ const router = createBrowserRouter([
       { path: '/features', element: <FeaturesPage /> },
       { path: '/pricing', element: <PricingPage /> },
       { path: '/demo', element: <DemoPage /> },
+      { path: '/solutions', element: <SolutionsPage /> },
+      { path: '/example-project', element: <ExampleProjectPage /> },
+      { path: '/guides', element: <GuidesPage /> },
       { path: '/contact', element: <ContactPage /> },
       { path: '/privacy', element: <PrivacyPage /> },
       { path: '/terms', element: <TermsPage /> },
