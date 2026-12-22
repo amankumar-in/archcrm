@@ -8,6 +8,7 @@ import './styles/shell.css';
 import './styles/auth.css';
 import './styles/kitchen.css';
 import './styles/page.css';
+import './styles/inbox.css';
 import './styles/records.css';
 import './styles/site.css';
 import './styles/site-home.css';

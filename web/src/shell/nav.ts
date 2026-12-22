@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import BoardIcon from '@atlaskit/icon/core/board';
+import CommentIcon from '@atlaskit/icon/core/comment';
 import CalendarIcon from '@atlaskit/icon/core/calendar';
 import ChartBarIcon from '@atlaskit/icon/core/chart-bar';
 import ClipboardIcon from '@atlaskit/icon/core/clipboard';
@@ -40,6 +41,8 @@ const n = labels.nav;
 
 const item = {
   dashboard: { tone: 'blue', key: 'home', label: n.dashboard, path: '/app', icon: HomeIcon },
+  inbox: { tone: 'green', key: 'inbox', label: n.inbox, path: '/app/inbox', icon: CommentIcon, permission: 'leads.view',
+    summary: 'Every client’s WhatsApp conversation in one place.' },
   leads: { tone: 'teal', key: 'leads', label: n.leads, path: '/app/leads', icon: PersonAddIcon, permission: 'leads.view',
     summary: 'Enquiries from ads, your website, WhatsApp, walk-ins and referrals, in one list.' },
   pipeline: { tone: 'orange', key: 'pipeline', label: n.pipeline, path: '/app/pipeline', icon: BoardIcon, permission: 'deals.view',
@@ -71,7 +74,7 @@ const item = {
  * the work that happens on them, then Money. Recent projects are added under Projects by the shell.
  */
 export const navSections: NavSection[] = [
-  { items: [item.dashboard, item.tasks, item.calendar] },
+  { items: [item.dashboard, item.inbox, item.tasks, item.calendar] },
   { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts] },
   { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.purchase, item.documents] },
   { title: labels.navGroups.money, items: [item.invoices, item.reports] },

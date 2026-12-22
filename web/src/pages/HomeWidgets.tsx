@@ -235,7 +235,7 @@ export function TasksWidget() {
 }
 
 interface HomeLists {
-  attention: Array<{ kind: 'follow_up' | 'task' | 'quote' | 'invoice'; id: string; title: string; sub: string | null; href: string; at: string | null }>;
+  attention: Array<{ kind: 'follow_up' | 'task' | 'quote' | 'invoice' | 'reply'; id: string; title: string; sub: string | null; href: string; at: string | null }>;
   recent: Array<{ kind: 'lead' | 'deal' | 'contact' | 'task'; id: string; title: string; status: string | null; at: string; href: string }>;
 }
 const useHomeLists = () => useQuery({ queryKey: ['dashboard', 'home'], queryFn: () => api<HomeLists>('/api/dashboard/home'), refetchInterval: 120_000 });
@@ -261,7 +261,7 @@ export function AttentionWidget() {
         <ul className="hw-list">
           {list.map((x) => (
             <li key={`${x.kind}-${x.id}`} className="hw-row">
-              <span className={`twork-kind k-${x.kind === 'invoice' || x.kind === 'follow_up' ? 'snag' : 'rfi'}`}>{h.attentionKinds[x.kind]}</span>
+              <span className={`twork-kind k-${x.kind === 'invoice' || x.kind === 'follow_up' ? 'snag' : x.kind === 'reply' ? 'reply' : 'rfi'}`}>{h.attentionKinds[x.kind]}</span>
               <span className="hw-main">
                 <span className="cell-main">{x.title}</span>
                 <span className="cell-sub">{[x.sub, x.at ? h.since(timeAgo(x.at)) : null].filter(Boolean).join(' · ')}</span>

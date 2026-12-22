@@ -1,0 +1,265 @@
+import Button from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import ArrowLeftIcon from '@atlaskit/icon/core/arrow-left';
+import Textfield from '@atlaskit/textfield';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import Lozenge from '../../components/Lozenge';
+import { toast } from '../../components/Toast';
+import { api } from '../../lib/api';
+import { type Conversation, type Thread } from '../../lib/inbox';
+import { formatDateTime, labelOf, timeAgo, useLeadOptions, useMembers } from '../../lib/leads';
+import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
+import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
+
+const t = labels.inbox;
+const views = ['mine', 'unassigned', 'all', 'unread'] as const;
+type View = (typeof views)[number];
+
+/** WhatsApp inbox (Interakt's shared team inbox, HubSpot's Conversations): the list on the left, the thread on the right. */
+export function InboxPage() {
+  const isMobile = useIsMobile();
+  const [params, setParams] = useSearchParams();
+  const view = (views as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'all';
+  const picked = params.get('c');
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setQ(search.trim()), 300);
+    return () => clearTimeout(id);
+  }, [search]);
+  const wa = useQuery({ queryKey: ['whatsapp'], queryFn: () => api<WaStatus>('/api/whatsapp') });
+  const list = useQuery({
+    queryKey: ['inbox', 'list', view, q],
+    queryFn: () => api<{ conversations: Conversation[] }>(`/api/inbox?view=${view}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
+    refetchInterval: 20_000,
+  });
+  const set = (patch: Record<string, string | null>) =>
+    setParams((p) => {
+      for (const [k, v] of Object.entries(patch)) {
+        if (v) p.set(k, v);
+        else p.delete(k);
+      }
+      return p;
+    });
+  const showList = !isMobile || !picked;
+  const showThread = !isMobile || Boolean(picked);
+
+  return (
+    <>
+      {showList && <PageHeader crumbs={[{ label: labels.navGroups.sales }]} title={t.title} description={t.description} />}
+      <div className={`inbox${picked ? ' has-thread' : ''}`}>
+        {showList && (
+          <aside className="inbox-list" aria-label={t.title}>
+            <div className="inbox-views" role="tablist" aria-label={t.title}>
+              {views.map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'inbox-view is-on' : 'inbox-view'} onClick={() => set({ view: v === 'all' ? null : v })}>
+                  {t.views[v]}
+                </button>
+              ))}
+            </div>
+            <div className="inbox-search">
+              <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+            </div>
+            <ErrorNotice error={list.error} />
+            {list.isPending ? (
+              <Loading />
+            ) : (list.data?.conversations ?? []).length === 0 ? (
+              <div className="inbox-empty">
+                <EmptyState header={t.empty} description={t.emptyBody} />
+              </div>
+            ) : (
+              <ul className="inbox-rows">
+                {list.data!.conversations.map((c) => {
+                  const key = `${c.kind}:${c.id}`;
+                  return (
+                    <li key={key}>
+                      <button type="button" className={`inbox-row${picked === key ? ' is-on' : ''}${c.unread ? ' is-unread' : ''}`} aria-current={picked === key || undefined} onClick={() => set({ c: key })}>
+                        <span className="inbox-row-top">
+                          <span className="inbox-row-name">{c.name}</span>
+                          <span className="inbox-row-when">{timeAgo(c.lastAt)}</span>
+                        </span>
+                        <span className="inbox-row-bottom">
+                          <span className="inbox-row-last">{`${c.lastIn ? '' : t.youPrefix}${c.lastBody}`}</span>
+                          {c.unread > 0 && <span className="inbox-row-count" aria-label={t.unread(c.unread)}>{c.unread}</span>}
+                        </span>
+                        <span className="inbox-row-meta">{[t.kinds[c.kind], c.ownerName ?? t.unassigned].join(' · ')}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </aside>
+        )}
+        {showThread &&
+          (picked ? (
+            <ThreadView key={picked} target={picked} connected={Boolean(wa.data?.account)} onBack={() => set({ c: null })} />
+          ) : (
+            <section className="inbox-thread inbox-pick">
+              <EmptyState header={t.pick} description={t.pickBody} />
+            </section>
+          ))}
+      </div>
+    </>
+  );
+}
+
+function ThreadView({ target, connected, onBack }: { target: string; connected: boolean; onBack: () => void }) {
+  const isMobile = useIsMobile();
+  const queryClient = useQueryClient();
+  const [kind, id] = target.split(':') as ['lead' | 'contact', string];
+  const thread = useQuery({ queryKey: ['inbox', 'thread', target], queryFn: () => api<Thread>(`/api/inbox/${kind}/${id}`), refetchInterval: 15_000 });
+  const templates = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: () => api<{ templates: WaTemplate[] }>('/api/whatsapp/templates'), enabled: connected });
+  const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
+  const options = useLeadOptions().data;
+  const [mode, setMode] = useState<'reply' | 'note'>('reply');
+  const [body, setBody] = useState('');
+  const [tpl, setTpl] = useState<WaTemplate | null>(null);
+  const [params, setParams] = useState<string[]>([]);
+  const [error, setError] = useState<Error | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const read = useMutation({ mutationFn: () => api(`/api/inbox/${kind}/${id}/read`, { method: 'POST', quiet: true }) });
+
+  // Opening the thread marks it read for this person (HubSpot), and the list and menu badge follow.
+  const count = thread.data?.messages.length ?? 0;
+  useEffect(() => {
+    if (!count) return;
+    read.mutate(undefined, { onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['inbox'], refetchType: 'active', exact: false, predicate: (q) => q.queryKey[1] !== 'thread' }) });
+    end.current?.scrollIntoView({ block: 'end' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
+
+  if (thread.isPending) return <section className="inbox-thread"><Loading /></section>;
+  if (!thread.data) return <section className="inbox-thread"><ErrorNotice error={thread.error} /></section>;
+  const { record, messages, windowOpen } = thread.data;
+  const fill = (x: WaTemplate, p: string[]) => x.body.replace(/\{\{(\d+)\}\}/g, (_m, i) => p[Number(i) - 1] || `{{${i}}}`);
+  const recordHref = kind === 'lead' ? `/app/leads/${id}` : `/app/contacts/${id}`;
+  const needsTemplate = mode === 'reply' && !windowOpen;
+  const text = needsTemplate && tpl ? fill(tpl, params) : body;
+  // Notes never leave the team, so they work without a connected number.
+  const canSend = mode === 'note' ? body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
+
+  const send = async () => {
+    setError(null);
+    try {
+      const url = kind === 'lead' ? `/api/leads/${id}/activities` : `/api/contacts/${id}/activities`;
+      if (mode === 'note') {
+        await api(url, { method: 'POST', quiet: true, json: { type: 'note', body } });
+        toast(t.noteSaved);
+      } else {
+        await api(url, { method: 'POST', quiet: true, json: { type: 'whatsapp', body: text, send: true, ...(needsTemplate && tpl ? { template: { name: tpl.name, language: tpl.language, params } } : {}) } });
+        toast(t.sent);
+      }
+      setBody('');
+      setTpl(null);
+      setParams([]);
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+      await queryClient.invalidateQueries({ queryKey: [kind === 'lead' ? 'leads' : 'contacts'] });
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const assign = async (ownerId: string | null) => {
+    setError(null);
+    try {
+      await api(kind === 'lead' ? `/api/leads/${id}` : `/api/contacts/${id}`, { method: 'PATCH', json: { ownerId } });
+      await queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+
+  return (
+    <section className="inbox-thread" aria-label={record.name}>
+      <header className="inbox-head">
+        {isMobile && (
+          <button type="button" className="inbox-back" onClick={onBack} aria-label={t.back}>
+            <ArrowLeftIcon label="" color="currentColor" />
+          </button>
+        )}
+        <div className="inbox-head-main">
+          <h2 className="inbox-head-name">{record.name}</h2>
+          <span className="inbox-head-sub">
+            {[t.kinds[record.kind], record.phone].filter(Boolean).join(' · ')}
+            {record.status && <Lozenge appearance="default">{labelOf(options?.statuses, record.status)}</Lozenge>}
+          </span>
+        </div>
+        <div className="inbox-head-tools">
+        <label className="inbox-owner">
+          <span className="inbox-owner-label">{t.owner}</span>
+          <select className="inbox-owner-select" value={record.ownerId ?? ''} onChange={(e) => void assign(e.currentTarget.value || null)}>
+            <option value="">{t.unassigned}</option>
+            {members.map((m) => (
+              <option key={m.userId} value={m.userId}>{m.name}</option>
+            ))}
+          </select>
+        </label>
+        <Link className="inbox-open" to={recordHref}>{t.openRecord(record.kind)}</Link>
+        </div>
+      </header>
+      {record.nextFollowUpAt && <p className="inbox-follow">{`${t.nextFollowUp}: ${formatDateTime(record.nextFollowUpAt)}`}</p>}
+      <div className="inbox-messages" role="log" aria-live="polite">
+        {messages.map((m) => (
+          <div key={m.id} className={`inbox-msg is-${m.kind}`}>
+            {m.kind === 'note' && <span className="inbox-msg-tag">{t.note}</span>}
+            <p className="inbox-msg-body">{m.body}</p>
+            <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.by ?? t.you, formatDateTime(m.at)].join(' · ')}</span>
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      <ErrorNotice error={error} />
+      <footer className="inbox-compose">
+        <div className="inbox-modes" role="tablist">
+          {(['reply', 'note'] as const).map((k) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'inbox-mode is-on' : 'inbox-mode'} onClick={() => setMode(k)}>
+              {k === 'reply' ? t.reply : t.note}
+            </button>
+          ))}
+          {mode === 'note' && <span className="inbox-mode-hint">{t.noteHint}</span>}
+        </div>
+        {mode === 'reply' && !connected ? (
+          <p className="inbox-window">
+            {t.notConnected} <Link to="/app/settings/whatsapp">{t.connect}</Link>
+          </p>
+        ) : needsTemplate ? (
+          <div className="inbox-template">
+            <p className="inbox-window">{t.windowClosed}</p>
+            {(templates.data?.templates ?? []).length === 0 ? (
+              <p className="muted">{t.noTemplates}</p>
+            ) : (
+              <>
+                <select
+                  className="inbox-owner-select"
+                  aria-label={t.template}
+                  value={tpl ? `${tpl.name}|${tpl.language}` : ''}
+                  onChange={(e) => {
+                    const x = templates.data!.templates.find((y) => `${y.name}|${y.language}` === e.currentTarget.value) ?? null;
+                    setTpl(x);
+                    setParams(Array.from({ length: x?.params ?? 0 }, (_, i) => (i === 0 ? record.name.split(/\s+/)[0]! : '')));
+                  }}
+                >
+                  <option value="">{t.template}</option>
+                  {templates.data!.templates.map((x) => (
+                    <option key={`${x.name}|${x.language}`} value={`${x.name}|${x.language}`}>{`${x.name} · ${x.language}`}</option>
+                  ))}
+                </select>
+                {tpl && params.map((p, i) => <Textfield key={i} isCompact aria-label={`{{${i + 1}}}`} placeholder={`{{${i + 1}}}`} value={p} onChange={(e) => { const v = e.currentTarget.value; setParams(params.map((x, j) => (j === i ? v : x))); }} />)}
+                {tpl && <p className="inbox-preview">{text}</p>}
+              </>
+            )}
+          </div>
+        ) : (
+          <textarea className="inbox-input" rows={3} value={body} placeholder={mode === 'note' ? t.writeNote : t.writeReply} aria-label={mode === 'note' ? t.writeNote : t.writeReply} onChange={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) void send(); }} />
+        )}
+        <div className="inbox-send">
+          <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
+        </div>
+      </footer>
+    </section>
+  );
+}

@@ -25,6 +25,7 @@ import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
 import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
+import { useInboxUnread } from '../lib/inbox';
 import { OrgMenu } from './OrgMenu';
 import ComponentIcon from '@atlaskit/icon/core/component';
 import { useCustomObjects } from '../lib/custom-objects';
@@ -61,6 +62,7 @@ export function isActivePath(pathname: string, item: NavItem) {
 
 function NavLink({ item, pathname, exact }: { item: NavItem; pathname: string; exact?: boolean }) {
   const Icon = item.icon;
+  const unread = useInboxUnread().data?.unread ?? 0;
   const toggleSideNav = useToggleSideNav();
   const isMobile = useIsMobile();
   const selected = exact ? pathname === item.path : isActivePath(pathname, item);
@@ -71,6 +73,7 @@ function NavLink({ item, pathname, exact }: { item: NavItem; pathname: string; e
       elemBefore={<Icon label="" />}
       // On phones the menu covers the page, so close it once a destination is picked.
       onClick={() => isMobile && toggleSideNav()}
+      elemAfter={item.key === 'inbox' && unread > 0 ? <span className="nav-count" aria-label={labels.inbox.unread(unread)}>{unread}</span> : undefined}
     >
       {item.label}
     </LinkMenuItem>

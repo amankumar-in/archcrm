@@ -73,6 +73,23 @@ describe('Each organization sends WhatsApp from its own number', () => {
       expect(newActs.find((a) => a.type === 'whatsapp')?.body).toContain('Photo saved in Files');
       const docs = (await call(app, owner, 'GET', `/api/documents?leadId=${found[0].id}`)).json();
       expect(JSON.stringify(docs)).toContain('Photo on WhatsApp');
+
+      // The inbox: both conversations, newest first, unread for this person, with the reply window open.
+      const inboxRes = await call(app, owner, 'GET', '/api/inbox');
+      if (inboxRes.statusCode !== 200) throw new Error(inboxRes.body);
+      const inbox = inboxRes.json();
+      expect(inbox.conversations.map((c: { name: string }) => c.name)).toEqual(['Neel Kapoor', 'Ishaan Mehta']);
+      const ishaan = inbox.conversations.find((c: { id: string }) => c.id === l.id);
+      expect(ishaan).toMatchObject({ unread: 1, windowOpen: true, lastIn: true, lastBody: 'Friday works, thanks' });
+      expect((await call(app, owner, 'GET', '/api/inbox/unread')).json().unread).toBe(2);
+      const thread = (await call(app, owner, 'GET', `/api/inbox/lead/${l.id}`)).json();
+      expect(thread.messages.map((m: { kind: string }) => m.kind)).toEqual(['out', 'out', 'in']);
+      await call(app, owner, 'POST', `/api/inbox/lead/${l.id}/read`);
+      expect((await call(app, owner, 'GET', '/api/inbox?view=unread')).json().conversations.map((c: { name: string }) => c.name)).toEqual(['Neel Kapoor']);
+      expect((await call(app, owner, 'GET', '/api/inbox?q=friday')).json().conversations).toHaveLength(1);
+      // The reply shows on Home under Needs your attention for the owner, until read.
+      const home = (await call(app, owner, 'GET', '/api/dashboard/home')).json();
+      expect(home.attention.filter((a: { kind: string }) => a.kind === 'reply').map((a: { title: string }) => a.title)).not.toContain('Ishaan Mehta');
     } finally {
       setMetaFetch((i, init) => fetch(i, init));
       Object.assign(env, saved);

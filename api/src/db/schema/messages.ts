@@ -96,3 +96,17 @@ export const whatsappAccount = pgTable(
   },
   (t) => [uniqueIndex('whatsapp_account_ws_idx').on(t.workspaceId), uniqueIndex('whatsapp_account_phone_idx').on(t.phoneNumberId)],
 );
+
+/** When each person last read a client's WhatsApp conversation (HubSpot's per-person unread). */
+export const inboxRead = pgTable(
+  'inbox_read',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    recordKind: text('record_kind').$type<'lead' | 'contact'>().notNull(),
+    recordId: uuid('record_id').notNull(),
+    readAt: timestamp('read_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('inbox_read_idx').on(t.userId, t.recordKind, t.recordId)],
+);

@@ -428,6 +428,21 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
     type Item = { kind: string; id: string; title: string; sub: string | null; href: string; at: string | null };
     const attention: Item[] = [];
+    // A client who replied on WhatsApp and nobody has read it yet (Interakt's unread chats), on records I own.
+    {
+      const rows = await q<{ kind: string; id: string; name: string; body: string; at: string }>(sql`
+        select 'lead' as kind, l.id, l.name, a.body, a.created_at as at from lead l
+          join lateral (select body, created_at from lead_activity where lead_id = l.id and type = 'whatsapp' and outcome = 'received' order by created_at desc limit 1) a on true
+          where l.workspace_id = ${ws} and l.archived_at is null and l.owner_id = ${ctx.user.id}
+            and a.created_at > coalesce((select read_at from inbox_read r where r.user_id = ${ctx.user.id} and r.record_kind = 'lead' and r.record_id = l.id), 'epoch')
+        union all
+        select 'contact', c.id, c.name, a.body, a.created_at from contact c
+          join lateral (select body, created_at from contact_activity where contact_id = c.id and type = 'whatsapp' and outcome = 'received' order by created_at desc limit 1) a on true
+          where c.workspace_id = ${ws} and c.archived_at is null and c.owner_id = ${ctx.user.id}
+            and a.created_at > coalesce((select read_at from inbox_read r where r.user_id = ${ctx.user.id} and r.record_kind = 'contact' and r.record_id = c.id), 'epoch')
+        order by at desc limit 8`);
+      for (const r of rows) attention.push({ kind: 'reply', id: r.id, title: r.name, sub: r.body.slice(0, 120), href: `/app/inbox?c=${r.kind}:${r.id}`, at: r.at });
+    }
     if (ctx.permissions.has('leads.view')) {
       const rows = await q<{ id: string; name: string; phone: string; at: string }>(sql`select id, name, phone, next_follow_up_at as at from lead
         where workspace_id = ${ws} and archived_at is null and status not in ('converted','unqualified') and next_follow_up_at < ${sqlNow()}

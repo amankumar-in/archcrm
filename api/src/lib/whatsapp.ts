@@ -142,6 +142,7 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
     const media = m.image ?? m.document ?? m.audio ?? m.video ?? m.sticker ?? null;
     const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? media?.caption ?? (media ? '' : `(${m.type ?? 'message'})`);
     let target = await findRecord(acc.workspaceId, phone);
+    const isNew = !target;
     if (!target) target = { kind: 'lead', id: await newWhatsAppLead(acc.workspaceId, phone, names.get(m.from ?? '') || null, text) };
     let saved: string | null = null;
     if (media?.id) {
@@ -154,6 +155,10 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
     const body = [text, saved ? `${mediaWord(m.type)} saved in Files: ${saved}` : media ? `(${mediaWord(m.type).toLowerCase()} could not be saved)` : null].filter(Boolean).join('\n');
     if (target.kind === 'lead') await db.insert(leadActivity).values({ workspaceId: acc.workspaceId, leadId: target.id, type: 'whatsapp', outcome: 'received', body });
     else await db.insert(contactActivity).values({ workspaceId: acc.workspaceId, contactId: target.id, type: 'whatsapp', outcome: 'received', body });
+    // The record's owner hears about the reply (a new lead already told them it arrived).
+    if (!isNew) {
+      await notify([target.ownerId], { workspaceId: acc.workspaceId, actorId: null, kind: 'whatsapp', action: 'replied on WhatsApp', recordType: target.kind, recordLabel: target.name ?? phone, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) }).catch(() => undefined);
+    }
     logged++;
   }
   return logged;
@@ -175,11 +180,11 @@ interface WaInbound {
 
 const mediaWord = (type?: string) => ({ image: 'Photo', document: 'Document', audio: 'Voice note', video: 'Video', sticker: 'Sticker' })[type ?? ''] ?? 'File';
 
-async function findRecord(workspaceId: string, phone: string): Promise<{ kind: 'lead' | 'contact'; id: string } | null> {
-  const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, workspaceId), or(eq(lead.phone, phone), eq(lead.altPhone, phone)))).orderBy(desc(lead.createdAt)).limit(1);
-  if (l) return { kind: 'lead', id: l.id };
-  const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, workspaceId), eq(contact.phone, phone))).limit(1);
-  return c ? { kind: 'contact', id: c.id } : null;
+async function findRecord(workspaceId: string, phone: string): Promise<{ kind: 'lead' | 'contact'; id: string; ownerId?: string | null; name?: string } | null> {
+  const [l] = await db.select({ id: lead.id, ownerId: lead.ownerId, name: lead.name }).from(lead).where(and(eq(lead.workspaceId, workspaceId), or(eq(lead.phone, phone), eq(lead.altPhone, phone)))).orderBy(desc(lead.createdAt)).limit(1);
+  if (l) return { kind: 'lead', id: l.id, ownerId: l.ownerId, name: l.name };
+  const [c] = await db.select({ id: contact.id, ownerId: contact.ownerId, name: contact.name }).from(contact).where(and(eq(contact.workspaceId, workspaceId), eq(contact.phone, phone))).limit(1);
+  return c ? { kind: 'contact', id: c.id, ownerId: c.ownerId, name: c.name } : null;
 }
 
 /** A number the organization doesn't know: a new lead from WhatsApp, assigned by the organization's rules. */
