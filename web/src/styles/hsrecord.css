@@ -1237,3 +1237,34 @@
   font: var(--ds-font-code);
   word-spacing: var(--ds-space-100);
 }
+
+/* Back link with "3 of 25" and previous/next when the record was opened from a list. */
+.hs-back-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.hs-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.hs-step {
+  display: inline-flex;
+  padding: var(--ds-space-050);
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-text-subtle);
+}
+
+.hs-step:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.hs-step.is-off {
+  color: var(--ds-text-disabled);
+}

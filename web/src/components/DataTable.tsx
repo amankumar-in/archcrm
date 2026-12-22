@@ -1,3 +1,4 @@
+import { rememberList } from '../lib/list-nav';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
 import { toast } from './Toast';
@@ -833,7 +834,7 @@ export function DataTable<R>({
                     </tr>
                   )}
                   {!hidden && (<>
-                  <tr className={`${rowHref || onRowClick ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={onRowClick ? () => onRowClick(r) : rowHref ? () => navigate(rowHref(r)) : undefined}>
+                  <tr className={`${rowHref || onRowClick ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={onRowClick ? () => onRowClick(r) : rowHref ? () => { rememberList(groupedRows.map(rowHref)); navigate(rowHref(r)); } : undefined}>
                     <td className="col-check" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         aria-label={t.selectRow}

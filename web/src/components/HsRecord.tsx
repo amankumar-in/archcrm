@@ -5,7 +5,8 @@ import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { listPosition } from '../lib/list-nav';
 import { labels } from '../labels';
 import { useIsMobile } from '../shell/use-is-mobile';
 
@@ -97,10 +98,13 @@ export function HsRecord({
   if (isMobile) {
     return (
       <div className="hs-phone">
-        <Link className="hs-back" to={back.to}>
-          <ChevronLeftIcon label="" size="small" color="currentColor" />
-          {back.label}
-        </Link>
+        <div className="hs-back-row">
+          <Link className="hs-back" to={back.to}>
+            <ChevronLeftIcon label="" size="small" color="currentColor" />
+            {back.label}
+          </Link>
+          <ListStepper />
+        </div>
         <div className="hs-highlight">{highlight}</div>
         {roundRow}
         {primary && <div className="hs-primary">{primary}</div>}
@@ -146,10 +150,13 @@ export function HsRecord({
     // A record with nothing on the right (an invoice or order document) gives the middle the full width.
     <div className={rightOpen && right ? 'hs-record' : 'hs-record is-wide'}>
       <aside className="hs-left">
-        <Link className="hs-back" to={back.to}>
-          <ChevronLeftIcon label="" size="small" color="currentColor" />
-          {back.label}
-        </Link>
+        <div className="hs-back-row">
+          <Link className="hs-back" to={back.to}>
+            <ChevronLeftIcon label="" size="small" color="currentColor" />
+            {back.label}
+          </Link>
+          <ListStepper />
+        </div>
         <div className="hs-highlight">{highlight}</div>
         {roundRow}
         {primary && <div className="hs-primary">{primary}</div>}
@@ -195,5 +202,35 @@ export function HsAdd({ label, to, onClick }: { label: string; to?: string; onCl
     </LinkButton>
   ) : (
     <button type="button" className="hs-add" onClick={onClick}>{`+ ${label}`}</button>
+  );
+}
+
+/** "3 of 25" with previous and next, when the record was opened from a list (Salesforce's and Zoho's list stepping). */
+function ListStepper() {
+  const { pathname } = useLocation();
+  const pos = listPosition(pathname);
+  if (!pos || pos.total < 2) return null;
+  return (
+    <span className="hs-stepper">
+      {pos.prev ? (
+        <Link to={pos.prev} className="hs-step" aria-label={h.prevRecord}>
+          <ChevronLeftIcon label="" size="small" color="currentColor" />
+        </Link>
+      ) : (
+        <span className="hs-step is-off" aria-hidden="true">
+          <ChevronLeftIcon label="" size="small" color="currentColor" />
+        </span>
+      )}
+      <span className="hs-step-count">{h.position(pos.index + 1, pos.total)}</span>
+      {pos.next ? (
+        <Link to={pos.next} className="hs-step" aria-label={h.nextRecord}>
+          <ChevronRightIcon label="" size="small" color="currentColor" />
+        </Link>
+      ) : (
+        <span className="hs-step is-off" aria-hidden="true">
+          <ChevronRightIcon label="" size="small" color="currentColor" />
+        </span>
+      )}
+    </span>
   );
 }
