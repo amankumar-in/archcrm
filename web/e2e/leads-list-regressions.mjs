@@ -42,6 +42,15 @@ await p.locator('.dt-view', { hasText: 'Overdue follow-ups' }).click();
 await p.waitForTimeout(800);
 if ((await p.locator('tbody tr').count()) === 0) check('an empty view has a heading and Clear all', (await p.getByText('Nothing in this view').count()) === 1 && (await p.locator('.dt-empty').getByRole('button', { name: 'Clear all' }).count()) === 1);
 
+// Lead record [17]: the stage bar is named, the WhatsApp number says so, the lead score is out of 100.
+await p.goto(`${APP}/app/leads`);
+await p.locator('.dt-view', { hasText: /^All leads$/ }).click();
+await p.locator('tbody tr a').first().click();
+await p.locator('.hs-segcap').waitFor({ timeout: 20000 }).catch(() => {});
+check('the lead stage bar names the step and the next one', /^Step \d+ of \d+: /.test((await p.locator('.hs-segcap').first().innerText().catch(() => '')) ?? ''));
+check('the WhatsApp number is labelled WhatsApp', (await p.locator('.cc-tag', { hasText: 'WhatsApp' }).count()) > 0);
+check('the lead score shows out of 100 with how it is worked out', (await p.locator('.lkpi.is-wide[title*="Out of 100"]').count()) === 1);
+
 await b.close();
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 process.exit(results.every((r) => r.ok) ? 0 : 1);

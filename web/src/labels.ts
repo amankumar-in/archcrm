@@ -333,6 +333,8 @@ const en = {
     } as Record<string, { name: string; about: string }>,
   },
   leadRecord: {
+    scoreOf: (n: number) => `${n} / 100`,
+    scoreHow: 'Out of 100, from priority, budget, carpet area, possession soon, e-mail given, calls answered, a site visit, and being qualified.',
     whatsappReceived: 'WhatsApp reply from the client',
     follow: 'Follow',
     following: 'Following',
@@ -2093,6 +2095,7 @@ const en = {
     duplicates: 'Manage duplicates',
   },
   hsLead: {
+    stepCaption: (step: number, total: number, now: string, next: string | null) => `Step ${step} of ${total}: ${now}${next ? ` · next: ${next}` : ''}`,
     more: 'More',
     note: 'Note',
     task: 'Task',

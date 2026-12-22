@@ -83,9 +83,9 @@ export function leadScore(lead: Lead, activities: LeadActivity[], visits: LeadVi
   return Math.min(100, s);
 }
 
-function Kpi({ icon, label, value, tone }: { icon: ReactNode; label: string; value: ReactNode; tone?: 'danger' }) {
+function Kpi({ icon, label, value, tone, wide, title }: { icon: ReactNode; label: string; value: ReactNode; tone?: 'danger'; wide?: boolean; title?: string }) {
   return (
-    <div className="lkpi">
+    <div className={wide ? 'lkpi is-wide' : 'lkpi'} title={title}>
       <span className="lkpi-icon">{icon}</span>
       <span className="lkpi-text">
         <span className="lkpi-label">{label}</span>
@@ -104,7 +104,19 @@ export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadO
       <Kpi icon={<FocusAreaIcon label="" color="currentColor" />} label={r.carpetArea} value={lead.carpetArea ? `${lead.carpetArea.toLocaleString('en-IN')} sq ft` : '—'} />
       <Kpi icon={<CalendarIcon label="" color="currentColor" />} label={r.possession} value={lead.possessionDate ? new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' }).format(new Date(lead.possessionDate)) : '—'} />
       <Kpi icon={<CalendarPlusIcon label="" color="currentColor" />} label={l.nextFollowUp} value={due ? formatDateTime(due) : '—'} tone={due && isOverdue(due) ? 'danger' : undefined} />
-      <Kpi icon={<ScorecardIcon label="" color="currentColor" />} label={r.score} value={score} />
+      {/* HubSpot explains a score on hover; the meter shows it out of 100 across the strip's last row. */}
+      <Kpi
+        icon={<ScorecardIcon label="" color="currentColor" />}
+        label={r.score}
+        title={r.scoreHow}
+        wide
+        value={
+          <span className="lkpi-score">
+            {r.scoreOf(score)}
+            <meter className="lkpi-meter" min={0} max={100} low={35} high={70} optimum={100} value={score} aria-label={r.scoreOf(score)} />
+          </span>
+        }
+      />
     </div>
   );
 }
@@ -444,6 +456,7 @@ export function ContactCard({ lead, onEdit }: { lead: Lead; onEdit?: () => void 
           <CommentIcon label={l.whatsapp} size="small" color="currentColor" />
           <a href={whatsappUrl(lead.phone)} target="_blank" rel="noreferrer">
             {formatPhone(lead.altPhone ?? lead.phone)}
+            <span className="cc-tag">{l.whatsapp}</span>
           </a>
           <Copy text={lead.altPhone ?? lead.phone} />
         </li>

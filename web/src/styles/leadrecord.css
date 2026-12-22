@@ -755,3 +755,36 @@
   justify-content: space-between;
   gap: var(--ds-space-150);
 }
+
+/* The lead score takes the strip's last row, with a meter out of 100. */
+.lkpi.is-wide {
+  grid-column: 1 / -1;
+}
+
+.lkpi-score {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.lkpi-meter {
+  inline-size: 8rem;
+  block-size: 0.375rem;
+}
+
+/* "WhatsApp" after the number that opens WhatsApp, so the two phone rows aren't read as a repeat. */
+.cc-tag {
+  margin-inline-start: var(--ds-space-075);
+  padding: 0 var(--ds-space-050);
+  border-radius: var(--ds-radius-xsmall);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.hs-segcap {
+  display: block;
+  margin-block-start: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}

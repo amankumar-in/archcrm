@@ -165,7 +165,7 @@ export function HsRecord({
       <section className="hs-middle">
         <div className="hs-middle-head">
           {tabRow}
-          {right && <IconButton appearance="subtle" spacing="compact" icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />}
+          {right && <IconButton appearance="subtle" spacing="compact" isTooltipDisabled={false} icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />}
         </div>
         <div className="hs-main">{main}</div>
       </section>

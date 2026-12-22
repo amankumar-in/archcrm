@@ -364,6 +364,8 @@ export function LeadDetail() {
                   ))}
                 </span>
               )}
+              {/* Salesforce's Path names the steps: where the lead is and what comes next. */}
+              {stageAt >= 0 && <span className="hs-segcap">{labels.hsLead.stepCaption(stageAt + 1, stageSteps.length, stageSteps[stageAt]!.label, stageSteps[stageAt + 1]?.label ?? null)}</span>}
             </HsCard>
             <HsCard title={labels.leadRecord.about} action={canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/leads/${lead.id}/edit`)} />}>
               <dl className="details hs-props">
