@@ -233,10 +233,10 @@ export function ContactRecord() {
         }
         buttons={[
           ...(can('contacts.edit') ? [{ key: 'note', label: r.noteBtn, icon: EditIcon, onClick: () => compose('note') }] : []),
-          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !x.phone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !x.email },
-          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !x.phone }] : []),
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: x.phone ? `tel:${x.phone}` : undefined, disabled: !x.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !x.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !x.email, disabledReason: labels.hsRecord.noEmail },
+          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !x.phone, disabledReason: labels.hsRecord.noPhone }] : []),
           ...(can('leads.create') ? [{ key: 'lead', label: r.newLead, icon: AddIcon, onClick: () => navigate(`/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}`) }] : []),
           ...(can('tasks.create') ? [{ key: 'task', label: r.taskBtn, icon: TaskIcon, onClick: () => compose('task') }] : []),
           ...(can('contacts.edit') ? [{ key: 'log', label: r.logCallBtn, icon: PhoneIcon, onClick: () => compose('call') }] : []),

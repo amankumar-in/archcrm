@@ -220,9 +220,9 @@ export function DealDetail() {
         buttons={[
           { key: 'note', label: d.noteBtn, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); } },
           { key: 'activity', label: d.activityBtn, icon: CalendarIcon, onClick: () => { setTab('overview'); setComposer('activity'); } },
-          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead?.email },
+          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead?.email, disabledReason: labels.hsRecord.noEmail },
           ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?dealId=${deal.id}`) }] : []),
         ]}
         more={

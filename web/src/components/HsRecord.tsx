@@ -22,6 +22,8 @@ export interface RoundAction {
   href?: string;
   external?: boolean;
   disabled?: boolean;
+  /** Why it is greyed out, shown on hover (Pipedrive says what is missing). */
+  disabledReason?: string;
 }
 
 /**
@@ -72,11 +74,11 @@ export function HsRecord({
           </>
         );
         return b.href ? (
-          <a key={b.key} className={b.disabled ? 'hs-round is-disabled' : 'hs-round'} href={b.disabled ? undefined : b.href} target={b.external ? '_blank' : undefined} rel={b.external ? 'noreferrer noopener' : undefined} aria-disabled={b.disabled || undefined}>
+          <a key={b.key} className={b.disabled ? 'hs-round is-disabled' : 'hs-round'} href={b.disabled ? undefined : b.href} target={b.external ? '_blank' : undefined} rel={b.external ? 'noreferrer noopener' : undefined} aria-disabled={b.disabled || undefined} title={b.disabled ? b.disabledReason : undefined}>
             {inner}
           </a>
         ) : (
-          <button key={b.key} type="button" className="hs-round" disabled={b.disabled} onClick={b.onClick}>
+          <button key={b.key} type="button" className="hs-round" disabled={b.disabled} title={b.disabled ? b.disabledReason : undefined} onClick={b.onClick}>
             {inner}
           </button>
         );

@@ -2129,6 +2129,8 @@ const en = {
     nextRecord: 'Next record in the list',
     position: (n: number, total: number) => `${n} of ${total}`,
     hideRight: 'Hide the right panel',
+    noEmail: 'No e-mail for this client yet. Add one to their details to send e-mail.',
+    noPhone: 'No phone number for this client yet. Add one to their details.',
     showRight: 'Show the right panel',
   },
   dealProgress: {

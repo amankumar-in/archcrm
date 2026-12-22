@@ -269,8 +269,8 @@ export function LeadDetail() {
           { key: 'note', label: labels.hsLead.note, icon: EditIcon, onClick: () => compose('note') },
           { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}` },
           { key: 'wa', label: l.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp') },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email },
-          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !lead.phone }] : []),
+          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead.email, disabledReason: labels.hsRecord.noEmail },
+          ...(smsOn ? [{ key: 'sms', label: labels.messages.sms, icon: MobileIcon, onClick: () => setMessage('sms'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone }] : []),
           { key: 'task', label: labels.hsLead.task, icon: TaskIcon, onClick: () => compose('task') },
           { key: 'visit', label: labels.hsLead.visit, icon: CalendarIcon, onClick: () => navigate(`/app/site-visits/new?leadId=${lead.id}`) },
         ]}
