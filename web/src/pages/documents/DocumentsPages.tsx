@@ -1,5 +1,6 @@
 import { DxfPreview } from '../../components/DxfPreview';
 import { SignButton, SignPanel } from './SignPanel';
+import { MarkupViewer, useMarkups } from './Markup';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -610,8 +611,12 @@ function DocumentView({ data }: { data: Detail }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const doc = data.document;
-  const [shown, setShown] = useState(doc.currentRevision);
+  // ?markup=<revision> (from a notification) opens the mark-up on that revision.
+  const [searchParams] = useSearchParams();
+  const asked = Number(searchParams.get('markup') ?? NaN);
+  const [shown, setShown] = useState(Number.isInteger(asked) && data.revisions.some((r) => r.revision === asked) ? asked : doc.currentRevision);
   const [revising, setRevising] = useState(false);
+  const [marking, setMarking] = useState(searchParams.get('markup') !== null);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [askSent, setAskSent] = useState(false);
@@ -620,6 +625,7 @@ function DocumentView({ data }: { data: Detail }) {
   const rev = data.revisions.find((r) => r.revision === shown) ?? data.revisions[0];
   const kind = previewKind(rev?.mimeType ?? null, rev?.fileName);
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
+  const markups = useMarkups(doc.id, rev?.revision ?? 0);
   const current = revLabel(doc.currentRevision);
   const latest = data.responses[0];
   // A newer revision can be sent even while an older one is waiting for the client.
@@ -693,6 +699,9 @@ function DocumentView({ data }: { data: Detail }) {
           <>
             <a className="doc-action" href={url} target="_blank" rel="noopener noreferrer">{t.open}</a>
             <a className="doc-action" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</a>
+            {(kind === 'pdf' || kind === 'image') && (
+              <Button onClick={() => setMarking(true)}>{(markups.data?.open ?? 0) > 0 ? t.markup.openCount(markups.data!.open) : t.markup.open}</Button>
+            )}
           </>
         )}
         {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
@@ -830,6 +839,7 @@ function DocumentView({ data }: { data: Detail }) {
         </div>
       </div>
       {revising && <RevisionModal docId={doc.id} onClose={() => setRevising(false)} onDone={(n) => setShown(n)} />}
+      {marking && rev && <MarkupViewer docId={doc.id} title={doc.title} revision={rev.revision} revLabel={rev.label ?? revLabel(rev.revision)} mime={rev.mimeType} onClose={() => setMarking(false)} />}
       {editing && <EditModal data={data} onClose={() => setEditing(false)} />}
       {askSent && (
         <ModalDialog onClose={() => setAskSent(false)} width="small">

@@ -7,7 +7,7 @@
 .nav-count {
   min-width: 20px;
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-border-radius-full);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-success-bold);
   color: var(--ds-text-inverse);
   font: var(--ds-font-body-small);
@@ -22,7 +22,7 @@
   min-height: 420px;
   margin-top: var(--ds-space-200);
   border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-border-radius-200);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   overflow: hidden;
 }
@@ -48,7 +48,7 @@
   min-height: 32px;
   padding: 0 var(--ds-space-150);
   border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-border-radius-full);
+  border-radius: var(--ds-radius-full);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body);
@@ -144,7 +144,7 @@
   flex: none;
   min-width: 20px;
   padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-border-radius-full);
+  border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-success-bold);
   color: var(--ds-text-inverse);
   font: var(--ds-font-body-small);
@@ -183,7 +183,7 @@
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background: none;
   color: var(--ds-icon);
   cursor: pointer;
@@ -230,7 +230,7 @@
   min-height: 32px;
   padding: 0 var(--ds-space-100);
   border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background-color: var(--ds-background-input);
   color: var(--ds-text);
   font: var(--ds-font-body);
@@ -264,7 +264,7 @@
   gap: var(--ds-space-050);
   max-width: min(560px, 80%);
   padding: var(--ds-space-100) var(--ds-space-150);
-  border-radius: var(--ds-border-radius-200);
+  border-radius: var(--ds-radius-medium);
 }
 
 .inbox-msg.is-in {
@@ -328,7 +328,7 @@
   min-height: 72px;
   padding: var(--ds-space-100);
   border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background-color: var(--ds-background-input);
   color: var(--ds-text);
   font: var(--ds-font-body);
@@ -349,7 +349,7 @@
 .inbox-preview {
   margin: 0;
   padding: var(--ds-space-100);
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background-color: var(--ds-background-neutral);
   font: var(--ds-font-body);
   white-space: pre-wrap;

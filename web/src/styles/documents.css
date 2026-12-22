@@ -244,7 +244,7 @@
   min-height: 32px;
   padding: 0 var(--ds-space-075);
   border: 0;
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background: none;
   color: var(--ds-link);
   font: var(--ds-font-body);
@@ -282,7 +282,7 @@
   min-height: 56px;
   padding: var(--ds-space-100) var(--ds-space-150);
   border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-border-radius-200);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-raised);
   color: var(--ds-icon-subtle);
   text-align: start;
@@ -311,5 +311,203 @@
 @media (max-width: 767px) {
   .folder-tiles {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* Mark-up (Procore, Bluebeam): the page with numbered pins beside the list of pins and their threads. */
+.markup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--ds-space-200);
+  min-height: 60vh;
+}
+
+.markup-stage {
+  display: grid;
+  align-content: start;
+  gap: var(--ds-space-100);
+  min-width: 0;
+}
+
+.markup-hint {
+  margin: 0;
+}
+
+.markup-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  font: var(--ds-font-body);
+}
+
+.markup-sheet {
+  position: relative;
+  width: 100%;
+  border: var(--ds-border-width) solid var(--ds-border);
+  background-color: var(--ds-surface-sunken);
+  cursor: crosshair;
+}
+
+.markup-page {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.markup-pin {
+  position: absolute;
+  left: calc(var(--mx) * 100%);
+  top: calc(var(--my) * 100%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 2px solid var(--ds-surface);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-danger-bold);
+  box-shadow: var(--ds-shadow-raised);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+  cursor: pointer;
+}
+
+.markup-pin.is-resolved {
+  background-color: var(--ds-background-success-bold);
+}
+
+.markup-pin.is-active {
+  outline: 3px solid var(--ds-border-focused);
+}
+
+.markup-draft {
+  position: absolute;
+  left: calc(var(--mx) * 100%);
+  top: calc(var(--my) * 100%);
+  z-index: 1;
+  cursor: default;
+}
+
+.markup-pin.is-new {
+  position: static;
+  margin: -14px 0 0 -14px;
+  background-color: var(--ds-background-brand-bold);
+}
+
+.markup-form {
+  display: grid;
+  gap: var(--ds-space-075);
+  width: 260px;
+  margin-top: var(--ds-space-050);
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.markup-side {
+  display: grid;
+  align-content: start;
+  gap: var(--ds-space-100);
+  min-width: 0;
+}
+
+.markup-side-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.markup-side-head h3 {
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+.markup-list {
+  display: grid;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.markup-item {
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+}
+
+.markup-item.is-active {
+  border-color: var(--ds-border-selected);
+}
+
+.markup-item-main {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--ds-space-100);
+  width: 100%;
+  padding: var(--ds-space-100);
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.markup-num {
+  grid-row: span 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-danger-bold);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.markup-num.is-resolved {
+  background-color: var(--ds-background-success-bold);
+}
+
+.markup-body {
+  font: var(--ds-font-body);
+  overflow-wrap: anywhere;
+}
+
+.markup-meta {
+  color: var(--ds-text-subtlest);
+  font: var(--ds-font-body-small);
+}
+
+.markup-thread {
+  display: grid;
+  gap: var(--ds-space-075);
+  padding: 0 var(--ds-space-100) var(--ds-space-100);
+}
+
+.markup-reply {
+  display: grid;
+  margin: 0;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-neutral);
+  font: var(--ds-font-body);
+}
+
+.markup-reply-form {
+  display: flex;
+  gap: var(--ds-space-075);
+}
+
+@media (max-width: 1023px) {
+  .markup {
+    grid-template-columns: 1fr;
+    min-height: 0;
   }
 }

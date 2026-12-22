@@ -1888,7 +1888,7 @@ button.tb-pill[aria-pressed='true'] {
   flex: none;
   margin-inline-start: var(--ds-space-075);
   padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-border-radius);
+  border-radius: var(--ds-radius-small);
   background-color: var(--ds-background-danger);
   color: var(--ds-text-danger);
   font: var(--ds-font-body-small);

@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
-import { bigint, boolean, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { bigint, boolean, doublePrecision, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -139,4 +139,35 @@ export const documentFolder = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('document_folder_ws_idx').on(t.workspaceId, t.parentId)],
+);
+
+/**
+ * Pins with comments on a drawing (Procore and Bluebeam markups): where on which page of which revision, what to
+ * change, the thread of replies, and whether it is resolved.
+ */
+export const documentMarkup = pgTable(
+  'document_markup',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    page: integer('page').notNull().default(1),
+    /** Position as a share of the page's width and height (0 to 1), so it stays put at any zoom. */
+    x: doublePrecision('x').notNull(),
+    y: doublePrecision('y').notNull(),
+    /** Pin number on this revision: 1, 2, 3… */
+    number: integer('number').notNull(),
+    body: text('body').notNull(),
+    parentId: uuid('parent_id').references((): AnyPgColumn => documentMarkup.id, { onDelete: 'cascade' }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedBy: text('resolved_by').references(() => user.id, { onDelete: 'set null' }),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('document_markup_doc_idx').on(t.documentId, t.revision)],
 );

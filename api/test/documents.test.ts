@@ -152,4 +152,26 @@ describe('document folders', () => {
     expect(after).toEqual([expect.objectContaining({ name: 'Kitchen', parentId: null })]);
   });
 });
+
+describe('drawing markups', () => {
+  it('pins comments on a revision, numbers them, threads replies, resolves, and tells the uploader', async () => {
+    const { owner, member } = await firmWithMember(app, 'admin');
+    const doc = (await upload(owner, '/api/documents', form({ title: 'Living room elevation', category: 'drawing' }, { name: 'lr.pdf', type: 'application/pdf', body: Buffer.from('%PDF-1.4 c') }))).json().document;
+    expect((await call(app, member, 'POST', `/api/documents/${doc.id}/markups`, { revision: 3, x: 0.5, y: 0.5, body: 'x' })).statusCode).toBe(400);
+    expect((await call(app, member, 'POST', `/api/documents/${doc.id}/markups`, { revision: 0, x: 1.4, y: 0.5, body: 'x' })).statusCode).toBe(400);
+    const a = (await call(app, member, 'POST', `/api/documents/${doc.id}/markups`, { revision: 0, page: 1, x: 0.25, y: 0.4, body: 'TV unit 150 mm wider' })).json().pin;
+    const b = (await call(app, member, 'POST', `/api/documents/${doc.id}/markups`, { revision: 0, page: 2, x: 0.7, y: 0.1, body: 'Move the switchboard left' })).json().pin;
+    expect([a.number, b.number]).toEqual([1, 2]);
+    await call(app, owner, 'POST', `/api/documents/${doc.id}/markups/${a.id}/replies`, { body: 'Done in R1' });
+    await call(app, owner, 'PATCH', `/api/documents/${doc.id}/markups/${a.id}`, { resolved: true });
+    // Only the person who placed a pin can move it.
+    expect((await call(app, owner, 'PATCH', `/api/documents/${doc.id}/markups/${b.id}`, { x: 0.1 })).statusCode).toBe(403);
+    const list = (await call(app, owner, 'GET', `/api/documents/${doc.id}/markups?revision=0`)).json();
+    expect(list.open).toBe(1);
+    expect(list.pins[0]).toMatchObject({ number: 1, body: 'TV unit 150 mm wider', replies: [expect.objectContaining({ body: 'Done in R1' })] });
+    expect(list.pins[0].resolvedAt).not.toBeNull();
+    const notes = (await call(app, owner, 'GET', '/api/notifications')).json();
+    expect(JSON.stringify(notes)).toContain('marked up Living room elevation');
+  });
+});
 });
