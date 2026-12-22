@@ -1,0 +1,47 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { labels } from '../labels';
+import { api } from '../lib/api';
+
+type Key = 'enquiry' | 'visit' | 'deal' | 'quotation' | 'project' | 'paid';
+interface Step {
+  key: Key;
+  state: 'done' | 'now' | 'todo';
+  ref: string | null;
+  to: string | null;
+}
+
+/**
+ * Where this client's job stands: Enquiry, Site visit, Deal, Quotation, Project, Paid. It is the same strip on the
+ * lead, the deal, the quotation and the project, and each step that exists is a link, so the records of one job are
+ * one click apart in both directions. `here` is the step of the page you are on.
+ */
+export function Journey({ from, id, here }: { from: 'lead' | 'deal' | 'project' | 'quotation' | 'visit' | 'invoice'; id: string; here: Key }) {
+  const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[] }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
+  const steps = q.data?.steps ?? (['enquiry', 'visit', 'deal', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
+  const t = labels.journey;
+  return (
+    <nav className="card journey" aria-label={t.label}>
+      <ol className="jsteps">
+        {steps.map((s) => {
+          const cls = `jstep${s.state === 'done' ? ' is-done' : s.state === 'now' ? ' is-now' : ''}`;
+          const body = (
+            <>
+              {t.steps[s.key]}
+              {s.ref && <span className="jstep-sub">{s.ref}</span>}
+            </>
+          );
+          return (
+            <li key={s.key} className="journey-step">
+              {s.to && s.key !== here ? (
+                <Link to={s.to} className={cls}>{body}</Link>
+              ) : (
+                <span className={cls} aria-current={s.key === here ? 'step' : undefined}>{body}</span>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}

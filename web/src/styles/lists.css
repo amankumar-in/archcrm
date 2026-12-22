@@ -78,6 +78,8 @@
 .dt-chip {
   max-inline-size: 100%;
   cursor: default;
+  flex: 0 1 auto;
+  min-inline-size: 0;
 }
 
 .dt-chip:hover {
@@ -285,12 +287,7 @@
 .dt-row-actions .quick-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--ds-space-075);
-}
-
-.dt-chip {
-  flex: 0 1 auto;
-  min-inline-size: 0;
+  gap: var(--ds-space-050);
 }
 
 /* ---------- Leads ---------- */
@@ -492,12 +489,10 @@ li:first-child > .ph-row {
 
 /* Tighter cells and a name column that keeps its line, so eight columns and two buttons fit a 1280 screen. */
 .dt-card .dtable th,
-.dt-card .dtable td {
-  padding-inline: var(--ds-space-075);
+.dt-card .dtable td {  padding-inline: var(--ds-space-050);
 }
 
-.dt-card .dtable .lead-name {
-  min-inline-size: 9.5rem;
+.dt-card .dtable .lead-name {  min-inline-size: 8.5rem;
 }
 
 .dt-card .dtable .col-check {
@@ -521,4 +516,40 @@ li:first-child > .ph-row {
 .dtable .th-cell .btn-icon:focus-visible,
 .dtable .th-cell .btn-icon[aria-expanded="true"] {
   opacity: 1;
+}
+
+/* Light lines: the search box and the heading row are as quiet as the card edge. */
+.dt-search [data-ds--text-field--container] {
+  border-color: var(--ds-border);
+}
+
+.dt-card .dtable thead,
+.dt-card .dtable thead tr,
+.dt-card .dtable thead th {
+  border-block-end: 0;
+  box-shadow: none;
+}
+
+.dt-card .dtable tbody tr:first-child td {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+/* Phone cards: compact, so more of them fit on a screen. */
+@media (width < 48rem) {
+  .lead-card2 {
+    gap: var(--ds-space-025);
+    padding: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+  }
+
+  .lead-card2-acts {
+    margin-block-start: var(--ds-space-075);
+  }
+
+  .lead-card2-acts > .btn {
+    min-block-size: var(--app-touch-min);
+  }
+
+  .card-list {
+    gap: var(--ds-space-100);
+  }
 }

@@ -41,6 +41,8 @@ import './styles/layouts.css';
 import './styles/map.css';
 import './styles/home.css';
 import './styles/lists.css';
+import './styles/record.css';
+import './styles/forms.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { onlineManager, QueryClient } from '@tanstack/react-query';

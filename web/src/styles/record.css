@@ -1,0 +1,468 @@
+/* A record page (lead, deal, contact, project…): who it is and what you can do across the top, where the job stands,
+   then a wide working column and one side column. */
+.rec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  min-inline-size: 0;
+}
+
+.rec-back {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.rec-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+  font: var(--app-font-detail);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.rec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+/* Avatar, then the name with its tags, then one line of detail. */
+.rec-id {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--ds-space-150);
+  min-inline-size: 16rem;
+}
+
+.rec-id > .hs-avatar {
+  grid-row: 1 / span 3;
+  align-self: start;
+}
+
+.rec-id > .hs-avatar .avatar-initials {
+  inline-size: 3rem;
+  block-size: 3rem;
+  font: var(--ds-font-heading-small);
+}
+
+.rec-id > :not(.hs-avatar) {
+  grid-column: 2;
+}
+
+.rec-id > .hs-name {
+  display: inline;
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.rec-id:has(> .hs-tags) {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
+.rec-id:has(> .hs-tags) > .hs-tags {
+  grid-row: 1;
+  grid-column: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075);
+}
+
+.rec-id:has(> .hs-tags) > .hs-sub,
+.rec-id:has(> .hs-tags) > .hs-line {
+  grid-column: 2 / -1;
+}
+
+.rec-id > .hs-sub,
+.rec-id > .hs-line {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.rec-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.rec-cols {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-200);
+}
+
+.rec-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  min-inline-size: 0;
+}
+
+.rec-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  inline-size: var(--app-aside-width);
+  min-inline-size: 0;
+}
+
+.rec-card > .rec-tabs {
+  margin-block-end: var(--ds-space-150);
+  overflow-x: auto;
+}
+
+.rec-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+@media (width < 64rem) {
+  .rec-cols {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .rec-side {
+    inline-size: auto;
+  }
+}
+
+/* ---------- Where the job stands ---------- */
+.journey {
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-200);
+}
+
+.journey-step {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.journey-step > .jstep {
+  display: block;
+}
+
+/* The record's own status as steps you press. */
+.status-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  padding: var(--ds-space-100) var(--ds-space-200);
+}
+
+.status-path-label {
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.status-path .chip:disabled {
+  cursor: default;
+}
+
+/* The next follow-up. */
+.follow-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+  padding: var(--ds-space-150) var(--ds-space-200);
+}
+
+.follow-bar.is-late {
+  border-color: var(--ds-background-danger-hovered);
+  background-color: var(--ds-background-danger);
+}
+
+.follow-bar > .item-main {
+  min-inline-size: 13rem;
+}
+
+/* ---------- Side column cards ---------- */
+.rec-side .hs-card,
+.rec-main .hs-card,
+.rec-main .rcard {
+  margin: 0;
+  padding: var(--ds-space-200) var(--ds-space-225, 1.125rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+  box-shadow: none;
+}
+
+.rec-side .hs-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  margin: 0 0 var(--ds-space-125, 0.625rem);
+  padding: 0;
+  border: 0;
+}
+
+.rec-side .hs-card-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ds-space-075);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rec-side .hs-chev {
+  order: 3;
+  color: var(--ds-text-subtle);
+}
+
+.rec-side .hs-card-body {
+  padding: 0;
+}
+
+.rec-side .details.hs-props,
+.side-kv {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--ds-space-075) var(--ds-space-150);
+  margin: 0;
+  font: var(--app-font-detail);
+}
+
+.side-kv {
+  margin-block-start: var(--ds-space-125, 0.625rem);
+  padding: 0;
+}
+
+.rec-side .details.hs-props dt {
+  color: var(--ds-text-subtle);
+  font: inherit;
+}
+
+.rec-side .details.hs-props dd {
+  margin: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* The client's own words. */
+.about-words {
+  margin: var(--ds-space-150) 0 0;
+  padding-block-start: var(--ds-space-125, 0.625rem);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  font: var(--app-font-detail);
+}
+
+.linked {
+  padding-block: var(--ds-space-050);
+}
+
+.linked-line > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.linked-line > summary::-webkit-details-marker {
+  display: none;
+}
+
+.linked-line + .linked-line,
+.linked-line + .linked-line > summary {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.linked > .linked-line:first-child,
+details.linked-line > summary {
+  border-block-start: 0;
+}
+
+.linked-body {
+  padding-block-end: var(--ds-space-125, 0.625rem);
+}
+
+/* ---------- Older record pieces, brought into the same look ---------- */
+.rec .hs-avatar {
+  display: inline-flex;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  transform: none;
+}
+
+/* Cards inside the tabs card are plain sections, not boxes in a box. */
+.rec-card .rcard {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.rec-main > .rcard,
+.rec-main > div > .rcard,
+.rec-main > .sum-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+  margin: 0;
+  padding: var(--ds-space-200) var(--ds-space-225, 1.125rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+}
+
+.rcard-title {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+/* Small choice pills used in forms and timelines: the shared chip. */
+.lchips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.lchip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 1.625rem;
+  padding: 0 var(--ds-space-125, 0.625rem);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--app-font-control-small);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.lchip.is-on,
+.lchip[aria-pressed="true"] {
+  border-color: var(--ds-background-brand-bold);
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.lchip.is-static {
+  cursor: default;
+}
+
+.lform-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+/* "When" chips. */
+.when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.field-label {
+  color: var(--ds-text);
+  font: var(--app-font-label);
+}
+
+.when-input {
+  box-sizing: border-box;
+  min-block-size: var(--app-control-height-small);
+  padding: 0 var(--ds-space-125, 0.625rem);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--app-font-detail);
+}
+
+.side-kv dt {
+  color: var(--ds-text-subtle);
+}
+
+.side-kv dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.side-kv .btn-icon {
+  inline-size: 1.375rem;
+  min-block-size: 1.375rem;
+}
+
+.rec-id > .hs-sub {
+  font: var(--ds-font-body);
+}
+
+/* ---------- Record on a phone ---------- */
+@media (width < 48rem) {
+  .rec-acts {
+    gap: var(--ds-space-100);
+  }
+
+  .rec-acts > .btn-primary {
+    order: 9;
+    flex: 1 1 100%;
+  }
+
+  .rec-acts > .btn {
+    flex: 1 1 auto;
+  }
+
+  .rec-acts > .btn-icon {
+    flex: none;
+  }
+
+  .rec-id > .hs-name {
+    font: var(--ds-font-heading-medium);
+  }
+
+  .rec-phone .rec-side {
+    inline-size: auto;
+  }
+
+  .journey {
+    padding-inline: var(--ds-space-125, 0.625rem);
+  }
+
+  .journey .jstep {
+    font: var(--app-font-group);
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .status-path {
+    padding: var(--ds-space-125, 0.625rem) var(--ds-space-175, 0.875rem);
+  }
+
+  .follow-bar > .chips {
+    flex-basis: 100%;
+  }
+}
+
+@media (width < 48rem) {
+  .lchip {
+    min-block-size: var(--app-touch-min);
+    padding-inline: var(--ds-space-175, 0.875rem);
+  }
+
+  .lform-foot > .quick-actions,
+  .lform-foot > .quick-actions > .btn-primary {
+    flex: 1 1 100%;
+  }
+}

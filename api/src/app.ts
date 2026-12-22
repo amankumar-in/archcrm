@@ -22,6 +22,7 @@ import { customFileRoutes } from './routes/custom-files.js';
 import { validationHooks, validationRuleRoutes } from './routes/validation-rules.js';
 import { searchRoutes } from './routes/search.js';
 import { figureRoutes } from './routes/figures.js';
+import { journeyRoutes } from './routes/journey.js';
 import { customFieldRoutes, fieldAccessHooks, linkNameHooks } from './routes/custom-fields.js';
 import { teamRoutes } from './routes/teams.js';
 import { branchRoutes } from './routes/branches.js';
@@ -205,6 +206,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(contactRoutes);
   await app.register(searchRoutes);
   await app.register(figureRoutes);
+  await app.register(journeyRoutes);
   await app.register(customFieldRoutes);
   await app.register(customFileRoutes);
   await app.register(validationRuleRoutes);

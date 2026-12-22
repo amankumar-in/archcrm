@@ -335,10 +335,6 @@
 }
 
 /* Avatars in table rows sit on the text's middle and keep rows at 32px. */
-.dtable .avatar-initials {
-  vertical-align: middle;
-}
-
 .dtable td .loz {
   vertical-align: middle;
 }

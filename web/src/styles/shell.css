@@ -135,16 +135,16 @@
 }
 
 .avatar-initials {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
   border-radius: var(--ds-radius-full);
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
+  background-color: var(--app-avatar-bg);
+  color: var(--app-avatar-text);
+  font: var(--app-font-group);
+  object-fit: cover;
 }
 
 .search-dialog {

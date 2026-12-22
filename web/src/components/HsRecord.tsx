@@ -1,8 +1,8 @@
-import { IconButton, LinkButton } from '../ui/Button';
+import Button, { LinkButton } from '../ui/Button';
 import { ChevronDownIcon } from '../ui/icons';
 import { ChevronLeftIcon } from '../ui/icons';
 import { ChevronRightIcon } from '../ui/icons';
-import { BottomSheet, SheetChoices } from './Phone';
+import { useSyncExternalStore } from 'react';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useState, type ComponentType, type ReactNode } from 'react';
@@ -45,6 +45,8 @@ export function HsRecord({
   onTab,
   main,
   right,
+  strip,
+  lead,
 }: {
   back: { to: string; label: string };
   highlight: ReactNode;
@@ -59,40 +61,36 @@ export function HsRecord({
   onTab: (key: string) => void;
   main: ReactNode;
   right: ReactNode;
+  /** The job's journey strip, under the header. */
+  strip?: ReactNode;
+  /** What comes first in the wide column, above the tabs: the thing you came to do. */
+  lead?: ReactNode;
 }) {
   const isMobile = useIsMobile();
   const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
-  const [rightOpen, setRightOpen] = useState(true);
-  const [sections, setSections] = useState(false);
+  // Kept in the record's "more" menu as "Hide the side column" (see useSideColumn).
+  const sideOpen = useSideColumn()[0];
   // The sections under More are listed directly on a phone: there is no second menu there.
   const allTabs = tabs.flatMap((x): Array<{ key: string; label: string; count?: number }> => x.items ?? [x]);
-  const roundRow = (
-    <div className="hs-round-row" role="group" aria-label={h.actions}>
-      {buttons.map((b) => {
-        const Icon = b.icon;
-        const inner = (
-          <>
-            <span className="hs-round-icon">
-              <Icon label="" color="currentColor" />
-            </span>
-            <span className="hs-round-label">{b.label}</span>
-          </>
-        );
-        return b.href ? (
-          <a key={b.key} className={b.disabled ? 'hs-round is-disabled' : 'hs-round'} href={b.disabled ? undefined : b.href} target={b.external ? '_blank' : undefined} rel={b.external ? 'noreferrer noopener' : undefined} aria-disabled={b.disabled || undefined} title={b.disabled ? b.disabledReason : undefined}>
-            {inner}
-          </a>
+  const acts = (
+    <div className="rec-acts" role="group" aria-label={h.actions}>
+      {buttons.map((b) =>
+        b.href ? (
+          <LinkButton key={b.key} href={b.disabled ? '#' : b.href} target={b.external ? '_blank' : undefined} isDisabled={b.disabled} iconBefore={b.icon} title={b.disabled ? b.disabledReason : undefined}>
+            {b.label}
+          </LinkButton>
         ) : (
-          <button key={b.key} type="button" className="hs-round" disabled={b.disabled} title={b.disabled ? b.disabledReason : undefined} onClick={b.onClick}>
-            {inner}
-          </button>
-        );
-      })}
+          <Button key={b.key} isDisabled={b.disabled} iconBefore={b.icon} title={b.disabled ? b.disabledReason : undefined} onClick={b.onClick}>
+            {b.label}
+          </Button>
+        ),
+      )}
+      {primary}
       {more}
     </div>
   );
   const tabRow = (
-    <div className="hs-tabs" role="tablist" aria-label={h.sections}>
+    <div className="tabs tabs-line rec-tabs" role="tablist" aria-label={h.sections}>
       {tabs.map((t) =>
         t.items ? (
           <DropdownMenu<HTMLButtonElement>
@@ -101,9 +99,9 @@ export function HsRecord({
             trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => {
               const picked = t.items!.find((x) => x.key === active);
               return (
-                <button {...props} ref={triggerRef} type="button" role="tab" aria-selected={Boolean(picked)} className={picked ? 'hs-tab is-on' : 'hs-tab'}>
+                <button {...props} ref={triggerRef} type="button" role="tab" aria-selected={Boolean(picked)} className="tab">
                   {picked ? picked.label : t.label}
-                  {!picked && t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
+                  {!picked && t.count !== undefined && <span className={t.count ? 'tab-n' : 'tab-n is-zero'}>{t.count}</span>}
                   <ChevronDownIcon label="" size="small" color="currentColor" />
                 </button>
               );
@@ -118,9 +116,9 @@ export function HsRecord({
             </DropdownItemRadioGroup>
           </DropdownMenu>
         ) : (
-          <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className={active === t.key ? 'hs-tab is-on' : 'hs-tab'} onClick={() => onTab(t.key)}>
+          <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className="tab" onClick={() => onTab(t.key)}>
             {t.label}
-            {t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
+            {t.count !== undefined && <span className={t.count ? 'tab-n' : 'tab-n is-zero'}>{t.count}</span>}
           </button>
         ),
       )}
@@ -128,82 +126,92 @@ export function HsRecord({
   );
 
   if (isMobile) {
+    // One column: who it is, what you can do, where the job stands, then one wrapped row of sections.
+    const first = allTabs[0];
+    const chips: Array<{ key: string; label: string; count?: number }> = [
+      { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
+      { key: '~about', label: h.phoneTabs.about },
+      { key: '~related', label: h.phoneTabs.associations },
+      ...allTabs.slice(1),
+    ];
+    const shown = phoneTab === 'about' ? '~about' : phoneTab === 'associations' ? '~related' : active;
     return (
-      <div className="hs-phone">
-        <div className="hs-back-row">
-          <Link className="hs-back" to={back.to}>
+      <div className="rec rec-phone">
+        <div className="rec-back">
+          <Link className="lk rec-back-link" to={back.to}>
             <ChevronLeftIcon label="" size="small" color="currentColor" />
             {back.label}
           </Link>
           <ListStepper />
         </div>
-        <div className="hs-highlight">{highlight}</div>
-        {roundRow}
-        {primary && <div className="hs-primary">{primary}</div>}
-        <div className="hs-tabs" role="tablist" aria-label={h.sections}>
-          {(['activity', 'associations', 'about'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={phoneTab === k} className={phoneTab === k ? 'hs-tab is-on' : 'hs-tab'} onClick={() => setPhoneTab(k)}>
-              {h.phoneTabs[k]}
+        <div className="rec-id">{highlight}</div>
+        {acts}
+        {strip}
+        <div className="chips" role="tablist" aria-label={h.sections}>
+          {chips.map((c) => (
+            <button
+              key={c.key}
+              type="button"
+              role="tab"
+              aria-selected={shown === c.key}
+              className={shown === c.key ? 'chip is-on' : 'chip'}
+              onClick={() => {
+                if (c.key === '~about') return setPhoneTab('about');
+                if (c.key === '~related') return setPhoneTab('associations');
+                setPhoneTab('activity');
+                onTab(c.key);
+              }}
+            >
+              {c.label}
+              {c.count !== undefined && ` ${c.count}`}
             </button>
           ))}
         </div>
         {phoneTab === 'activity' && (
           <>
-            {/* One tab level on a phone (design audit S14): the record's sections are a menu, not a second tab bar. */}
-            {tabs.length > 1 && (
-              <>
-                <button type="button" className="hs-section-pick" aria-haspopup="dialog" onClick={() => setSections(true)}>
-                  {/* "Showing:" so the menu doesn't read as a second "Activity" right under the Activity tab. */}
-                  {h.showing(allTabs.find((x) => x.key === active)?.label ?? '')}
-                  <ChevronDownIcon label="" size="small" color="currentColor" />
-                </button>
-                {/* A sheet, not a dropdown: a project has more sections than fit under the button. */}
-                <BottomSheet open={sections} title={h.sections} footer="none" onClose={() => setSections(false)}>
-                  <SheetChoices
-                    title=""
-                    options={allTabs.map((x) => ({ value: x.key, label: x.count !== undefined ? `${x.label} (${x.count})` : x.label }))}
-                    value={[active]}
-                    onChange={(v) => {
-                      setSections(false);
-                      if (v[0]) onTab(v[0]);
-                    }}
-                  />
-                </BottomSheet>
-              </>
-            )}
-            <div className="hs-main">{main}</div>
+            {active === first?.key && lead}
+            <section className="card rec-card">
+              <div className="rec-body">{main}</div>
+            </section>
           </>
         )}
-        {phoneTab === 'associations' && <div className="hs-right">{right}</div>}
-        {phoneTab === 'about' && <div className="hs-left-cards">{about}</div>}
+        {phoneTab === 'associations' && <div className="rec-side">{right}</div>}
+        {phoneTab === 'about' && <div className="rec-side">{about}</div>}
       </div>
     );
   }
 
+  // Two columns, not three: a header across the page, then a wide working column and one side column.
+  const side = Boolean(about || right);
   return (
-    // A record with nothing on the right (an invoice or order document) gives the middle the full width.
-    <div className={rightOpen && right ? 'hs-record' : 'hs-record is-wide'}>
-      <aside className="hs-left">
-        <div className="hs-back-row">
-          <Link className="hs-back" to={back.to}>
-            <ChevronLeftIcon label="" size="small" color="currentColor" />
-            {back.label}
-          </Link>
-          <ListStepper />
+    <div className={side && sideOpen ? 'rec' : 'rec is-wide'}>
+      <div className="rec-back">
+        <Link className="lk rec-back-link" to={back.to}>
+          <ChevronLeftIcon label="" size="small" color="currentColor" />
+          {back.label}
+        </Link>
+        <ListStepper />
+      </div>
+      <header className="rec-head">
+        <div className="rec-id">{highlight}</div>
+        {acts}
+      </header>
+      {strip}
+      <div className="rec-cols">
+        <div className="rec-main">
+          {lead}
+          <section className="card rec-card">
+            {tabs.length > 1 && tabRow}
+            <div className="rec-body">{main}</div>
+          </section>
         </div>
-        <div className="hs-highlight">{highlight}</div>
-        {roundRow}
-        {primary && <div className="hs-primary">{primary}</div>}
-        <div className="hs-left-cards">{about}</div>
-      </aside>
-      <section className="hs-middle">
-        <div className="hs-middle-head">
-          {tabRow}
-          {right && <IconButton appearance="subtle" spacing="compact" isTooltipDisabled={false} icon={rightOpen ? ChevronRightIcon : ChevronLeftIcon} label={rightOpen ? h.hideRight : h.showRight} onClick={() => setRightOpen(!rightOpen)} />}
-        </div>
-        <div className="hs-main">{main}</div>
-      </section>
-      {rightOpen && right && <aside className="hs-right">{right}</aside>}
+        {side && sideOpen && (
+          <aside className="rec-side">
+            {about}
+            {right}
+          </aside>
+        )}
+      </div>
     </div>
   );
 }
@@ -267,4 +275,24 @@ function ListStepper() {
       )}
     </span>
   );
+}
+
+/** Whether record pages show their side column. One choice for every record, kept in this browser. */
+const SIDE_KEY = 'archcrm.record.side';
+const sideListeners = new Set<() => void>();
+export function useSideColumn(): [boolean, (on: boolean) => void] {
+  const open = useSyncExternalStore(
+    (fn) => {
+      sideListeners.add(fn);
+      return () => sideListeners.delete(fn);
+    },
+    () => localStorage.getItem(SIDE_KEY) !== '0',
+  );
+  return [
+    open,
+    (on) => {
+      localStorage.setItem(SIDE_KEY, on ? '1' : '0');
+      sideListeners.forEach((fn) => fn());
+    },
+  ];
 }

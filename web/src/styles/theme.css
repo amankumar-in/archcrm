@@ -66,6 +66,7 @@ html[data-theme]:root:root {
 }
 
 /* ---------- Light ---------- */
+
 /* :root is repeated so these win over the library's own brand theme, whatever order the styles load in. */
 html[data-color-mode="light"][data-theme]:root:root:root {
   --app-bg: #F4F6FA;

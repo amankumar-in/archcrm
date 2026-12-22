@@ -20,11 +20,11 @@ import { TaskIcon } from '../../ui/icons';
 import { PageIcon as EditNoteIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
+import { WhenChips } from '../../components/WhenChips';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ErrorNotice } from '../../components/common';
-import { TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
@@ -173,16 +173,12 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
   return (
     <section className="rcard">
       <h2 className="rcard-title">{r.logActivity}</h2>
-      <div className="ltabs" role="tablist">
-        {(Object.keys(logIcons) as LogKind[]).map((k) => {
-          const Icon = logIcons[k];
-          return (
-            <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'ltab is-active' : 'ltab'} onClick={() => setKind(k)}>
-              <Icon label="" color="currentColor" />
-              {r.logTabs[k]}
-            </button>
-          );
-        })}
+      <div className="chips" role="tablist" aria-label={r.logActivity}>
+        {(Object.keys(logIcons) as LogKind[]).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? 'chip is-on' : 'chip'} onClick={() => setKind(k)}>
+            {r.logTabs[k]}
+          </button>
+        ))}
       </div>
       <ErrorNotice error={error} />
       <TextArea aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
@@ -198,11 +194,7 @@ export function LogActivity({ lead, contact, options, onSaved, initialKind = 'ca
       )}
       <div className="lform-foot">
         <span className="lform-date">
-        {kind === 'task' ? (
-          <TextField id="log-due" label={labels.tasks.board.due} type="datetime-local" value={due} onChange={setDue} />
-        ) : kind !== 'note' && lead ? (
-          <TextField id="log-next" label={l.nextFollowUp} type="datetime-local" value={next} onChange={setNext} />
-        ) : null}
+          {kind === 'task' ? <WhenChips small id="log-due" label={labels.tasks.board.due} value={due} onChange={setDue} /> : kind !== 'note' && lead ? <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} /> : null}
         </span>
         <span className="quick-actions">
           {kind === 'whatsapp' && (

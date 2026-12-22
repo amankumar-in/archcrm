@@ -1,29 +1,55 @@
-import { IconButton } from '../ui/Button';
+import Button, { IconButton } from '../ui/Button';
 import { CrossIcon } from '../ui/icons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { labels } from '../labels';
 
+/** A form inside the create window tells it when something has been typed, so closing asks before throwing it away. */
+const DirtyContext = createContext<(dirty: boolean) => void>(() => undefined);
+export const useMarkDirty = () => useContext(DirtyContext);
+
 /**
- * The one create panel (HubSpot's "Create [object]"): a single-column drawer on the right, about 600 px, closed with ×
- * or Esc. Every quick create uses it (lead, contact), so creating anything looks and behaves the same.
+ * The one create window: a short form in the middle of the screen, about 600 px wide, used by every quick create
+ * (lead, contact), so creating anything looks and behaves the same. Closing a form you have started asks first; Esc
+ * on an open dropdown closes only the dropdown (see main.tsx).
  * children gets a key that changes on "Create and add another", which gives the form a fresh start.
  */
-export function CreatePanel({ title, onClose, children }: { title: string; onClose: () => void; children: (round: number, another: () => void) => ReactNode }) {
+export function CreatePanel({ title, intro, onClose, children }: { title: string; intro?: string; onClose: () => void; children: (round: number, another: () => void) => ReactNode }) {
   const [round, setRound] = useState(0);
+  const [dirty, setDirty] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const tryClose = useCallback(() => (dirty ? setAsking(true) : onClose()), [dirty, onClose]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && tryClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [tryClose]);
+  const another = useCallback(() => { setDirty(false); setRound((r) => r + 1); }, []);
   return createPortal(
-    <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <section className="side-panel create-panel" role="dialog" aria-modal="true" aria-label={title}>
-        <header className="side-panel-head">
-          <h2>{title}</h2>
-          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
+    <div className="create-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
+      <section className="card create-dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <header className="create-head">
+          <div className="fill">
+            <h2 className="create-title">{title}</h2>
+            {intro && <p className="t-detail create-intro">{intro}</p>}
+          </div>
+          <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={tryClose} />
         </header>
-        <div className="side-panel-body">{children(round, () => setRound((r) => r + 1))}</div>
+        <div className="create-body">
+          <DirtyContext.Provider value={setDirty}>{children(round, another)}</DirtyContext.Provider>
+        </div>
+        {asking && (
+          <div className="create-ask" role="alertdialog" aria-label={labels.createPanel.discardTitle}>
+            <div className="card create-ask-card">
+              <h3 className="card-title">{labels.createPanel.discardTitle}</h3>
+              <p className="t-detail">{labels.createPanel.discardBody}</p>
+              <div className="create-foot">
+                <Button autoFocus onClick={() => setAsking(false)}>{labels.createPanel.keep}</Button>
+                <Button appearance="danger" onClick={onClose}>{labels.createPanel.discard}</Button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
     </div>,
     document.body,

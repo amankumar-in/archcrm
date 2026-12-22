@@ -1,0 +1,272 @@
+/* Forms: one height for every input, select and picker; labels above; the create window and its folds. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
+
+.field > label,
+.field-label {
+  margin: 0;
+  color: var(--ds-text);
+  font: var(--app-font-label);
+}
+
+.field .required {
+  color: var(--ds-text-danger);
+}
+
+.field-error {
+  color: var(--ds-text-danger);
+  font: var(--app-font-detail);
+}
+
+/* Text boxes (the library's field has this marker on its box). */
+[data-ds--text-field--container] {
+  box-sizing: border-box;
+  min-block-size: var(--app-control-height);
+  border-color: var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  font: var(--ds-font-body);
+}
+
+[data-ds--text-field--container] > input {
+  min-block-size: calc(var(--app-control-height) - 0.125rem);
+  padding-inline: var(--ds-space-150);
+  font: var(--ds-font-body);
+}
+
+/* Selects and pickers (their control box ends in "-control"). */
+div[class$="-control"] {
+  box-sizing: border-box;
+  min-block-size: var(--app-control-height);
+  border-color: var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  font: var(--ds-font-body);
+}
+
+textarea {
+  border-radius: var(--ds-radius-medium);
+  font: var(--ds-font-body);
+}
+
+.field textarea {
+  min-block-size: 3.25rem;
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+  border-color: var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+}
+
+/* ---------- The create window ---------- */
+.create-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-200);
+  overflow-y: auto;
+  background-color: var(--ds-blanket);
+}
+
+.create-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(var(--app-form-width), 100%);
+  max-block-size: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: hidden;
+  box-shadow: var(--app-shadow-dialog);
+}
+
+.create-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-300) var(--ds-space-325, 1.625rem) var(--ds-space-150);
+}
+
+.create-title {
+  margin: 0;
+  font: var(--ds-font-heading-medium);
+}
+
+.create-intro {
+  margin: var(--ds-space-025) 0 0;
+}
+
+.create-body {
+  padding: 0 var(--ds-space-325, 1.625rem) var(--ds-space-250);
+  overflow-y: auto;
+}
+
+.create-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+}
+
+.create-row {
+  align-items: start;
+}
+
+.create-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ds-space-100);
+  margin-block-start: var(--ds-space-050);
+}
+
+/* Asking before a started form is thrown away. */
+.create-ask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-200);
+  background-color: var(--ds-blanket);
+}
+
+.create-ask-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  max-inline-size: 22rem;
+  box-shadow: var(--app-shadow-dialog);
+}
+
+.create-ask-card > p {
+  margin: 0;
+}
+
+/* A group of fields folded under a name that says what is inside. */
+.folds {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.fold {
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.fold:last-child {
+  border-block-end: 0;
+}
+
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  min-block-size: 2.375rem;
+  color: var(--ds-text-subtle);
+  list-style: none;
+  cursor: pointer;
+}
+
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold-title {
+  flex: none;
+  inline-size: 11.5rem;
+  color: var(--ds-text);
+  font: var(--app-font-detail);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.fold[open] > summary {
+  margin-block-end: var(--ds-space-100);
+}
+
+.fold[open] {
+  padding-block-end: var(--ds-space-175, 0.875rem);
+}
+
+/* "More" as the last chip of a row of choices. */
+.chip-select {
+  position: relative;
+  padding: 0;
+}
+
+.chip-select > select {
+  min-block-size: inherit;
+  padding: 0 var(--ds-space-300) 0 var(--ds-space-150);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  appearance: none;
+  cursor: pointer;
+  max-inline-size: 9rem;
+}
+
+.chip-select > .icon {
+  position: absolute;
+  inset-inline-end: var(--ds-space-100);
+  pointer-events: none;
+}
+
+@media (width < 48rem) {
+  .create-wrap {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .create-dialog {
+    inline-size: 100%;
+    max-block-size: 94dvh;
+    border-radius: var(--ds-radius-xlarge) var(--ds-radius-xlarge) 0 0;
+  }
+
+  .create-head,
+  .create-body {
+    padding-inline: var(--ds-space-200);
+  }
+
+  .fold > summary {
+    flex-wrap: wrap;
+    gap: 0 var(--ds-space-150);
+    min-block-size: 3rem;
+    padding-block: var(--ds-space-075);
+  }
+
+  .fold-title {
+    inline-size: auto;
+  }
+
+  .fold > summary > .t-detail {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .create-foot {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block: var(--ds-space-125, 0.625rem);
+    background-color: var(--ds-surface);
+  }
+
+  .create-foot > .btn {
+    flex: 1 1 auto;
+  }
+}
+
+.bv-remind > p {
+  margin: var(--ds-space-025) 0 0 1.75rem;
+}
+
+.bv-after {
+  align-self: center;
+}
+
+@media (width < 48rem) {
+  .bv-after {
+    flex-basis: 100%;
+  }
+}

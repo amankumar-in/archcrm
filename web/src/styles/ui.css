@@ -53,7 +53,7 @@
 }
 
 .btn-sm {
-  gap: var(--ds-space-050);
+  gap: var(--ds-space-075);
   min-block-size: var(--app-control-height-small);
   padding: 0 var(--ds-space-125, 0.625rem);
   border-radius: var(--ds-radius-small);
@@ -379,14 +379,15 @@
   color: var(--ds-text-information);
 }
 
-/* A count inside a blue button or tab. */
+/* A count inside a button or tab: a small blue circle. */
 .cnt {
-  margin-inline-start: var(--ds-space-075);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-inline-size: var(--ds-space-200);
-  padding: 0 var(--ds-space-075);
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-start: var(--ds-space-050);
+  padding: 0 var(--ds-space-050);
   border-radius: var(--ds-radius-full);
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
@@ -949,5 +950,77 @@ button.jstep {
 
   .g4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Confirmations: top-centre, one at a time ---------- */
+.toasts {
+  position: fixed;
+  inset-block-start: var(--ds-space-200);
+  inset-inline: 0;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding-inline: var(--ds-space-150);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+  box-sizing: border-box;
+  max-inline-size: min(34rem, 100%);
+  padding: var(--ds-space-100) var(--ds-space-100) var(--ds-space-100) var(--ds-space-175, 0.875rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+  pointer-events: auto;
+  animation: toast-in 160ms ease-out;
+}
+
+.toast-ic {
+  display: inline-flex;
+  flex: none;
+  color: var(--ds-icon-success);
+}
+
+.toast-error .toast-ic {
+  color: var(--ds-icon-danger);
+}
+
+.toast-warning .toast-ic {
+  color: var(--ds-icon-warning);
+}
+
+.toast-info .toast-ic {
+  color: var(--ds-icon-information);
+}
+
+.toast-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.toast-title {
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
   }
 }

@@ -39,7 +39,6 @@ import {
   Copy,
   Download,
   Ellipsis,
-  EllipsisVertical,
   Equal,
   ExternalLink,
   Eye,
@@ -111,7 +110,7 @@ export interface NewCoreIconProps {
 
 function make(Shape: LucideIcon, filled = false) {
   return function Icon({ label, color, size, testId }: NewCoreIconProps) {
-    const px = size === 'small' ? 14 : 18;
+    const px = size === 'small' ? 14 : 16;
     return <Shape className="icon" width={px} height={px} strokeWidth={1.8} color={color ?? 'currentColor'} fill={filled ? 'currentColor' : 'none'} role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} data-testid={testId} />;
   };
 }
@@ -194,7 +193,8 @@ export const SearchIcon = make(Search);
 export const SettingsIcon = make(Settings);
 export const ShareIcon = make(Share2);
 export const ShowMoreHorizontalIcon = make(Ellipsis);
-export const ShowMoreVerticalIcon = make(EllipsisVertical);
+// One "more" mark everywhere: three dots in a row.
+export const ShowMoreVerticalIcon = make(Ellipsis);
 export const SortAscendingIcon = make(ArrowUpNarrowWide);
 export const SortDescendingIcon = make(ArrowDownWideNarrow);
 export const StarStarredIcon = make(Star, true);

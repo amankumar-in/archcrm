@@ -6,7 +6,7 @@ import { LeadsBoard } from './LeadsBoard';
 import { LeadCreatePanel } from './LeadForm';
 import { BoardIcon } from '../../ui/icons';
 import { ListBulletedIcon } from '../../ui/icons';
-import { ShowMoreVerticalIcon } from '../../ui/icons';
+import { ShowMoreHorizontalIcon as ShowMoreVerticalIcon } from '../../ui/icons';
 import { Initials } from '../../components/Initials';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -99,7 +99,8 @@ function LeadsTable() {
   });
   const rows = leads.data?.leads ?? [];
   const opts = (list?: Array<{ key: string; label: string }>) => (list ?? []).map((o) => ({ value: o.label, label: o.label }));
-  const openStatuses = (options?.statuses ?? []).filter((x) => x.key !== 'converted' && x.key !== 'unqualified').map((x) => x.label);
+  // Open means the same here as on the server and the phone list: not converted, not unqualified, not parked ("Not now").
+  const openStatuses = (options?.statuses ?? []).filter((x) => !CLOSED.includes(x.key)).map((x) => x.label);
   const bulk = async (list: LeadSummary[], action: string, value: string | null) => {
     await api('/api/leads/bulk', { method: 'POST', json: { ids: list.map((x) => x.id), action, value } });
     await queryClient.invalidateQueries({ queryKey: ['leads'] });
@@ -165,7 +166,7 @@ function LeadsTable() {
             defaultView="open"
             views={[
               { key: 'open', label: t.viewOpen, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }] } },
-              { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
+              { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }, { col: 'owner', op: 'in', value: user?.name ?? '' }] } },
               { key: 'new', label: t.viewNew, state: { filters: [{ col: 'status', op: 'in', value: labelOf(options?.statuses, 'new') }] } },
               { key: 'overdue', label: t.viewOverdue, state: { filters: [{ col: 'followState', op: 'in', value: t.follow.overdue! }] } },
               { key: 'hot', label: t.viewHot, state: { filters: [{ col: 'priority', op: 'in', value: labelOf(options?.priorities, 'hot') }] } },

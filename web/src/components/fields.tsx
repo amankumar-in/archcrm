@@ -42,6 +42,7 @@ export function TextField({
   inputMode,
   autoComplete,
   onBlur,
+  autoFocus,
   ...common
 }: FieldProps & {
   value: string;
@@ -50,6 +51,7 @@ export function TextField({
   inputMode?: 'text' | 'tel' | 'email' | 'numeric' | 'decimal';
   autoComplete?: string;
   onBlur?: () => void;
+  autoFocus?: boolean;
 }) {
   // Dates use the ADS pickers (calendar and time list, Indian date order) instead of the browser's dd/mm/yyyy box.
   if (type === 'date') {
@@ -121,6 +123,7 @@ export function TextField({
         inputMode={inputMode}
         autoComplete={autoComplete}
         onBlur={onBlur}
+        autoFocus={autoFocus}
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
         isCompact
