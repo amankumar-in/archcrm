@@ -8,7 +8,7 @@ import { env } from '../env.js';
 import { safeEqual } from './secrets.js';
 
 /** Permissions Meta's lead ads guides list for reading leads through webhooks. */
-export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval', 'ads_management', 'business_management'];
+export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval', 'business_management'];
 
 export const metaEnabled = () => Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_VERIFY_TOKEN);
 
