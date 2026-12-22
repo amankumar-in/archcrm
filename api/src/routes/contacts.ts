@@ -100,6 +100,7 @@ export const CONTACT_LINKS = [
   ['referral_commission', 'contact_id'],
   ['campaign_recipient', 'contact_id'],
   ['client_portal', 'contact_id'],
+  ['consent_record', 'contact_id'],
   ['contact_activity', 'contact_id'],
   ['custom_record', 'contact_id'],
   ['customer_advance', 'contact_id'],

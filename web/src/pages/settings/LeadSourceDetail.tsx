@@ -1,3 +1,4 @@
+import { WordingFields } from '../../components/ConsentFields';
 import { mediaSrc } from '../../components/media/Gallery';
 import { FormQr, QuestionsEditor } from './FormBuilder';
 import { API_URL } from '../../config';
@@ -282,6 +283,8 @@ function ApiSetup({ source, apiKey }: { source: LeadSource; apiKey: string | nul
   );
 }
 
+const escapeHtml = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Promise<void> }) {
   const cfg = source.config;
   const [title, setTitle] = useState(cfg.title ?? 'Tell us about your project');
@@ -290,6 +293,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   const [submitLabel, setSubmitLabel] = useState(cfg.submitLabel ?? 'Send');
   const [thankYou, setThankYou] = useState(cfg.thankYou ?? 'Thank you. We will call you shortly.');
   const [consent, setConsent] = useState(cfg.consent ?? '');
+  const [offers, setOffers] = useState(cfg.offers ?? '');
   const [redirectUrl, setRedirectUrl] = useState(cfg.redirectUrl ?? '');
   const [questions, setQuestions] = useState(cfg.questions ?? []);
   const [stepTitles, setStepTitles] = useState<string[]>(cfg.stepTitles ?? []);
@@ -308,7 +312,11 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   <input name="city" placeholder="City">
   <textarea name="message" placeholder="Tell us about your project"></textarea>
   <input name="company_website" tabindex="-1" autocomplete="off" hidden>
-  <input type="hidden" name="landing_page">
+  <input type="hidden" name="landing_page">${consent ? `
+  <p>${escapeHtml(consent)}</p>
+  <input type="hidden" name="consent_text" value="${escapeHtml(consent)}">` : ''}${offers ? `
+  <label><input type="checkbox" name="offers_consent" value="yes"> ${escapeHtml(offers)}</label>
+  <input type="hidden" name="offers_text" value="${escapeHtml(offers)}">` : ''}
   <button type="submit">Send</button>
 </form>
 <script>(function(){var f=document.currentScript.previousElementSibling;var p=new URLSearchParams(location.search);['utm_source','utm_medium','utm_campaign','utm_term','utm_content','gclid','fbclid'].forEach(function(k){if(p.get(k)){var i=document.createElement('input');i.type='hidden';i.name=k;i.value=p.get(k);f.appendChild(i);}});f.landing_page.value=location.href;})();</script>`;
@@ -333,7 +341,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
           try {
             await api(`/api/lead-sources/${source.id}`, {
               method: 'PATCH',
-              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles, page: { ...landing, headline: landing.headline || null, subheadline: landing.subheadline || null, points: landing.points.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5) } } },
+              json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, offers: offers || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles, page: { ...landing, headline: landing.headline || null, subheadline: landing.subheadline || null, points: landing.points.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5) } } },
             });
             await refresh();
             setSaved(true);
@@ -369,7 +377,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
         />
         <TextField id="form-submit" label={c.formSubmit} value={submitLabel} onChange={setSubmitLabel} required />
         <TextAreaField id="form-thanks" label={c.formThanks} value={thankYou} onChange={setThankYou} rows={2} />
-        <TextAreaField id="form-consent" label={c.formConsent} value={consent} onChange={setConsent} rows={2} />
+        <WordingFields id="form" notice={consent} offers={offers} onNotice={setConsent} onOffers={setOffers} hint={labels.consent.fromFirm} />
         <TextField id="form-redirect" label={c.formRedirect} value={redirectUrl} onChange={setRedirectUrl} type="url" inputMode="text" hint={c.formRedirectHint} />
         <LandingSetup value={landing} onChange={setLanding} />
         <div className="form-actions">

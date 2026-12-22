@@ -35,6 +35,10 @@ export const siteVisit = pgTable(
     durationMinutes: integer('duration_minutes').notNull().default(60),
     address: text('address'),
     mapsUrl: text('maps_url'),
+    /** Where it is on the map: a pin someone set, or read from the visit's Google Maps link ("none": the link has no position). */
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    geoFrom: text('geo_from').$type<'pin' | 'link' | 'none'>(),
     assignedTo: text('assigned_to').references(() => user.id, { onDelete: 'set null' }),
     status: text('status').$type<'scheduled' | 'checked_in' | 'completed' | 'cancelled' | 'no_show'>().notNull().default('scheduled'),
     checkInAt: timestamp('check_in_at', { withTimezone: true }),

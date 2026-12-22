@@ -1,4 +1,3 @@
-import { isGoogleMapsUrl } from '../lib/maps.js';
 import { among, peopleFor, sees } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { resolveLinks } from '../lib/spine.js';
@@ -12,6 +11,7 @@ import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
+import { isGoogleMapsUrl, metres, placeVisit } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -270,6 +270,7 @@ export async function visitRoutes(app: FastifyInstance) {
       if (warrantyClaimId) await tx.update(warrantyClaim).set({ visitId: row!.id, status: 'scheduled' }).where(eq(warrantyClaim.id, warrantyClaimId));
       return row!;
     });
+    if (created.mapsUrl) void placeVisit(created.id, created.mapsUrl);
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
     await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: `${istDateTime.format(created.scheduledAt)} · ${purposeLabel(created.purpose)}` });
     return reply.code(201).send({ visit: created });
@@ -321,11 +322,14 @@ export async function visitRoutes(app: FastifyInstance) {
     if (merged.clashes.length) throw clash(merged.clashes);
     const { scheduledAt, ...rest } = merged.set as typeof body;
     if (!Object.values(merged.set).some((x) => x !== undefined)) return { visit: customNext ? { ...current, custom: customNext } : current };
+    // A new link says where the site is, so the old position goes.
+    const newLink = rest.mapsUrl !== undefined && rest.mapsUrl !== current.mapsUrl;
     const [updated] = await db
       .update(siteVisit)
-      .set({ ...rest, ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}) })
+      .set({ ...rest, ...(newLink ? { lat: null, lng: null, geoFrom: null } : {}), ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}) })
       .where(eq(siteVisit.id, current.id))
       .returning();
+    if (newLink && rest.mapsUrl) void placeVisit(current.id, rest.mapsUrl);
     if (scheduledAt && new Date(scheduledAt).getTime() !== current.scheduledAt.getTime()) {
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} moved to ${istDateTime.format(new Date(scheduledAt))}`);
     }
@@ -648,11 +652,3 @@ const statusNow = (v: VisitRow) =>
 
 /** What can sit on a room's walls: openings, structure and service points. */
 export const featureKinds = ['door', 'window', 'opening', 'niche', 'beam', 'column', 'electrical', 'switchboard', 'plumbing', 'ac', 'gas'] as const;
-
-/** Distance between two points on the earth, in metres (haversine). */
-export function metres(lat1: number, lng1: number, lat2: number, lng2: number) {
-  const r = 6371000;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
-  return 2 * r * Math.asin(Math.sqrt(a));
-}

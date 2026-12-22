@@ -4,9 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
+import { ConsentFields } from '../../components/ConsentFields';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { ApiError } from '../../lib/api';
+import { consentAnswers } from '../../lib/consent';
 import { labels } from '../../labels';
 
 const c = labels.capture;
@@ -57,7 +59,7 @@ function LandingShell({ landing, firmName, children }: { landing: LandingPage; f
 
 interface PublicForm {
   page?: LandingPage | null;
-  form: { firmName: string; title: string; intro: string | null; fields: string[]; submitLabel: string; thankYou: string; consent: string | null; questions?: Question[]; stepTitles?: string[] };
+  form: { firmName: string; title: string; intro: string | null; fields: string[]; submitLabel: string; thankYou: string; consent: string | null; offers: string | null; questions?: Question[]; stepTitles?: string[] };
   options: Record<'service' | 'propertyType' | 'configuration' | 'budget', string[]>;
 }
 
@@ -110,6 +112,7 @@ export function HostedForm() {
   const [done, setDone] = useState<string | null>(null);
   const [honeypot, setHoneypot] = useState('');
   const [step, setStep] = useState(1);
+  const [offers, setOffers] = useState(false);
 
   const landing = !embedded && query.data?.page ? query.data.page : null;
   const page = (body: React.ReactNode) =>
@@ -165,7 +168,7 @@ export function HostedForm() {
         setSending(true);
         setError(null);
         try {
-          const payload: Record<string, string> = { ...tracking, company_website: honeypot };
+          const payload: Record<string, string> = { ...tracking, company_website: honeypot, ...consentAnswers(form, offers) };
           for (const [key, value] of Object.entries(values)) if (value.trim()) payload[fieldNames[key] ?? key] = value.trim();
           const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
           const body = await res.json().catch(() => null);
@@ -205,7 +208,7 @@ export function HostedForm() {
         <label htmlFor="hf-website">Website</label>
         <input id="hf-website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.currentTarget.value)} />
       </div>
-      {form.consent && step === steps && <p className="muted">{form.consent}</p>}
+      {step === steps && <ConsentFields wording={form} offers={offers} onOffers={setOffers} />}
       <div className="quick-actions">
         {step > 1 && <Button onClick={() => setStep(step - 1)}>{c.back}</Button>}
         <Button type="submit" appearance="primary" isLoading={sending} shouldFitContainer={steps === 1}>

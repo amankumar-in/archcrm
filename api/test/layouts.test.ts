@@ -34,6 +34,10 @@ describe('page layouts', () => {
     expect((await mine(designer)).layouts.find((l: { object: string }) => l.object === 'lead').roleKey).toBe('*');
     expect((await call(app, owner, 'PUT', '/api/layouts/lead/*', { sections: [sections[0]], hidden: [] })).statusCode).toBe(400);
 
+    // A card made from a field group carries the group's name, which can be 60 letters long.
+    const long = { id: `group:${'x'.repeat(60)}`, title: null, fields: ['budget'] };
+    expect((await call(app, owner, 'PUT', '/api/layouts/lead/*', { sections: [long, { id: 'about', title: null, fields: [] }], hidden: [] })).statusCode).toBe(200);
+
     // One pipeline beside all of them; only deals have pipelines, and only this firm's.
     const line = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].id as string;
     await call(app, owner, 'PUT', '/api/layouts/deal/*', { hidden: ['money'] });

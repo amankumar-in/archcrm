@@ -63,7 +63,6 @@ if (live) {
   check('fields can be dragged', await seen(p.getByRole('button', { name: 'Drag Budget' })));
   await fits('page layouts');
   await shot('editor');
-  await go('/app/deals');
   await go('/app/quotations');
   await p.getByRole('button', { name: 'Add view' }).first().click();
   check('a view can be shared', await seen(p.getByText('Teams and people I choose')));

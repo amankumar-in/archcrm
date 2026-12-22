@@ -24,7 +24,7 @@ import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
 import { Reminders } from './Reminders';
-import { navSections, settingsItem, type NavItem } from './nav';
+import { navSections, settingsItem, type NavItem, seesItem } from './nav';
 import { useInboxUnread } from '../lib/inbox';
 import { OrgMenu } from './OrgMenu';
 import ComponentIcon from '@atlaskit/icon/core/component';
@@ -94,7 +94,7 @@ export function AppShell() {
     ...navSections,
     ...(ownObjects.length ? [{ title: labels.customObjects.navGroup, items: ownObjects.map((o): NavItem => ({ key: `x-${o.key}`, label: o.labelPlural, path: `/app/x/${o.key}`, icon: ComponentIcon, tone: 'gray' })) }] : []),
   ]
-    .map((section) => ({ ...section, items: section.items.filter((i) => !i.planned && (!i.permission || can(i.permission))) }))
+    .map((section) => ({ ...section, items: section.items.filter((i) => !i.planned && seesItem(i, can)) }))
     .filter((section) => section.items.length > 0);
 
   return (

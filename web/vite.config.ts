@@ -62,7 +62,8 @@ export default defineConfig(({ mode }) => {
         // Pages always come from the network first, so a new release (app or public site) shows on the next load
         // with no cache clearing. The cached copy is only used offline or when the network takes over 3 seconds.
         navigateFallback: null,
-        globIgnores: ['site/**', '**/*.html'],
+        // The map library is big and only opens on the map, so phones fetch it then.
+        globIgnores: ['site/**', '**/*.html', '**/maplibre*'],
         runtimeCaching: [
           {
             urlPattern: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/api/'),

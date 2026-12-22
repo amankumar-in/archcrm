@@ -5,10 +5,11 @@ import { notify } from './notify.js';
 // firm's rules, save the lead with its source, campaign, ad and UTM details, and log the delivery.
 import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, type LeadAd } from '../db/schema/index.js';
+import { captureEvent, lead, leadActivity, leadAssignmentRule, leadSource, membership, user, type LeadAd, type ConsentWay } from '../db/schema/index.js';
 import { kindOf } from '../modules/capture-kinds.js';
 import { budgetBands, configurations, labelOf, leadOptions, leadSources, propertyTypes, serviceTypes } from '../modules/lead-options.js';
 import { labelled } from './ads.js';
+import { addFormConsent, type FormConsent } from './consent.js';
 import { now } from './clock.js';
 import { normalizePhone } from './phone.js';
 
@@ -86,7 +87,7 @@ alias('adSet', 'ad_set', 'adset', 'adset_name', 'ad_group', 'adgroup_name');
 alias('adName', 'ad_name', 'ad', 'creative');
 alias('formName', 'form_name', 'form');
 
-const ignoredKeys = new Set(['website', 'honeypot', 'token', 'key', 'api_key', 'apikey', 'consent', 'submit', 'g_recaptcha_response'].map(squash));
+const ignoredKeys = new Set(['website', 'honeypot', 'token', 'key', 'api_key', 'apikey', 'consent', 'consent_text', 'offers_consent', 'offers_text', 'submit', 'g_recaptcha_response'].map(squash));
 
 const prettify = (key: string) => {
   const words = key.replace(/[_\-.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
@@ -308,7 +309,7 @@ export async function recordFailure(source: LeadSourceRow, message: string, payl
 export async function ingestLead(
   source: LeadSourceRow,
   input: CapturedLead,
-  opts: { externalId?: string | null; payload?: unknown; isTest?: boolean } = {},
+  opts: { externalId?: string | null; payload?: unknown; isTest?: boolean; consent?: FormConsent & { way: ConsentWay } } = {},
 ): Promise<IngestResult> {
   const kind = kindOf(source.kind);
   const phone = firstPhone(input.phone) ?? firstPhone(input.altPhone);
@@ -342,6 +343,10 @@ export async function ingestLead(
         leadId: result.leadId ?? null,
         message: result.message ?? null,
       });
+      if (opts.consent && result.leadId && !opts.isTest) {
+        await addFormConsent(tx, { workspaceId: source.workspaceId, leadId: result.leadId, phone, email, way: opts.consent.way, place: source.name, pageUrl: input.landingPage }, opts.consent);
+        if (opts.consent.offers) await tx.insert(leadActivity).values({ workspaceId: source.workspaceId, leadId: result.leadId, type: 'note', body: `Agreed to offers on “${source.name}”.` });
+      }
       await tx
         .update(leadSource)
         .set({

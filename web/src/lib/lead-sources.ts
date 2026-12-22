@@ -30,6 +30,7 @@ export interface FormSettings {
   submitLabel?: string;
   thankYou?: string;
   consent?: string | null;
+  offers?: string | null;
   redirectUrl?: string | null;
   /** Form builder questions: the firm's lead fields or free questions, by step, optionally conditional. */
   questions?: FormQuestion[];

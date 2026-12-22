@@ -51,7 +51,7 @@ export function DayRoute() {
   const endOf = (v: VisitSummary) => new Date(v.scheduledAt).getTime() + v.durationMinutes * 60_000;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.visits.title, to: '/app/site-visits' }]} title={t.title} />
+      <PageHeader crumbs={[{ label: labels.visits.title, to: '/app/site-visits' }]} title={t.title} actions={<LinkButton href={`/app/map?kinds=visit&visits=today&person=${encodeURIComponent(person)}`}>{labels.map.title}</LinkButton>} />
       <div className="toolbar">
         {seeAll && (
           <div className="toolbar-select">

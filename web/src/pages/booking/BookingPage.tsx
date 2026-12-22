@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
+import { ConsentFields } from '../../components/ConsentFields';
 import { TextAreaField, TextField } from '../../components/fields';
+import { consentAnswers } from '../../lib/consent';
 import { API_URL } from '../../config';
 import { ApiError } from '../../lib/api';
 import { labels } from '../../labels';
@@ -12,7 +14,7 @@ import { labels } from '../../labels';
 const t = labels.booking;
 
 interface Data {
-  page: { name: string; kind: 'meeting' | 'site_visit'; durationMinutes: number; location: string | null; intro: string | null; host: string; firm: string };
+  page: { name: string; kind: 'meeting' | 'site_visit'; durationMinutes: number; location: string | null; intro: string | null; host: string; firm: string; consent: string | null; offers: string | null };
   days: Array<{ date: string; slots: string[] }>;
 }
 
@@ -37,6 +39,7 @@ export function BookingPage() {
   const [day, setDay] = useState<string | null>(null);
   const [slot, setSlot] = useState<string | null>(null);
   const [v, setV] = useState({ name: '', phone: '', email: '', address: '', note: '' });
+  const [offers, setOffers] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -84,7 +87,7 @@ export function BookingPage() {
             setBusy(true);
             setError(null);
             try {
-              const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: slot, ...v, email: v.email || null, address: v.address || null, note: v.note || null }) });
+              const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: slot, ...v, email: v.email || null, address: v.address || null, note: v.note || null, ...consentAnswers(page, offers) }) });
               const body = await res.json().catch(() => null);
               if (res.status === 409) {
                 setSlot(null);
@@ -109,6 +112,7 @@ export function BookingPage() {
           <TextField id="bk-email" label={t.email} type="email" inputMode="email" value={v.email} onChange={(email) => setV({ ...v, email })} autoComplete="email" />
           {page.kind === 'site_visit' && <TextAreaField id="bk-address" label={t.address} value={v.address} onChange={(address) => setV({ ...v, address })} rows={2} required />}
           <TextAreaField id="bk-note" label={t.note} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
+          <ConsentFields wording={page} offers={offers} onOffers={setOffers} />
           <div className="form-actions">
             <Button appearance="subtle" onClick={() => setSlot(null)}>
               {t.back}

@@ -62,3 +62,6 @@ Every file passed an independent review and re-check (reports in `reviews/`). It
 | Documents and media | [documents-media.md](documents-media.md) | Google Drive, Houzz Pro, Procore Drawings | 225 | 117 |
 | Dashboard and reports | [dashboard-reports.md](dashboard-reports.md) | HubSpot, Salesforce, Zoho Books | 208 | 86 |
 | Global shell | [global-shell.md](global-shell.md) | Jira Cloud, HubSpot | 176 | 73 |
+| Map | [map-view.md](map-view.md) | Zoho CRM, HubSpot, CompanyCam, Procore | 16 | - |
+| Consent records | [consent-records.md](consent-records.md) | Zoho CRM, HubSpot | 16 | - |
+| WhatsApp notifications to the team | [team-whatsapp.md](team-whatsapp.md) | WhatsApp Business Platform, HelloLeads | 10 | - |

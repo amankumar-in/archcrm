@@ -28,6 +28,7 @@ export const hi: Translation = {
     pipeline: 'डील्स',
     contacts: 'संपर्क',
     siteVisits: 'साइट विज़िट',
+    map: 'नक्शा',
     projects: 'प्रोजेक्ट्स',
     tasks: 'मेरा काम',
     calendar: 'कैलेंडर',

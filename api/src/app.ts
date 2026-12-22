@@ -39,6 +39,8 @@ import { contactRelationRoutes } from './routes/contact-relations.js';
 import { setupRoutes } from './routes/setup.js';
 import { auditHooks, auditRoutes } from './routes/audit.js';
 import { privacyRoutes } from './routes/privacy.js';
+import { consentRoutes } from './routes/consents.js';
+import { mapRoutes } from './routes/map.js';
 import { automationHooks, automationRoutes } from './routes/automations.js';
 import { quoteLibraryRoutes, quotationRoutes } from './routes/quotations.js';
 import { quoteCatalogueRoutes } from './routes/quote-catalogue.js';
@@ -191,6 +193,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   sentChangeHooks(app);
   await app.register(auditRoutes);
   await app.register(privacyRoutes);
+  await app.register(consentRoutes);
+  await app.register(mapRoutes);
   await app.register(automationRoutes);
   await app.register(leadRoutes);
   await app.register(dashboardRoutes);

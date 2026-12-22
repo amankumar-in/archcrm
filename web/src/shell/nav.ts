@@ -8,6 +8,7 @@ import FileIcon from '@atlaskit/icon/core/file';
 import FolderClosedIcon from '@atlaskit/icon/core/folder-closed';
 import HomeIcon from '@atlaskit/icon/core/home';
 import LocationIcon from '@atlaskit/icon/core/location';
+import MapIcon from '@atlaskit/icon/core/globe';
 import MegaphoneIcon from '@atlaskit/icon/core/megaphone';
 import OfficeBuildingIcon from '@atlaskit/icon/core/office-building';
 import PageIcon from '@atlaskit/icon/core/page';
@@ -27,6 +28,8 @@ export interface NavItem {
   icon: ComponentType<NewCoreIconProps>;
   /** Permission needed to see the item. Undefined means everyone. */
   permission?: string;
+  /** Or any one of these. */
+  anyOf?: string[];
   /** One-line summary shown on the module's page until it is built. */
   summary?: string;
   /** Colour of the module's icon tile in page headers (Salesforce-style object icons). */
@@ -60,6 +63,8 @@ const item = {
     summary: 'Meetings, site visits, installations and deliveries in one calendar.' },
   siteVisits: { tone: 'teal', key: 'site-visits', label: n.siteVisits, path: '/app/site-visits', icon: LocationIcon, permission: 'site_visits.view',
     summary: 'Scheduled visits, check-ins, measurements, photos and videos.' },
+  map: { tone: 'blue', key: 'map', label: n.map, path: '/app/map', icon: MapIcon, anyOf: ['leads.view', 'site_visits.view', 'projects.view'],
+    summary: 'Leads, site visits and projects on one map.' },
   quotations: { tone: 'lime', key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
     summary: 'Room-wise BOQ and quotations with GST, versions and online acceptance.' },
   purchase: { tone: 'orange', key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
@@ -79,9 +84,12 @@ const item = {
 export const navSections: NavSection[] = [
   { items: [item.dashboard, item.inbox, item.tasks, item.calendar] },
   { title: labels.navGroups.sales, items: [item.leads, item.pipeline, item.quotations, item.contacts, item.campaigns] },
-  { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.purchase, item.documents] },
+  { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.map, item.purchase, item.documents] },
   { title: labels.navGroups.money, items: [item.invoices, item.reports] },
 ];
+
+/** Whether a person with these permissions sees the item. */
+export const seesItem = (i: Pick<NavItem, 'permission' | 'anyOf'>, can: (p: string) => boolean) => (!i.permission || can(i.permission)) && (!i.anyOf || i.anyOf.some(can));
 
 export const settingsItem: NavItem = { key: 'settings', label: n.settings, path: '/app/settings', icon: SettingsIcon };
 

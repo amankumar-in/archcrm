@@ -133,7 +133,7 @@ describe('Log in as, for support', () => {
     const s = await as(ownerId);
     const [before] = await db.select().from(user).where(eq(user.id, ownerId));
     const { id: membershipId } = (await db.select().from(membership).where(eq(membership.userId, memberId))).find((m) => m.workspaceId === ws)!;
-    const tries: Array<['GET' | 'POST' | 'PATCH' | 'DELETE', string, object?]> = [
+    const tries: Array<['GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', string, object?]> = [
       ['POST', '/api/auth/change-password', { currentPassword: 'password123', newPassword: 'another-password' }],
       ['POST', '/api/auth/change-email', { newEmail: 'x@example.com' }],
       ['POST', '/api/auth/update-user', { name: 'Someone' }],
@@ -148,6 +148,7 @@ describe('Log in as, for support', () => {
       ['POST', '/api/calendar/feed'],
       ['POST', '/api/calendar/google/connect'],
       ['POST', '/api/push/subscribe', {}],
+      ['PUT', '/api/notifications/settings', { whatsapp: true, alertPhone: '9876543210' }],
       ['POST', '/api/workspaces', { name: 'New firm', firmType: 'architecture' }],
       ['POST', '/api/invitations/by-token/abc/accept'],
     ];

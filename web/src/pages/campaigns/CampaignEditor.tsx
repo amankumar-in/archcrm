@@ -191,6 +191,8 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
               </Button>
             )}
             <SelectField id="cmp-recent" label={t.skipRecent} options={Object.entries(t.skipOptions).map(([key, label]) => ({ key, label }))} value={String(audience.skipRecentDays ?? 0)} onChange={(v) => set({ skipRecentDays: Number(v) || null })} />
+            <Checkbox isChecked={Boolean(audience.agreedOnly)} onChange={(e) => set({ agreedOnly: e.currentTarget.checked })} label={t.agreedOnly} />
+            <span className="muted">{t.agreedOnlyHint}</span>
           </Panel>
 
           <Panel title={t.step.message}>

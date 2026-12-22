@@ -20,6 +20,7 @@ import { choiceIn, setMarketingChoice } from './marketing-choice.js';
 import { metaFetch } from './meta.js';
 import { normalizePhone } from './phone.js';
 import { decrypt, encrypt } from './secrets.js';
+import { teamMemberBy, teamReply } from './team-whatsapp.js';
 
 export const waSignupEnabled = () => Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_WA_CONFIG_ID);
 
@@ -43,6 +44,10 @@ async function call<T>(url: string, token: string | null, init: RequestInit = {}
   }
   return body;
 }
+
+/** Calls to a firm's own WhatsApp account, with its own token. */
+export const graphGet = <T>(acc: typeof whatsappAccount.$inferSelect, path: string) => call<T>(graph(path), decrypt(acc.tokenEnc));
+export const graphPost = <T>(acc: typeof whatsappAccount.$inferSelect, path: string, body: object) => call<T>(graph(path), decrypt(acc.tokenEnc), { method: 'POST', body: JSON.stringify(body) });
 
 export async function waAccount(workspaceId: string) {
   const [row] = await db.select().from(whatsappAccount).where(eq(whatsappAccount.workspaceId, workspaceId));
@@ -167,7 +172,7 @@ export async function sendWhatsAppTemplate(workspaceId: string, phone: string, t
 }
 
 /** Sends one approved template and returns WhatsApp's message id. ref comes back with every delivery report. */
-export async function sendTemplateMessage(acc: typeof whatsappAccount.$inferSelect, phone: string, tpl: { name: string; language: string; params: string[]; imageId?: string | null; ref?: string }): Promise<string | null> {
+export async function sendTemplateMessage(acc: typeof whatsappAccount.$inferSelect, phone: string, tpl: { name: string; language: string; params: string[]; imageId?: string | null; ref?: string; buttonLink?: string }): Promise<string | null> {
   const res = await call<{ messages?: Array<{ id?: string }> }>(graph(`${acc.phoneNumberId}/messages`), decrypt(acc.tokenEnc), {
     method: 'POST',
     body: JSON.stringify({
@@ -181,6 +186,8 @@ export async function sendTemplateMessage(acc: typeof whatsappAccount.$inferSele
         components: [
           ...(tpl.imageId ? [{ type: 'header', parameters: [{ type: 'image', image: { id: tpl.imageId } }] }] : []),
           ...(tpl.params.length ? [{ type: 'body', parameters: tpl.params.map((text) => ({ type: 'text', text })) }] : []),
+          // The end of the address behind the template's link button.
+          ...(tpl.buttonLink ? [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: tpl.buttonLink }] }] : []),
         ],
       },
     }),
@@ -237,6 +244,12 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
     const r = m.referral;
     const ad = r ? await keepAd(acc.workspaceId, r.source_id ?? null, async () => ({ headline: r.headline, body: r.body, url: r.source_url, imageUrl: r.image_url ?? r.thumbnail_url })).catch(() => null) : null;
     let target = await findRecord(acc.workspaceId, phone);
+    // Someone in the firm answering a notification is not an enquiry.
+    const member = await teamMemberBy(acc.workspaceId, phone);
+    if (member) {
+      await teamReply(acc.workspaceId, member.id, phone, choiceIn(m.text?.body ?? m.button?.text ?? ''), Boolean(target)).catch((err) => log?.warn({ err }, 'Team reply not answered'));
+      if (!target) continue;
+    }
     const isNew = !target;
     if (!target) target = { kind: 'lead', id: await newWhatsAppLead(acc.workspaceId, phone, names.get(m.from ?? '') || null, text, ad, r) };
     else if (ad && target.kind === 'lead') await db.update(lead).set({ ad }).where(and(eq(lead.id, target.id), sql`${lead.ad} is null`));

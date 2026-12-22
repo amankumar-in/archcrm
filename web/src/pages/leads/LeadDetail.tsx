@@ -34,6 +34,7 @@ import {
   type LeadActivity,
   timeAgo,
 } from '../../lib/leads';
+import { MapPlace } from '../../components/MapPlace';
 import { MapsLink } from '../../components/MapsLink';
 import { dealNumber, usePipelines } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
@@ -52,7 +53,7 @@ import EmailIcon from '@atlaskit/icon/core/email';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import { ActivityTimeline, Associated, ContactCard, LeadDocuments, LeadKpis, LogActivity, RecordCard, SitePhotos, leadScore, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
-import { MarketingChoiceCard } from '../campaigns/CampaignParts';
+import { ConsentCard, StoppedNotice } from '../../components/Consent';
 import TaskIcon from '@atlaskit/icon/core/task';
 import CopyIcon from '@atlaskit/icon/core/copy';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -426,6 +427,7 @@ export function LeadDetail() {
         main={
           <>
             <ErrorNotice error={statusError} />
+            <StoppedNotice kind="lead" id={lead.id} />
             {lead.status === 'new' && lead.responseLateAt && workspace?.leadResponseMinutes != null && (
               <SectionMessage appearance="warning">
                 <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
@@ -477,6 +479,7 @@ export function LeadDetail() {
                     <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
                     <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
                     <Detail label={l.locality}>{place && <>{place} <MapsLink address={place} /></>}</Detail>
+                    <Detail label={labels.map.title}><MapPlace kind="lead" id={lead.id} address={place} /></Detail>
                   </dl>
                 </RecordCard>
                 <SitePhotos photos={photos} total={photoCount} />
@@ -524,7 +527,7 @@ export function LeadDetail() {
               </HsCard>
             )}
             <LeadSequenceCard leadId={lead.id} canEdit={canEdit} />
-            <MarketingChoiceCard kind="lead" id={lead.id} canEdit={canEdit} />
+            <ConsentCard kind="lead" id={lead.id} canEdit={canEdit} />
             <HsCard title={labels.hsLead.visits} count={visits.length} empty={labels.leadRecord.noVisits} action={can('site_visits.create') ? <HsAdd label={labels.hsLead.add} onClick={() => navigate(`/app/site-visits/new?leadId=${lead.id}`)} /> : undefined}>
               <ul className="hs-assoc-list">
                 {visits.slice(0, 5).map((v) => (

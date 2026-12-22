@@ -16,7 +16,7 @@ const params = z.object({ object: z.enum(layoutObjects), roleKey: z.string().min
 const pipelineParam = z.object({ pipelineId: z.uuid().nullish() });
 const layoutBody = pipelineParam.extend({
   hidden: z.array(fieldKey).max(300),
-  sections: z.array(z.object({ id: z.string().min(1).max(60), title: z.string().trim().max(60).nullable(), fields: z.array(fieldKey).max(300) })).max(30).nullish(),
+  sections: z.array(z.object({ id: z.string().min(1).max(120), title: z.string().trim().max(60).nullable(), fields: z.array(fieldKey).max(300) })).max(30).nullish(),
 });
 
 type Row = typeof recordLayout.$inferSelect;

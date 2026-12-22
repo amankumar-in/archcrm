@@ -49,6 +49,10 @@ export const workspace = pgTable('workspace', {
   /** Feature switches set by ArchCRM for this firm; a missing key means the plan's default. */
   features: jsonb('features').$type<Record<string, boolean>>().notNull().default({}),
   /** Reminders to clients before site visits and meetings (Calendly's workflows), by WhatsApp template or SMS. */
+  /** Words shown on booking pages, and on forms without their own: the privacy note, and the tick box for offers. */
+  consentWording: jsonb('consent_wording').$type<{ notice?: string | null; offers?: string | null }>().notNull().default({}),
+  /** WhatsApp notifications to the firm's own people: on or off, and the last problem in sending one. */
+  teamWhatsapp: jsonb('team_whatsapp').$type<{ on: boolean; problem?: string | null; problemAt?: string | null }>().notNull().default({ on: false }),
   clientReminders: jsonb('client_reminders').$type<{ on: boolean; channel: 'whatsapp' | 'sms'; hours: number[]; template?: { name: string; language: string } | null } | null>(),
   // Details printed on quotations and invoices.
   legalName: text('legal_name'),
@@ -189,6 +193,8 @@ export const membership = pgTable(
     /** The branch they work from; their new records start there. */
     branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Which notifications this person wants, by category (false turns one off). Missing means on. */
+    /** The number this person gets WhatsApp notifications on. Only they set it. */
+    alertPhone: text('alert_phone'),
     notifyPrefs: jsonb('notify_prefs').$type<Record<string, boolean>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

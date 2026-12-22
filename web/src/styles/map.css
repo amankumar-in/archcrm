@@ -1,0 +1,281 @@
+/* The map of leads, site visits and projects, and the map for setting a place. */
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-150);
+}
+
+.map-stage {
+  position: relative;
+  block-size: 58svh;
+  min-block-size: 20rem;
+}
+
+.map-canvas {
+  position: relative;
+  block-size: 100%;
+  overflow: hidden;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+/* Sized, not positioned: the library sets its own position on this box. */
+.map-canvas-box {
+  block-size: 100%;
+}
+
+.map-pick {
+  block-size: 34svh;
+  min-block-size: 14rem;
+}
+
+.map-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--ds-space-300);
+  text-align: center;
+}
+
+.map-pointer {
+  cursor: pointer;
+}
+
+.map-crosshair {
+  cursor: crosshair;
+}
+
+/* The library's own buttons and credit, in the app's colours. */
+.map-canvas .maplibregl-ctrl-group {
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-overlay);
+}
+
+.map-canvas .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: var(--ds-surface-overlay);
+  color: var(--ds-text-subtle);
+}
+
+.map-canvas .maplibregl-ctrl-attrib a {
+  color: var(--ds-link);
+}
+
+[data-color-mode='dark'] .map-canvas .maplibregl-ctrl-icon,
+[data-color-mode='dark'] .map-canvas .maplibregl-ctrl-attrib-button {
+  filter: invert(1);
+}
+
+.map-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+.map-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: var(--ds-space-400);
+  padding-inline: var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.map-kind[aria-pressed='true'] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.map-kind[aria-pressed='false'] .map-letter {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+}
+
+.map-letter,
+.map-ring {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--ds-space-250);
+  block-size: var(--ds-space-250);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-accent-blue-bolder);
+  color: var(--ds-text-inverse);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+[data-kind='lead'] {
+  background-color: var(--ds-background-accent-teal-bolder);
+}
+
+[data-kind='visit'] {
+  background-color: var(--ds-background-accent-orange-bolder);
+}
+
+.map-ring {
+  inline-size: var(--ds-space-400);
+  block-size: var(--ds-space-400);
+  border: var(--ds-border-width-selected) solid var(--ds-surface);
+  outline: 3px solid var(--ds-border-selected);
+}
+
+.map-me {
+  inline-size: var(--ds-space-200);
+  block-size: var(--ds-space-200);
+  border: 3px solid var(--ds-surface);
+  border-radius: var(--ds-radius-full);
+  outline: var(--ds-border-width-selected) solid var(--ds-border-brand);
+  background-color: var(--ds-background-brand-bold);
+}
+
+.map-radius {
+  inline-size: 9.5rem;
+}
+
+.map-card {
+  /* Above the map's own buttons and credit. */
+  position: absolute;
+  z-index: 3;
+  inset-inline: var(--ds-space-100);
+  inset-block-end: var(--ds-space-100);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  max-block-size: 75%;
+  overflow-y: auto;
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.map-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding-inline-end: var(--ds-space-400);
+}
+
+.map-card-close {
+  position: absolute;
+  inset-block-start: var(--ds-space-100);
+  inset-inline-end: var(--ds-space-100);
+}
+
+.map-list {
+  min-inline-size: 0;
+}
+
+.map-list-head {
+  margin-block-end: var(--ds-space-100);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.map-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+}
+
+button.map-row {
+  cursor: pointer;
+}
+
+button.map-row:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+button.map-row[aria-pressed='true'] {
+  background-color: var(--ds-background-selected);
+}
+
+.map-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.map-row-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-row-name {
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.map-missing {
+  margin-block-start: var(--ds-space-200);
+}
+
+.map-missing > summary {
+  min-block-size: 44px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.map-place {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.map-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.map-link > :first-child {
+  flex: 1 1 16rem;
+}
+
+@media (width >= 64rem) {
+  .map-layout {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    block-size: calc(100dvh - 15rem);
+    min-block-size: 28rem;
+  }
+
+  .map-stage {
+    block-size: 100%;
+  }
+
+  .map-list {
+    overflow-y: auto;
+  }
+
+  .map-card {
+    inset-inline-end: auto;
+    inline-size: 24rem;
+    max-inline-size: calc(100% - 2 * var(--ds-space-100));
+  }
+}
