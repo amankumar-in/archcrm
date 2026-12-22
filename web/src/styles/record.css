@@ -560,3 +560,28 @@ details.linked-line > summary {
 .rec-acts > .btn-icon.btn-subtle:last-child {
   order: 9;
 }
+
+@media (width < 48rem) {
+  /* Name on its own line, its tags under it. */
+  .rec-id:has(> .hs-tags) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .rec-id:has(> .hs-tags) > .hs-tags {
+    grid-row: auto;
+    grid-column: 2;
+  }
+
+  .rec-id:has(> .hs-tags) > .hs-sub,
+  .rec-id:has(> .hs-tags) > .hs-line {
+    grid-column: 2;
+  }
+
+  .rec-acts > .btn-icon.btn-subtle:last-child {
+    order: 7;
+  }
+}
+
+.rec .hs-tags {
+  justify-content: flex-start;
+}

@@ -308,9 +308,9 @@ export function VisitDetail() {
                   <span className="item-detail">{deal ? v.nextQuote : lead ? v.nextDeal : v.nextQuote}</span>
                 </span>
                 <span className="item-acts">
-                  {lead && !deal && can('deals.create') && <Button appearance="primary" onClick={() => setConverting(true)}>{labels.deals.convert}</Button>}
+                  {lead && !deal && can('deals.create') && <Button onClick={() => setConverting(true)}>{labels.deals.convert}</Button>}
                   {deal && <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>}
-                  {can('quotations.create') && online && <Button appearance={deal || !lead ? 'primary' : 'default'} onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
+                  {can('quotations.create') && online && <Button onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
                   {can('quotations.create') && aiEnabled && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
                 </span>
               </section>

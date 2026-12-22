@@ -147,6 +147,20 @@ export function HsRecord({
         <div className="rec-id">{highlight}</div>
         {acts}
         {strip}
+        {allTabs.length === 0 ? (
+          // A record with no sections (a site visit): what to do next, the work, then its details.
+          <>
+            {lead}
+            <section className="card rec-card">
+              <div className="rec-body">{main}</div>
+            </section>
+            <div className="rec-side">
+              {about}
+              {right}
+            </div>
+          </>
+        ) : (
+          <>
         <div className="chips" role="tablist" aria-label={h.sections}>
           {chips.map((c) => (
             <button
@@ -177,6 +191,8 @@ export function HsRecord({
         )}
         {phoneTab === 'associations' && <div className="rec-side">{right}</div>}
         {phoneTab === 'about' && <div className="rec-side">{about}</div>}
+          </>
+        )}
       </div>
     );
   }
