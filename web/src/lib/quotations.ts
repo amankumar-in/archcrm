@@ -131,6 +131,8 @@ export const quoteNumber = (n: number, v: number) => `${quotePrefix}-${String(n)
 
 export const inr2 = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Signed money, "− ₹0.25" with a real minus sign, as on the discount line. */
+/** Rupees in full for lists and headings: paise only where there are any. */
+export const inrFull = (n: number) => (Number.isInteger(Math.round(n * 100) / 100) ? `₹${Math.round(n).toLocaleString('en-IN')}` : inr2(n));
 export const inrSigned = (n: number) => (n < 0 ? `− ${inr2(-n)}` : inr2(n));
 
 export interface LibraryItem {
@@ -234,7 +236,7 @@ export const rateFor = (rates: TierRate[], workTypeId: string | null, tierId: st
   rates.find((r) => r.workTypeId === workTypeId && r.tierId === tierId);
 
 /** Effective status as Zoho shows it: a sent quotation past its date is Expired; one the client opened is Viewed. */
-export function displayStatus(q: { status: string; validUntil: string | null; viewedAt?: string | null; invoicedAt?: string | null }, today = new Date().toISOString().slice(0, 10)) {
+export function displayStatus(q: { status: string; validUntil: string | null; viewedAt?: string | null; invoicedAt?: string | null }, today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)) {
   if (q.status === 'accepted' && q.invoicedAt) return 'invoiced';
   if (q.status === 'sent' && q.validUntil && q.validUntil < today) return 'expired';
   if (q.status === 'sent' && q.viewedAt) return 'viewed';

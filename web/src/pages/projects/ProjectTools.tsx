@@ -1,5 +1,8 @@
 // Project tools tabs (Procore, Buildertrend): timeline (Gantt), change orders, selections, snag list,
 // RFIs and budget. Data comes from /api/projects/:id/tools.
+import { FilePick } from '../../components/FilePick';
+import { WhenField } from '../../components/WhenField';
+import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
@@ -658,8 +661,8 @@ function SelectionModal({ data, sel, onClose }: { data: ProjectDetail; sel: Sele
             <TextField id="sel-room" label={t.selRoom} value={v.room} onChange={(room) => setV({ ...v, room })} />
             <TextField id="sel-cat" label={t.selCategory} value={v.category} onChange={(category) => setV({ ...v, category })} />
             {data.canSeeMoney && <TextField id="sel-allow" label={t.allowance} inputMode="decimal" value={v.allowance} onChange={(allowance) => setV({ ...v, allowance })} />}
-            <TextField id="sel-due" label={t.due} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
+          <WhenField id="sel-due" label={t.due} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           <div className="selection-catalogue">
             <span className="field-label">{t.fromCatalogue}</span>
             <div className="selection-catalogue-row">
@@ -776,14 +779,7 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
         <EmptyState header={t.emptyPunch} description={t.emptyPunchBody} />
       ) : (
         <div className="stack">
-          <div className="stage-tabs" role="tablist" aria-label={t.tabs.punch}>
-            {(['all', 'open', 'ready_for_review', 'closed'] as const).map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={filter === k} className={`stage-tab${filter === k ? ' is-active' : ''}`} onClick={() => setFilter(k)}>
-                {k === 'all' ? labels.quotes.tabs.all : t.punchStatus[k]}
-                <span className="stage-tab-count">{k === 'all' ? tools.punch.length : count(k)}</span>
-              </button>
-            ))}
-          </div>
+          <Tabs label={t.tabs.punch} value={filter} onChange={setFilter} tabs={(['all', 'open', 'ready_for_review', 'closed'] as const).map((key) => ({ key, label: key === 'all' ? labels.quotes.tabs.all : t.punchStatus[key], count: key === 'all' ? tools.punch.length : count(key) }))} />
           <ul className="tool-list">
             {rows.map((x) => (
               <li key={x.id} className={`tool-row${x.status === 'closed' ? ' is-closed' : ''}`}>
@@ -895,7 +891,6 @@ function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch 
   const [v, setV] = useState({ title: item?.title ?? '', description: item?.description ?? '', location: item?.location ?? '', trade: item?.trade ?? '', priority: item?.priority ?? 'medium', assigneeId: item?.assigneeId ?? '', dueDate: item?.dueDate ?? '' });
   const [vendor, setVendor] = useState<{ id: string; label: string } | null>(item?.vendorId ? { id: item.vendorId, label: item.vendorName ?? '' } : null);
   const [photo, setPhoto] = useState<File | null>(null);
-  const photoRef = useRef<HTMLInputElement | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -914,18 +909,14 @@ function PunchModal({ data, item, onClose }: { data: ProjectDetail; item: Punch 
             <SelectField id="pn-trade" label={t.trade} options={tradeOptions} value={v.trade || null} onChange={(trade) => setV({ ...v, trade: trade ?? '' })} />
             <SelectField id="pn-pri" label={t.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: (priority as Punch['priority']) ?? 'medium' })} />
             <PersonField id="pn-who" label={t.assignee} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
-            <TextField id="pn-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
+          <WhenField id="pn-due" label={t.dueDate} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           <VendorSelect id="pn-vendor" label={t.snagContractor} value={vendor} onChange={(x) => setVendor(x ? { id: x.id, label: x.label } : null)} />
           <TextAreaField id="pn-desc" label={t.coDescription} value={v.description} onChange={(description) => setV({ ...v, description })} />
           <div className="field">
             <span className="field-legend">{t.snagPhoto}</span>
-            <input ref={photoRef} type="file" accept="image/*" capture="environment" className="visually-hidden" aria-label={t.snagPhoto} onChange={(e) => setPhoto(e.currentTarget.files?.[0] ?? null)} />
-            <span className="quick-actions">
-              {item?.photoId && !photo && <img className="snag-thumb" src={photoUrl(data.project.id, item.photoId)} alt={t.snagPhoto} />}
-              <Button onClick={() => photoRef.current?.click()}>{item?.photoId || photo ? t.snagChangePhoto : t.snagAddPhoto}</Button>
-              {photo && <span className="muted">{photo.name}</span>}
-            </span>
+            {item?.photoId && !photo && <img className="snag-thumb" src={photoUrl(data.project.id, item.photoId)} alt={t.snagPhoto} />}
+            <FilePick id="pn-photo" accept="image/*" files={photo ? [photo] : []} onFiles={(f) => setPhoto(f[0] ?? null)} />
           </div>
           {item?.fixPhotoId && (
             <div className="field">
@@ -1145,11 +1136,11 @@ function RfiModal({ data, item, onClose }: { data: ProjectDetail; item: Rfi | nu
             <TextField id="rfi-to" label={t.askedTo} value={v.askedTo} onChange={(askedTo) => setV({ ...v, askedTo })} />
             <TextField id="rfi-dwg" label={t.drawingRef} hint={t.drawingRefHint} value={v.drawingRef} onChange={(drawingRef) => setV({ ...v, drawingRef })} />
             <PersonField id="rfi-who" label={t.rfiAssignee} value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
-            <TextField id="rfi-due" label={t.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
             <SelectField id="rfi-cost" label={t.costImpact} options={impacts} value={v.costImpact} onChange={(costImpact) => setV({ ...v, costImpact: (costImpact as Rfi['costImpact']) ?? 'unknown' })} />
             <SelectField id="rfi-sched" label={t.scheduleImpactField} options={impacts} value={v.scheduleImpact} onChange={(scheduleImpact) => setV({ ...v, scheduleImpact: (scheduleImpact as Rfi['scheduleImpact']) ?? 'unknown' })} />
             {item && <SelectField id="rfi-status" label={labels.leads.status} options={Object.entries(t.rfiStatus).map(([key, label]) => ({ key, label }))} value={v.status} onChange={(status) => setV({ ...v, status: (status as Rfi['status']) ?? 'open' })} />}
           </div>
+          <WhenField id="rfi-due" label={t.dueDate} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           {item && <TextAreaField id="rfi-ans" label={t.answer} value={v.answer} onChange={(answer) => setV({ ...v, answer })} />}
           {item && <RfiThread projectId={data.project.id} item={item} askedTo={v.askedTo} />}
         </fieldset>

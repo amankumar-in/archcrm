@@ -113,7 +113,8 @@ export function ShellOverlays() {
         else openCommands();
         return;
       }
-      if (overlay || isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Shortcuts belong to the page: with a window open over it, a letter is only a letter.
+      if (overlay || isTyping(e.target) || document.querySelector('[role=dialog]') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/') {
         e.preventDefault();
         openSearch();
@@ -257,7 +258,8 @@ function SearchPanel({ initial, onClose }: { initial: string; onClose: () => voi
             }}
           />
           {q && <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={f.clear} onClick={() => { setQ(''); input.current?.focus(); }} />}
-          <kbd className="top-search-key">Esc</kbd>
+          <kbd className="top-search-key find-esc">Esc</kbd>
+          <button type="button" className="lk find-close" onClick={onClose}>{labels.common.cancel}</button>
         </header>
         {/* Type chips (HubSpot): several can be on at once; none means everything. */}
         <div className="find-chips" role="group" aria-label={f.typesLabel}>

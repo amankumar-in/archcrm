@@ -1,3 +1,6 @@
+import { TextSelect } from '../../components/TextSelect';
+import { Picks } from '../../ui/Picks';
+import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import { PersonSelect } from '../../components/People';
 import EmptyState from '@atlaskit/empty-state';
@@ -57,21 +60,10 @@ export function InboxPage() {
       <div className={`inbox${picked ? ' has-thread' : ''}`}>
         {showList && (
           <aside className="inbox-list" aria-label={t.title}>
-            <div className="inbox-views" role="tablist" aria-label={t.title}>
-              {views.map((v) => (
-                <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'inbox-view is-on' : 'inbox-view'} onClick={() => set({ view: v === 'all' ? null : v })}>
-                  {t.views[v]}
-                </button>
-              ))}
-            </div>
+            <Tabs label={t.title} value={view} onChange={(v) => set({ view: v === 'all' ? null : v })} tabs={views.map((key) => ({ key, label: t.views[key] }))} />
             <div className="inbox-search">
               <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-              <select className="inbox-owner-select" aria-label={t.channelFilter} value={channel ?? ''} onChange={(e) => set({ app: e.currentTarget.value || null })}>
-                <option value="">{t.allChannels}</option>
-                {chatChannels.map((x) => (
-                  <option key={x} value={x}>{t.channels[x]}</option>
-                ))}
-              </select>
+              <TextSelect label={t.channelFilter} value={channel ?? ''} onChange={(v) => set({ app: v || null })} options={[{ key: '', label: t.allChannels }, ...chatChannels.map((key) => ({ key: key as string, label: t.channels[key]! }))]} />
             </div>
             <ErrorNotice error={list.error} />
             {list.isPending ? (
@@ -230,23 +222,13 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
       </div>
       <ErrorNotice error={error} />
       <footer className="inbox-compose">
-        <div className="inbox-modes" role="tablist">
-          {(['reply', 'note'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'inbox-mode is-on' : 'inbox-mode'} onClick={() => setMode(k)}>
-              {k === 'reply' ? t.reply : t.note}
-            </button>
-          ))}
-          {mode === 'note' && <span className="inbox-mode-hint">{t.noteHint}</span>}
-        </div>
+        <Tabs label={t.writeReply} value={mode} onChange={setMode} tabs={[{ key: 'reply', label: t.reply }, { key: 'note', label: t.note }]} />
+        {mode === 'note' && <span className="inbox-mode-hint">{t.noteHint}</span>}
         {mode === 'reply' && reachable.length > 1 && (
-          <label className="inbox-owner">
+          <div className="inbox-owner">
             <span className="inbox-owner-label">{t.replyOn}</span>
-            <select className="inbox-owner-select" value={channel} onChange={(e) => setChosen(e.currentTarget.value as ChatChannel)}>
-              {reachable.map((x) => (
-                <option key={x} value={x}>{t.channels[x]}</option>
-              ))}
-            </select>
-          </label>
+            <Picks label={t.replyOn} value={channel} onChange={setChosen} options={reachable.map((key) => ({ key, label: t.channels[key]! }))} />
+          </div>
         )}
         {mode === 'reply' && chat && !chat.open ? (
           <p className="inbox-window">
@@ -263,21 +245,16 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
               <p className="muted">{t.noTemplates}</p>
             ) : (
               <>
-                <select
-                  className="inbox-owner-select"
-                  aria-label={t.template}
+                <TextSelect
+                  label={t.template}
                   value={tpl ? `${tpl.name}|${tpl.language}` : ''}
-                  onChange={(e) => {
-                    const x = templates.data!.templates.find((y) => `${y.name}|${y.language}` === e.currentTarget.value) ?? null;
+                  onChange={(v) => {
+                    const x = templates.data!.templates.find((y) => `${y.name}|${y.language}` === v) ?? null;
                     setTpl(x);
                     setParams(Array.from({ length: x?.params ?? 0 }, (_, i) => (i === 0 ? record.name.split(/\s+/)[0]! : '')));
                   }}
-                >
-                  <option value="">{t.template}</option>
-                  {templates.data!.templates.map((x) => (
-                    <option key={`${x.name}|${x.language}`} value={`${x.name}|${x.language}`}>{`${x.name} · ${x.language}`}</option>
-                  ))}
-                </select>
+                  options={[{ key: '', label: t.template }, ...templates.data!.templates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
+                />
                 {tpl && params.map((p, i) => <Textfield key={i} isCompact aria-label={`{{${i + 1}}}`} placeholder={`{{${i + 1}}}`} value={p} onChange={(e) => { const v = e.currentTarget.value; setParams(params.map((x, j) => (j === i ? v : x))); }} />)}
                 {tpl && <p className="inbox-preview">{text}</p>}
               </>

@@ -44,7 +44,7 @@ async function openInvoices(workspaceId: string, contactId: string) {
     await db.execute(sql`
       select i.id, i.number, i.invoice_date, i.due_date, i.total::float as total, f.due::float as due, i.project_id
       from invoice i join figures_invoice f on f.id = i.id left join project pr on pr.id = i.project_id
-      where i.workspace_id = ${workspaceId} and coalesce(i.contact_id, pr.contact_id) = ${contactId} and i.kind = 'tax' and i.status in ('issued', 'partly_paid') and f.due > 0.005
+      where i.workspace_id = ${workspaceId} and coalesce(i.contact_id, pr.contact_id) = ${contactId} and f.due > 0.005
       order by coalesce(i.due_date, i.invoice_date), i.invoice_date, i.number`)
   ).rows as Array<{ id: string; number: string; invoice_date: string | Date; due_date: string | Date | null; total: number; due: number; project_id: string | null }>;
   const day = (d: string | Date | null) => (d === null ? null : typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10));
@@ -60,7 +60,7 @@ const rupees = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionD
 /** Advances with something left on them, oldest first. */
 async function openAdvances(workspaceId: string, by: { contactId?: string | null; clientName?: string; projectId?: string | null }) {
   const rows = await db
-    .select({ a: customerAdvance, used: sql<number>`coalesce((select sum(p.amount) from invoice_payment p where p.advance_id = "customer_advance"."id"), 0)::float` })
+    .select({ a: customerAdvance, used: sql<number>`(select b.used from advance_balance b where b.id = "customer_advance"."id")::float` })
     .from(customerAdvance)
     .where(and(eq(customerAdvance.workspaceId, workspaceId), by.contactId ? eq(customerAdvance.contactId, by.contactId) : by.clientName ? eq(customerAdvance.clientName, by.clientName) : undefined))
     .orderBy(asc(customerAdvance.receivedOn), asc(customerAdvance.number));
@@ -249,20 +249,16 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const rows = (
       await db.execute(sql`
         select * from (
-          select ip.id, 'invoice' as type, ip.number, 'i' as src, ip.received_on as date, ip.reference, i.client_name as client, i.number as invoice, i.id as invoice_id, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float as amount, 0::float as unused, ip.advance_id is not null as from_advance
-          from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.workspace_id = ${w} and i.kind <> 'retainer'
-          union all
-          select pp.id, case when pp.invoice_id is null then 'advance' else 'invoice' end, pp.number, 'p', pp.received_on, pp.reference, p.client_name, i.number, i.id, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float,
-            (case when pp.invoice_id is null then pp.amount + pp.tds + pp.bank_charges else 0 end)::float, false
-          from project_payment pp join project p on p.id = pp.project_id left join invoice i on i.id = pp.invoice_id where p.workspace_id = ${w}
-          union all
-          select a.id, case when a.retainer_id is null then 'advance' else 'retainer' end, a.number, 'a', a.received_on, a.reference, a.client_name, r.number, r.id, a.mode, a.amount::float,
-            (a.amount - a.refunded - coalesce((select sum(p.amount) from invoice_payment p where p.advance_id = a.id), 0))::float, false
-          from customer_advance a left join invoice r on r.id = a.retainer_id where a.workspace_id = ${w}
+          select r.id, case when r.src = 'a' then case when r.invoice_id is null then 'advance' else 'retainer' end when r.invoice_id is null then 'advance' when i.kind = 'retainer' then 'retainer' else 'invoice' end as type,
+            r.number, r.src, r.received_on as date, r.reference, coalesce(a.client_name, i.client_name, p.client_name) as client, i.number as invoice, i.id as invoice_id, r.mode, coalesce(a.amount, r.amount)::float as amount, coalesce(a.refunded, 0)::float as refunded,
+            (case when r.src = 'a' then b.balance when r.invoice_id is null then r.amount else 0 end)::float as unused, r.created_at
+          from client_receipt r left join invoice i on i.id = r.invoice_id left join project p on p.id = r.project_id
+            left join customer_advance a on r.src = 'a' and a.id = r.id left join advance_balance b on b.id = a.id
+          where r.workspace_id = ${w}
         ) x
-        where not from_advance ${q.view === 'all' ? sql`` : sql`and type = ${q.view}`}
-        order by date desc limit 500`)
-    ).rows as Array<{ id: string; type: string; number: number | null; src: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; unused: number }>;
+        where ${q.view === 'all' ? sql`true` : sql`type = ${q.view}`}
+        order by date desc, created_at desc limit 500`)
+    ).rows as Array<{ id: string; type: string; number: number | null; src: string; date: string; reference: string | null; client: string; invoice: string | null; invoice_id: string | null; mode: string; amount: number; refunded: number; unused: number }>;
     // One project payment split across invoices keeps one number: show it once, with every invoice it paid.
     const merged: typeof rows = [];
     for (const r of rows) {
@@ -279,7 +275,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     }
     return {
       payments: merged.map((r) => ({ id: r.id, src: r.src, number: r.src === 'a' ? (r.number ? advanceNumber(r.number) : null) : r.number ? `PR-${String(r.number).padStart(4, '0')}` : null, type: r.type, date: r.date, reference: r.reference, clientName: r.client, invoiceNumber: r.invoice, invoiceId: r.invoice_id, mode: r.mode, amount: Number(r.amount), unused: r2(Number(r.unused)) })),
-      total: r2(rows.reduce((s, r) => s + Number(r.amount), 0)),
+      total: r2(rows.reduce((s, r) => s + Number(r.amount) - Number(r.refunded), 0)),
       paymentModes,
     };
   });
@@ -326,6 +322,8 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
         mode: z.enum(paymentModes),
         reference: text(80),
         depositTo: text(60),
+        /** What the part kept as an advance is for; printed on its receipt. */
+        description: text(500),
         allocations: z.array(z.object({ invoiceId: z.uuid(), amount: z.number().min(0).max(100_000_000_000) })).max(200).optional(),
       })
       .parse(request.body);
@@ -364,7 +362,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const extra = r2(body.amount - applied);
     const advance =
       extra > 0.005
-        ? await addAdvance(ctx, { contactId: c.id, clientName: c.company ?? c.name, projectId: null, receivedOn: body.receivedOn, amount: extra, mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: ctx.workspace.state, description: `Left over from one payment of ${inr(body.amount)}` })
+        ? await addAdvance(ctx, { contactId: c.id, clientName: c.company ?? c.name, projectId: null, receivedOn: body.receivedOn, amount: extra, mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: ctx.workspace.state, description: body.description ?? (applied ? `Left over from one payment of ${inr(body.amount)}` : null) })
         : null;
     return reply.code(201).send({ applied: plan, advance });
   });
@@ -377,8 +375,17 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const [a] = await db.select().from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
     if (!a) throw notFound('Payment');
     const used = await db.select({ amount: invoicePayment.amount, receivedOn: invoicePayment.receivedOn, invoiceId: invoice.id, number: invoice.number }).from(invoicePayment).innerJoin(invoice, eq(invoice.id, invoicePayment.invoiceId)).where(eq(invoicePayment.advanceId, a.id));
-    const usedSum = used.reduce((s, u) => s + Number(u.amount), 0);
-    return { advance: { ...a, number: advanceNumber(a.number) }, used, balance: r2(a.amount - a.refunded - usedSum), firm: firmDetails(await firmFor(ctx, a.projectId)) };
+    // The same transfer typed on the project too: it is counted here, and what it settled is used from this advance.
+    const same = await db
+      .select({ id: projectPayment.id, number: projectPayment.number, amount: projectPayment.amount, receivedOn: projectPayment.receivedOn, projectName: project.name, invoiceId: invoice.id, invoiceNumber: invoice.number })
+      .from(projectPayment)
+      .innerJoin(project, eq(project.id, projectPayment.projectId))
+      .leftJoin(invoice, eq(invoice.id, projectPayment.invoiceId))
+      .where(eq(projectPayment.advanceId, a.id));
+    used.push(...same.flatMap((t) => (t.invoiceId ? [{ amount: t.amount, receivedOn: t.receivedOn, invoiceId: t.invoiceId, number: t.invoiceNumber }] : [])));
+    const [left] = (await db.execute(sql`select balance::float as balance from advance_balance where id = ${a.id}`)).rows as Array<{ balance: number }>;
+    const sameAs = same.map((t) => ({ id: t.id, number: t.number ? `PR-${String(t.number).padStart(4, '0')}` : null, projectName: t.projectName }));
+    return { advance: { ...a, number: advanceNumber(a.number) }, used, sameAs, balance: r2(Number(left?.balance ?? 0)), firm: firmDetails(await firmFor(ctx, a.projectId)) };
   });
 
   /** Use advances on an invoice (Zoho's Credits/Retainers Available > Apply). */
@@ -424,8 +431,8 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const body = z.object({ amount: z.number().positive(), refundedOn: z.iso.date(), mode: z.enum(paymentModes), reference: text(80) }).parse(request.body);
     const [a] = await db.select().from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
     if (!a) throw notFound('Payment');
-    const [u] = await db.select({ s: sql<number>`coalesce(sum(${invoicePayment.amount}), 0)::float` }).from(invoicePayment).where(eq(invoicePayment.advanceId, a.id));
-    const left = r2(a.amount - a.refunded - Number(u?.s ?? 0));
+    const [b] = (await db.execute(sql`select balance::float as balance from advance_balance where id = ${a.id}`)).rows as Array<{ balance: number }>;
+    const left = r2(Number(b?.balance ?? 0));
     if (body.amount > left + 0.005) throw badRequest(`Only ${rupees(left)} can be refunded.`);
     await db.update(customerAdvance).set({ refunded: r2(a.refunded + body.amount) }).where(eq(customerAdvance.id, a.id));
     return { ok: true, left: r2(left - body.amount) };
@@ -612,20 +619,18 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const lines = (
       await db.execute(sql`
         select * from (
+          -- A retainer only asks for an advance, so it is owed until it is paid; the money then shows as the advance.
           select i.invoice_date as date, case when i.kind = 'credit_note' then 'credit' else 'invoice' end as kind, i.number as ref,
-            case when i.kind = 'credit_note' then 0 else i.total end::float as debit, case when i.kind = 'credit_note' then i.total else 0 end::float as credit, i.share_token as token
-          from invoice i left join project pr on pr.id = i.project_id
-          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and i.kind in ('tax', 'retainer', 'credit_note', 'debit_note') and i.status not in ('draft', 'void', 'pending_approval')
+            case when i.kind = 'credit_note' then 0 when i.kind = 'retainer' then f.due else i.total end::float as debit, case when i.kind = 'credit_note' then i.total else 0 end::float as credit, i.share_token as token
+          from invoice i join figures_invoice f on f.id = i.id left join project pr on pr.id = i.project_id
+          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and i.kind in ('tax', 'retainer', 'credit_note', 'debit_note') and i.status not in ('draft', 'void', 'pending_approval') and (i.kind <> 'retainer' or f.due > 0)
           union all
-          select x.received_on, 'payment', concat('PR-', lpad(x.number::text, 4, '0'), ' ', upper(x.mode), case when x.reference is not null then concat(', ', x.reference) end), 0, (x.amount + x.tds + x.bank_charges)::float, null
-          from project_payment x join project pr on pr.id = x.project_id where pr.workspace_id = ${ctx.workspace.id} and pr.contact_id = ${c.id}
-          union all
-          select x.received_on, 'payment', concat('PR-', lpad(x.number::text, 4, '0'), ' ', upper(x.mode), ' on ', i.number), 0, (x.amount + x.tds + x.bank_charges)::float, null
-          from invoice_payment x join invoice i on i.id = x.invoice_id left join project pr on pr.id = i.project_id
-          where i.workspace_id = ${ctx.workspace.id} and coalesce(i.contact_id, pr.contact_id) = ${c.id} and x.advance_id is null
-          union all
-          select a.received_on, 'advance', concat('Advance ', lpad(a.number::text, 4, '0')), 0, (a.amount - a.refunded)::float, null
-          from customer_advance a where a.workspace_id = ${ctx.workspace.id} and a.contact_id = ${c.id}
+          -- Each payment once; parts of one payment split over invoices are one line.
+          select r.received_on, case when r.src = 'a' then 'advance' else 'payment' end,
+            concat(case when r.src = 'a' then 'ADV-' else 'PR-' end, lpad(r.number::text, 4, '0'), ' ', upper(replace(r.mode, '_', ' ')), case when r.reference is not null then concat(', ', r.reference) end, case when count(i.number) > 0 then concat(' (', string_agg(i.number, ', '), ')') end), 0, sum(r.amount)::float, null
+          from client_receipt r left join invoice i on i.id = r.invoice_id
+          where r.workspace_id = ${ctx.workspace.id} and r.contact_id = ${c.id} and r.amount > 0
+          group by r.src, coalesce(r.number::text, r.id::text), r.number, r.received_on, r.mode, r.reference
         ) t where t.date <= ${q.to}::date order by t.date, t.debit desc`)
     ).rows as Array<{ date: string | Date; kind: string; ref: string | null; debit: number; credit: number; token: string | null }>;
     const day = (d: string | Date) => (typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10));
@@ -700,12 +705,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const cf = (await contactFigures([row.c.id])).get(row.c.id);
     const credit = r2((cf?.advanceUnused ?? 0) + (cf?.unapplied ?? 0));
     const payments = !money ? [] : (
-      await db.execute(sql`select * from (
-        select pp.number, pp.received_on as date, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float as amount from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id}
-        union all
-        select ip.number, ip.received_on, ip.mode, (ip.amount + ip.tds + ip.bank_charges)::float from invoice_payment ip join invoice i on i.id = ip.invoice_id where i.contact_id = ${row.c.id} and ip.advance_id is null and i.kind <> 'retainer'
-        union all
-        select null, a.received_on, a.mode, (a.amount - a.refunded)::float from customer_advance a where a.contact_id = ${row.c.id} and a.amount > a.refunded) x order by date desc limit 100`)
+      await db.execute(sql`select case when src = 'a' then null else number end as number, received_on as date, mode, amount::float as amount from client_receipt where contact_id = ${row.c.id} and amount > 0 order by date desc limit 100`)
     ).rows as Array<{ number: number | null; date: string; mode: string; amount: number }>;
     // A payment split across invoices is still one payment to the client.
     for (let i = payments.length - 1; i > 0; i--) {

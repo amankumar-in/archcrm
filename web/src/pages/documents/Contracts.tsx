@@ -1,5 +1,9 @@
 // Contracts from a template (PandaDoc): pick one, it fills from the project, deal or lead, check the wording, and it
 // becomes a PDF in Documents, ready to send for approval or signature.
+import { ChevronDownIcon } from '../../ui/icons';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
+import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -62,20 +66,15 @@ function ContractEditor({ value, onChange, fields }: { value: string; onChange: 
   return (
     <div className="stack-sm">
       <div className="contract-bar">
-        <div className="stage-tabs" role="tablist" aria-label={t.wording}>
-          {(['write', 'preview'] as const).map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} className={`stage-tab${view === k ? ' is-active' : ''}`} onClick={() => setView(k)}>{t[k]}</button>
-          ))}
-        </div>
+        <Tabs label={t.wording} value={view} onChange={setView} tabs={(['write', 'preview'] as const).map((key) => ({ key, label: t[key] }))} />
         {fields && view === 'write' && (
-          <select className="contract-insert" aria-label={t.insert} value="" onChange={(e) => e.currentTarget.value && insert(e.currentTarget.value)}>
-            <option value="">{t.insert}</option>
+          <DropdownMenu<HTMLButtonElement> shouldRenderToParent={false} trigger={({ triggerRef, ...props }) => <Button {...props} ref={triggerRef} appearance="subtle" spacing="compact" iconAfter={ChevronDownIcon}>{t.insert}</Button>}>
             {fields.map((g) => (
-              <optgroup key={g.group} label={g.group}>
-                {g.fields.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-              </optgroup>
+              <DropdownItemGroup key={g.group} title={g.group}>
+                {g.fields.map(([k, label]) => <DropdownItem key={k} onClick={() => insert(k)}>{label}</DropdownItem>)}
+              </DropdownItemGroup>
             ))}
-          </select>
+          </DropdownMenu>
         )}
       </div>
       {view === 'write' ? (

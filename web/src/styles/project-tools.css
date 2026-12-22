@@ -1,27 +1,6 @@
 /* Project tools: timeline (Gantt), change orders, selections, snag list, RFIs, budget, client page. */
 
 /* ---------- Segmented control ---------- */
-.seg {
-  display: inline-flex;
-  border-radius: var(--ds-radius-medium);
-  overflow: hidden;
-}
-
-.seg-option {
-  min-block-size: var(--ds-space-400);
-  padding: 0 var(--ds-space-150);
-  border: 0;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-  cursor: pointer;
-}
-
-.seg-option.is-selected {
-  background: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-}
 
 /* ---------- Gantt ---------- */
 .gantt-tools {
@@ -532,17 +511,6 @@
 .assoc-main {
   display: flex;
   flex-direction: column;
-  min-inline-size: 0;
-}
-
-.rtabs-wrap {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ds-space-050);
-}
-
-.rtabs-wrap .rtabs {
-  flex: 1 1 auto;
   min-inline-size: 0;
 }
 

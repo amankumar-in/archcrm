@@ -9,7 +9,7 @@ import { connectUrl, disconnect, finishConnect, googleConfigured, linkFor, pushD
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { workItems } from '../lib/work-items.js';
-import { calendarEvent, calendarFeed, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
+import { project, calendarEvent, calendarFeed, contact, deal, lead, membership, siteVisit, task, user } from '../db/schema/index.js';
 import { randomBytes } from 'node:crypto';
 import { env } from '../env.js';
 import { loadVisit } from './visits.js';
@@ -195,6 +195,10 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     const [d] = await db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id)));
     if (!d) throw badRequest('The linked deal does not exist.');
   }
+  if (body.projectId) {
+    const [p] = await db.select({ id: project.id }).from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id)));
+    if (!p) throw badRequest('The linked project does not exist.');
+  }
   return {
     title: body.title,
     type: body.type,
@@ -205,6 +209,7 @@ async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventField
     notes: body.notes,
     leadId: body.leadId ?? null,
     dealId: body.dealId ?? null,
+    ...(body.projectId === undefined ? {} : { projectId: body.projectId }),
     ownerId,
     attendees,
     // Several notifications are allowed; the earliest one drives the reminder banner.
@@ -301,6 +306,7 @@ async function calendarItems(
                 arrayOverlaps(calendarEvent.guestContacts, [filter.contactId]),
                 sql`${calendarEvent.leadId} in (select id from lead where contact_id = ${filter.contactId})`,
                 sql`${calendarEvent.dealId} in (select id from deal where contact_id = ${filter.contactId})`,
+                sql`${calendarEvent.projectId} in (select id from project where contact_id = ${filter.contactId})`,
               )
             : undefined,
         ),
@@ -836,7 +842,8 @@ export async function calendarRoutes(app: FastifyInstance) {
       clientPhone = d?.contactPhone ?? d?.leadPhone ?? null;
     }
     const guests = e.guestContacts.length ? await db.select({ id: contact.id, name: contact.name, phone: contact.phone, email: contact.email }).from(contact).where(and(inArray(contact.id, e.guestContacts), eq(contact.workspaceId, ctx.workspace.id))) : [];
-    return { event: e, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e), guestContacts: guests };
+    const [onProject] = e.projectId ? await db.select({ name: project.name }).from(project).where(eq(project.id, e.projectId)) : [];
+    return { event: e, projectName: onProject?.name ?? null, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e), guestContacts: guests };
   });
 
   app.post('/api/calendar/events', async (request, reply) => {

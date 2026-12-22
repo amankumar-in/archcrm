@@ -737,27 +737,6 @@
   font: var(--ds-font-body-small);
 }
 
-.imp-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--ds-space-100);
-  padding: var(--ds-space-400) var(--ds-space-200);
-  border: var(--ds-border-width-selected, 2px) dashed var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  text-align: center;
-}
-
-.imp-drop.is-over {
-  border-color: var(--ds-border-selected);
-  background-color: var(--ds-background-selected);
-}
-
-.imp-drop-title {
-  margin: 0;
-  font: var(--ds-font-heading-xsmall);
-}
-
 .imp-map th[scope="row"] {
   font-weight: var(--ds-font-weight-medium);
 }
@@ -929,30 +908,6 @@
   }
 }
 
-/* ---------- Duplicates manager and merge review (HubSpot) ---------- */
-.dup-tabs {
-  display: flex;
-  gap: var(--ds-space-050);
-  margin-block-end: var(--ds-space-150);
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-}
-
-.dup-tabs button {
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border: 0;
-  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  cursor: pointer;
-}
-
-.dup-tabs button.is-on {
-  border-block-end-color: var(--ds-border-selected);
-  color: var(--ds-text-selected);
-}
-
 .dup-manager {
   display: flex;
   flex-direction: column;
@@ -964,10 +919,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-100);
-}
-
-.dup-toolbar .field {
-  min-inline-size: 11rem;
 }
 
 .dup-sub {

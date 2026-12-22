@@ -83,7 +83,8 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const isTax = inv.kind === 'tax';
   const isCredit = inv.kind === 'credit_note';
   const isDebit = inv.kind === 'debit_note';
-  const due = isTax || isDebit ? data.balance : isCredit ? 0 : Number(inv.total);
+  // A proforma asks for its whole amount; everything else asks for what is still due.
+  const due = isTax || isDebit || inv.kind === 'retainer' ? data.balance : isCredit ? 0 : Number(inv.total);
   const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
   const original = isCredit || isDebit ? data.related?.find((r) => r.kind === 'tax') : null;
   const tds = (data.payments ?? []).reduce((s, p) => s + (p.tds ?? 0), 0);
@@ -108,12 +109,12 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
           <div className="print-meta">
             <h2>{isTax ? t.printTitleTax : isCredit ? t.printTitleCredit : isDebit ? t.printTitleDebit : isRetainer ? t.printTitleRetainer : t.printTitleProforma}</h2>
             {!inv.kind.startsWith('proforma') && <p className="muted">{t.original}</p>}
-            <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : isDebit ? t.debitNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
+            <p>{`${isTax ? t.invoiceNo : isCredit ? t.creditNo : isDebit ? t.debitNo : isRetainer ? t.retainerNo : t.proformaNo} ${inv.number ?? t.draftNumber}`}</p>
             {original && <p>{t.againstInvoice(original.number ?? '')}</p>}
             <p>{`${t.invoiceDate}: ${formatFullDate(inv.invoiceDate)}`}</p>
             {inv.dueDate && !isCredit && <p>{`${t.payBy}: ${formatFullDate(inv.dueDate)}`}</p>}
             {inv.status === 'void' && <p className="print-strong">{t.status.void}</p>}
-            {(isTax || isDebit) && inv.status === 'paid' && <p className="print-strong">{t.paidStamp}</p>}
+            {(isTax || isDebit || isRetainer) && inv.status === 'paid' && data.paid > 0 && <p className="print-strong">{t.paidStamp}</p>}
           </div>
         </header>
         {irn && (
@@ -160,11 +161,11 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                 <td className="num print-cell-meta" data-label="×">
                   {inr2(Number(i.rate))}
                 </td>
-                <td className={Number(i.discountPercent) ? 'num print-cell-meta' : 'num print-cell-sno'} data-label={q.discount}>
-                  {Number(i.discountPercent) ? `${Number(i.discountPercent)}%` : ''}
+                <td className={Number(i.discountPercent) || Number(i.discountAmount) ? 'num print-cell-meta' : 'num print-cell-sno'} data-label={q.discount}>
+                  {Number(i.discountAmount) ? inr2(Number(i.discountAmount)) : Number(i.discountPercent) ? `${Number(i.discountPercent)}%` : ''}
                 </td>
                 <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>
-                <td className="num print-cell-amount">{inr2(lineAmount({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: 0 }))}</td>
+                <td className="num print-cell-amount">{inr2(lineAmount({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), discountAmount: Number(i.discountAmount ?? 0), gstRate: 0 }))}</td>
               </tr>
             ))}
           </tbody>
@@ -254,7 +255,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                   <td>{q.igst}</td>
                   <td className="num">{inr2(Number(inv.igst))}</td>
                 </tr>
-              ) : (
+              ) : Number(inv.cgst) > 0 && (
                 <>
                   <tr>
                     <td>{q.cgst}</td>
@@ -266,20 +267,24 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
                   </tr>
                 </>
               )}
-              <tr>
-                <td>{q.roundOff}</td>
-                <td className="num">{inrSigned(Number(inv.roundOff))}</td>
-              </tr>
+              {Number(inv.roundOff) !== 0 && (
+                <tr>
+                  <td>{q.roundOff}</td>
+                  <td className="num">{inrSigned(Number(inv.roundOff))}</td>
+                </tr>
+              )}
               <tr className="print-grand">
                 <td>{q.total}</td>
                 <td className="num">{inr2(Number(inv.total))}</td>
               </tr>
-              {isTax && data.paid > 0 && (
+              {(isTax || isDebit || isRetainer) && (data.paid > 0 || credited > 0) && (
                 <>
-                  <tr>
-                    <td>{t.paid}</td>
-                    <td className="num">{`− ${inr2(data.paid - tds)}`}</td>
-                  </tr>
+                  {data.paid > 0 && (
+                    <tr>
+                      <td>{t.received}</td>
+                      <td className="num">{`− ${inr2(data.paid - tds)}`}</td>
+                    </tr>
+                  )}
                   {tds > 0 && (
                     <tr>
                       <td>{t.tdsDeducted}</td>
@@ -332,7 +337,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             {`${t.payNow} ${inr2(due)}`}
           </a>
         )}
-        <Button appearance="primary" onClick={() => window.print()}>
+        <Button appearance={showPay && due > 0 && (upi || (data.online && token)) ? 'default' : 'primary'} onClick={() => window.print()}>
           {q.print}
         </Button>
       </div>

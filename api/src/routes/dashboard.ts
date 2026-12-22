@@ -254,7 +254,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
             priority: task.priority,
             leadId: task.leadId,
             leadName: lead.name,
-            // A task on a deal or project names it too, so the dashboard reads the same as My work.
+            // A task on a deal or project names it too, so the dashboard reads the same as Tasks.
             dealId: task.dealId,
             dealName: sql<string | null>`(select name from deal where id = ${task.dealId})`,
             projectId: task.projectId,
@@ -289,6 +289,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const dealScope = dealBase(ctx);
     let kpis: Record<string, number> | null = null;
     let pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null = null;
+    // The first pipeline is shown stage by stage; each other one as a single line, so the total is all open deals.
+    let otherPipelines: Array<{ id: string; name: string; count: number; value: number }> = [];
     if (ctx.permissions.has('deals.view')) {
       await ensurePipelines(ctx.workspace.id);
       const [first] = await db.select().from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id)).orderBy(asc(pipeline.position)).limit(1);
@@ -305,6 +307,15 @@ export async function dashboardRoutes(app: FastifyInstance) {
             const x = sums.find((r) => r.stageId === st.id);
             return { id: st.id, name: st.name, kind: st.kind, count: x?.n ?? 0, value: Number(x?.value ?? 0) };
           });
+        const rest = await db
+          .select({ id: pipeline.id, name: pipeline.name, n: count(), value: sql<number>`coalesce(sum(${deal.value}), 0)::bigint` })
+          .from(deal)
+          .innerJoin(pipeline, eq(pipeline.id, deal.pipelineId))
+          .innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
+          .where(and(eq(deal.workspaceId, ctx.workspace.id), dealScope, eq(pipelineStage.kind, 'open'), sql`${pipeline.id} <> ${first.id}`))
+          .groupBy(pipeline.id, pipeline.name, pipeline.position)
+          .orderBy(asc(pipeline.position));
+        otherPipelines = rest.map((r) => ({ id: r.id, name: r.name, count: r.n, value: Number(r.value) }));
       }
       const [won] = await db
         .select({ n: count(), value: sql<number>`coalesce(sum(${deal.value}), 0)::bigint` })
@@ -405,6 +416,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     return {
       kpis,
       pipelineStages,
+      otherPipelines,
       leadsByWeek,
       leadsBySource,
       todayItems,
@@ -457,27 +469,27 @@ export async function dashboardRoutes(app: FastifyInstance) {
     if (ctx.permissions.has('leads.view')) {
       const rows = await q<{ id: string; name: string; phone: string; at: string }>(sql`select id, name, phone, next_follow_up_at as at from lead
         where workspace_id = ${ws} and archived_at is null and status not in ('converted','unqualified') and next_follow_up_at < ${sqlNow()}
-        ${andAmong(ctx, sql`owner_id`)} order by next_follow_up_at limit 8`);
+        ${andAmong(ctx, sql`owner_id`)} order by next_follow_up_at limit 100`);
       for (const r of rows) attention.push({ kind: 'follow_up', id: r.id, title: r.name, sub: r.phone, phone: r.phone, href: `/app/leads/${r.id}?log=call`, at: r.at });
     }
     if (ctx.permissions.has('tasks.view')) {
       const rows = await q<{ id: string; title: string; at: string; number: number | null; on_name: string | null }>(sql`select t.id, t.title, t.due_at as at, t.number,
           coalesce((select name from project where id = t.project_id), (select name from deal where id = t.deal_id), (select name from lead where id = t.lead_id)) as on_name
         from task t
-        where t.workspace_id = ${ws} and t.assigned_to = ${ctx.user.id} and ${overdueTaskSql('t')} order by t.due_at limit 8`);
+        where t.workspace_id = ${ws} and t.assigned_to = ${ctx.user.id} and ${overdueTaskSql('t')} order by t.due_at limit 100`);
       for (const r of rows) attention.push({ kind: 'task', id: r.id, title: r.title, sub: null, ref: r.number ? `T-${r.number}` : null, who: r.on_name, href: `/app/tasks?task=${r.id}`, at: r.at });
     }
     if (ctx.permissions.has('quotations.view')) {
       const rows = await q<{ id: string; title: string; client: string; at: string }>(sql`select id, title, client_name as client, sent_at as at from quotation
         where workspace_id = ${ws} and status = 'sent' and sent_at < ${sqlNow()} - interval '7 days'
-        ${andAmong(ctx, sql`created_by`)} order by sent_at limit 6`);
+        ${andAmong(ctx, sql`created_by`)} order by sent_at limit 100`);
       for (const r of rows) attention.push({ kind: 'quote', id: r.id, title: r.title, sub: r.client, href: `/app/quotations/${r.id}`, at: r.at });
     }
     if (ctx.permissions.has('invoices.view')) {
       const rows = await q<{ id: string; number: string | null; client: string; at: string; due: number }>(sql`select i.id, i.number, i.client_name as client, i.due_date as at,
           f.due::float as due
         from invoice i join figures_invoice f on f.id = i.id where i.workspace_id = ${ws} and f.overdue
-        order by i.due_date limit 6`);
+        order by i.due_date limit 100`);
       for (const r of rows) if (r.due > 0) attention.push({ kind: 'invoice', id: r.id, title: r.number ?? r.client, sub: `${r.client} · ₹${Math.round(r.due).toLocaleString('en-IN')}`, ref: r.number, who: r.client, amount: r.due, href: `/app/invoices/${r.id}`, at: r.at });
     }
     const recent = await q<{ kind: string; id: string; title: string; status: string | null; at: string }>(sql`

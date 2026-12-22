@@ -97,6 +97,8 @@ import {
   Users,
   X,
   type LucideIcon,
+  Mic,
+  Video,
 } from 'lucide-react';
 
 export interface NewCoreIconProps {
@@ -210,6 +212,8 @@ export const UndoIcon = make(Undo2);
 export const WarningIcon = make(TriangleAlert);
 export const BoxIcon = make(Package);
 export const CameraIcon = make(Camera);
+export const VideoIcon = make(Video);
+export const MicIcon = make(Mic);
 export const HistoryIcon = make(History);
 export const MapIcon = make(Map);
 export const PauseIcon = make(CirclePause);

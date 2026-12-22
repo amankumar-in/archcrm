@@ -17,7 +17,7 @@ import { SelectField, TextField, Wrap } from '../../components/fields';
 import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
 import { PeopleField, PersonField } from '../../components/People';
-import { RecordTabs } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
@@ -528,9 +528,9 @@ export function UsersSettings() {
           )
         }
       />
-      <RecordTabs<Tab>
+      <Tabs<Tab>
         label={s.users}
-        active={tab}
+        value={tab}
         onChange={(k) => setParams(k === 'users' ? {} : { tab: k }, { replace: true })}
         tabs={[
           { key: 'users', label: t.tabUsers, count: members.filter((m) => m.status === 'active').length },

@@ -16,6 +16,8 @@ export interface VisitSummary {
   assignedName: string | null;
   leadId: string | null;
   dealId: string | null;
+  /** Booked for a time that has passed and never closed (the server decides, the same for every screen). */
+  late?: boolean;
 }
 
 export interface Visit extends VisitSummary {

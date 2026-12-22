@@ -55,7 +55,7 @@ describe('contacts', () => {
     // A call on the deal keeps its outcome; a call needs an outcome or words.
     expect((await call(app, owner, 'POST', `/api/deals/${d.id}/activities`, { type: 'call' })).statusCode).toBe(400);
     const logged = await call(app, owner, 'POST', `/api/deals/${d.id}/activities`, { type: 'call', outcome: 'connected', body: 'Wants two options' });
-    expect(logged.json().activity).toMatchObject({ type: 'call', body: 'Connected: Wants two options' });
+    expect(logged.json().activity).toMatchObject({ type: 'call', body: 'Spoke: Wants two options' });
   });
 
   it('carries a corrected phone number to the leads that had the old one', async () => {

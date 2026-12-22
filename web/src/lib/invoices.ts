@@ -1,4 +1,6 @@
 // Types and helpers for invoices (GST tax invoices and proformas).
+import { labels } from '../labels';
+
 export type InvoiceStatus = 'draft' | 'pending_approval' | 'issued' | 'partly_paid' | 'paid' | 'written_off' | 'void';
 export type InvoiceKind = 'tax' | 'proforma' | 'credit_note' | 'debit_note' | 'retainer';
 
@@ -14,6 +16,7 @@ export interface InvoiceRow {
   dueDate: string | null;
   total: number;
   paid: number;
+  credited: number;
   balance: number;
   overdue: boolean;
   overdueDays?: number;
@@ -32,6 +35,7 @@ export interface InvoiceItem {
   quantity: number;
   rate: number;
   discountPercent: number;
+  discountAmount?: number | null;
   gstRate: number;
   amount?: number;
 }
@@ -86,6 +90,8 @@ export interface InvoiceDetail {
     approvedAt?: string | null;
   };
   online?: boolean;
+  /** Retainer invoices of the same job that nobody has paid. */
+  unpaidRetainers?: Array<{ id: string; number: string | null; total: number }>;
   history?: import('../pages/purchase/pickers').HistoryItem[];
   unbilledExpenses?: Array<{ id: string; number: number; date: string; description: string; costCode: string; amount: number; taxable: number; gstRate: number }>;
   items: InvoiceItem[];
@@ -121,13 +127,14 @@ export interface InvoiceDetail {
   };
 }
 
-export const invoiceStatusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'removed' | 'moved'> = {
-  draft: 'default',
-  issued: 'inprogress',
-  partly_paid: 'moved',
-  paid: 'success',
-  void: 'removed',
-};
+/** How an invoice stands, in one word and one colour, the same on the list, its own page and a project. */
+export function invoiceState(x: { status: string; overdue?: boolean; overdueDays?: number; paid?: number; credited?: number }): { label: string; look: 'default' | 'success' | 'removed' | 'moved' } {
+  const t = labels.invoices;
+  if (x.overdue) return { label: x.overdueDays ? t.overdueBy(x.overdueDays) : t.overdue, look: 'removed' };
+  // Settled by a credit note, not by money: it is closed, but nobody paid it.
+  if (x.status === 'paid' && !x.paid && x.credited) return { label: t.creditedState, look: 'default' };
+  return { label: t.status[x.status] ?? x.status, look: x.status === 'paid' ? 'success' : x.status === 'pending_approval' ? 'moved' : 'default' };
+}
 
 /** UPI payment link (any UPI app) for the amount still due. */
 export function upiLink(upi: string, payee: string, amount: number, note: string) {

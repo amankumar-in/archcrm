@@ -1,7 +1,7 @@
 import Button from '../../ui/Button';
 import Lozenge from '@atlaskit/lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ErrorNotice, PageHeader, Panel, useConfirm } from '../../components/common';
 import { toast } from '../../components/Toast';
 import { API_URL } from '../../config';
@@ -16,6 +16,7 @@ export function SetupTemplates() {
   const q = useQuery({ queryKey: ['setup-templates'], queryFn: () => api<{ firmType: string; templates: Array<{ key: string; name: string; about: string; counts: Counts }> }>('/api/setup/templates') });
   const queryClient = useQueryClient();
   const [confirm, confirmUi] = useConfirm();
+  const importInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const done = async (added: Counts) => {
@@ -68,10 +69,15 @@ export function SetupTemplates() {
                 {t.export}
               </a>
             </span>
-            <div className="field">
-              <label htmlFor="setup-file">{t.import}</label>
+            <div className="stack-sm">
+              <span>
+                <Button onClick={() => importInput.current?.click()}>{t.import}</Button>
+              </span>
               <input
-                id="setup-file"
+                ref={importInput}
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-label={t.import}
                 type="file"
                 accept="application/json,.json"
                 onChange={async (e) => {

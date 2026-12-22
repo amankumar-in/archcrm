@@ -1037,6 +1037,13 @@
       "when": 1797962278773,
       "tag": "0148_leads_without_their_deal",
       "breakpoints": true
+    },
+    {
+      "idx": 148,
+      "version": "7",
+      "when": 1797970000000,
+      "tag": "0149_receipts_counted_once",
+      "breakpoints": true
     }
   ]
 }

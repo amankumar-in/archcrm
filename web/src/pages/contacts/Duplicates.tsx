@@ -1,3 +1,6 @@
+import { TextSelect } from '../../components/TextSelect';
+import { PeopleMenu } from '../../components/People';
+import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
@@ -289,7 +292,6 @@ export function ContactDuplicates() {
   const pairs = useMemo(() => (q.data?.pairs ?? []).filter((p) => (!owner || p.aOwner === owner || p.bOwner === owner) && (!reason || p.reason === reason)), [q.data, owner, reason]);
   const key = (p: Pair) => `${p.aId}:${p.bId}`;
   const picked = pairs.filter((p) => selected.has(key(p)));
-  const owners = [...new Set((q.data?.pairs ?? []).flatMap((p) => [p.aOwner, p.bOwner]).filter((x): x is string => Boolean(x)))];
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['contacts', 'duplicates'] });
   };
@@ -306,22 +308,15 @@ export function ContactDuplicates() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.sections.sales }, { label: labels.contacts.title, to: '/app/contacts' }]} title={t.title} description={t.intro} />
-      <div className="dup-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'pairs'} className={tab === 'pairs' ? 'is-on' : ''} onClick={() => setTab('pairs')}>
-          {t.tabContacts(q.data?.pairs.length ?? 0)}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'history'} className={tab === 'history' ? 'is-on' : ''} onClick={() => setTab('history')}>
-          {t.tabHistory}
-        </button>
-      </div>
+      <Tabs label={t.title} value={tab} onChange={setTab} tabs={[{ key: 'pairs', label: t.tabContacts, count: q.data?.pairs.length ?? 0 }, { key: 'history', label: t.tabHistory }]} />
 
       {tab === 'pairs' ? (
         <section className="rcard dup-manager">
           <div className="dup-toolbar">
             <span className="dup-sub">{t.checkedAt(q.data ? new Date(q.data.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</span>
             <span className="spacer" />
-            <SelectField id="dup-owner" label={t.owner} hideLabel clearable placeholder={t.anyOwner} value={owner} options={owners.map((o) => ({ key: o, label: o }))} onChange={setOwner} />
-            <SelectField id="dup-reason" label={t.matchedOn} hideLabel clearable placeholder={t.anyMatch} value={reason} options={(['phone', 'email', 'name'] as const).map((k) => ({ key: k, label: t.reasons[k] }))} onChange={setReason} />
+            <PeopleMenu byName multi={false} closeOnPick text={owner ?? t.anyOwner} value={owner ? [owner] : []} onToggle={(v) => setOwner(v === owner ? null : v)} onClear={() => setOwner(null)} />
+            <TextSelect label={t.matchedOn} value={reason ?? ''} onChange={(v) => setReason(v || null)} options={[{ key: '', label: t.anyMatch }, ...(['phone', 'email', 'name'] as const).map((key) => ({ key: key as string, label: t.reasons[key] }))]} />
           </div>
           {picked.length > 0 && can('contacts.edit') && (
             <div className="dt-bulk" role="toolbar" aria-label={t.selectedN(picked.length)}>

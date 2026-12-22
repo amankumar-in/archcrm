@@ -545,7 +545,7 @@ export async function taskRoutes(app: FastifyInstance) {
     const statuses = await boardStatuses(ctx.workspace.id);
     const labels = await db.select().from(taskLabel).where(eq(taskLabel.workspaceId, ctx.workspace.id)).orderBy(asc(taskLabel.name));
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
-    // My work tabs (Jira's For you): assigned to me, created by me, watching.
+    // Tasks: whose (Jira's For you): assigned to me, created by me, watching.
     if (q.scope === 'mine') filters.push(eq(task.assignedTo, ctx.user.id));
     if (q.scope === 'created') filters.push(eq(task.createdBy, ctx.user.id));
     if (q.scope === 'watching') filters.push(sql`${ctx.user.id} = any(${task.watchers})`);

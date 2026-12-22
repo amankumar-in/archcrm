@@ -10,11 +10,12 @@ import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
-import { isGoogleMapsUrl, metres, placeVisit } from '../lib/geo.js';
+import { contactBase, dealBase, leadBase, openLead } from '../lib/counts.js';
+import { contact, pipelineStage, project, deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
+import { isGoogleMapsUrl, metres, placeVisit, splitMapsLink } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { loadContact } from './contacts.js';
+import { findOrCreateClient, loadContact } from './contacts.js';
 import { normalizePhone } from '../lib/phone.js';
 import { changedElsewhere, mergeEdit, sameValue, type FieldClash } from '../lib/merge-edit.js';
 import { capturedAt, hasChangeId } from '../lib/sent-changes.js';
@@ -62,6 +63,14 @@ export async function loadVisit(ctx: WorkspaceContext, id: string) {
   const [row] = await db.select().from(siteVisit).where(and(eq(siteVisit.id, parsed.data), eq(siteVisit.workspaceId, ctx.workspace.id)));
   if (!row || !canSee(ctx, row)) throw notFound('Site visit');
   return row;
+}
+
+/** A Google Maps link pasted as the address is the map link; what is left is the address. */
+function linkOutOfAddress(v: { address?: string | null; mapsUrl?: string | null }) {
+  const { text: words, mapsUrl } = splitMapsLink(v.address ?? '');
+  if (!mapsUrl) return;
+  v.address = words || null;
+  v.mapsUrl = mapsUrl;
 }
 
 const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -158,7 +167,107 @@ async function leadForVisit(ctx: WorkspaceContext, contactId: string) {
   return row;
 }
 
+/** Booked for a time that has passed and never closed. A visit under way is late only from the next day. */
+const overdueVisit = () =>
+  sql`(${siteVisit.status} = 'scheduled' and ${siteVisit.scheduledAt} + ${siteVisit.durationMinutes} * interval '1 minute' < ${now().toISOString()}::timestamptz or ${siteVisit.status} = 'checked_in' and ${siteVisit.scheduledAt} < ${sqlStartOfTodayIst()})`;
+const openVisit = sql`${siteVisit.status} in ('scheduled','checked_in')`;
+
+const placeOf = (l: { locality: string | null; city: string | null }) => [l.locality, l.city].filter(Boolean).join(', ') || undefined;
+
+/**
+ * Who a visit or meeting can be for, one row per person with their running work (project, deal, lead), so the
+ * same person is never listed four times. A project, deal or lead with no person on it is listed on its own.
+ */
+async function clientChoices(ctx: WorkspaceContext, q: string) {
+  const like = likeTerm(q);
+  const digits = q.replace(/\D/g, '');
+  const phoneLike = digits.length >= 4 ? `%${digits}%` : null;
+  const ws = ctx.workspace.id;
+  const see = (p: 'contacts.view' | 'leads.view' | 'deals.view' | 'projects.view') => ctx.permissions.has(p);
+  const liveProject = and(eq(project.workspaceId, ws), among(ctx, project.managerId, project.supervisorId, project.createdBy), inArray(project.status, ['planning', 'in_progress', 'on_hold']))!;
+  const openDeal = and(dealBase(ctx), eq(pipelineStage.kind, 'open'))!;
+  const people = see('contacts.view')
+    ? await db
+        .select({ id: contact.id, name: contact.name, phone: contact.phone, address: contact.address, city: contact.city })
+        .from(contact)
+        .where(
+          and(
+            contactBase(ctx),
+            sql`${contact.type} <> 'vendor'`,
+            q
+              ? or(
+                  ilike(contact.name, like),
+                  phoneLike ? ilike(contact.phone, phoneLike) : undefined,
+                  sql`${contact.id} in (select contact_id from project where workspace_id = ${ws} and name ilike ${like})`,
+                  sql`${contact.id} in (select contact_id from deal where workspace_id = ${ws} and name ilike ${like})`,
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(contact.updatedAt))
+        .limit(8)
+    : [];
+  const ids = people.map((p) => p.id);
+  const mine = <T extends { contactId: unknown }>(column: T['contactId'], name: Parameters<typeof ilike>[0]) =>
+    or(ids.length ? inArray(column as never, ids) : sql`false`, and(sql`${column} is null`, q ? ilike(name, like) : sql`false`))!;
+  const [projects, deals, leads] = await Promise.all([
+    see('projects.view')
+      ? db.select({ id: project.id, name: project.name, contactId: project.contactId, client: project.clientName, phone: project.clientPhone, address: project.siteAddress }).from(project).where(and(liveProject, mine(project.contactId, project.name))).orderBy(desc(project.number))
+      : Promise.resolve([]),
+    see('deals.view')
+      ? db.select({ id: deal.id, name: deal.name, contactId: deal.contactId, leadId: deal.leadId, locality: lead.locality, city: lead.city, phone: lead.phone }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).leftJoin(lead, eq(lead.id, deal.leadId)).where(and(openDeal, mine(deal.contactId, deal.name))).orderBy(desc(deal.number))
+      : Promise.resolve([]),
+    see('leads.view')
+      ? db.select({ id: lead.id, number: lead.number, name: lead.name, contactId: lead.contactId, phone: lead.phone, locality: lead.locality, city: lead.city, configuration: lead.configuration }).from(lead).where(and(leadBase(ctx), openLead, mine(lead.contactId, lead.name))).orderBy(desc(lead.number))
+      : Promise.resolve([]),
+  ]);
+  const jobs = [
+    ...projects.map((p) => ({ contactId: p.contactId, projectId: p.id, name: p.name, address: p.address ?? undefined, client: p.client, phone: p.phone })),
+    ...deals.map((d) => ({ contactId: d.contactId, dealId: d.id, name: d.name, address: placeOf(d), client: d.name, phone: d.phone })),
+    ...leads.map((l) => ({ contactId: l.contactId, leadId: l.id, name: `Lead L-${String(l.number).padStart(4, '0')}`, address: placeOf(l), client: l.name, phone: l.phone })),
+  ];
+  const work = ({ contactId: _c, client: _n, phone: _p, ...w }: (typeof jobs)[number]) => w;
+  return [
+    ...people.map((p) => {
+      const works = jobs.filter((j) => j.contactId === p.id);
+      return { contactId: p.id, name: p.name, phone: p.phone, area: [p.address, p.city].filter(Boolean).join(', ') || undefined, works: works.map(work) };
+    }),
+    ...jobs.filter((j) => !j.contactId).slice(0, 6).map((j) => ({ name: j.client, phone: j.phone, area: j.address, works: [work(j)] })),
+  ];
+}
+
+/** The same shape for one record, when the window is opened from it. */
+async function clientOfRecord(ctx: WorkspaceContext, of: { leadId?: string; dealId?: string; projectId?: string; contactId?: string }) {
+  const ws = ctx.workspace.id;
+  if (of.contactId) {
+    const p = await loadContact(ctx, of.contactId);
+    const all = await clientChoices(ctx, p.name);
+    return all.find((c) => 'contactId' in c && c.contactId === p.id) ?? { contactId: p.id, name: p.name, phone: p.phone, area: [p.address, p.city].filter(Boolean).join(', ') || undefined, works: [] };
+  }
+  if (of.projectId) {
+    const [p] = await db.select().from(project).where(and(eq(project.id, of.projectId), eq(project.workspaceId, ws), among(ctx, project.managerId, project.supervisorId, project.createdBy)));
+    if (!p) throw notFound('Project');
+    return { projectId: p.id, contactId: p.contactId ?? undefined, name: p.clientName, ref: `P-${String(p.number).padStart(4, '0')}`, phone: p.clientPhone, area: p.siteAddress ?? undefined };
+  }
+  if (of.dealId) {
+    const [d] = await db.select({ id: deal.id, number: deal.number, name: deal.name, contactId: deal.contactId, phone: lead.phone, locality: lead.locality, city: lead.city, configuration: lead.configuration }).from(deal).leftJoin(lead, eq(lead.id, deal.leadId)).where(and(eq(deal.id, of.dealId), dealBase(ctx)));
+    if (!d) throw notFound('Deal');
+    return { dealId: d.id, contactId: d.contactId ?? undefined, name: d.name, ref: `D-${String(d.number).padStart(4, '0')}`, phone: d.phone, area: placeOf(d), configuration: d.configuration };
+  }
+  const [l] = await db.select().from(lead).where(and(eq(lead.id, of.leadId!), leadBase(ctx)));
+  if (!l) throw notFound('Lead');
+  return { leadId: l.id, contactId: l.contactId ?? undefined, name: l.name, ref: `L-${String(l.number).padStart(4, '0')}`, phone: l.phone, area: placeOf(l), configuration: l.configuration };
+}
+
 export async function visitRoutes(app: FastifyInstance) {
+  app.get('/api/site-visits/clients', async (request) => {
+    const ctx = await requireMember(request);
+    if (!ctx.permissions.has('calendar.create')) assertCan(ctx, 'site_visits.create');
+    const q = z.object({ q: z.string().trim().max(100).default(''), leadId: z.uuid().optional(), dealId: z.uuid().optional(), projectId: z.uuid().optional(), contactId: z.uuid().optional() }).parse(request.query);
+    if (q.leadId || q.dealId || q.projectId || q.contactId) return { clients: [await clientOfRecord(ctx, q)] };
+    return { clients: await clientChoices(ctx, q.q) };
+  });
+
   app.get('/api/site-visits/options', async (request) => {
     await requireMember(request);
     return { purposes: visitPurposes };
@@ -169,7 +278,7 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.view');
     const q = z
       .object({
-        range: z.enum(['today', 'overdue', 'upcoming', 'past', 'all']).default('upcoming'),
+        range: z.enum(['today', 'overdue', 'upcoming', 'open', 'past', 'all']).default('upcoming'),
         assigned: z.enum(['me', 'all']).default('all'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
@@ -193,14 +302,17 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.dealId) filters.push(eq(siteVisit.dealId, q.dealId));
     if (q.projectId) filters.push(eq(siteVisit.projectId, q.projectId));
     if (q.contactId) filters.push(visitOfContact(q.contactId));
-    // Today is today only; visits from earlier days still not done are their own Overdue view (Salesforce, HubSpot).
+    // How many are overdue for the same person, whichever view is open, for the tab.
+    const [late] = await db.select({ n: sql<number>`count(*)::int` }).from(siteVisit).where(and(...filters, overdueVisit()));
     if (q.day) q.range = 'all';
     if (q.range === 'today') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), lt(siteVisit.scheduledAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
-    if (q.range === 'overdue') filters.push(lt(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`);
+    if (q.range === 'overdue') filters.push(overdueVisit());
+    // Open: everything still to be done, so what is overdue heads the list (earliest first).
+    if (q.range === 'open') filters.push(openVisit);
     // Upcoming: still to happen (scheduled or in progress) from today on.
-    // Past: anything before today, plus visits already finished today (completed, cancelled, not available).
-    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), sql`${siteVisit.status} in ('scheduled','checked_in')`);
-    if (q.range === 'past') filters.push(sql`(${siteVisit.scheduledAt} < ${sqlStartOfTodayIst()} or ${siteVisit.status} in ('completed','cancelled','no_show'))`);
+    if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), openVisit);
+    // Past: finished, cancelled or not available. A visit nobody closed is overdue, not past.
+    if (q.range === 'past') filters.push(sql`${siteVisit.status} in ('completed','cancelled','no_show')`);
 
     const visits = await db
       .select({
@@ -223,13 +335,14 @@ export async function visitRoutes(app: FastifyInstance) {
         projectName: sql<string | null>`(select name from project where id = ${siteVisit.projectId})`,
         dealName: sql<string | null>`(select name from deal where id = ${siteVisit.dealId})`,
         leadName: sql<string | null>`(select name from lead where id = ${siteVisit.leadId})`,
+        late: sql<boolean>`coalesce(${overdueVisit()}, false)`,
       })
       .from(siteVisit)
       .leftJoin(user, eq(user.id, siteVisit.assignedTo))
       .where(and(...filters))
       .orderBy(q.range === 'past' ? desc(siteVisit.scheduledAt) : asc(siteVisit.scheduledAt))
       .limit(200);
-    return { visits: visits.map((v) => ({ ...v, address: cleanAddress(v.address) })) };
+    return { visits: visits.map((v) => ({ ...v, address: cleanAddress(v.address) })), overdue: late!.n };
   });
 
   app.post('/api/site-visits', async (request, reply) => {
@@ -242,6 +355,7 @@ export async function visitRoutes(app: FastifyInstance) {
       .extend({ durationMinutes: visitFields.durationMinutes.default(60), purpose: visitFields.purpose.default('measurement'), warrantyClaimId: z.uuid().nullish() })
       .parse(request.body);
     const { warrantyClaimId, ...body } = parsed;
+    linkOutOfAddress(body);
 
     let contactName = body.contactName ?? '';
     let contactPhone = body.contactPhone ?? null;
@@ -251,7 +365,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const spine = await resolveLinks(ctx.workspace.id, { leadId, dealId: body.dealId, projectId: body.projectId });
     if (spine.project) {
       contactName = contactName || spine.project.clientName;
-      address = address ?? spine.project.siteAddress;
+      address = address ?? (body.mapsUrl ? null : spine.project.siteAddress);
       contactPhone = contactPhone ?? spine.project.clientPhone;
     }
     leadId = spine.leadId;
@@ -267,7 +381,7 @@ export async function visitRoutes(app: FastifyInstance) {
       if (!l) throw badRequest('That lead does not exist.');
       contactName = contactName || l.name;
       contactPhone = contactPhone ?? l.phone;
-      address = address ?? ([l.locality, l.city].filter(Boolean).join(', ') || null);
+      address = address ?? (body.mapsUrl ? null : [l.locality, l.city].filter(Boolean).join(', ') || null);
       // The enquiry's flat type carries onto the visit.
       if (!body.bhk && l.configuration) body.bhk = l.configuration;
     }
@@ -276,13 +390,17 @@ export async function visitRoutes(app: FastifyInstance) {
       const person = await loadContact(ctx, body.contactId);
       contactName = contactName || person.name;
       contactPhone = contactPhone ?? person.phone;
-      address = address ?? ([person.address, person.city].filter(Boolean).join(', ') || null);
+      address = address ?? (body.mapsUrl ? null : [person.address, person.city].filter(Boolean).join(', ') || null);
     } else {
       // Otherwise the visit still belongs to the person behind the project, deal or lead.
       const r = await db.execute(sql`select coalesce((select contact_id from project where id = ${body.projectId ?? null}::uuid), (select contact_id from deal where id = ${body.dealId ?? null}::uuid), (select contact_id from lead where id = ${leadId}::uuid)) as id`);
       body.contactId = (r.rows[0] as { id: string | null } | undefined)?.id ?? null;
     }
     if (!contactName) throw badRequest('Enter who you are visiting.');
+    // Someone new, given by name and phone: they go into Contacts, so the visit is linked to a person.
+    if (!body.contactId && !leadId && !body.dealId && !body.projectId) {
+      body.contactId = await findOrCreateClient(ctx, { name: contactName, phone: contactPhone, email: null, city: null, ownerId: ctx.user.id });
+    }
     const newLead = body.contactId && !leadId && !body.dealId && !body.projectId && salesPurposes.has(body.purpose) ? await leadForVisit(ctx, body.contactId) : null;
     if (newLead) leadId = newLead.id;
     const assignedTo = body.assignedTo === undefined ? ctx.user.id : body.assignedTo;
@@ -320,7 +438,7 @@ export async function visitRoutes(app: FastifyInstance) {
     });
     if (created.mapsUrl) void placeVisit(created.id, created.mapsUrl);
     await logOnLead(ctx, leadId, `Site visit ${visitNumber(created.number)} scheduled for ${istDateTime.format(created.scheduledAt)} (${purposeLabel(created.purpose)})`);
-    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: `${istDateTime.format(created.scheduledAt)} · ${purposeLabel(created.purpose)}` });
+    await notify([created.assignedTo], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a site visit', recordType: 'visit', recordLabel: `${visitNumber(created.number)} ${created.contactName}`, link: `/app/site-visits/${created.id}`, snippet: [istDateTime.format(created.scheduledAt), purposeLabel(created.purpose), created.instructions].filter(Boolean).join(' · ').slice(0, 300) });
     return reply.code(201).send({ visit: created, newLead });
   });
 
@@ -371,13 +489,14 @@ export async function visitRoutes(app: FastifyInstance) {
     const { scheduledAt, ...rest } = merged.set as typeof body;
     if (!Object.values(merged.set).some((x) => x !== undefined)) return { visit: customNext ? { ...current, custom: customNext } : current };
     // A new link says where the site is, so the old position goes.
+    if (rest.address) linkOutOfAddress(rest);
     const newLink = rest.mapsUrl !== undefined && rest.mapsUrl !== current.mapsUrl;
     const [updated] = await db
       .update(siteVisit)
       .set({ ...rest, ...(newLink ? { lat: null, lng: null, geoFrom: null } : {}), ...(scheduledAt ? { scheduledAt: new Date(scheduledAt) } : {}) })
       .where(eq(siteVisit.id, current.id))
       .returning();
-    if (newLink && rest.mapsUrl) void placeVisit(current.id, rest.mapsUrl);
+    if (newLink && rest.mapsUrl) await placeVisit(current.id, rest.mapsUrl);
     if (scheduledAt && new Date(scheduledAt).getTime() !== current.scheduledAt.getTime()) {
       await logOnLead(ctx, current.leadId, `Site visit ${visitNumber(current.number)} moved to ${istDateTime.format(new Date(scheduledAt))}`);
     }

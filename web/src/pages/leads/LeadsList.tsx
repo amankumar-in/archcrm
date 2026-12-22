@@ -123,7 +123,6 @@ function LeadsTable() {
                 {labels.leadBoard.board}
               </button>
             </span>
-            {can('leads.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{t.importLeads}</Button>}
             {can('leads.create') && (
               <Button appearance="primary" iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; }, { replace: true })}>
                 {l.add}
@@ -135,6 +134,7 @@ function LeadsTable() {
               trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreVerticalIcon} label={labels.invoices.more} />}
             >
               <DropdownItemGroup>
+                {can('leads.create') && can('data.import') && <DropdownItem onClick={() => setImporting(true)}>{labels.leadBoard.importLeads}</DropdownItem>}
                 <DropdownItem onClick={() => navigate('/app/contacts/duplicates')}>{labels.leadBoard.duplicates}</DropdownItem>
                 {can('leads.delete') && <DropdownItem onClick={() => setRestoring(true)}>{labels.recordHistory.restoreDeleted}</DropdownItem>}
               </DropdownItemGroup>
@@ -602,7 +602,7 @@ function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions 
       {/* What used to hide behind a swipe nobody found. */}
       <BottomSheet open={menu} title={lead.name} footer="none" onClose={() => setMenu(false)}>
         <ul className="home-list">
-          <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}?log=call`)}><EditIcon label="" />{labels.swipe.logCall}</button></li>
+          <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}?log=note`)}><EditIcon label="" />{labels.swipe.logCall}</button></li>
           <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}?log=task`)}><TaskIcon label="" />{labels.swipe.task}</button></li>
           <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}`)}>{labels.home.t.open}</button></li>
         </ul>

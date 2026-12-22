@@ -1,3 +1,5 @@
+import { Picks } from '../../ui/Picks';
+import { Tabs } from '../../ui/Tabs';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon, CalendarIcon } from '../../ui/icons';
 import { CalendarPlusIcon } from '../../ui/icons';
@@ -17,7 +19,7 @@ import { ScorecardIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import TextArea from '@atlaskit/textarea';
 import { History } from '../../components/History';
-import { WhenChips } from '../../components/WhenChips';
+import { WhenField } from '../../components/WhenField';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -119,12 +121,12 @@ export function LeadKpis({ lead, options, score }: { lead: Lead; options?: LeadO
 }
 
 /** What can be written down after the fact. Messages and e-mails sent from the page log themselves; tasks and meetings to come are planned under Upcoming. */
-export type LogKind = 'note' | 'call' | 'meeting';
-export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k === 'call' || k === 'meeting';
+export type LogKind = 'note' | 'call';
+export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k === 'call';
 
 /**
- * The Activity card of a lead, deal or contact: what has happened, newest first, with buttons to add a note or log a
- * call or meeting. Each opens its own form; nothing is there to type in until one is chosen.
+ * The Activity card of a lead, deal or contact: what has happened, newest first, with one button to add a note.
+ * Pressing Call in the header opens the same form asking how the call went, so that is one tap once you hang up.
  */
 export function LogActivity({ lead, url, options, onSaved, initialKind = null, readOnly, action, children }: { lead?: Lead; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
   const [kind, setKind] = useState<LogKind | null>(initialKind);
@@ -163,28 +165,23 @@ export function LogActivity({ lead, url, options, onSaved, initialKind = null, r
         <h2 className="card-title fill">{r.timeline}</h2>
         {!readOnly && kind === null && (
           <>
-            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setKind('note')}>{r.logTabs.note}</Button>
-            <Button spacing="compact" iconBefore={PhoneIcon} onClick={() => setKind('call')}>{r.logTabs.call}</Button>
-            <Button spacing="compact" iconBefore={CalendarIcon} onClick={() => setKind('meeting')}>{r.logTabs.meeting}</Button>
+            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setKind('note')}>{r.noteOrCall}</Button>
           </>
         )}
       </div>
       <ErrorNotice error={error} />
       {!readOnly && kind !== null && (
         <div className="log-form">
-          <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
           {kind === 'call' && (
-            <div className="lchips" role="group" aria-label={l.callOutcome}>
-              <span className="muted">{l.callOutcome}</span>
-              {(options?.callOutcomes ?? []).map((o) => (
-                <button key={o.key} type="button" aria-pressed={outcome === o.key} className={outcome === o.key ? 'lchip is-on' : 'lchip'} onClick={() => setOutcome(outcome === o.key ? null : o.key)}>
-                  {o.label}
-                </button>
-              ))}
+            <div className="field" role="group" aria-label={r.howCall}>
+              <span className="field-label">{r.howCall}</span>
+              <Picks label={r.howCall} value={outcome} onChange={(k) => setOutcome(outcome === k ? null : k)} options={options?.callOutcomes ?? []} />
             </div>
           )}
-          {kind !== 'note' && lead && <WhenChips small id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
+          <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
+          {kind === 'call' && lead && <WhenField id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
           <div className="log-foot">
+            {kind === 'note' && <button type="button" className="lk log-swap" onClick={() => setKind('call')}>{r.wasCall}</button>}
             <Button appearance="subtle" onClick={() => setKind(null)}>{labels.common.cancel}</Button>
             <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>{r.logSave[kind]}</Button>
           </div>
@@ -238,11 +235,7 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
   return (
     <>
       {items.length > 8 && (
-        <span className="chips" role="group" aria-label={r.timeline}>
-          {FILTERS.map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} className="chip chip-sm" onClick={() => setFilter(f)}>{r.filters[f]}</button>
-          ))}
-        </span>
+        <Tabs label={r.timeline} value={filter} onChange={setFilter} tabs={FILTERS.map((key) => ({ key, label: r.filters[key] }))} />
       )}
       <History
         items={past.map((x) => ({

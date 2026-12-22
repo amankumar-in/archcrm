@@ -180,7 +180,8 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.category) filters.push(eq(document.category, q.category));
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));
-    if (q.projectId) filters.push(eq(document.projectId, q.projectId));
+    // A project also shows what was filed on its client, lead or deal and not on another project: the team looks here.
+    if (q.projectId) filters.push(sql`(${document.projectId} = ${q.projectId} or (${document.projectId} is null and exists (select 1 from project p left join deal d on d.id = p.deal_id left join lead l on l.id = coalesce(p.lead_id, d.lead_id) where p.id = ${q.projectId} and (coalesce(p.contact_id, d.contact_id, l.contact_id) = ${document.contactId} or coalesce(p.lead_id, d.lead_id) = ${document.leadId} or p.deal_id = ${document.dealId}))))`);
     // A person's files: their own, and those on their leads, deals and projects.
     if (q.contactId) filters.push(sql`(${document.contactId} = ${q.contactId} or ${document.leadId} in (select id from lead where contact_id = ${q.contactId}) or ${document.dealId} in (select id from deal where contact_id = ${q.contactId}) or ${document.projectId} in (select id from project where contact_id = ${q.contactId}))`);
     // Inside a folder: its own files only (Drive). Searching looks everywhere.
@@ -273,8 +274,10 @@ export async function documentRoutes(app: FastifyInstance) {
         .where(eq(documentRevision.documentId, doc.id))
         .orderBy(desc(documentRevision.revision)),
       db
-        .select({ leadName: lead.name, leadPhone: lead.phone, dealName: deal.name })
+        .select({ leadName: lead.name, leadPhone: lead.phone, dealName: deal.name, contactName: contact.name, projectName: project.name })
         .from(document)
+        .leftJoin(contact, eq(contact.id, document.contactId))
+        .leftJoin(project, eq(project.id, document.projectId))
         .leftJoin(lead, eq(lead.id, document.leadId))
         .leftJoin(deal, eq(deal.id, document.dealId))
         .where(eq(document.id, doc.id)),
@@ -293,6 +296,8 @@ export async function documentRoutes(app: FastifyInstance) {
       responses,
       leadName: links?.leadName ?? null,
       dealName: links?.dealName ?? null,
+      contactName: links?.contactName ?? null,
+      projectName: links?.projectName ?? null,
       clientPhone: await clientPhoneFor(doc),
     };
   });

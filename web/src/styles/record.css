@@ -362,17 +362,6 @@ details.linked-line > summary {
   font: var(--app-font-label);
 }
 
-.when-input {
-  box-sizing: border-box;
-  min-block-size: var(--app-control-height-small);
-  padding: 0 var(--ds-space-125, 0.625rem);
-  border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text);
-  font: var(--app-font-detail);
-}
-
 .side-kv dt {
   color: var(--ds-text-subtle);
 }
@@ -481,14 +470,6 @@ details.linked-line > summary {
   gap: var(--ds-space-150);
 }
 
-.visit-complete[aria-disabled="true"] > :not(.card-title, .t-detail) {
-  opacity: 0.55;
-}
-
-.visit-off {
-  margin-block-start: var(--ds-space-125, 0.625rem);
-}
-
 .cv-value {
   max-inline-size: 20rem;
 }
@@ -516,6 +497,18 @@ details.linked-line > summary {
 .rec-card .panel + .card,
 .rec-card .card {
   margin-block-start: var(--ds-space-200);
+}
+
+/* A section whose content is still empty is only its heading. */
+.rec-card .panel:not(:has(> :not(.panel-head, .stack:empty, input))) > .panel-head {
+  margin-block-end: 0;
+}
+
+.rec-card .panel + .visit-complete {
+  padding: var(--ds-space-200) 0 0;
+  border: 0;
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
 }
 
 .rec-card .panel + .panel {
@@ -1006,14 +999,31 @@ details.linked-line > summary {
 @media (width < 48rem) {
   .go-row {
     flex-wrap: wrap;
+    column-gap: var(--ds-space-100);
   }
 
   .go-row > .item-main {
-    flex-basis: 60%;
+    flex-basis: 50%;
   }
 
   .go-status {
     min-inline-size: 0;
+  }
+
+  /* An amount and a status stack at the end of the row, so every row looks the same. */
+  .go-row:has(.go-amount) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--ds-space-025);
+  }
+
+  .go-row:has(.go-amount) > .item-main {
+    grid-row: 1 / span 2;
+  }
+
+  .go-row:has(.go-amount) > .go-amount,
+  .go-row:has(.go-amount) > .go-status {
+    justify-self: end;
   }
 }
 
@@ -1157,8 +1167,13 @@ details.linked-line > summary {
 
 .log-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--ds-space-075);
+}
+
+.log-swap {
+  margin-inline-end: auto;
 }
 
 .details-add {
@@ -1216,4 +1231,93 @@ details.linked-line > summary {
   .next-card .task-side:empty {
     display: none;
   }
+}
+
+/* A statement of account. On a phone each transaction is two lines: what and how much, then when and the balance. */
+.st-table {
+  min-inline-size: 0;
+}
+
+.st-table th:first-child,
+.st-table td:first-child {
+  padding-inline-start: 0;
+  white-space: nowrap;
+}
+
+.st-table th:last-child,
+.st-table td:last-child {
+  padding-inline-end: 0;
+}
+
+.st-table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+@media screen and (width < 48rem) {
+  .st-table,
+  .st-table tbody {
+    display: block;
+  }
+
+  .st-table thead,
+  .st-table td:empty {
+    display: none;
+  }
+
+  .st-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--ds-space-025) var(--ds-space-150);
+    padding-block: var(--ds-space-100);
+    border-block-end: var(--ds-border-width) solid var(--ds-border);
+  }
+
+  .st-table tbody tr:last-child {
+    border-block-end: 0;
+  }
+
+  .st-table td,
+  .st-table th {
+    padding: 0;
+    border: 0;
+  }
+
+  .st-table .st-what {
+    grid-area: 1 / 1;
+  }
+
+  .st-table .st-charged,
+  .st-table .st-paid,
+  .st-table .st-total {
+    grid-area: 1 / 2;
+  }
+
+  .st-table .st-date,
+  .st-table .st-balance {
+    grid-row: 2;
+    color: var(--ds-text-subtle);
+    font: var(--ds-font-body-small);
+  }
+
+  .st-table [data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--ds-text-subtle);
+    font: var(--ds-font-body-small);
+  }
+}
+
+/* Card headings are one height, with or without a button, so cards side by side start level. */
+.next-card > .hstack:first-child,
+.rec-side .hs-card-head {
+  min-block-size: var(--app-control-height-small);
+}
+
+/* The name gives way and wraps; a status is never cut short. */
+.lead-card2 > .hstack > :not(.lk) {
+  flex: none;
+}
+
+/* A long address shows all its lines instead of being cut at one. */
+.create-form textarea {
+  field-sizing: content;
 }

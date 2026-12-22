@@ -21,7 +21,8 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { ItcCell, ItemTable } from '../../components/ItemTable';
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import { MoreActions, RecordTabs } from '../../components/Record';
+import { MoreActions } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
@@ -75,15 +76,10 @@ const tabPath: Record<TabKey, string> = { vendors: '/app/purchase/vendors', orde
 /** Tabs above the purchase lists (Zoho's Purchases group). Site staff see orders and their own expenses. */
 export function PurchaseTabs({ active }: { active: TabKey }) {
   const { can } = useSession();
+  const navigate = useNavigate();
   const keys: TabKey[] = can('costs.view') ? ['vendors', 'orders', 'rates', 'stock', 'bills', 'payments', 'expenses', 'credits', 'commissions', 'ageing'] : ['orders', 'stock', 'expenses'];
   return (
-    <nav className="stage-tabs" aria-label={labels.purchase.title}>
-      {keys.map((k) => (
-        <Link key={k} to={tabPath[k]} className={`stage-tab${active === k ? ' is-active' : ''}`} aria-current={active === k ? 'page' : undefined}>
-          {t.tabs[k]}
-        </Link>
-      ))}
-    </nav>
+    <Tabs label={labels.purchase.title} value={active} onChange={(k) => navigate(tabPath[k])} tabs={keys.map((key) => ({ key, label: t.tabs[key] }))} />
   );
 }
 
@@ -726,7 +722,7 @@ export function BillPage() {
                 </dl>
               </Panel>
             )}
-            <RecordTabs label={billNumber(b.number)} active={tab} onChange={setTab} tabs={[{ key: 'payments', label: t.paymentsTab(payments.length) }, { key: 'history', label: t.history }]} />
+            <Tabs label={billNumber(b.number)} value={tab} onChange={setTab} tabs={[{ key: 'payments', label: t.paymentsTabName, count: payments.length }, { key: 'history', label: t.history }]} />
             {tab === 'payments' ? (
               <Panel>
                 {payments.length === 0 ? (

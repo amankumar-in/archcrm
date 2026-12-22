@@ -5,21 +5,21 @@ import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import { StarStarredIcon as StarIcon } from '../../ui/icons';
 import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
-import { ArrowUpIcon } from '../../ui/icons';
+import { ArrowUpIcon, ChevronDownIcon } from '../../ui/icons';
 import { ArrowDownIcon } from '../../ui/icons';
 import { SearchIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { units } from '../../lib/quote-math';
-import { inr0, inr2, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue as Cat, type LibraryItem, type Tier, type WorkType } from '../../lib/quotations';
+import { inr0, inrFull, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue as Cat, type LibraryItem, type Tier, type WorkType } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { VendorSelect } from '../purchase/pickers';
@@ -112,18 +112,15 @@ function ItemsTab({ cat }: { cat: Cat }) {
 
   return (
     <div className="stack">
-      <SectionMessage appearance="information">
-        <p>{t.starterNote}</p>
-      </SectionMessage>
       <ErrorNotice error={error} />
       <div className="cat-toolbar">
         <div className="toolbar-search">
           <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
         </div>
-        <SelectField id="cat-c" label={labels.quotes.category} options={categories.map((c) => ({ key: c, label: c }))} value={category} onChange={setCategory} clearable />
-        <SelectField id="cat-t" label={t.tier} options={cat.tiers.map((x) => ({ key: x.id, label: x.name }))} value={tier} onChange={setTier} clearable />
-        <SelectField id="cat-w" label={t.work} options={cat.workTypes.map((x) => ({ key: x.id, label: x.name }))} value={work} onChange={setWork} clearable />
-        {vendors.length > 0 && <SelectField id="cat-v" label={t.vendor} options={[...vendors.map(([key, label]) => ({ key, label })), { key: 'none', label: t.noVendor }]} value={vendor} onChange={setVendor} clearable />}
+        <TextSelect label={labels.quotes.category} options={[{ key: '', label: t.allCategories }, ...categories.map((c) => ({ key: c, label: c }))]} value={category ?? ''} onChange={(v) => setCategory(v || null)} />
+        <TextSelect label={t.tier} options={[{ key: '', label: t.allTiers }, ...cat.tiers.map((x) => ({ key: x.id, label: x.name }))]} value={tier ?? ''} onChange={(v) => setTier(v || null)} />
+        <TextSelect label={t.work} options={[{ key: '', label: t.allWork }, ...cat.workTypes.map((x) => ({ key: x.id, label: x.name }))]} value={work ?? ''} onChange={(v) => setWork(v || null)} />
+        {vendors.length > 0 && <TextSelect label={t.vendor} options={[{ key: '', label: t.allVendors }, ...vendors.map(([key, label]) => ({ key, label })), { key: 'none', label: t.noVendor }]} value={vendor ?? ''} onChange={(v) => setVendor(v || null)} />}
         <span className="cat-toolbar-end">
           {selected.size > 0 && can('quotations.edit') && <Button onClick={() => setBulkOpen(true)}>{`${t.bulkRate} (${selected.size})`}</Button>}
           {can('quotations.create') && (
@@ -133,35 +130,37 @@ function ItemsTab({ cat }: { cat: Cat }) {
           )}
         </span>
       </div>
-      <p className="muted">{t.items(shown.length)}</p>
       {groups.length === 0 ? (
         <EmptyState header={t.emptySearch} />
       ) : (
-        groups.map(([category, mats]) => (
-          <Panel key={category} title={category} className="cat-panel">
-            <div className="cat-table" role="table" aria-label={category}>
-              <div className="cat-row cat-head" role="row">
-                <span role="columnheader" className="cat-check" />
-                <span role="columnheader">{t.brand}</span>
-                <span role="columnheader">{t.tier}</span>
-                <span role="columnheader" className="num">{t.rate}</span>
-                <span role="columnheader" className="num cat-hide-sm">{t.margin}</span>
-                <span role="columnheader" className="cat-hide-sm">{tq.gst}</span>
-                <span role="columnheader" className="cat-hide-sm">{tq.hsn}</span>
-                <span role="columnheader" className="cat-star">{t.preferred}</span>
-              </div>
+        <Panel className="cat-panel">
+          <div className="cat-table" role="table" aria-label={t.title}>
+            <div className="cat-row cat-head" role="row">
+              <span role="columnheader" className="cat-check" />
+              <span role="columnheader">{t.item}</span>
+              <span role="columnheader" className="cat-hide-sm">{t.tier}</span>
+              <span role="columnheader" className="num">{t.rate}</span>
+              <span role="columnheader" className="num cat-hide-sm">{t.margin}</span>
+              <span role="columnheader" className="cat-hide-sm">{tq.gst}</span>
+              <span role="columnheader" className="cat-hide-sm">{tq.hsn}</span>
+              <span role="columnheader" className="cat-star cat-hide-sm">{t.preferred}</span>
+            </div>
+            {groups.map(([category, mats]) => (
+              <div key={category} role="rowgroup" aria-label={category}>
+                <h2 className="cat-category">{category}</h2>
               {[...mats.entries()].map(([material, brands]) => {
                 const ids = brands.map((b) => b.id);
                 const all = ids.every((id) => selected.has(id));
                 return (
-                  <div key={material} className="cat-group" role="rowgroup">
-                    <div className="cat-row cat-material" role="row">
+                  <Fragment key={material}>
+                    {/* An item without brands is its own row, not a heading over itself. */}
+                    {brands.some((b) => b.material) && <div className="cat-row cat-material" role="row">
                       <span className="cat-check">
                         <Checkbox aria-label={material} isChecked={all} isIndeterminate={!all && ids.some((id) => selected.has(id))} onChange={(e) => toggle(ids, e.currentTarget.checked)} />
                       </span>
                       <span className="cat-material-name">
                         <span className="strong">{material}</span>
-                        <span className="muted">{` · ${unitLabel(brands[0]!.unit)} · ${t.brands(brands.length)}`}</span>
+                        <span className="muted">{` · ${unitLabel(brands[0]!.unit)}`}</span>
                       </span>
                       {can('quotations.create') && brands[0]?.material && (
                         <Button
@@ -172,13 +171,13 @@ function ItemsTab({ cat }: { cat: Cat }) {
                           {t.addBrand}
                         </Button>
                       )}
-                    </div>
+                    </div>}
                     {[...brands]
                       .sort((a, b) => tierPos(a.tierId) - tierPos(b.tierId) || a.rate - b.rate)
                       .map((i) => {
                         const margin = i.purchaseRate && i.rate ? Math.round(((i.rate - i.purchaseRate) / i.rate) * 100) : null;
                         return (
-                          <div key={i.id} className={`cat-row cat-brand${i.active ? '' : ' is-inactive'}`} role="row">
+                          <div key={i.id} className={`cat-row cat-brand${i.material ? ' is-under' : ''}${i.active ? '' : ' is-inactive'}`} role="row">
                             <span className="cat-check">
                               <Checkbox aria-label={i.brand ?? i.description} isChecked={selected.has(i.id)} onChange={(e) => toggle([i.id], e.currentTarget.checked)} />
                             </span>
@@ -189,17 +188,18 @@ function ItemsTab({ cat }: { cat: Cat }) {
                               {!i.active && <span className="muted">{` · ${t.inactive}`}</span>}
                               {(i.vendorName || i.leadDays !== null) && <span className="cell-sub">{[i.vendorName, i.leadDays !== null && t.leadTime(i.leadDays)].filter(Boolean).join(' · ')}</span>}
                             </span>
-                            <span role="cell">{i.tierId ? <span className={`tier-tag tier-tag-${tierPos(i.tierId)}`}>{tierName(i.tierId)}</span> : <span className="muted">{tq.anyTier}</span>}</span>
-                            <span role="cell" className="num strong">{`${inr2(i.rate)} / ${unitLabel(i.unit)}`}</span>
-                            <span role="cell" className="num cat-hide-sm">{margin === null ? '—' : `${margin}%`}</span>
+                            <span role="cell" className="cat-tier">{i.tierId ? tierName(i.tierId) : ''}</span>
+                            <span role="cell" className="num strong">{`${inrFull(Number(i.rate))} / ${unitLabel(i.unit)}`}</span>
+                            <span role="cell" className="num cat-hide-sm">{margin === null ? '' : `${margin}%`}</span>
                             <span role="cell" className="cat-hide-sm">{`${Number(i.gstRate)}%`}</span>
-                            <span role="cell" className="cat-hide-sm">{i.hsnSac ?? '—'}</span>
-                            <span role="cell" className="cat-star">
-                              {i.material && (
+                            <span role="cell" className="cat-hide-sm">{i.hsnSac ?? ''}</span>
+                            <span role="cell" className="cat-star cat-hide-sm">
+                              {/* A choice only where the tier has more than one brand. */}
+                              {i.material && brands.filter((b) => b.tierId === i.tierId).length > 1 && (
                                 <IconButton
                                   appearance="subtle"
                                   spacing="compact"
-                                  label={i.preferred ? t.preferredHint : t.makePreferred}
+                                  label={i.preferred ? t.preferred : t.makePreferred}
                                   isTooltipDisabled={false}
                                   icon={(p) => (i.preferred ? <StarIcon {...p} color="var(--ds-icon-accent-yellow)" /> : <StarUnIcon {...p} />)}
                                   onClick={() => !i.preferred && void prefer(i)}
@@ -210,12 +210,14 @@ function ItemsTab({ cat }: { cat: Cat }) {
                           </div>
                         );
                       })}
-                  </div>
+                  </Fragment>
                 );
               })}
-            </div>
-          </Panel>
-        ))
+              </div>
+            ))}
+          </div>
+          <p className="t-detail">{t.starterNote}</p>
+        </Panel>
       )}
       {editing && <ItemModal cat={cat} item={editing} onClose={() => setEditing(null)} />}
       {bulkOpen && (
@@ -239,6 +241,9 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
   const options = useQuoteOptions().data;
   const rates = options?.gstRates ?? [0, 5, 18, 40];
   const isNew = !('id' in item) || !item.id;
+  // An item saved without a brand list has only its description: that is its name.
+  const plain = !isNew && !item.material;
+  const [added, setAdded] = useState(0);
   const [v, setV] = useState({
     material: item.material ?? '',
     brand: item.brand ?? '',
@@ -261,12 +266,12 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  const materials = [...new Set(cat.items.map((i) => i.material).filter((m): m is string => Boolean(m)))];
   const rateOptions = [...new Set([...rates, Number(v.gstRate)])].sort((a, b) => a - b).map((r) => ({ key: String(r), label: `${r}%` }));
-  const save = async () => {
-    setBusy(true);
+  const save = async (another = false) => {
     setErrors({});
     setError(null);
+    if (!(plain ? v.description : v.material).trim()) return setErrors({ name: t.nameNeeded });
+    setBusy(true);
     try {
       const { vendor, ...fields } = v;
       const json = {
@@ -288,7 +293,11 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
       if (isNew) await api('/api/quote-items', { method: 'POST', json });
       else await api(`/api/quote-items/${(item as LibraryItem).id}`, { method: 'PATCH', json });
       await queryClient.invalidateQueries({ queryKey: ['quote-catalogue'] });
-      onClose();
+      if (!another) return onClose();
+      // A price list is entered many rows at a time: the next one keeps the unit, GST, tier and category.
+      toast(t.itemAdded);
+      setAdded((n) => n + 1);
+      setV({ ...v, material: '', brand: '', description: '', rate: '', purchaseRate: '', sku: '', productUrl: '', preferred: false });
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
@@ -312,27 +321,38 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
           }}
         >
           <ErrorNotice error={error} />
-          <div className="form-grid">
-            <div className="field">
-              <TextField id="ci-mat" label={t.material} value={v.material} onChange={(material) => setV({ ...v, material })} hint={materials.includes(v.material) ? undefined : t.preferredHint} />
-            </div>
-            <TextField id="ci-brand" label={t.brand} value={v.brand} onChange={(brand) => setV({ ...v, brand })} />
-            <TextField id="ci-cat" label={labels.quotes.category} value={v.category} onChange={(category) => setV({ ...v, category })} />
-            <SelectField id="ci-tier" label={t.tier} options={cat.tiers.map((x) => ({ key: x.id, label: x.name }))} value={v.tierId || null} onChange={(tierId) => setV({ ...v, tierId: tierId ?? '' })} hint={tq.anyTier} />
-            <SelectField id="ci-work" label={t.work} options={cat.workTypes.map((x) => ({ key: x.id, label: x.name }))} value={v.workTypeId || null} onChange={(workTypeId) => setV({ ...v, workTypeId: workTypeId ?? '' })} />
-            <SelectField id="ci-unit" label={tq.unit} options={options?.units ?? []} value={v.unit} onChange={(unit) => setV({ ...v, unit: unit ?? 'nos' })} />
+          <div className="form-grid" key={added}>
+            <TextField id="ci-mat" label={t.itemName} required autoFocus={isNew} value={plain ? v.description : v.material} onChange={(name) => setV(plain ? { ...v, description: name } : { ...v, material: name })} error={errors.name} />
+            {!plain && <TextField id="ci-brand" label={t.brand} value={v.brand} onChange={(brand) => setV({ ...v, brand })} />}
             <TextField id="ci-rate" label={t.rate} inputMode="decimal" value={v.rate} onChange={(rate) => setV({ ...v, rate })} error={errors.rate} />
-            <TextField id="ci-prate" label={t.purchaseRate} inputMode="decimal" value={v.purchaseRate} onChange={(purchaseRate) => setV({ ...v, purchaseRate })} hint={t.purchaseHint} />
+            <SelectField id="ci-unit" label={tq.unit} options={options?.units ?? []} value={v.unit} onChange={(unit) => setV({ ...v, unit: unit ?? 'nos' })} />
             <SelectField id="ci-gst" label={tq.gst} options={rateOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '18' })} />
-            <TextField id="ci-hsn" label={tq.hsn} value={v.hsnSac} onChange={(hsnSac) => setV({ ...v, hsnSac })} />
-            <TextField id="ci-sku" label={t.sku} value={v.sku} onChange={(sku) => setV({ ...v, sku })} />
-            {can('costs.view') && <VendorSelect id="ci-vendor" label={t.vendor} hint={t.vendorHint} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
-            <TextField id="ci-lead" label={t.leadDays} hint={t.leadDaysHint} inputMode="numeric" value={v.leadDays} onChange={(leadDays) => setV({ ...v, leadDays })} error={errors.leadDays} />
-            {can('costs.view') && <TextField id="ci-url" label={t.productUrl} hint={t.productUrlHint} type="url" value={v.productUrl} onChange={(productUrl) => setV({ ...v, productUrl })} error={errors.productUrl} />}
+            <SelectField id="ci-tier" label={t.tier} options={[{ key: '', label: tq.anyTier }, ...cat.tiers.map((x) => ({ key: x.id, label: x.name }))]} value={v.tierId} onChange={(tierId) => setV({ ...v, tierId: tierId ?? '' })} />
           </div>
-          <TextAreaField id="ci-desc" label={tq.description} value={v.description} onChange={(description) => setV({ ...v, description })} error={errors.description} />
-          <Checkbox label={`${t.preferred}: ${t.preferredHint}`} isChecked={v.preferred} onChange={(e) => setV({ ...v, preferred: e.currentTarget.checked })} />
-          <Checkbox label={t.active} isChecked={v.active} onChange={(e) => setV({ ...v, active: e.currentTarget.checked })} />
+          {!plain && <TextAreaField id="ci-desc" label={t.description} value={v.description} onChange={(description) => setV({ ...v, description })} error={errors.description} rows={2} />}
+          <div className="folds">
+            <details className="fold" open={Object.keys(errors).some((k) => ['purchaseRate', 'productUrl', 'leadDays'].includes(k)) || undefined}>
+              <summary>
+                <span className="fold-title">{t.moreFields}</span>
+                <span className="fill" />
+                <ChevronDownIcon label="" size="small" color="currentColor" />
+              </summary>
+              <div className="form-grid">
+                <TextField id="ci-cat" label={labels.quotes.category} value={v.category} onChange={(category) => setV({ ...v, category })} />
+                <SelectField id="ci-work" label={t.work} options={[{ key: '', label: t.allWork }, ...cat.workTypes.map((x) => ({ key: x.id, label: x.name }))]} value={v.workTypeId} onChange={(workTypeId) => setV({ ...v, workTypeId: workTypeId ?? '' })} />
+                <TextField id="ci-hsn" label={tq.hsn} value={v.hsnSac} onChange={(hsnSac) => setV({ ...v, hsnSac })} />
+                <TextField id="ci-sku" label={t.sku} value={v.sku} onChange={(sku) => setV({ ...v, sku })} />
+                {can('costs.view') && <TextField id="ci-prate" label={t.purchaseRate} inputMode="decimal" value={v.purchaseRate} onChange={(purchaseRate) => setV({ ...v, purchaseRate })} error={errors.purchaseRate} />}
+                {can('costs.view') && <VendorSelect id="ci-vendor" label={t.vendor} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
+                <TextField id="ci-lead" label={t.leadDays} inputMode="numeric" value={v.leadDays} onChange={(leadDays) => setV({ ...v, leadDays })} error={errors.leadDays} />
+                {can('costs.view') && <TextField id="ci-url" label={t.productUrl} type="url" value={v.productUrl} onChange={(productUrl) => setV({ ...v, productUrl })} error={errors.productUrl} />}
+              </div>
+            </details>
+          </div>
+          <div className="quick-actions">
+            {!plain && <Checkbox label={t.preferredBrand} isChecked={v.preferred} onChange={(e) => setV({ ...v, preferred: e.currentTarget.checked })} />}
+            <Checkbox label={t.active} isChecked={v.active} onChange={(e) => setV({ ...v, active: e.currentTarget.checked })} />
+          </div>
         </form>
       </ModalBody>
       <ModalFooter>
@@ -349,6 +369,7 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
           </Button>
         )}
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        {isNew && <Button isDisabled={busy} onClick={() => void save(true)}>{t.saveAnother}</Button>}
         <Button type="submit" form="cat-item-form" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
       </ModalFooter>
     </ModalDialog>
@@ -433,7 +454,6 @@ function RatesTab({ cat }: { cat: Cat }) {
   return (
     <Panel title={t.ratesTitle} actions={can('quotations.edit') && <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{t.saveRates}</Button>}>
       <div className="stack">
-        <p className="muted">{t.ratesHint}</p>
         <ErrorNotice error={error} />
         <div className="rate-matrix-wrap">
           <table className="rate-matrix">
@@ -468,13 +488,12 @@ function RatesTab({ cat }: { cat: Cat }) {
                             elemBeforeInput={<span className="input-affix">₹</span>}
                             elemAfterInput={<span className="input-affix">{t.perSqftShort}</span>}
                           />
-                          <button type="button" className="link-button rate-cell-inc" onClick={() => setOpen(open === key ? null : key)} aria-expanded={open === key}>
-                            {t.inclusions}
-                          </button>
                           {open === key ? (
                             <TextAreaField id={`inc-${key}`} label={t.inclusions} value={cell.inclusions} onChange={(inclusions) => setGrid({ ...grid, [key]: { ...cell, inclusions } })} />
                           ) : (
-                            cell.inclusions && <span className="rate-cell-text">{cell.inclusions}</span>
+                            <button type="button" className={cell.inclusions ? 'rate-cell-text' : 'link-button rate-cell-inc'} aria-label={`${t.inclusions}, ${w.name}, ${x.name}`} disabled={!can('quotations.edit')} onClick={() => setOpen(key)}>
+                              {cell.inclusions || t.addInclusions}
+                            </button>
                           )}
                         </div>
                       </td>
@@ -502,7 +521,6 @@ function TemplatesTab({ cat }: { cat: Cat }) {
   return (
     <div className="stack">
       <div className="cat-toolbar">
-        <p className="muted">{t.templatesHint}</p>
         <span className="cat-toolbar-end">{can('quotations.create') && <LinkButton appearance="primary" href="/app/quotations/catalogue/templates/new">{t.newTemplate}</LinkButton>}</span>
       </div>
       <ErrorNotice error={error} />
@@ -586,7 +604,7 @@ function SetupTab({ cat }: { cat: Cat }) {
           {cat.tiers.map((x, i) => (
             <li key={x.id} className={`setup-item${x.active ? '' : ' is-inactive'}`}>
               <button type="button" className="setup-item-main" onClick={() => setEditTier(x)} disabled={!can('quotations.edit')}>
-                <span className={`tier-tag tier-tag-${x.position}`}>{x.name}</span>
+                <span className="strong">{x.name}</span>
                 <span className="muted">{x.description}</span>
               </button>
               {can('quotations.edit') && (

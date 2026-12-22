@@ -323,8 +323,8 @@
 .quick-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-space-100);
-  margin-block-end: var(--ds-space-200);
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
 }
 
 .detail-layout {
@@ -577,23 +577,6 @@
 }
 
 /* Site visits */
-.visit-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-100);
-  margin-block-end: var(--ds-space-150);
-}
-
-.visit-filters .stage-tabs {
-  margin: 0;
-}
-
-.visit-assigned {
-  min-inline-size: 11rem;
-}
-
 .prewrap-inline {
   white-space: pre-wrap;
 }
@@ -620,35 +603,68 @@
   min-inline-size: 0;
 }
 
-.room-name {
-  font: var(--ds-font-heading-xsmall);
-}
-
-.room-dims-text,
-.room-notes {
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-.room-actions {
-  display: flex;
-  flex: none;
-}
-
-.room-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface-sunken);
-}
-
-.room-dims {
+.room-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-list > li {
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.room-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 5rem auto;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.room-size {
+  color: var(--ds-text-subtle);
+}
+
+.room-area {
+  text-align: end;
+}
+
+.room-line {
+  display: grid;
+  gap: var(--ds-space-150);
+  padding-block-start: var(--ds-space-150);
+}
+
+/* The name takes the room there is; a size is six characters and gets a box for six. */
+.room-boxes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, 5.5rem) auto;
   align-items: start;
+  gap: var(--ds-space-100);
+}
+
+.room-boxes > .btn {
+  margin-block-start: var(--ds-space-300);
+}
+
+@media (width < 48rem) {
+  .room-boxes {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+
+  .room-boxes > .field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .room-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 0 var(--ds-space-100);
+  }
+
+  .room-size {
+    grid-row: 2;
+  }
 }
 
 .room-suggestions {
@@ -663,43 +679,41 @@
 }
 
 /* Tasks */
+
+/* The add-task form: the task's name, then when it is due, then who it is for with Cancel and Add at the right. */
 .task-add {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-100);
-  container-type: inline-size;
 }
 
-/* The add-task form sits in narrow side panels and on full pages: lay it out by its own width. */
-.task-add-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--ds-space-100);
-  align-items: end;
+.task-add .when {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-150);
+}
+
+.task-add-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+}
+
+.task-add-person {
+  min-inline-size: 13rem;
+}
+
+.task-add-person [class*='control']:not(:hover, :focus-within),
+.subtask-person [class*='control']:not(:hover, :focus-within) {
+  border-color: transparent;
+  background-color: transparent;
 }
 
 .task-add-submit {
-  justify-self: start;
-}
-
-@container (width >= 30rem) {
-  .task-add-row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  }
-
-  .task-add-title {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (width >= 52rem) {
-  .task-add-row {
-    grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr) minmax(10rem, 1fr) auto;
-  }
-
-  .task-add-title {
-    grid-column: auto;
-  }
+  display: flex;
+  gap: var(--ds-space-100);
+  margin-inline-start: auto;
 }
 
 .task-filters {
@@ -1251,30 +1265,6 @@ dl.qdoc-totals dd {
   min-height: 32px;
 }
 
-.room-feature-kind {
-  padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.room-feature-kind.k-beam,
-.room-feature-kind.k-column {
-  background-color: var(--ds-background-warning);
-  color: var(--ds-text-warning);
-}
-
-.room-feature-kind.k-electrical,
-.room-feature-kind.k-switchboard,
-.room-feature-kind.k-plumbing,
-.room-feature-kind.k-ac,
-.room-feature-kind.k-gas {
-  background-color: var(--ds-background-success);
-  color: var(--ds-text-success);
-}
-
 .room-feature-line {
   flex: 1 1 200px;
   font: var(--ds-font-body);
@@ -1429,24 +1419,58 @@ dl.qdoc-totals dd {
 .person-in-4 { padding-inline-start: calc(var(--ds-space-250) * 4); }
 .person-in-5 { padding-inline-start: calc(var(--ds-space-250) * 5); }
 
+/* Name on the left, role at the right end, on one line; a phone puts the role below when there is no room. */
 .person-opt-text {
   display: flex;
-  flex-direction: column;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--ds-space-300);
   min-inline-size: 0;
 }
 
-.person-opt-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .person-opt-sub {
-  overflow: hidden;
+  margin-inline-start: auto;
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+@media (width < 48rem) {
+  .person-opt-sub {
+    margin-inline-start: 0;
+  }
+}
+
+/* One person among other details: the name and an arrow, no box, like every other choice made of words. */
+.person-inline {
+  display: inline-block;
+  min-inline-size: 0;
+}
+
+.person-inline .modal-select__control.modal-select__control {
+  min-block-size: var(--app-control-height-small);
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  font: var(--app-font-control);
+  cursor: pointer;
+}
+
+.person-inline .modal-select__value-container.modal-select__value-container {
+  padding-inline: 0;
+}
+
+.person-inline .modal-select__single-value {
+  font: var(--app-font-control);
+}
+
+.person-inline .modal-select__indicator.modal-select__indicator {
+  padding-inline: var(--ds-space-025) 0;
+}
+
+.person-inline:has(:focus-visible) {
+  border-radius: var(--ds-radius-small);
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
 }
 
 .person-icon {
@@ -1733,4 +1757,15 @@ button.org-card:hover {
   .org-chart li > ul > li:only-child::after {
     content: none;
   }
+}
+
+.feature-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ds-space-100);
+}
+
+.feature-line > .field {
+  inline-size: 6.5rem;
 }

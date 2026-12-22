@@ -1,7 +1,7 @@
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { CrossIcon } from '../../ui/icons';
-import Select from '@atlaskit/select';
+import { TextSelect } from '../../components/TextSelect';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { GeoJSONSource, Marker } from 'maplibre-gl';
@@ -242,9 +242,6 @@ export function MapPage() {
   const together = group?.map((k) => byKey.get(k)).filter((x): x is Placed => Boolean(x)) ?? [];
   const inView = placed.filter((x) => !bounds || inside(x.position, bounds));
   const listed = me ? [...inView].sort((a, b) => distanceKm(me, a.position) - distanceKm(me, b.position)) : inView;
-  const choices = <T extends string>(o: Record<T, string>) => (Object.entries(o) as Array<[T, string]>).map(([value, label]) => ({ value, label }));
-  const which = choices({ open: t.open, all: t.all });
-  const dates = choices(t.visitDates);
   if (!may.length) return <EmptyState header={t.title} />;
 
   return (
@@ -252,42 +249,27 @@ export function MapPage() {
       <PageHeader title={t.title} />
       <div className="toolbar map-toolbar">
         {may.length > 1 && (
-          <div className="map-kinds" role="group" aria-label={t.show}>
-            {may.map((k) => (
-              <button key={k} type="button" className="map-kind" aria-pressed={kinds.includes(k)} onClick={() => set({ kinds: may.filter((x) => (x === k ? !kinds.includes(k) : kinds.includes(x))).join(',') || 'none', at: null })}>
-                <span className="map-letter" data-kind={k} aria-hidden="true">
-                  {t.letter[k]}
-                </span>
-                {t.kinds[k]}
-              </button>
-            ))}
-          </div>
+          <TextSelect label={t.show} options={[{ key: 'all', label: t.allRecords }, ...may.map((k) => ({ key: k, label: t.kinds[k] }))]} value={kinds.length === 1 ? kinds[0]! : 'all'} onChange={(k) => set({ kinds: k === 'all' ? null : k, at: null })} />
         )}
         <div className="toolbar-search">
           <Textfield isCompact aria-label={t.search} placeholder={t.search} value={text} onChange={(e) => setText(e.currentTarget.value)} />
         </div>
         {seesOthers && (
           <div className="toolbar-select">
-            <PersonSelect label={t.person} teams only={sees ?? undefined} clearable placeholder={t.everyone} value={person} onChange={(v) => set({ person: v, at: null })} />
+            <PersonSelect inline label={t.person} teams only={sees ?? undefined} clearable placeholder={t.everyone} value={person} onChange={(v) => set({ person: v, at: null })} />
           </div>
         )}
-        <div className="toolbar-select">
-          <Select aria-label={t.which} spacing="compact" options={which} value={which.find((o) => o.value === show)} onChange={(o) => set({ show: o?.value === 'all' ? 'all' : null, at: null })} />
-        </div>
+        <TextSelect label={t.which} options={[{ key: 'open', label: t.open }, { key: 'all', label: t.all }]} value={show} onChange={(x) => set({ show: x === 'all' ? 'all' : null, at: null })} />
         {kinds.includes('visit') && (
-          <div className="toolbar-select">
-            <Select aria-label={t.dates} spacing="compact" options={dates} value={dates.find((o) => o.value === visits)} onChange={(o) => set({ visits: o && o.value !== 'all' ? o.value : null, at: null })} />
-          </div>
+          <TextSelect label={t.dates} options={(Object.entries(t.visitDates) as Array<['all' | 'today' | 'week', string]>).map(([key, label]) => ({ key, label }))} value={visits} onChange={(x) => set({ visits: x === 'all' ? null : x, at: null })} />
         )}
         {me ? (
           <>
-            <div className="map-radius">
-              <Select aria-label={t.within} spacing="compact" options={RADII.map((n) => ({ value: n, label: `${t.within} ${t.km(n)}` }))} value={{ value: km, label: `${t.within} ${t.km(km)}` }} onChange={(o) => o && setKm(o.value)} />
-            </div>
-            <Button onClick={() => setMe(null)}>{t.nearOff}</Button>
+            <TextSelect label={t.within} options={RADII.map((n) => ({ key: String(n), label: `${t.within} ${t.km(n)}` }))} value={String(km)} onChange={(x) => setKm(Number(x))} />
+            <Button appearance="subtle" onClick={() => setMe(null)}>{t.nearOff}</Button>
           </>
         ) : (
-          <Button isLoading={locating === 'busy'} onClick={() => void near()}>
+          <Button appearance="subtle" isLoading={locating === 'busy'} onClick={() => void near()}>
             {t.near}
           </Button>
         )}
@@ -333,7 +315,7 @@ export function MapPage() {
           ) : (
             <>
               <p className="map-list-head" role="status">
-                {placed.length ? t.inView(listed.length) : t.nothing}
+                {placed.length ? t.inView(listed.length) : missing.length ? null : t.nothing}
               </p>
               {placed.length > 0 && !listed.length && <p className="muted">{t.nothingHere}</p>}
               <ul className="map-rows">
@@ -343,9 +325,8 @@ export function MapPage() {
               </ul>
               {listed.length > ROWS && <p className="muted">{t.more(ROWS)}</p>}
               {missing.length > 0 && !me && (
-                <details className="map-missing">
+                <details className="map-missing" open={!placed.length || undefined}>
                   <summary>{t.missing(missing.length)}</summary>
-                  <p className="muted">{t.missingHint}</p>
                   <ul className="map-rows">
                     {missing.slice(0, ROWS).map((x) => (
                       <li key={keyOf(x)} className="map-row">
@@ -407,7 +388,7 @@ function Card({ x, me, onChange }: { x: Placed; me: Point | null; onChange?: () 
       <span className="muted">{[me && t.away(distanceKm(me, x.position)), t.from[x.position.from]].filter(Boolean).join(' · ')}</span>
       <span className="quick-actions">
         <LinkButton appearance="primary" href={`${recordPath[x.kind]}/${x.id}`}>
-          {t.openRecord}
+          {t.openRecordOf[x.kind]}
         </LinkButton>
         <LinkButton href={directionsTo(x.position)} target="_blank">
           {t.directions}

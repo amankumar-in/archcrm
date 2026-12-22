@@ -53,6 +53,9 @@ export function circle(c: Point, km: number): Array<[number, number]> {
 
 export const directionsTo = (p: Point) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
 
+/** A Google Maps link, long or short, as people paste it. */
+export const isMapsLink = (s: string) => /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps|maps\.google\.com|(www\.)?google\.[a-z.]+\/maps)/i.test(s);
+
 export const findMe = () =>
   new Promise<Point | null>((resolve) => {
     if (!navigator.geolocation) return resolve(null);

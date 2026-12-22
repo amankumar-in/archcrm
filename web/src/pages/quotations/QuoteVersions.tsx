@@ -9,22 +9,17 @@ import { SelectField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { compareVersions, type Change, type Field } from '../../lib/quote-compare';
 import { units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, quoteNumber, type QuoteDetail, type QuoteItem } from '../../lib/quotations';
+import { inr0, inr2, inrFull, inrSigned, quoteNumber, type QuoteDetail, type QuoteItem } from '../../lib/quotations';
 import { labels } from '../../labels';
 
 const t = labels.quotes;
 const c = labels.quoteCompare;
 
 /** Every version of the quotation, and what changed between any two of them. */
-export function VersionsPanel({ data, always = false }: { data: QuoteDetail; always?: boolean }) {
+export function VersionsPanel({ data }: { data: QuoteDetail }) {
   const [open, setOpen] = useState(false);
   const { quotation: q, versions } = data;
-  if (versions.length < 2)
-    return always ? (
-      <Panel title={t.versions}>
-        <p className="t-detail">{labels.quoteSent.onlyVersion}</p>
-      </Panel>
-    ) : null;
+  if (versions.length < 2) return null;
   return (
     <Panel title={t.versions}>
       <ul className="followups">
@@ -32,14 +27,12 @@ export function VersionsPanel({ data, always = false }: { data: QuoteDetail; alw
           <li key={v.id} className="followup">
             <Link to={`/app/quotations/${v.id}`} className="followup-main">
               <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
-              <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
+              <span className="followup-when">{`${t.status[v.status]} · ${inrFull(Number(v.total))}`}</span>
             </Link>
           </li>
         ))}
       </ul>
-      <div className="quick-actions">
-        <Button onClick={() => setOpen(true)}>{c.open}</Button>
-      </div>
+      <Button appearance="subtle" onClick={() => setOpen(true)}>{c.open}</Button>
       {open && <CompareVersions data={data} onClose={() => setOpen(false)} />}
     </Panel>
   );

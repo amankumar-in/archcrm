@@ -1,3 +1,5 @@
+import { Picks } from '../../ui/Picks';
+import { Tabs } from '../../ui/Tabs';
 import { RecordBranch } from '../../components/Branch';
 import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
@@ -487,11 +489,7 @@ export function DealDetail() {
             <SummaryCard record={{ dealId: deal.id }} version={noteVersion} start={false} />
             <LogActivity key={composer ?? 'closed'} url={`/api/deals/${deal.id}/activities`} options={leadOptions} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} action={<SummariseButton record={{ dealId: deal.id }} version={noteVersion} />}>
               {activities.length > 8 && (
-                <div className="chips" role="tablist" aria-label={d.history}>
-                  {(['all', 'notes', 'changes'] as const).map((k) => (
-                    <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'chip chip-sm is-on' : 'chip chip-sm'} onClick={() => setHistoryTab(k)}>{d.historyTabs[k]}</button>
-                  ))}
-                </div>
+                <Tabs label={d.history} value={historyTab} onChange={setHistoryTab} tabs={(['all', 'notes', 'changes'] as const).map((key) => ({ key, label: d.historyTabs[key] }))} />
               )}
               <History
                 items={activities
@@ -514,9 +512,7 @@ export function DealDetail() {
               </Panel>
             )}
             {tab === 'documents' && (
-              <Panel title={labels.documents.title}>
-                <RecordDocuments dealId={deal.id} clientName={deal.name} />
-              </Panel>
+              <RecordDocuments dealId={deal.id} clientName={deal.name} />
             )}
             {tab === 'site' && <DealSite dealId={deal.id} leadId={deal.leadId ?? null} />}
             {tab === 'design' && <DealDesign dealId={deal.id} />}
@@ -562,13 +558,7 @@ export function DealDetail() {
                 <TextAreaField id="lost-comment" label={d.lostComment} value={lostComment} onChange={setLostComment} hint={d.lostCommentHint} />
                 <TextField id="lost-to" label={d.lostTo} value={lostTo} onChange={setLostTo} hint={d.lostToHint} />
                 <TextField id="revisit-on" label={d.revisitOn} type="date" value={revisitOn} onChange={setRevisitOn} hint={d.revisitHint} />
-                <div className="lchips" role="group" aria-label={labels.lost.quick}>
-                  {labels.lost.quickDates.slice(2).map(([days, text]) => (
-                    <button key={days} type="button" aria-pressed={revisitOn === plusDays(days)} className={revisitOn === plusDays(days) ? 'lchip is-on' : 'lchip'} onClick={() => setRevisitOn(plusDays(days))}>
-                      {text}
-                    </button>
-                  ))}
-                </div>
+                <Picks label={labels.lost.quick} value={revisitOn} onChange={setRevisitOn} options={labels.lost.quickDates.slice(2).map(([days, label]) => ({ key: plusDays(days), label }))} />
               </div>
             </ModalBody>
             <ModalFooter>
@@ -780,23 +770,11 @@ function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, label
         <ErrorNotice error={error} />
         <div className="field">
           <span className="field-label">{b.rooms}</span>
-          <div className="chip-radio" role="group" aria-label={b.rooms}>
-            {labels.visits.roomSuggestions.map((r) => (
-              <button key={r} type="button" aria-pressed={v.rooms.includes(r)} className={`chip-radio-option${v.rooms.includes(r) ? ' is-selected' : ''}`} onClick={() => toggle('rooms', r)}>
-                {r}
-              </button>
-            ))}
-          </div>
+          <Picks label={b.rooms} value={v.rooms} onChange={(x) => toggle('rooms', x)} options={labels.visits.roomSuggestions.map((x) => ({ key: x as string, label: x }))} />
         </div>
         <div className="field">
           <span className="field-label">{b.styles}</span>
-          <div className="chip-radio" role="group" aria-label={b.styles}>
-            {styles.map((st) => (
-              <button key={st} type="button" aria-pressed={v.styles.includes(st)} className={`chip-radio-option${v.styles.includes(st) ? ' is-selected' : ''}`} onClick={() => toggle('styles', st)}>
-                {st}
-              </button>
-            ))}
-          </div>
+          <Picks label={b.styles} value={v.styles} onChange={(x) => toggle('styles', x)} options={styles.map((x) => ({ key: x as string, label: x }))} />
         </div>
         <div className="form-grid form-grid-pair">
           <TextAreaField id="br-house" label={b.household} hint={b.householdHint} value={str('household')} onChange={field('household')} />

@@ -17,7 +17,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { bookDealForProject, projectFigures } from '../lib/figures.js';
+import { bookDealForProject, projectFigures, projectReceipts, type ProjectReceipt } from '../lib/figures.js';
 import { allocate } from '../lib/milestones.js';
 import { contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
@@ -477,12 +477,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const money = ctx.permissions.has('costs.view');
     const [milestones, payments] = await Promise.all([
       db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
-      db
-        .select({ pay: projectPayment, byName: user.name })
-        .from(projectPayment)
-        .leftJoin(user, eq(user.id, projectPayment.createdBy))
-        .where(eq(projectPayment.projectId, p.id))
-        .orderBy(desc(projectPayment.receivedOn)),
+      projectReceipts(p.id),
     ]);
     const [stages, reports, photos, people] = await Promise.all([
       db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
@@ -562,7 +557,13 @@ export async function projectRoutes(app: FastifyInstance) {
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,
       today,
-      payments: payments.map(({ pay, byName }) => ({ ...pay, byName })),
+      // An advance used on two steps is still one payment to look at.
+      payments: payments.reduce<ProjectReceipt[]>((list, x) => {
+        const same = list.find((y) => y.src === x.src && y.id === x.id);
+        if (same) Object.assign(same, { amount: same.amount + x.amount, value: same.value + x.value, milestoneId: null });
+        else list.push({ ...x });
+        return list;
+      }, []),
       milestones: allocate(
         milestones.map((m) => ({
           ...m,
@@ -572,7 +573,7 @@ export async function projectRoutes(app: FastifyInstance) {
           // Due once its trigger has happened: the booking instalment at once, the others when their stage is done.
           isDue: m.stageId ? stages.find((s) => s.id === m.stageId)?.status === 'done' : m.position === 0,
         })),
-        payments.map((x) => ({ ...x.pay, amount: x.pay.amount + x.pay.tds })),
+        [...payments].reverse().map((x) => ({ milestoneId: x.milestoneId, amount: x.value })),
       ),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
       received: money ? ((await projectFigures([p.id])).get(p.id)?.received ?? 0) : null,
@@ -705,18 +706,22 @@ export async function projectRoutes(app: FastifyInstance) {
   /** Refuse more than is still due: on the milestone when one is chosen, else on the whole contract. */
   async function checkPayment(p: Project, body: z.infer<typeof paymentBody>, excludeId?: string) {
     if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
-    const others = (await db.select().from(projectPayment).where(eq(projectPayment.projectId, p.id))).filter((x) => x.id !== excludeId);
+    // Every payment already on the project, a paid retainer included, filled into the steps as the project page shows them.
+    const others = (await projectReceipts(p.id)).filter((x) => x.id !== excludeId).reverse();
     const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
     if (body.milestoneId) {
-      const [m] = await db.select().from(projectMilestone).where(and(eq(projectMilestone.id, body.milestoneId), eq(projectMilestone.projectId, p.id)));
+      const steps = await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position));
+      const m = allocate(
+        steps.map((x) => ({ ...x, due: p.contractValue ? Math.round((p.contractValue * Number(x.percent)) / 100) : null })),
+        others.map((x) => ({ milestoneId: x.milestoneId, amount: x.value })),
+      ).find((x) => x.id === body.milestoneId);
       if (!m) throw badRequest('That payment is not part of this project.');
-      if (p.contractValue) {
-        const due = Math.round((p.contractValue * Number(m.percent)) / 100);
-        const left = due - others.filter((x) => x.milestoneId === m.id).reduce((sum, x) => sum + x.amount + x.tds, 0);
+      if (m.due !== null) {
+        const left = m.due - m.received;
         if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${m.label}".` : `"${m.label}" is already paid in full.`);
       }
     } else if (p.contractValue) {
-      const left = p.contractValue - others.reduce((sum, x) => sum + x.amount + x.tds, 0);
+      const left = p.contractValue - others.reduce((sum, x) => sum + x.value, 0);
       if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on this project.` : 'This project is already paid in full.');
     }
   }

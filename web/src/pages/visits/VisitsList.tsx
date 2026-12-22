@@ -1,11 +1,10 @@
-import { LinkedTo, linkedName } from '../../components/LinkedTo';
+import { LinkedTo, linkedName, linkedOf } from '../../components/LinkedTo';
 import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import { LocationIcon } from '../../ui/icons';
-import { PhoneIcon } from '../../ui/icons';
+import { LocationIcon, PhoneIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
-import Select from '@atlaskit/select';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
@@ -14,139 +13,145 @@ import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Vis
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { Initials } from '../../components/Initials';
+import { TextSelect } from '../../components/TextSelect';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
+import { BookVisit } from './BookVisit';
+import { VisitRowActions } from './VisitActions';
 
 const v = labels.visits;
 
-/** Booked for a past day and still not done. */
-const isLate = (x: { scheduledAt: string; status: string }) => (x.status === 'scheduled' || x.status === 'checked_in') && new Date(x.scheduledAt).getTime() < new Date().setHours(0, 0, 0, 0);
-
-export function VisitsList() {
+/** `booking`: opened at /app/site-visits/new (links from other pages), with the booking window over the list. */
+export function VisitsList({ booking = false }: { booking?: boolean }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { can } = useSession();
+  const [adding, setAdding] = useState(false);
   const purposes = useVisitOptions().data?.purposes ?? [];
-  // Opens on today's visits, as the team at site needs (overdue ones are flagged).
-  const range = params.get('range') ?? 'today';
+  const purposeOf = (x: VisitSummary) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose;
+  // Opens on everything still to be done, so overdue visits head the list.
+  const range = (booking ? null : params.get('range')) ?? 'open';
   const assigned = params.get('assigned') ?? 'all';
   const visits = useQuery({
     queryKey: ['visits', range, assigned],
-    queryFn: () => api<{ visits: VisitSummary[] }>(`/api/site-visits?range=${range}&assigned=${assigned}`),
+    queryFn: () => api<{ visits: VisitSummary[]; overdue: number }>(`/api/site-visits?range=${range}&assigned=${assigned}`),
+    placeholderData: (old) => old,
   });
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params);
     next.set(key, value);
     setParams(next, { replace: true });
   };
+  const overdue = visits.data?.overdue ?? 0;
   const tabs = [
+    { key: 'open', label: v.scheduled },
     { key: 'today', label: v.today },
     { key: 'overdue', label: v.overdueTab },
-    { key: 'upcoming', label: v.upcoming },
     { key: 'past', label: v.past },
   ];
   const rows = visits.data?.visits ?? [];
   const isMobile = useIsMobile();
-  const assignedOptions = [
-    { label: v.everyone, value: 'all' },
-    { label: v.mine, value: 'me' },
-  ];
+  const book = can('site_visits.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{v.schedule}</Button>;
+  const empty = <EmptyState header={range === 'overdue' ? v.noneOverdue : v.empty} primaryAction={range === 'overdue' ? undefined : book || undefined} />;
+  const views = (
+    <div className="visit-views">
+      <div className="seg" role="group" aria-label={v.title}>
+        {tabs.map((t) => (
+          <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
+            {t.label}
+            {t.key === 'overdue' && overdue > 0 && <span className="visit-count">{overdue}</span>}
+          </button>
+        ))}
+      </div>
+      <TextSelect label={v.assignedTo} options={[{ key: 'all', label: v.everyone }, { key: 'me', label: v.mine }]} value={assigned === 'me' ? 'me' : 'all'} onChange={(x) => set('assigned', x)} />
+    </div>
+  );
+  // A link from another page is one step in the history, so closing goes back to it.
+  const closeLinked = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/app/site-visits', { replace: true }));
+  const preset = Object.fromEntries(['leadId', 'dealId', 'projectId', 'claimId', 'purpose', 'note'].flatMap((k) => (params.get(k) ? [[k, params.get(k)!]] : [])));
+  const phoneLink = (x: VisitSummary) => {
+    const dir = directionsUrl(x);
+    return (
+      <>
+        {x.contactPhone && <LinkIconButton href={`tel:${x.contactPhone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.contactName}`} appearance="subtle" />}
+        {dir && <LinkIconButton href={dir} target="_blank" icon={LocationIcon} label={`${v.directions}: ${x.contactName}`} appearance="subtle" />}
+      </>
+    );
+  };
+  const state = (x: VisitSummary) => (x.late ? <Lozenge appearance="removed">{v.overdue}</Lozenge> : <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge>);
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.work }]} title={v.title} actions={<span className="quick-actions"><Button onClick={() => navigate('/app/map?kinds=visit')}>{labels.map.title}</Button><Button onClick={() => navigate('/app/site-visits/route')}>{labels.dayRoute.open}</Button>{can('site_visits.create') && <Button appearance="primary" onClick={() => navigate('/app/site-visits/new')}>{v.schedule}</Button>}</span>} />
+      <PageHeader title={v.title} actions={<span className="quick-actions"><Button appearance="subtle" onClick={() => navigate('/app/map?kinds=visit')}>{labels.map.title}</Button><Button appearance="subtle" onClick={() => navigate('/app/site-visits/route')}>{labels.dayRoute.open}</Button>{book}</span>} />
       <ErrorNotice error={visits.error} />
       <div className="list-panel">
         {visits.isPending && !visits.data ? (
           <Loading />
         ) : isMobile ? (
           <>
-            <div className="visit-filters">
-        <div className="seg" role="group" aria-label={v.title}>
-          {tabs.map((t) => (
-            <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="filter visit-assigned">
-          <Select aria-label={v.assignedTo} spacing="compact" options={assignedOptions} value={assignedOptions.find((o) => o.value === assigned)} onChange={(o) => set('assigned', o?.value ?? 'all')} />
-        </div>
-            </div>
+            {views}
             {rows.length === 0 ? (
-              <EmptyState header={v.empty} description={v.emptyBody} primaryAction={<Button onClick={() => navigate('/app/leads')}>{labels.emptyFlow.goLeads}</Button>} />
+              empty
             ) : (
               <ul className="card-list">
-          {rows.map((x) => {
-            const dir = directionsUrl(x);
-            return (
-              <li key={x.id} className="lead-card-item">
-                <Link to={`/app/site-visits/${x.id}`} className="lead-card">
-                  <span className="lead-card-top">
-                    <span className="lead-card-name">{x.contactName}</span>
-                    <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge>
-                  </span>
-                  <span className={isLate(x) ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${isLate(x) ? `${v.overdue} · ` : ''}${formatDateTime(x.scheduledAt)} · ${purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose}`}</span>
-                  {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
-                  <span className="lead-card-meta">
-                    <span>{visitNumber(x.number)}</span>
-                    {x.assignedName && <span>{x.assignedName}</span>}
-                  </span>
-                </Link>
-                <span className="lead-card-actions">
-                  {x.contactPhone && <LinkIconButton href={`tel:${x.contactPhone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.contactName}`} appearance="subtle" />}
-                  {dir && <LinkIconButton href={dir} target="_blank" icon={LocationIcon} label={`${v.directions}: ${x.contactName}`} appearance="subtle" />}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+                {rows.map((x) => (
+                  <li key={x.id} className="lead-card-item visit-card">
+                    <Link to={`/app/site-visits/${x.id}`} className="lead-card">
+                      <span className="lead-card-top">
+                        <span className="lead-card-name">{x.contactName}</span>
+                        {(x.late || x.status !== 'scheduled') && state(x)}
+                      </span>
+                      <span className={x.late ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
+                      {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
+                      {assigned !== 'me' && x.assignedName && <span className="lead-card-meta"><span>{x.assignedName}</span></span>}
+                    </Link>
+                    <span className="lead-card-actions">{phoneLink(x)}</span>
+                    {x.late && <VisitRowActions visit={x} />}
+                  </li>
+                ))}
+              </ul>
             )}
           </>
         ) : (
           <DataTable
-            id="visits"
+            id="visit-list"
             noun={v.count}
             rows={rows}
             rowKey={(x) => x.id}
             rowHref={(x) => `/app/site-visits/${x.id}`}
             exportName="site-visits"
-            empty={<EmptyState header={v.empty} description={v.emptyBody} primaryAction={<Button onClick={() => navigate('/app/leads')}>{labels.emptyFlow.goLeads}</Button>} />}
-            toolbar={<>
-        <div className="seg" role="group" aria-label={v.title}>
-          {tabs.map((t) => (
-            <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <div className="filter visit-assigned">
-          <Select aria-label={v.assignedTo} spacing="compact" options={assignedOptions} value={assignedOptions.find((o) => o.value === assigned)} onChange={(o) => set('assigned', o?.value ?? 'all')} />
-        </div>
-            </>}
+            empty={empty}
+            toolbar={views}
             columns={[
-              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => (isLate(x) ? <span className="cell-person"><span className="text-danger">{formatDateTime(x.scheduledAt)}</span><Lozenge appearance="removed">{v.overdue}</Lozenge></span> : formatDateTime(x.scheduledAt)) },
-              { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => <Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link> },
-              { key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(visits.data?.visits.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => <LinkedTo record={x} /> },
-              { key: 'purpose', label: v.purpose, value: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: (x) => purposes.find((p) => p.key === x.purpose)?.label ?? x.purpose },
-              { key: 'address', label: v.address, value: (x) => oneLineAddress(x.address), render: (x) => <span className="cell-clip">{oneLineAddress(x.address) || '—'}</span> },
-              { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '—') },
+              // Four columns that fit a laptop; the rest is under Columns.
+              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className={x.late ? 'text-danger nowrap' : 'nowrap'}>{formatDateTime(x.scheduledAt)}</span> },
+              { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => (<><Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link><span className="cell-sub visit-sub">{[purposeOf(x), oneLineAddress(x.address)].filter(Boolean).join(' · ')}</span></>) },
+              { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '') },
+              // "Scheduled" on every row of the scheduled list says nothing; only the other states show.
+              { key: 'status', label: labels.leads.status, value: (x) => (x.late ? v.overdue : v.status[x.status]), filter: [...Object.values(v.status), v.overdue].map((s) => ({ value: s!, label: s! })), render: (x) => (x.late || x.status !== 'scheduled' ? state(x) : '') },
+              { key: 'purpose', label: v.purpose, hidden: true, value: purposeOf, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: purposeOf },
+              { key: 'linked', label: labels.linked.col, hidden: true, value: (x) => linkedName(x), filter: [...new Set(rows.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => (linkedOf(x) ? <LinkedTo record={x} /> : '') },
+              { key: 'address', label: v.address, hidden: true, value: (x) => oneLineAddress(x.address), render: (x) => oneLineAddress(x.address) },
               { key: 'number', label: v.colNumber, hidden: true, value: (x) => visitNumber(x.number), render: (x) => visitNumber(x.number) },
-              { key: 'status', label: labels.leads.status, value: (x) => v.status[x.status], filter: Object.values(v.status).map((s) => ({ value: s, label: s })), render: (x) => <Lozenge appearance={statusAppearance[x.status] ?? 'default'}>{v.status[x.status]}</Lozenge> },
             ]}
             rowActions={(x) => {
               const dir = directionsUrl(x);
               return (
-                <span className="quick-actions">
-                  {x.contactPhone && <LinkIconButton spacing="compact" href={`tel:${x.contactPhone}`} icon={PhoneIcon} label={`${labels.leads.call} ${x.contactName}`} appearance="subtle" />}
-                  {dir && <LinkIconButton spacing="compact" href={dir} target="_blank" icon={LocationIcon} label={`${v.directions}: ${x.contactName}`} appearance="subtle" />}
-                </span>
+                <VisitRowActions
+                  visit={x}
+                  menu={[
+                    ...(x.contactPhone ? [{ label: labels.leads.call, onClick: () => window.location.assign(`tel:${x.contactPhone}`) }] : []),
+                    ...(dir ? [{ label: v.directions, onClick: () => void window.open(dir, '_blank', 'noopener') }] : []),
+                  ]}
+                />
               );
             }}
           />
         )}
       </div>
+      {adding && <BookVisit onClose={() => setAdding(false)} />}
+      {booking && can('site_visits.create') && <BookVisit preset={preset} onClose={closeLinked} />}
     </>
   );
 }

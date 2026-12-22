@@ -1,7 +1,8 @@
+import { TextSelect } from '../../components/TextSelect';
 import { BranchField } from '../../components/Branch';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
-import { WhenChips } from '../../components/WhenChips';
+import { WhenField } from '../../components/WhenField';
 import { ChevronDownIcon } from '../../ui/icons';
 import { toast } from '../../components/Toast';
 import Button from '../../ui/Button';
@@ -290,9 +291,6 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
 
   if (panel) {
     // The short form: what a phone call gives you, then the rest folded under names that say what is inside.
-    const top = options.sources.slice(0, 6);
-    const rest = options.sources.slice(6);
-    const picked = options.sources.find((x) => x.key === draft.source);
     const has = (...keys: string[]) => keys.some((k) => errors[k]);
     return (
       <form
@@ -311,29 +309,13 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
         {dupWarning}
         <div className="field" role="group" aria-labelledby="source-label">
           <span className="field-label" id="source-label">{l.source} <span className="required" aria-hidden="true">*</span></span>
-          <span className="chips">
-            {top.map((x) => (
-              <button key={x.key} type="button" className="chip" aria-pressed={draft.source === x.key} onClick={() => set('source')(x.key)}>{x.label}</button>
-            ))}
-            {picked && !top.includes(picked) && <button type="button" className="chip is-on" aria-pressed="true">{picked.label}</button>}
-            {rest.length > 0 && (
-              <span className="chip chip-select">
-                <select aria-label={`${labels.leadNew.moreSources}: ${l.source}`} value="" onChange={(e) => e.currentTarget.value && set('source')(e.currentTarget.value)}>
-                  <option value="">{labels.leadNew.moreSources}</option>
-                  {rest.map((x) => (
-                    <option key={x.key} value={x.key}>{x.label}</option>
-                  ))}
-                </select>
-                <ChevronDownIcon label="" size="small" />
-              </span>
-            )}
-          </span>
+          <TextSelect label={l.source} value={draft.source} onChange={set('source')} options={[...(draft.source ? [] : [{ key: '', label: labels.leadNew.chooseSource }]), ...(options?.sources ?? [])]} />
           {errors.source && <span className="field-error" role="alert">{errors.source}</span>}
         </div>
         {['referral', 'existing_client', 'builder'].includes(draft.source) && referredBy}
         <TextAreaField id="requirements" label={l.requirements} value={draft.requirements} onChange={set('requirements')} error={errors.requirements} rows={2} />
         <div className="g2 create-row">
-          <WhenChips small id="nextFollowUpAt" label={l.nextFollowUp} value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} />
+          <WhenField id="nextFollowUpAt" label={l.nextFollowUp} value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} />
           <PersonField id="ownerId" label={l.owner} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />
         </div>
         <div className="folds">

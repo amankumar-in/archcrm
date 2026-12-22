@@ -1017,7 +1017,7 @@ export function DataTable<R>({
                       </td>
                     )}
                     {visible.map((c) => (
-                      <td key={c.key} className={[c.align === 'end' ? 'num' : '', c.secondary ? 'dt-secondary' : '', c.tabletHidden ? 'dt-tablet-hide' : ''].filter(Boolean).join(' ') || undefined}>
+                      <td key={c.key} className={[c.align === 'end' ? 'num r' : '', c.secondary ? 'dt-secondary' : '', c.tabletHidden ? 'dt-tablet-hide' : ''].filter(Boolean).join(' ') || undefined}>
                         {c.render(r)}
                       </td>
                     ))}

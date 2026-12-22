@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { labels } from '../labels';
 import { useBranches } from '../lib/branches';
 import { usePeople, type PeopleGroup } from '../lib/people';
-import { Wrap, type FieldProps } from './fields';
+import { wideMenu, Wrap, type FieldProps } from './fields';
 import { Initials } from './Initials';
 
 const t = labels.people;
@@ -58,7 +58,7 @@ function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, ke
         .map(({ member: m, depth, managerName }): Choice => ({
           value: byName ? m.name : m.userId,
           label: m.name,
-          sub: managerName ? t.roleUnder(m.roleName, managerName) : m.roleName,
+          sub: g.team?.leadId === m.userId ? t.leads(g.team.name) : m.roleName,
           image: m.image,
           kind: 'person',
           depth,
@@ -114,6 +114,7 @@ const shared = {
   menuPosition: 'fixed' as const,
   menuPortalTarget: typeof document === 'undefined' ? undefined : document.body,
   classNamePrefix: 'modal-select',
+  styles: wideMenu,
   closeMenuOnScroll: (e: Event) => !(e.target instanceof Element && e.target.closest('.modal-select__menu')),
   formatGroupLabel: (g: { label?: string }) => g.label ?? '',
   noOptionsMessage: () => t.none,
@@ -124,17 +125,19 @@ type OneProps = Scope & { id?: string; label?: string; value: string | null | un
 
 /** The one people picker: teams, managers and the people under them, with photo or initials, role and search. */
 export function PersonSelect({ id, label, value, onChange, clearable, placeholder = t.choose, invalid, disabled, open, inline, onBlur, ...scope }: OneProps) {
-  const groups = useChoices(scope, value ? [value] : []);
-  return (
+  // Without a box there is no room for a clear button beside the name, so "no one" is an answer in the list.
+  const noOne = inline && clearable;
+  const groups = useChoices(noOne ? { ...scope, extra: [{ value: '', label: placeholder }, ...(scope.extra ?? [])] } : scope, value ? [value] : []);
+  const select = (
     <Select<Choice>
       {...shared}
       inputId={id}
       aria-label={label}
       options={groups}
       value={groups.flatMap((g) => g.options).find((o) => o.value === (value ?? '')) ?? null}
-      onChange={(o) => onChange(o?.value ?? null)}
+      onChange={(o) => onChange(noOne ? o?.value || null : (o?.value ?? null))}
       formatOptionLabel={(o, meta) => <PersonLabel o={o} brief={meta.context === 'value'} />}
-      isClearable={clearable}
+      isClearable={clearable && !inline}
       placeholder={placeholder}
       isInvalid={invalid}
       isDisabled={disabled}
@@ -144,6 +147,7 @@ export function PersonSelect({ id, label, value, onChange, clearable, placeholde
       onBlur={onBlur}
     />
   );
+  return inline ? <span className="person-inline">{select}</span> : select;
 }
 
 export function PeopleSelect({ id, label, value, onChange, placeholder = t.chooseMany, invalid, ...scope }: Scope & { id?: string; label?: string; value: string[]; onChange: (v: string[]) => void; placeholder?: string; invalid?: boolean }) {

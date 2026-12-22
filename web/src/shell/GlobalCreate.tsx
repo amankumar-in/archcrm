@@ -2,7 +2,7 @@ import Button from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { toast } from '../components/Toast';
 import { api } from '../lib/api';
@@ -13,6 +13,7 @@ import { UploadModal } from '../pages/documents/DocumentsPages';
 import { NewTask } from '../pages/tasks/TaskPanel';
 import { LeadCreatePanel } from '../pages/leads/LeadForm';
 import { ContactCreatePanel } from '../pages/contacts/ContactsPages';
+import { BookVisit } from '../pages/visits/BookVisit';
 import { useSession } from '../session/SessionProvider';
 
 export type CreateKind = 'task' | 'visit' | 'invoice' | 'po' | 'document' | 'lead' | 'contact';
@@ -50,12 +51,20 @@ function ownerFromPath(pathname: string): Pick<Owner, 'type' | 'id'> | null {
 
 export function GlobalCreate() {
   const kind = useSyncExternalStore(subscribe, () => current);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [owner, setOwner] = useState<Owner | null>(null);
   if (!kind) return null;
   // Leads and contacts open the shared create panel over the page you are on (HubSpot's quick create).
   if (kind === 'lead') return <LeadCreatePanel onClose={close} />;
   if (kind === 'contact') return <ContactCreatePanel onClose={close} />;
+  // The one booking window: it takes the client from the page you are on, or lets you search or add one.
+  if (kind === 'visit') {
+    const on = /^\/app\/(leads|pipeline|projects|contacts)\/([0-9a-f-]{36})/.exec(pathname);
+    const key = on && ({ leads: 'leadId', pipeline: 'dealId', projects: 'projectId', contacts: 'contactId' } as const)[on[1] as 'leads'];
+    // On the calendar, the day you are looking at is the day offered.
+    const day = pathname === '/app/calendar' ? (new URLSearchParams(search).get('date') ?? undefined) : undefined;
+    return <BookVisit preset={{ ...(key ? { [key]: on![2] } : {}), day }} onClose={close} />;
+  }
   const fromPage = ownerFromPath(pathname);
   const chosen = owner ?? (fromPage ? { ...fromPage, name: '' } : null);
   const finish = () => {
@@ -75,7 +84,6 @@ function Proceed({ kind, owner, onDone }: { kind: CreateKind; owner: Owner; onDo
   const { user } = useSession();
   const ids = { leadId: owner.type === 'lead' && owner.id ? owner.id : null, dealId: owner.type === 'deal' && owner.id ? owner.id : null, projectId: owner.type === 'project' && owner.id ? owner.id : null };
   const board = useQuery({ queryKey: ['task-board', 'create-defaults'], queryFn: () => api<BoardData>('/api/task-board?scope=mine'), enabled: kind === 'task' });
-  const [started, setStarted] = useState(false);
   if (kind === 'task') {
     if (!board.data) return null;
     return (
@@ -91,14 +99,21 @@ function Proceed({ kind, owner, onDone }: { kind: CreateKind; owner: Owner; onDo
     );
   }
   if (kind === 'document') return <UploadModal leadId={ids.leadId ?? undefined} dealId={ids.dealId ?? undefined} projectId={ids.projectId ?? undefined} clientName={owner.name || undefined} onClose={onDone} />;
-  if (!started) {
-    setStarted(true);
+  return <Go kind={kind} ids={ids} onDone={onDone} />;
+}
+
+/** Leaving for another page waits for the first effect: the router ignores a move made while drawing, so nothing opened. */
+function Go({ kind, ids, onDone }: { kind: CreateKind; ids: Record<string, string | null>; onDone: () => void }) {
+  const navigate = useNavigate();
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     const q = new URLSearchParams(Object.entries(ids).filter(([, v]) => v) as Array<[string, string]>).toString();
-    if (kind === 'visit') navigate(`/app/site-visits/new?${q}`);
     if (kind === 'invoice') navigate(`/app/invoices?new=tax&${q}`);
     if (kind === 'po') void api<{ order: { id: string } }>('/api/purchase-orders', { method: 'POST', json: { projectId: ids.projectId } }).then((r) => navigate(`/app/purchase/${r.order.id}`));
     onDone();
-  }
+  });
   return null;
 }
 

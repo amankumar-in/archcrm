@@ -1,12 +1,13 @@
 // Expenses (Zoho Books Expenses, phone-first for site petty cash): list with Unbilled / Not billable / Invoiced views,
 // and one dialog to record an expense with its cost head, project, GST in the amount, paid-through account and a
 // receipt photo straight from the phone camera.
+import { FilePick } from '../../components/FilePick';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
@@ -226,7 +227,6 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
     repeatEnds: '',
   });
   const [file, setFile] = useState<File | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const gstOptions = [{ key: '0', label: t.gstNone }, ...(workspace?.gstRates ?? [5, 18, 40]).filter((g) => g > 0).map((g) => ({ key: String(g), label: `${g}%` }))];
@@ -301,11 +301,8 @@ export function ExpenseModal({ expense, projectId, paidThrough, onClose, onDone 
           )}
           <div className="field">
             <span className="field-legend">{t.receipt}</span>
-            <input ref={fileRef} type="file" accept="image/*,application/pdf" capture="environment" className="visually-hidden" aria-label={t.addReceipt} onChange={(ev) => setFile(ev.currentTarget.files?.[0] ?? null)} />
-            <span className="quick-actions">
-              <Button onClick={() => fileRef.current?.click()}>{e?.hasReceipt || file ? t.replaceReceipt : t.addReceipt}</Button>
-              {file ? <span className="muted">{file.name}</span> : e?.hasReceipt ? <a href={`${API_URL}/api/expenses/${e.id}/receipt?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer">{t.viewReceipt}</a> : <span className="muted">{t.receiptHint}</span>}
-            </span>
+            {e?.hasReceipt && !file && <a href={`${API_URL}/api/expenses/${e.id}/receipt?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer">{t.viewReceipt}</a>}
+            <FilePick id="ex-receipt" accept="image/*,application/pdf" hint={t.receiptHint} files={file ? [file] : []} onFiles={(f) => setFile(f[0] ?? null)} />
           </div>
         </fieldset>
       </ModalBody>

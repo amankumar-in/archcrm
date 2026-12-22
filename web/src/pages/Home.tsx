@@ -11,6 +11,7 @@ import { labels } from '../labels';
 import { api } from '../lib/api';
 import { labelOf, statusAppearance, timeAgo, useLeadOptions } from '../lib/leads';
 import { inrShort } from '../lib/money';
+import { TextSelect } from '../components/TextSelect';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from '../shell/use-is-mobile';
 import Button from '../ui/Button';
@@ -30,6 +31,7 @@ interface Overview {
 
 interface Dashboard {
   pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null;
+  otherPipelines: Array<{ id: string; name: string; count: number; value: number }>;
   newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
   leadsByWeek: Array<{ week: string; count: number }> | null;
   leadsBySource: Array<{ source: string; count: number }> | null;
@@ -44,6 +46,17 @@ const greetingWord = () => {
 };
 const setupOrder = ['company', 'lead', 'team', 'quotation', 'bank'] as const;
 const setupLinks: Record<(typeof setupOrder)[number], string> = { company: '/app/settings/firm', lead: '/app/leads/new', team: '/app/settings/users', quotation: '/app/quotations', bank: '/app/settings/firm#bank' };
+
+/** Midnight IST at the start of the first and of the last day of this week, month or quarter. */
+const periodOf = (range: Range): [string, string] => {
+  const d = new Date(Date.now() + 330 * 60_000);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth();
+  const first = range === 'week' ? Date.UTC(y, m, d.getUTCDate() - ((d.getUTCDay() + 6) % 7)) : Date.UTC(y, range === 'month' ? m : m - (m % 3), 1);
+  const next = range === 'week' ? first + 7 * 86_400_000 : Date.UTC(y, new Date(first).getUTCMonth() + (range === 'month' ? 1 : 3), 1);
+  const at = (t: number) => `${new Date(t).toISOString().slice(0, 10)}T00:00:00+05:30`;
+  return [at(first), at(next - 86_400_000)];
+};
 
 /** A section that is one line on a phone until it is opened (owner reporting should not push the day's work down). */
 function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {
@@ -76,7 +89,7 @@ export function Home() {
 
   if (query.isPending) return <Loading label={h.loading} />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { pipelineStages, newLeads, leadsByWeek, leadsBySource } = query.data;
+  const { pipelineStages, otherPipelines, newLeads, leadsByWeek, leadsBySource } = query.data;
   const o = overview.data;
   const on = (k: WidgetKey) => layout.find((w) => w.key === k)?.on !== false;
   const order = (k: WidgetKey) => layout.findIndex((w) => w.key === k);
@@ -148,88 +161,86 @@ export function Home() {
   const up = moved.filter((m) => m.cur > m.prev).map((m) => h.n.names[m.k]!);
   const down = moved.filter((m) => m.cur < m.prev).map((m) => h.n.names[m.k]!);
   const trend = !moved.length ? '' : !down.length && up.length === moved.length ? h.n.allUp(h.n.last[range]!) : !down.length && !up.length ? h.n.allSame(h.n.last[range]!) : h.n.mixed(up, down, h.n.last[range]!);
+  // The first and last day of the chosen period, so the lists these numbers open show the same records.
+  const [since, until] = periodOf(range);
+  const visitFilters = [
+    { col: 'when', op: 'after' as const, value: since },
+    { col: 'when', op: 'before' as const, value: until },
+    { col: 'status', op: 'in' as const, value: [...Object.entries(labels.visits.status).filter(([k]) => k !== 'cancelled').map(([, v]) => v), labels.visits.overdue].join('|') },
+  ];
   const numbersCard = o && moved.length > 0 && on('metrics') && (
     <section className="card" aria-labelledby="home-numbers">
       <div className="hstack">
         <h2 className="card-title fill" id="home-numbers">{h.n.title}</h2>
-        <span className="seg" role="group" aria-label={h.rangeLabel}>
-          {(['week', 'month', 'quarter'] as const).map((r) => (
-            <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'is-on' : undefined} onClick={() => setRange(r)}>
-              {h.n.ranges[r]}
-            </button>
-          ))}
-        </span>
+        <TextSelect label={h.rangeLabel} options={(['week', 'month', 'quarter'] as const).map((key) => ({ key, label: h.n.ranges[key]! }))} value={range} onChange={setRange} />
       </div>
       <div className="home-nums">
         {o.leads && (
-          <Link to="/app/leads" className="home-num">
+          <Link to={listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: since }] })} className="home-num">
             <span className="t-num">{o.leads.added}</span>
             <span className="t-detail">{h.n.leads}</span>
           </Link>
         )}
         {o.visits && (
-          <Link to="/app/site-visits" className="home-num">
+          <Link to={listLink('/app/site-visits?range=all', { filters: visitFilters })} className="home-num">
             <span className="t-num">{o.visits.count}</span>
             <span className="t-detail">{h.n.visits}</span>
           </Link>
         )}
         {o.quotes && (
-          <Link to="/app/quotations" className="home-num">
+          <p className="home-num">
             <span className="t-num">{inrShort(o.quotes.value)}</span>
             <span className="t-detail">{h.n.quotes(o.quotes.count)}</span>
-          </Link>
+          </p>
         )}
         {o.booked && (
-          <Link to="/app/pipeline" className="home-num">
+          <p className="home-num">
             <span className="t-num">{inrShort(o.booked.value)}</span>
             <span className="t-detail">{h.n.booked(o.booked.count)}</span>
-          </Link>
+          </p>
         )}
       </div>
       {trend && <p className="t-detail home-gap">{trend}</p>}
     </section>
   );
 
-  /* ---- Open pipeline: the total printed, then each stage ---- */
+  /* ---- Open pipeline: the total printed, then each stage of the first pipeline and a line for each other one ---- */
   const openStages = (pipelineStages ?? []).filter((st) => st.kind === 'open');
   const wonStages = (pipelineStages ?? []).filter((st) => st.kind === 'won');
-  const openTotal = openStages.reduce((s, st) => s + st.value, 0);
-  const openCount = openStages.reduce((s, st) => s + st.count, 0);
+  const openTotal = [...openStages, ...(otherPipelines ?? [])].reduce((s, st) => s + st.value, 0);
   const maxStage = Math.max(1, ...openStages.map((st) => st.value));
   const stageLink = (name: string) => listLink('/app/pipeline?view=list', { filters: [{ col: 'stage', op: 'in', value: name, quick: true }] });
+  const stageRow = (key: string, to: string, name: string, value: number, count: number, bar: boolean) => (
+    <li key={key}>
+      <Link to={to} className="home-stage">
+        <span className="fill">{name}</span>
+        {bar && (
+          <span className="bar home-stage-bar" aria-hidden="true">
+            <span className="bar-fill" data-w={Math.round((value / maxStage) * 10)} />
+          </span>
+        )}
+        <span className="t-detail home-stage-n">{count ? `${inrShort(value)} · ${count}` : '0'}</span>
+      </Link>
+    </li>
+  );
   const pipelineCard = pipelineStages && on('pipeline') && (
     <section className="card" aria-labelledby="home-pipeline">
       <div className="hstack">
         <h2 className="card-title fill" id="home-pipeline">{h.p.title}</h2>
         <span className="t-title">{inrShort(openTotal)}</span>
       </div>
-      {isMobile ? (
-        <p className="t-detail home-gap">
-          {[h.p.line(inrShort(openTotal), openCount), ...openStages.filter((st) => st.count > 0).map((st) => `${st.name} ${inrShort(st.value)}`), ...wonStages.filter((st) => st.count > 0).map((st) => `${h.p.booked} ${inrShort(st.value)} in ${st.count}`)].join(' · ')}
-        </p>
-      ) : (
-        <ul className="home-stages">
-          {openStages.map((st) => (
-            <li key={st.id}>
-              <Link to={stageLink(st.name)} className="home-stage">
-                <span className="fill">{st.name}</span>
-                <span className="bar home-stage-bar" aria-hidden="true">
-                  <span className="bar-fill" data-w={Math.round((st.value / maxStage) * 10)} />
-                </span>
-                <span className="t-detail home-stage-n">{st.count ? `${inrShort(st.value)} · ${st.count}` : '0'}</span>
-              </Link>
-            </li>
-          ))}
-          {wonStages.map((st) => (
-            <li key={st.id}>
-              <Link to={stageLink(st.name)} className="home-stage t-good">
-                <span className="fill">{h.p.booked}</span>
-                <span className="home-stage-n">{`${inrShort(st.value)} · ${st.count}`}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="home-stages">
+        {openStages.map((st) => stageRow(st.id, stageLink(st.name), st.name, st.value, st.count, true))}
+        {(otherPipelines ?? []).map((p) => stageRow(p.id, `/app/pipeline?pipeline=${p.id}`, p.name, p.value, p.count, false))}
+        {wonStages.map((st) => (
+          <li key={st.id}>
+            <Link to={stageLink(st.name)} className="home-stage t-good">
+              <span className="fill">{h.p.booked}</span>
+              <span className="home-stage-n">{`${inrShort(st.value)} · ${st.count}`}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
       <p className="home-gap"><Link className="lk" to="/app/pipeline">{h.p.open}</Link></p>
     </section>
   );
@@ -292,7 +303,7 @@ export function Home() {
   );
   const hasBiz = Boolean(weeksCard || sourcesCard || teamCard);
 
-  const wants = (l: NonNullable<Dashboard['newLeads']>[number]) => [l.service, l.locality ?? l.city].filter(Boolean).join(', ');
+  const wants = (l: NonNullable<Dashboard['newLeads']>[number]) => l.service ?? '';
   const leadsShown = (newLeads ?? []).slice(0, isMobile ? 3 : 6);
   const leadsCard = newLeads && on('newLeads') && (
     <section className="card">
@@ -329,7 +340,7 @@ export function Home() {
               <tr key={l.id}>
                 <td><Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link></td>
                 <td>{l.source}</td>
-                <td>{wants(l) || <span className="t-detail">{h.notFilled}</span>}</td>
+                <td>{wants(l)}</td>
                 <td><Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge></td>
               </tr>
             ))}
@@ -353,7 +364,6 @@ export function Home() {
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.recentTitle}</h2>
-        <span className="t-detail">{h.recentCount(recent.length)}</span>
       </div>
       {recentList}
     </section>
@@ -394,10 +404,14 @@ export function Home() {
         </section>
       )}
 
-      {moneyCard}
-
       <div className="home-top">
-        {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
+        <div className="home-main">
+          {showToday && <TodayCard show={{ attention: on('attention'), meetings: on('meetings'), tasks: on('tasks') }} />}
+          {!isMobile && leadsCard}
+          {!isMobile && recentCard}
+        </div>
+        {/* On a phone the person's own day comes first; the money follows it. */}
+        {moneyCard}
         {side.length > 0 && (
           <div className="home-side">
             {side.map((x) => (isMobile && x.id === 'owed' ? null : <div key={x.id} className="home-side-slot">{x.node}</div>))}
@@ -409,7 +423,6 @@ export function Home() {
         <>
           <div className="hstack">
             <h2 className="card-title fill">{h.biz}</h2>
-            <span className="t-detail">{h.bizHint}</span>
           </div>
           <div className="g3">
             {weeksCard}
@@ -439,16 +452,10 @@ export function Home() {
         </section>
       )}
 
-      {(leadsCard || recentCard) && !isMobile && (
-        <div className="g2">
-          {leadsCard}
-          {recentCard}
-        </div>
-      )}
       {isMobile && leadsCard}
       {isMobile && on('recent') && recent.length > 0 && (
         <section className="card home-folds">
-          <Fold title={h.recentTitle} summary={`${h.recentCount(recent.length)}: ${recent.slice(0, 3).map((x) => x.title).join(', ')}${recent.length > 3 ? ` and ${recent.length - 3} more` : ''}`}>
+          <Fold title={h.recentTitle} summary={`${recent.slice(0, 3).map((x) => x.title).join(', ')}${recent.length > 3 ? ` and ${recent.length - 3} more` : ''}`}>
             {recentList}
           </Fold>
         </section>

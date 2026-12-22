@@ -1,3 +1,4 @@
+import { FilePick } from './FilePick';
 import Button, { IconButton } from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { CheckMarkIcon } from '../ui/icons';
@@ -6,7 +7,7 @@ import { LockLockedIcon } from '../ui/icons';
 import { Radio } from '@atlaskit/radio';
 import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PersonField } from './People';
 import { labels } from '../labels';
@@ -75,14 +76,13 @@ const EXAMPLE: Record<ImportObject, string> = {
 export function ImportWizard({ object: initial, options, onClose }: { object: ImportObject; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const file = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(0);
   const [object, setObject] = useState<ImportObject>(initial);
   const [mode, setMode] = useState<Mode>('create_update');
   const [table, setTable] = useState<string[][] | null>(null);
   const [fileName, setFileName] = useState('');
   const [paste, setPaste] = useState('');
-  const [dragging, setDragging] = useState(false);
+  const [picked, setPicked] = useState<File | null>(null);
   const [map, setMap] = useState<Record<number, string>>({});
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
@@ -133,6 +133,12 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
   const readFile = async (f: File) => {
     if (!/\.(csv|tsv|txt)$/i.test(f.name)) return setError(new Error(t.csvOnly));
     load(await f.text(), f.name);
+  };
+
+  const clearRows = () => {
+    setTable(null);
+    setFileName('');
+    setError(null);
   };
 
   const payload = () => ({ mode, rows, name, ownerId: owner, source, type, mergeRule: rule, dontOverwrite: [...keep] });
@@ -213,18 +219,20 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
                 {t.example}
               </a>
             </p>
-            <div
-              className={dragging ? 'imp-drop is-over' : 'imp-drop'}
-              onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) void readFile(f); }}
-            >
-              <input ref={file} type="file" accept=".csv,.tsv,.txt,text/csv" className="visually-hidden" onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f) void readFile(f); }} />
-              <p className="imp-drop-title">{fileName ? t.loaded(fileName, body.length) : t.dropTitle}</p>
-              <p className="imp-help">{t.dropHint}</p>
-              <Button onClick={() => file.current?.click()}>{fileName ? t.chooseAnother : t.choose}</Button>
-            </div>
-            <TextAreaField id="imp-paste" label={t.pasteLabel} hint={t.pasteHint} rows={4} value={paste} onChange={(v) => { setPaste(v); if (v.trim()) load(v, t.pasted); }} />
+            <FilePick
+              id="imp-file"
+              accept=".csv,.tsv,.txt,text/csv"
+              hint={t.dropHint}
+              files={picked ? [picked] : []}
+              onFiles={(list) => {
+                const next = list[0] ?? null;
+                setPicked(next);
+                if (next) void readFile(next);
+                else clearRows();
+              }}
+            />
+            {fileName && <p className="imp-help" role="status">{t.loaded(fileName, body.length)}</p>}
+            <TextAreaField id="imp-paste" label={t.pasteLabel} hint={t.pasteHint} rows={4} value={paste} onChange={(v) => { setPaste(v); if (v.trim()) { setPicked(null); load(v, t.pasted); } }} />
           </section>
         )}
 

@@ -1,3 +1,4 @@
+import { TextSelect } from './TextSelect';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useBranches } from '../lib/branches';
@@ -39,11 +40,7 @@ export function RecordBranch({ kind, id, value, canEdit, field }: { kind: Kind; 
       <dt>{t.one}</dt>
       <dd>
         {canEdit ? (
-          <select className="hs-inline-select" aria-label={t.one} value={value ?? ''} onChange={(e) => void move(e.currentTarget.value)}>
-            {choices(branches, value).map((b) => (
-              <option key={b.key} value={b.key}>{b.label}</option>
-            ))}
-          </select>
+          <TextSelect label={t.one} value={value ?? ''} onChange={(v) => void move(v)} options={choices(branches, value)} />
         ) : (
           nameOf(value) || '—'
         )}

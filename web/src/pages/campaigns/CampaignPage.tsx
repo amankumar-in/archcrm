@@ -1,3 +1,4 @@
+import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -213,13 +214,7 @@ function People({ campaignId, group, reason, onGroup, onFollowUp }: { campaignId
         </span>
       }
     >
-      <div className="cmp-groups" role="group" aria-label={t.show}>
-        {(['all', 'read_no_reply', 'replied', 'failed', 'skipped'] as const).map((g) => (
-          <button key={g} type="button" className={group === g && !reason ? 'lchip is-on' : 'lchip'} aria-pressed={group === g && !reason} onClick={() => onGroup(g)}>
-            {t.group[g]}
-          </button>
-        ))}
-      </div>
+      <Tabs label={t.show} value={reason ? '' : group} onChange={(k) => k && onGroup(k)} tabs={(['all', 'read_no_reply', 'replied', 'failed', 'skipped'] as const).map((key) => ({ key, label: t.group[key] }))} />
       <TextField id="cmp-people-q" label={t.findPerson} value={search} onChange={(v) => { setSearch(v); setPage(1); }} />
       <ErrorNotice error={q.error} />
       {q.isPending ? (

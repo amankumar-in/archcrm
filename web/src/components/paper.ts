@@ -19,3 +19,16 @@ export function usePaperTheme() {
     });
   }, []);
 }
+
+/** "Download PDF" (?pdf=1) opens the print page with the browser's save window already up. */
+export function usePrintOnOpen(ready: boolean) {
+  useEffect(() => {
+    if (!ready || new URLSearchParams(window.location.search).get('pdf') !== '1') return;
+    // A moment for the logo and the fonts. Going back or reloading does not print again.
+    const timer = setTimeout(() => {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      window.print();
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [ready]);
+}

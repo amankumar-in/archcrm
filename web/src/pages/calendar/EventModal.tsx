@@ -24,10 +24,14 @@ import {
   type CalendarEvent,
 } from '../../lib/calendar';
 import { repeatWords } from '../../lib/calendar';
-import { formatPhone, useMembers } from '../../lib/leads';
+import { useMembers } from '../../lib/leads';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { DayPick, TimePick } from '../../components/DayPick';
+import { useGuestSearch, type GuestOption } from './useGuestSearch';
+import { TextSelect } from '../../components/TextSelect';
+import { ClientSearch, type ClientChoice } from '../visits/ClientSearch';
 import { toast } from '../../components/Toast';
 import { EVENT_COLORS, inZone, zonedInstant } from '../../lib/calendar';
 import { CrossIcon } from '../../ui/icons';
@@ -43,8 +47,10 @@ export interface EventDefaults {
   time?: string;
   leadId?: string | null;
   dealId?: string | null;
+  projectId?: string | null;
   title?: string;
-  leadLabel?: string;
+  /** The name of the lead, deal or project above, when the page that opened this knows it. */
+  clientLabel?: string;
   /** People in Contacts to put on the meeting. */
   guests?: Array<{ id: string; name: string }>;
   /** End time picked by dragging across the grid. */
@@ -58,6 +64,7 @@ interface EventData {
   event: CalendarEvent;
   leadName: string | null;
   dealName: string | null;
+  projectName?: string | null;
   clientPhone: string | null;
   canChange: boolean;
   guestContacts?: Array<{ id: string; name: string; phone: string | null; email: string | null }>;
@@ -76,8 +83,10 @@ interface Draft {
   ownerId: string | null;
   attendees: string[];
   leadId: string | null;
-  leadLabel: string | null;
+  /** The name on the lead, deal or project the meeting is linked to. */
+  clientLabel: string | null;
   dealId: string | null;
+  projectId: string | null;
   reminder: string;
   recurrence: string;
   recurrenceUntil: string;
@@ -129,8 +138,9 @@ function fromEvent(data: EventData): Draft {
     ownerId: e.ownerId,
     attendees: e.attendees,
     leadId: e.leadId,
-    leadLabel: data.leadName,
+    clientLabel: data.leadName ?? data.dealName ?? data.projectName ?? null,
     dealId: e.dealId,
+    projectId: e.projectId ?? null,
     reminder: e.reminderMinutes ? String(e.reminderMinutes) : '0',
     recurrence: e.recurrence ?? '',
     recurrenceUntil: e.recurrenceUntil ?? '',
@@ -220,6 +230,7 @@ type Scope = 'one' | 'following' | 'all';
 
 function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; occurrence: string | null; defaults: EventDefaults; onClose: () => void }) {
   const { user, can } = useSession();
+  const findGuests = useGuestSearch();
   const queryClient = useQueryClient();
   const members = useMembers().data?.members ?? [];
   const isNew = !data;
@@ -252,8 +263,9 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
       ownerId: user?.id ?? null,
       attendees: [],
       leadId: defaults.leadId ?? null,
-      leadLabel: defaults.leadId ? (defaults.leadLabel ?? null) : null,
+      clientLabel: defaults.clientLabel ?? null,
       dealId: defaults.dealId ?? null,
+      projectId: defaults.projectId ?? null,
       reminder: '30',
       recurrence: '',
       recurrenceUntil: '',
@@ -288,6 +300,29 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const [customOpen, setCustomOpen] = useState(false);
   const [customBackup, setCustomBackup] = useState<Draft | null>(null);
   const [findDayOffset, setFindDayOffset] = useState(0);
+
+  // The client is the person behind the linked lead, deal or project, else the first person from Contacts on it.
+  const linked = d.projectId ? (['projectId', d.projectId, `/app/projects/${d.projectId}`] as const) : d.dealId ? (['dealId', d.dealId, `/app/pipeline/${d.dealId}`] as const) : d.leadId ? (['leadId', d.leadId, `/app/leads/${d.leadId}`] as const) : null;
+  const named = useQuery({
+    queryKey: ['visit-client', linked?.[0], linked?.[1]],
+    queryFn: () => api<{ clients: ClientChoice[] }>(`/api/site-visits/clients?${linked![0]}=${linked![1]}`),
+    enabled: Boolean(linked) && !d.clientLabel,
+  });
+  const person = linked ? d.guestContacts.find((g) => g.name === d.clientLabel) : d.guestContacts[0];
+  const clientName = linked ? (d.clientLabel ?? named.data?.clients[0]?.name ?? '…') : person?.name;
+  const client: ClientChoice | undefined = clientName ? { name: clientName, contactId: person?.id } : undefined;
+  const pickClient = (next: ClientChoice | undefined) => {
+    const work = next?.works?.[0] ?? next;
+    const others = d.guestContacts.filter((g) => g.id !== person?.id && g.id !== next?.contactId);
+    setD({
+      ...d,
+      projectId: work?.projectId ?? null,
+      dealId: work?.dealId ?? null,
+      leadId: work?.leadId ?? null,
+      clientLabel: next?.name ?? null,
+      guestContacts: next?.contactId ? [{ id: next.contactId, name: next.name }, ...others] : others,
+    });
+  };
 
   const typeOptions = Object.entries(t.types).map(([key, label]) => ({ key, label }));
   const { start, end } = times(d);
@@ -352,6 +387,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         attendees: d.attendees,
         leadId: d.leadId,
         dealId: d.dealId,
+        projectId: d.projectId,
         reminders: d.reminders.map((r) => Number(r.n) * UNIT_MIN[r.unit]).filter((m) => Number.isFinite(m) && m >= 0),
         recurrence: d.recurrence || null,
         recurrenceUntil: d.recurrence && d.ends === 'on' && d.recurrenceUntil ? d.recurrenceUntil : null,
@@ -479,33 +515,36 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
         )}
         <fieldset className="fieldset ev-body" disabled={!editable}>
           <div className="ev-main">
-            {/* Date row: start date, start time "to" end time, end date; then time zone, all day and repeat. */}
-            <div className={d.allDay ? 'ev-daterow is-allday' : 'ev-daterow'}>
-              <TextField id="ev-day" label={t.startDate} type="date" value={d.day} onChange={(v) => v && setD({ ...d, day: v, endDay: d.endDay < v ? v : d.endDay })} />
+            {/* Google's date line, each part pressed to change it: the day, from, to, and the last day when there is one. */}
+            <div className="ev-when">
+              <DayPick id="ev-day" label={t.startDate} value={d.day} onChange={(v) => setD({ ...d, day: v, endDay: d.endDay < v || d.endDay === d.day ? v : d.endDay })} />
               {!d.allDay && (
-                <TextField
-                  id="ev-start"
-                  label={t.start}
-                  type="time"
-                  value={d.start}
-                  onChange={(sv) => {
-                    if (!sv) return;
-                    // Moving the start keeps the meeting's length.
-                    const length = zonedInstant(d.endDay || d.day, d.end, d.timeZone).getTime() - zonedInstant(d.day, d.start, d.timeZone).getTime();
-                    const next = inZone(new Date(zonedInstant(d.day, sv, d.timeZone).getTime() + (length > 0 ? length : 3_600_000)), d.timeZone);
-                    setD({ ...d, start: sv, end: next.time, endDay: next.day });
-                  }}
-                />
+                <>
+                  <TimePick
+                    label={t.start}
+                    value={d.start}
+                    onChange={(sv) => {
+                      // Moving the start keeps the meeting's length.
+                      const length = zonedInstant(d.endDay || d.day, d.end, d.timeZone).getTime() - zonedInstant(d.day, d.start, d.timeZone).getTime();
+                      const next = inZone(new Date(zonedInstant(d.day, sv, d.timeZone).getTime() + (length > 0 ? length : 3_600_000)), d.timeZone);
+                      setD({ ...d, start: sv, end: next.time, endDay: next.day });
+                    }}
+                  />
+                  <span className="muted">{t.to}</span>
+                  <TimePick label={t.end} value={d.end} onChange={(v) => setD({ ...d, end: v })} />
+                </>
               )}
-              {!d.allDay && <TextField id="ev-end" label={t.end} type="time" value={d.end} onChange={(v) => v && setD({ ...d, end: v })} />}
-              <TextField id="ev-end-day" label={t.endDate} type="date" value={d.endDay} onChange={(v) => v && setD({ ...d, endDay: v })} />
+              {(d.allDay || d.endDay !== d.day) && (
+                <>
+                  {d.allDay && <span className="muted">{t.to}</span>}
+                  <DayPick id="ev-end-day" label={t.endDate} value={d.endDay} min={d.day} onChange={(v) => setD({ ...d, endDay: v })} />
+                </>
+              )}
+              <Checkbox label={t.allDay} isChecked={d.allDay} onChange={(e) => setD({ ...d, allDay: e.currentTarget.checked, endDay: d.endDay < d.day ? d.day : d.endDay })} />
             </div>
             {(timeError || errors.end) && <p className="text-danger ev-err">{timeError ?? errors.end}</p>}
             <div className="ev-optrow">
-              <Checkbox label={t.allDay} isChecked={d.allDay} onChange={(e) => setD({ ...d, allDay: e.currentTarget.checked, endDay: d.endDay < d.day ? d.day : d.endDay })} />
-              <SelectField id="ev-zone" label={t.timeZoneLabel} options={ZONES.map((z) => ({ key: z, label: zoneName(z) }))} value={d.timeZone} onChange={(v) => v && setD({ ...d, timeZone: v })} />
-              <SelectField
-                id="ev-repeat"
+              <TextSelect
                 label={t.repeat}
                 options={[...repeatChoices.map((k) => ({ key: k || 'none', label: repeatLabel(k) })), { key: 'custom', label: isCustom ? t.customRepeat(d.recurrenceInterval, d.recurrence) : t.custom }]}
                 value={isCustom ? 'custom' : d.recurrence || 'none'}
@@ -519,6 +558,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   } else setD({ ...d, recurrence: v === 'none' || !v ? '' : v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
                 }}
               />
+              <TextSelect label={t.timeZoneLabel} options={ZONES.map((z) => ({ key: z, label: zoneName(z) }))} value={d.timeZone} onChange={(v) => setD({ ...d, timeZone: v })} />
             </div>
             {customOpen && (
               <section className="ev-custom" aria-label={t.custom}>
@@ -551,7 +591,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 <div className="ev-ends" role="radiogroup" aria-label={t.ends}>
                   <span>{t.ends}</span>
                   <label><input type="radio" checked={d.ends === 'never'} onChange={() => setD({ ...d, ends: 'never' })} /> {t.never}</label>
-                  <label><input type="radio" checked={d.ends === 'on'} onChange={() => setD({ ...d, ends: 'on' })} /> {t.on} <input type="date" aria-label={t.repeatUntil} disabled={d.ends !== 'on'} value={d.recurrenceUntil} onChange={(e) => setD({ ...d, recurrenceUntil: e.currentTarget.value })} /></label>
+                  <label><input type="radio" checked={d.ends === 'on'} onChange={() => setD({ ...d, ends: 'on' })} /> {t.on} <DayPick label={t.repeatUntil} disabled={d.ends !== 'on'} value={d.recurrenceUntil} empty={labels.when.pick} min={d.day} onChange={(v) => setD({ ...d, recurrenceUntil: v })} /></label>
                   <label><input type="radio" checked={d.ends === 'after'} onChange={() => setD({ ...d, ends: 'after' })} /> {t.after} <input type="number" min={1} max={730} aria-label={t.occurrences} disabled={d.ends !== 'after'} value={d.recurrenceCount} onChange={(e) => setD({ ...d, recurrenceCount: e.currentTarget.value })} /> {t.occurrences}</label>
                 </div>
                 {errors.recurrenceUntil && <p className="text-danger">{errors.recurrenceUntil}</p>}
@@ -561,9 +601,9 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 </div>
               </section>
             )}
-            <div className="seg ev-tabs" role="tablist">
+            <div className="chips" role="tablist">
               {(['details', 'find'] as const).map((k) => (
-                <button key={k} type="button" role="tab" aria-selected={pane === k} className={pane === k ? 'is-on' : undefined} onClick={() => setPane(k)}>
+                <button key={k} type="button" role="tab" aria-selected={pane === k} className={pane === k ? 'chip is-on' : 'chip'} onClick={() => setPane(k)}>
                   {t.panes[k]}
                 </button>
               ))}
@@ -614,7 +654,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                     </div>
                   ))}
                 </div>
-                <p className="muted">{t.findHint}</p>
               </div>
             ) : (
               <>
@@ -628,28 +667,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   </SectionMessage>
                 )}
                 <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
-                <div className="field">
-                  <label htmlFor="ev-client" className="field-legend">{t.client}</label>
-                  <AsyncSelect
-                    inputId="ev-client"
-                    cacheOptions
-                    defaultOptions
-                    isClearable
-                    placeholder={t.clientPlaceholder}
-                    loadOptions={async (input: string) => {
-                      const res = await api<{ leads: Array<{ id: string; name: string; phone: string | null; locality: string | null }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(input)}`);
-                      return res.leads.map((x) => ({ value: x.id, label: [x.name, formatPhone(x.phone), x.locality].filter(Boolean).join(' · ') }));
-                    }}
-                    value={d.leadId ? { value: d.leadId, label: d.leadLabel ?? '…' } : null}
-                    onChange={(o) => {
-                      const opt = o as { value: string; label: string } | null;
-                      setD({ ...d, leadId: opt?.value ?? null, leadLabel: opt?.label ?? null });
-                    }}
-                    menuPosition="fixed"
-                    menuPortalTarget={document.body}
-                    classNamePrefix="modal-select"
-                  />
-                </div>
+                <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
                 <TextField id="ev-location" label={t.location} value={d.location} onChange={(location) => setD({ ...d, location })} />
                 {/* Notifications: one row each, number and unit, with Add notification (Google). */}
                 <div className="field">
@@ -687,12 +705,6 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   </div>
                 </div>
                 <TextAreaField id="ev-notes" label={t.description} value={d.notes} onChange={(notes) => setD({ ...d, notes })} />
-                {data?.dealName && d.dealId && (
-                  <p className="muted">
-                    {`${t.deal}: `}
-                    <Link to={`/app/pipeline/${d.dealId}`}>{data.dealName}</Link>
-                  </p>
-                )}
               </>
             )}
           </div>
@@ -709,28 +721,18 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 defaultOptions
                 placeholder={t.guestSearch}
                 value={null}
-                loadOptions={async (input: string) => {
-                  const q = input.trim().toLowerCase();
-                  const team = members.filter((m) => m.status === 'active' && m.userId !== d.ownerId && !d.attendees.includes(m.userId) && (!q || m.name.toLowerCase().includes(q))).slice(0, 8).map((m) => ({ value: `u:${m.userId}`, label: `${m.name} · ${t.teamWord}` }));
-                  const res = await api<{ contacts: Array<{ id: string; name: string; phone: string | null }> }>(`/api/contacts?pageSize=10&q=${encodeURIComponent(input)}`).catch(() => ({ contacts: [] }));
-                  const people = res.contacts.filter((x) => !d.guestContacts.some((g) => g.id === x.id)).map((x) => ({ value: `c:${x.id}:${x.name}`, label: [x.name, x.phone ? formatPhone(x.phone) : null, t.contactWord].filter(Boolean).join(' · ') }));
-                  return [...team, ...people];
-                }}
+                loadOptions={(input: string) => findGuests(input, { users: [d.ownerId, ...d.attendees].filter((x): x is string => Boolean(x)), contacts: d.guestContacts.map((g) => g.id) })}
                 onChange={(o) => {
-                  const v = (o as { value: string } | null)?.value;
-                  if (!v) return;
-                  if (v.startsWith('u:')) setD({ ...d, attendees: [...d.attendees, v.slice(2)] });
-                  else {
-                    const [, id, ...rest] = v.split(':');
-                    setD({ ...d, guestContacts: [...d.guestContacts, { id: id!, name: rest.join(':') }] });
-                  }
+                  const v = o as GuestOption | null;
+                  if (v?.team) setD({ ...d, attendees: [...d.attendees, v.value] });
+                  else if (v) setD({ ...d, guestContacts: [...d.guestContacts, { id: v.value, name: v.name }] });
                 }}
                 menuPosition="fixed"
                 menuPortalTarget={document.body}
                 classNamePrefix="modal-select"
               />
             </div>
-            <p className="muted">{t.guestCount(guestIds.length + d.guestContacts.length, guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>
+            <p className="muted">{t.guestCount(guestIds.length + d.guestContacts.length - (person ? 1 : 0), guestIds.filter((g) => g === d.ownerId || responses[g] === 'yes').length)}</p>
             <ul className="ev-guests">
               {guestIds.map((g) => {
                 const m = members.find((x) => x.userId === g);
@@ -748,7 +750,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   </li>
                 );
               })}
-              {d.guestContacts.map((g) => (
+              {d.guestContacts.filter((g) => g.id !== person?.id).map((g) => (
                 <li key={g.id}>
                   <span className="ev-avatar is-contact">{g.name.split(' ').map((x) => x[0]).join('').slice(0, 2)}</span>
                   <span className="ev-guest-name">

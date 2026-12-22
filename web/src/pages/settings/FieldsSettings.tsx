@@ -15,7 +15,7 @@ import { useSearchParams } from 'react-router';
 import { PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
-import { RecordTabs } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { useFields, fieldObjects, fieldTypes, isCustomObject, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
@@ -68,10 +68,10 @@ export function FieldsSettings() {
         description={t.intro}
         actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>}
       />
-      <RecordTabs
+      <Tabs
         label={t.objectsLabel}
         tabs={objects.map((k) => ({ key: k, label: objectName(k, own), count: (all.data?.fields ?? []).filter((f) => f.object === k).length }))}
-        active={object}
+        value={object}
         onChange={(k) => setParams({ object: k }, { replace: true })}
       />
       <DataTable

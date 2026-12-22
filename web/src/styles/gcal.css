@@ -153,11 +153,6 @@
   margin-inline-start: auto;
 }
 
-.gc-hint {
-  margin: 0;
-  font: var(--ds-font-body-small);
-}
-
 /* ---------- Time grid ---------- */
 .gc-grid {
   --gc-row: 0.875rem;
@@ -353,7 +348,6 @@
 .gc-event-title {
   order: -1;
   overflow: hidden;
-  color: var(--ds-text);
   font-weight: var(--ds-font-weight-bold);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -361,7 +355,6 @@
 
 .gc-event-sub {
   overflow: hidden;
-  color: var(--ds-text-subtle);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1181,17 +1174,6 @@
 }
 
 
-.gc-project {
-  inline-size: 100%;
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-100);
-  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-}
-
 
 /* ---------- All-day row: one bar per item across the days it covers (Google Calendar CAL-024) ---------- */
 .gc-allday-row .gc-allday-label {
@@ -1393,17 +1375,6 @@
   border-radius: var(--ds-radius-full);
   background-color: var(--ds-border-danger);
   transform: translate(-50%, -50%);
-}
-
-.gc-zone-offset {
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-  white-space: nowrap;
-}
-
-.gc-tz {
-  margin: var(--ds-space-100) 0 0;
-  font: var(--ds-font-body-small);
 }
 
 /* ---------- "N pending tasks" chip (Google Calendar CAL-124, 125, 127) ---------- */
@@ -1702,30 +1673,11 @@
   gap: var(--ds-space-100);
 }
 
-/* Start date, start time, end time, end date: one aligned row of ADS pickers. */
-.ev-daterow {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--ds-space-100);
-  align-items: end;
-}
-
-.ev-daterow.is-allday {
-  grid-template-columns: repeat(2, minmax(0, 12rem));
-}
-
 .ev-optrow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--ds-space-150);
-  align-items: end;
-}
-
-@media (width < 48rem) {
-  .ev-daterow,
-  .ev-optrow {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-200);
 }
 
 .ev-num {
@@ -1764,10 +1716,6 @@
   inline-size: 4.5rem;
 }
 
-.ev-to {
-  color: var(--ds-text-subtle);
-}
-
 .ev-custom {
   display: flex;
   flex-direction: column;
@@ -1804,10 +1752,6 @@
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
-}
-
-.ev-tabs {
-  align-self: flex-start;
 }
 
 .ev-meta {
@@ -2093,15 +2037,6 @@
   min-inline-size: 0;
 }
 
-.gc-quick-cal {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-075);
-  margin: 0;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
 /* Find a time positions (generated). Rows count from 7 AM. */
 .ev-findcols-1 { --find-n: 1; }
 .ev-findcols-2 { --find-n: 2; }
@@ -2301,7 +2236,49 @@
   white-space: nowrap;
 }
 
-.gc-stage-sum {
+.gc-chip.gc-stage-sum,
+.gc-event.gc-stage-sum {
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
+}
+
+/* The schedule's project stages, folded to one line a day. */
+.gc-stage-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  cursor: pointer;
+}
+
+.gc-stage-fold:hover {
+  text-decoration: underline;
+}
+
+/* A site visit whose time has passed and was never closed: red edge, as anything overdue. */
+.gc .cal-late {
+  box-shadow: inset 3px 0 0 var(--ds-border-danger);
+}
+
+/* The phone's one line: month, arrows, view, search, today. */
+.gc-phone-bar .spacer {
+  flex: 1;
+}
+
+.gc-phone-bar .ph-month-toggle {
+  align-self: center;
+  white-space: nowrap;
+  font: var(--ds-font-heading-xsmall);
+}
+
+/* The meeting's day and times, on one line. */
+.ev-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-150);
 }

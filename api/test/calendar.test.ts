@@ -217,4 +217,18 @@ describe('a person\'s meetings', () => {
     expect(ids).toContain(asGuest.id);
     expect(ids).not.toContain(other.id);
   });
+
+  it('keeps the project a meeting is with, names it, and shows the meeting on its client', async () => {
+    const { owner: o } = await firmWithMember(app, 'admin');
+    const person = (await call(app, o, 'POST', '/api/contacts', { name: 'Project Person', phone: '9877700002', type: 'client' })).json().contact;
+    const project = (await call(app, o, 'POST', '/api/projects', { name: 'Flat in Baner', clientName: 'Project Person' })).json().project;
+    // A project started from a deal carries its client; this one is linked directly.
+    await pool.query('update project set contact_id = $1 where id = $2', [person.id, project.id]);
+    const res = await call(app, o, 'POST', '/api/calendar/events', { title: 'Sign-off', type: 'client_meeting', startAt: at(3, 4), endAt: at(3, 5), projectId: project.id });
+    expect(res.body).toContain('"event"');
+    const made = res.json().event;
+    expect((await call(app, o, 'GET', `/api/calendar/events/${made.id}`)).json().projectName).toBe('Flat in Baner');
+    const items = (await call(app, o, 'GET', `/api/calendar?from=${encodeURIComponent(at(0, 0))}&to=${encodeURIComponent(at(7, 0))}&contactId=${person.id}&kinds=event`)).json().items;
+    expect(items.map((x: { id: string }) => x.id)).toContain(made.id);
+  });
 });

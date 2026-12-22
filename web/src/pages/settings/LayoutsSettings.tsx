@@ -11,7 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { SelectField } from '../../components/fields';
-import { RecordTabs } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { usePipelines } from '../../lib/deals';
@@ -49,7 +49,7 @@ export function LayoutsSettings() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} />
-      <RecordTabs label={t.title} tabs={layoutObjects.map((k) => ({ key: k, label: t.objects[k] ?? k }))} active={object} onChange={(k) => void leave(() => setObject(k))} />
+      <Tabs label={t.title} tabs={layoutObjects.map((k) => ({ key: k, label: t.objects[k] ?? k }))} value={object} onChange={(k) => void leave(() => setObject(k))} />
       <ErrorNotice error={roles.error ?? layouts.error} />
       {roles.isPending || layouts.isPending ? (
         <Loading />

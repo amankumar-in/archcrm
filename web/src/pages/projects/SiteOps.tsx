@@ -1,5 +1,6 @@
 // A project's Materials and Labour tabs (Powerplay's site app): ask the office for material, approve and order it, see
 // what is on site, and mark daily labour attendance. All of it hangs off the project, so costs reach its margin.
+import { WhenField } from '../../components/WhenField';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
@@ -204,7 +205,7 @@ function AskPanel({ projectId, onClose, onSaved }: { projectId: string; onClose:
           }}
         >
           <ErrorNotice error={error} />
-          <TextField id="mr-needed" label={t.neededBy} type="date" value={neededBy} onChange={setNeededBy} />
+          <WhenField id="mr-needed" label={t.neededBy} timeOptional value={neededBy} onChange={setNeededBy} />
           {items.map((x, i) => (
             <fieldset key={i} className="fieldset">
               <TextField id={`mr-item-${i}`} label={t.item} value={x.description} hint={i === 0 ? t.itemPlaceholder : undefined} onChange={(description) => patch(i, { description })} />

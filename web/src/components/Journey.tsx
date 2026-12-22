@@ -20,6 +20,8 @@ export function Journey({ from, id, here }: { from: 'lead' | 'deal' | 'project' 
   const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[] }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
   const steps = q.data?.steps ?? (['enquiry', 'visit', 'deal', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
   const t = labels.journey;
+  // A record on its own (an invoice or a quotation for a walk-in) has no job to show.
+  if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;
   return (
     <nav className="card journey" aria-label={t.label}>
       <ol className="jsteps">

@@ -23,7 +23,8 @@ type Workspace = typeof workspace.$inferSelect;
 export const firmGstRates = (w: Workspace) => (w.gstRates?.length ? w.gstRates.map(Number) : [0, 5, 18, 40]).sort((a, b) => a - b);
 
 export const quoteNumber = (n: number, v: number, prefix = 'Q') => `${prefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
-const today = () => now().toISOString().slice(0, 10);
+/** Today in India: before 5:30 in the morning the UTC date is still yesterday's. */
+const today = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
 export const defaultTerms = [
@@ -357,6 +358,9 @@ function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof s
   return [{ ...base, description: [`${r.name}${size ? `, measured ${size}` : ''}`, r.notes].filter(Boolean).join('. '), details: [roomNote, fNote ? `On site: ${fNote}` : null].filter(Boolean).join('. ') || null, material: null, libraryItemId: null, hsnSac: null, unit: area ? 'sqft' : 'lumpsum', quantity: area ?? 1, rate: 0, gstRate: gst }];
 }
 
+/** A first draft nobody has saved since it was made: no lines, no total, no second version, no file. */
+const untouched = sql`${quotation.status} = 'draft' and ${quotation.version} = 1 and ${quotation.total} = 0 and ${quotation.updatedAt} - ${quotation.createdAt} < interval '5 seconds' and not exists (select 1 from quotation_item i where i.quotation_id = "quotation"."id") and not exists (select 1 from quotation_attachment a where a.quotation_id = "quotation"."id")`;
+
 export async function quotationRoutes(app: FastifyInstance) {
   app.get('/api/quotations/options', async (request) => {
     const ctx = await requireMember(request);
@@ -447,6 +451,15 @@ export async function quotationRoutes(app: FastifyInstance) {
         pricing: z.enum(['itemised', 'package']).default('itemised'),
       })
       .parse(request.body ?? {});
+    // "New quotation" pressed again without having typed anything in the last one: open that one, so no number is used up.
+    if (!Object.values(request.body ?? {}).some(Boolean)) {
+      const [blank] = await db
+        .select()
+        .from(quotation)
+        .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.createdBy, ctx.user.id), untouched, isNull(quotation.dealId), isNull(quotation.leadId), isNull(quotation.projectId), isNull(quotation.contactId), eq(quotation.quoteDate, today())))
+        .limit(1);
+      if (blank) return reply.code(201).send({ quotation: blank });
+    }
     await ensureCatalogue(ctx.workspace, ctx.user.id);
     await checkRefs(ctx, body);
     const area = body.area ?? null;
@@ -852,8 +865,17 @@ export async function quotationRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { id: string } }>('/api/quotations/:id', async (request, reply) => {
     const ctx = await requireMember(request);
-    assertCan(ctx, 'quotations.delete');
     const q = await loadQuote(ctx, request.params.id);
+    // Leaving a new quotation without typing anything: it goes, and its number is free again. Anyone may undo their own.
+    if ((request.query as { untouched?: string }).untouched) {
+      const gone = await db.transaction(async (tx) => {
+        const rows = await tx.delete(quotation).where(and(eq(quotation.id, q.id), eq(quotation.createdBy, ctx.user.id), untouched)).returning({ id: quotation.id });
+        if (rows.length && q.dealId) await tx.delete(dealActivity).where(and(eq(dealActivity.dealId, q.dealId), eq(dealActivity.type, 'note'), eq(dealActivity.body, `Quotation ${quoteNumber(q.number, 1)} started`)));
+        return rows.length > 0;
+      });
+      return reply.send({ removed: gone });
+    }
+    assertCan(ctx, 'quotations.delete');
     if (q.status !== 'draft') throw badRequest('Only drafts can be deleted. Sent quotations are kept for the record.');
     await db.delete(quotation).where(eq(quotation.id, q.id));
     return reply.code(204).send();

@@ -547,8 +547,8 @@
 
 /* On site, measurement fields are thumb-sized (44px) on a phone. */
 @media (width < 48rem) {
-  .room-dims input,
-  .room-dims [data-ds--text-field--container] {
+  .room-boxes input,
+  .room-boxes [data-ds--text-field--container] {
     min-block-size: 2.75rem;
     font: var(--ds-font-body-large);
   }
@@ -779,6 +779,10 @@
 
 .nset + .nset {
   margin-block-start: var(--ds-space-200);
+}
+
+.lgrid > .nset + .nset {
+  margin-block-start: 0;
 }
 
 .nset-phone {

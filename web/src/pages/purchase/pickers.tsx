@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
-import { formatDate } from '../../lib/leads';
+import { formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.pay;
@@ -181,7 +181,7 @@ export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'o
           {[...items].reverse().map((h) => (
             <li key={h.id} className={`history-item${h.kind === 'comment' ? ' is-comment' : h.kind === 'client' ? ' is-client' : ''}`}>
               <span className="history-text">{h.text}</span>
-              <span className="muted">{[formatDate(h.at.slice(0, 10)), new Date(h.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }), h.byName].filter(Boolean).join(' · ')}</span>
+              <span className="muted">{[formatDateTime(h.at), h.byName].filter(Boolean).join(' · ')}</span>
             </li>
           ))}
         </ol>

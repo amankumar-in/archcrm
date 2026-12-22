@@ -1,6 +1,9 @@
+import { DayPick } from '../../components/DayPick';
+import { Picks } from '../../ui/Picks';
+import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
 import { SendQuote } from '../quotations/SendQuote';
-import { ArrowRightIcon, CameraIcon, ChevronDownIcon } from '../../ui/icons';
+import { ArrowRightIcon, ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
 import Button, { LinkButton } from '../../ui/Button';
@@ -11,7 +14,7 @@ import SectionMessage from '@atlaskit/section-message';
 import { AsyncCreatableSelect, AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -867,7 +870,6 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           again={!isDraft}
           title={pv.sendTitle(poNumber(o.number), h.vendorName)}
           initialMessage={pv.message(workspace?.legalName || workspace?.name || '', poNumber(o.number))}
-          lockNote={pv.lockNote}
           copyLabel={t.copyLink}
           number={poNumber(o.number)}
           client={h.vendorName}
@@ -994,14 +996,12 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
   };
   const pv = labels.poView;
   const yesterday = new Date(Date.parse(`${today()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const [picking, setPicking] = useState(false);
   const allDue = () => {
     setQty(Object.fromEntries(open.map((i) => [i.id, String(Number(i.quantity) - Number(i.receivedQty))])));
     setRejected({});
   };
   const anything = open.some((i) => num(qty[i.id] ?? '') > 0 || num(rejected[i.id] ?? '') > 0);
   const papers = [v.challanNumber, v.vehicleNumber, v.ewayBillNumber].filter(Boolean);
-  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false} width="medium">
       <ModalHeader>
@@ -1013,13 +1013,11 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
           <ErrorNotice error={error} />
           <div className="receive-head">
             <span className="field-label">{t.receivedOn}</span>
-            <div className="lchips" role="group" aria-label={t.receivedOn}>
-              <button type="button" className="lchip" aria-pressed={!picking && v.receivedOn === today()} onClick={() => { setPicking(false); setV({ ...v, receivedOn: today() }); }}>{pv.today}</button>
-              <button type="button" className="lchip" aria-pressed={!picking && v.receivedOn === yesterday} onClick={() => { setPicking(false); setV({ ...v, receivedOn: yesterday }); }}>{pv.yesterday}</button>
-              <button type="button" className="lchip" aria-pressed={picking || (v.receivedOn !== today() && v.receivedOn !== yesterday)} onClick={() => setPicking(true)}>{pv.pickDate}</button>
-            </div>
+            <span className="line-picks">
+              <Picks label={t.receivedOn} value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} options={[{ key: today(), label: pv.today }, { key: yesterday, label: pv.yesterday }]} />
+              <DayPick id="rc-date" label={t.receivedOn} empty={pv.pickDate} value={v.receivedOn === today() || v.receivedOn === yesterday ? '' : v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+            </span>
           </div>
-          {(picking || (v.receivedOn !== today() && v.receivedOn !== yesterday)) && <TextField id="rc-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />}
           <table className="receive-table">
             <thead>
               <tr>
@@ -1050,11 +1048,7 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
           {data.order.projectId ? (
             <div className="field">
               <span className="field-label">{t.challanPhotos}</span>
-              <span className="hstack file-button">
-                <Button iconBefore={CameraIcon} onClick={() => fileRef.current?.click()}>{pv.addPhotos}</Button>
-                <input ref={fileRef} id="rc-photos" type="file" accept="image/*" capture="environment" multiple aria-label={t.challanPhotos} tabIndex={-1} onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []).slice(0, 6))} />
-                <span className="muted">{files.length ? t.photosChosen(files.length) : t.challanPhotosHint}</span>
-              </span>
+              <FilePick id="rc-photos" accept="image/*" multiple hint={t.challanPhotosHint} files={files} onFiles={(f) => setFiles(f.slice(0, 6))} />
             </div>
           ) : (
             <p className="muted">{t.photosNeedProject}</p>
@@ -1461,14 +1455,11 @@ function SendBillModal({ token, onClose, onDone }: { token: string; onClose: () 
         <div className="form">
           <p>{vb.sendBody}</p>
           <ErrorNotice error={error} />
+          <FilePick id="vb-file" files={file ? [file] : []} accept="application/pdf,image/*" hint={vb.file} onFiles={(list) => setFile(list[0] ?? null)} />
           <TextField id="vb-name" label={vb.name} required value={v.name} onChange={(name) => setV({ ...v, name })} autoComplete="name" />
           <TextField id="vb-number" label={vb.number} required value={v.billNumber} onChange={(billNumber) => setV({ ...v, billNumber })} />
           <TextField id="vb-date" label={vb.date} type="date" required value={v.billDate} onChange={(billDate) => setV({ ...v, billDate })} />
           <TextField id="vb-amount" label={vb.amount} inputMode="decimal" required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-          <div className="field">
-            <label htmlFor="vb-file">{vb.file}</label>
-            <input id="vb-file" type="file" accept="application/pdf,image/*" onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)} />
-          </div>
         </div>
       </ModalBody>
       <ModalFooter>

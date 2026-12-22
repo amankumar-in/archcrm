@@ -247,15 +247,26 @@ button.map-row[aria-pressed='true'] {
   gap: var(--ds-space-100);
 }
 
-.map-link {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-150);
+.map-picture {
+  display: block;
+  block-size: 10rem;
+  margin-block-end: var(--ds-space-150);
 }
 
-.map-link > :first-child {
-  flex: 1 1 16rem;
+/* The picture is one link: the map under it takes no presses of its own. */
+.map-picture .map-canvas {
+  pointer-events: none;
+}
+
+.address-field {
+  display: grid;
+  gap: var(--ds-space-050);
+}
+
+.address-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
 }
 
 @media (width >= 64rem) {
@@ -278,4 +289,15 @@ button.map-row[aria-pressed='true'] {
     inline-size: 24rem;
     max-inline-size: calc(100% - 2 * var(--ds-space-100));
   }
+}
+
+/* The list beside the map is narrow: the name gives way, the button keeps its words. */
+.map-row > .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The search shares its line with which records, on a phone too. */
+.toolbar.map-toolbar > .toolbar-search {
+  flex: 1 1 9rem;
 }

@@ -5,7 +5,8 @@ import { allocate } from './milestones.js';
 
 /**
  * The one source for derived figures. The definitions live in the database views figures_invoice, figures_project,
- * figures_contact and figures_deal (migration 0079); every route, report, tile and badge reads them through here,
+ * figures_contact and figures_deal; money received comes from client_receipt and project_receipt, where each payment
+ * appears once whether it sits on a project, an invoice or an advance (migrations 0079 and 0149); every route, report, tile and badge reads them through here,
  * so a project's balance on its page, in Reports, on Home and on the client's contact is the same number.
  */
 
@@ -116,6 +117,40 @@ export async function dealFigures(list: string[]): Promise<Map<string, DealFigur
   return new Map(r.map((x) => [x.id as string, { id: x.id as string, value: num(x.value), acceptedQuote: num(x.accepted_quote), latestQuote: num(x.latest_quote), contract: num(x.contract)!, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)! }]));
 }
 
+export interface ProjectReceipt {
+  id: string;
+  /** p: on the project, i: on its invoice, a: an advance or a paid retainer. */
+  src: 'p' | 'i' | 'a';
+  milestoneId: string | null;
+  invoiceId: string | null;
+  /** What it settled: the money, TDS and bank charges. */
+  value: number;
+  tds: number;
+  amount: number;
+  receivedOn: string;
+  mode: string;
+  reference: string | null;
+  note: string | null;
+  byName: string | null;
+}
+
+/** Each payment from the client on a project, once, newest first. An advance used on two steps gives a row for each. */
+export async function projectReceipts(projectId: string): Promise<ProjectReceipt[]> {
+  const r = await rows<ProjectReceipt>(sql`
+    select r.id, r.src, r.milestone_id as "milestoneId", coalesce(pp.invoice_id, ip.invoice_id, a.retainer_id) as "invoiceId", r.amount::float as value, coalesce(pp.tds, ip.tds, 0)::float as tds,
+      (case when r.src = 'p' then pp.amount when r.src = 'i' then ip.amount else r.amount end)::float as amount, r.received_on::text as "receivedOn",
+      coalesce(pp.mode, ip.mode, a.mode) as mode, coalesce(pp.reference, ip.reference, a.reference) as reference,
+      coalesce(pp.note, ip.note, inv.number, a.description) as note, u.name as "byName"
+    from project_receipt r
+    left join project_payment pp on r.src = 'p' and pp.id = r.id
+    left join invoice_payment ip on r.src = 'i' and ip.id = r.id
+    left join customer_advance a on r.src = 'a' and a.id = r.id
+    left join invoice inv on inv.id = a.retainer_id
+    left join "user" u on u.id = coalesce(pp.created_by, ip.created_by, a.created_by)
+    where r.project_id = ${projectId} order by r.received_on desc, r.created_at desc`);
+  return r.map((x) => ({ ...x, value: Number(x.value), tds: Number(x.tds), amount: Number(x.amount) }));
+}
+
 /** Firm-wide money owed: total due on invoices and how many are late, for the given invoice filter. */
 export async function receivables(workspaceId: string, where: SQL = sql`true`) {
   const [r] = await rows<{ due: string; overdue: number; overdue_due: string }>(sql`
@@ -204,7 +239,7 @@ export async function scheduleDues(workspaceId: string, managers?: string[] | nu
     where pr.workspace_id = ${workspaceId} and pr.status <> 'cancelled' and pr.contract_value is not null ${mine}
     order by pr.id, m.position`);
   const pays = await rows<{ project_id: string; milestone_id: string | null; amount: number }>(sql`
-    select pay.project_id, pay.milestone_id, (pay.amount + pay.tds) as amount from project_payment pay join project pr on pr.id = pay.project_id
+    select pay.project_id, pay.milestone_id, pay.amount from project_receipt pay join project pr on pr.id = pay.project_id
     where pr.workspace_id = ${workspaceId} order by pay.received_on, pay.created_at`);
   const num = (v: unknown) => Number(v ?? 0);
   const due = [...new Set(ms.map((m) => m.project_id))].flatMap((pid) =>

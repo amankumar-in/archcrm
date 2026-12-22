@@ -21,7 +21,12 @@ export async function carryToProject(tx: Tx, workspaceId: string, projectId: str
   for (const table of ['site_visit', 'document', 'calendar_event', 'task']) {
     await tx.execute(sql`update ${sql.raw(`"${table}"`)} set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and ${match}`);
   }
-  if (from.dealId) await tx.execute(sql`update quotation set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and deal_id = ${from.dealId}`);
+  if (from.dealId) {
+    await tx.execute(sql`update quotation set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and deal_id = ${from.dealId}`);
+    // A retainer raised on the quotation, and the money paid on it, belong to the project.
+    await tx.execute(sql`update invoice set project_id = ${projectId} where workspace_id = ${workspaceId} and project_id is null and kind = 'retainer' and deal_id = ${from.dealId}`);
+    await tx.execute(sql`update customer_advance a set project_id = ${projectId} from invoice i where i.id = a.retainer_id and i.project_id = ${projectId} and a.project_id is null`);
+  }
 }
 
 /**

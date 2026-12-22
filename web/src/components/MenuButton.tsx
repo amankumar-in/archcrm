@@ -1,27 +1,30 @@
 // A labelled button that opens a short menu ("Send ▾", "PDF ▾", "Convert ▾"), as Zoho groups record actions.
+import type { ComponentType } from 'react';
+import type { NewCoreIconProps } from '../ui/icons';
 import Button from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { ChevronDownIcon } from '../ui/icons';
 
-type Item = { label: string; onClick: () => unknown } | false | null | undefined | '';
+type IconType = ComponentType<NewCoreIconProps>;
+type Item = { label: string; icon?: IconType; onClick: () => unknown } | false | null | undefined | '';
 
-export function MenuButton({ label, items }: { label: string; items: Item[] }) {
-  const list = items.filter((x): x is { label: string; onClick: () => unknown } => Boolean(x));
+export function MenuButton({ label, items, iconBefore, isDisabled }: { label: string; items: Item[]; iconBefore?: IconType; isDisabled?: boolean }) {
+  const list = items.filter((x): x is Exclude<Item, false | null | undefined | ''> => Boolean(x));
   if (!list.length) return null;
   return (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-        <Button {...props} ref={triggerRef} iconAfter={ChevronDownIcon}>
+        <Button {...props} ref={triggerRef} iconBefore={iconBefore} isDisabled={isDisabled} iconAfter={ChevronDownIcon}>
           {label}
         </Button>
       )}
     >
       <DropdownItemGroup>
         {list.map((x) => (
-          <DropdownItem key={x.label} onClick={() => void x.onClick()}>
+          <DropdownItem key={x.label} elemBefore={x.icon && <x.icon label="" size="small" />} onClick={() => void x.onClick()}>
             {x.label}
           </DropdownItem>
         ))}

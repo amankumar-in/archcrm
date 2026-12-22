@@ -1,6 +1,6 @@
 import Button, { IconButton } from '../ui/Button';
 import { CrossIcon } from '../ui/icons';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { labels } from '../labels';
 
@@ -24,10 +24,22 @@ export function CreatePanel({ title, intro, onClose, children }: { title: string
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [tryClose]);
+  // The menu that opened this hands the keyboard back to its own button as it closes, so typing went to the page
+  // behind and its shortcuts. While this window is open, the keyboard stays in it.
+  const dialog = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const first = () => dialog.current?.querySelector<HTMLElement>('.create-body input:not([type=hidden]), .create-body textarea')?.focus();
+    const onFocus = (e: FocusEvent) => {
+      if (e.target instanceof HTMLElement && document.getElementById('root')?.contains(e.target)) first();
+    };
+    if (document.activeElement && !dialog.current?.contains(document.activeElement)) first();
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, []);
   const another = useCallback(() => { setDirty(false); setRound((r) => r + 1); }, []);
   return createPortal(
     <div className="create-wrap" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && tryClose()}>
-      <section className="card create-dialog" role="dialog" aria-modal="true" aria-label={title}>
+      <section ref={dialog} className="card create-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <header className="create-head">
           <div className="fill">
             <h2 className="create-title">{title}</h2>

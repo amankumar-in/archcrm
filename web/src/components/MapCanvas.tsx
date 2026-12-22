@@ -14,7 +14,7 @@ export const tokenColour = (name: string) => getComputedStyle(document.documentE
  * The map picture. What is on it is drawn by the page once it is ready, and again after the theme changes.
  * When it can't load, the page around it keeps working.
  */
-export function MapCanvas({ label, start, onReady, className }: { label: string; start?: { at: Point; zoom: number } | null; /** Draw on the map; return the clean-up. */ onReady: (m: MapReady) => (() => void) | void; className?: string }) {
+export function MapCanvas({ label, start, onReady, className, still = false }: { label: string; start?: { at: Point; zoom: number } | null; /** Draw on the map; return the clean-up. */ onReady: (m: MapReady) => (() => void) | void; className?: string; /** A picture only: no moving, no zoom buttons. */ still?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef(start ? { center: [start.at.lng, start.at.lat] as [number, number], zoom: start.zoom } : INDIA);
   const ready = useRef(onReady);
@@ -36,19 +36,22 @@ export function MapCanvas({ label, start, onReady, className }: { label: string;
           style,
           ...view.current,
           attributionControl: { compact: true },
+          interactive: !still,
           dragRotate: false,
           pitchWithRotate: false,
           touchPitch: false,
           locale: { 'NavigationControl.ZoomIn': labels.map.zoomIn, 'NavigationControl.ZoomOut': labels.map.zoomOut, 'Map.Title': label },
         });
-        map.touchZoomRotate.disableRotation();
-        map.addControl(new lib.NavigationControl({ showCompass: false }), 'top-right');
+        if (!still) map.touchZoomRotate.disableRotation();
+        if (!still) map.addControl(new lib.NavigationControl({ showCompass: false }), 'top-right');
         map.on('moveend', () => {
           const c = map!.getCenter();
           view.current = { center: [c.lng, c.lat], zoom: map!.getZoom() };
         });
         const m = map;
         m.once('load', () => {
+          // On a small picture the credit folds into its (i); it opened over half the map.
+          if (still) box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
           if (!gone) undo = ready.current({ map: m, lib });
         });
         setFailed(false);
@@ -61,7 +64,7 @@ export function MapCanvas({ label, start, onReady, className }: { label: string;
       if (undo) undo();
       map?.remove();
     };
-  }, [mode, label]);
+  }, [mode, label, still]);
   return (
     <div className={className ? `map-canvas ${className}` : 'map-canvas'}>
       <div ref={box} className="map-canvas-box" />

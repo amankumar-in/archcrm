@@ -19,38 +19,8 @@
   gap: var(--ds-space-100);
 }
 
-.seg {
-  display: inline-flex;
-  overflow: hidden;
-  border-radius: var(--ds-radius-medium);
-}
-
-.seg button {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-075);
-  block-size: 2rem;
-  padding: 0 var(--ds-space-150);
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  cursor: pointer;
-}
-
-.seg button.is-on {
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
 .toolbar-select {
   inline-size: 9.5rem;
-}
-
-.toolbar-scope {
-  inline-size: 14rem;
 }
 
 .toolbar-select.is-on .modal-select__control {
@@ -64,7 +34,6 @@
 
 /* Buttons in the card panel keep their natural width. */
 .tpanel-section > button,
-.tpanel-field > button,
 .tpanel-side > button,
 .tpanel-section > div > button {
   align-self: flex-start;
@@ -82,10 +51,10 @@
 
 .tcol {
   display: flex;
-  flex: 1 1 17rem;
+  flex: 1 1 15rem;
   flex-direction: column;
   gap: var(--ds-space-100);
-  min-inline-size: 15rem;
+  min-inline-size: 13.5rem;
   max-inline-size: 22rem;
   max-block-size: calc(100dvh - 13rem);
   padding: var(--ds-space-100);
@@ -364,29 +333,6 @@
 }
 
 /* Priority marker: a small bar, coloured by urgency. */
-.tprio {
-  display: inline-block;
-  inline-size: 0.75rem;
-  block-size: 0.25rem;
-  border-radius: var(--ds-radius-full);
-  vertical-align: middle;
-}
-
-.tprio-urgent {
-  background-color: var(--ds-background-danger-bold);
-}
-
-.tprio-high {
-  background-color: var(--ds-background-warning-bold);
-}
-
-.tprio-normal {
-  background-color: var(--ds-background-information-bold);
-}
-
-.tprio-low {
-  background-color: var(--ds-background-neutral-bold);
-}
 
 .is-done-text {
   color: var(--ds-text-subtlest);
@@ -401,12 +347,6 @@
   font: inherit;
   text-transform: inherit;
   cursor: pointer;
-}
-
-.table-empty {
-  margin: 0;
-  padding: var(--ds-space-200);
-  text-align: center;
 }
 
 /* Calendar view of tasks by due date */
@@ -482,7 +422,7 @@
 
 @media (width >= 64rem) {
   .tpanel {
-    grid-template-columns: minmax(0, 1fr) 17rem;
+    grid-template-columns: minmax(0, 1fr) 26rem;
   }
 }
 
@@ -528,8 +468,7 @@
 }
 
 /* Buttons in the side panel keep their own width and start in line with the fields. */
-.tpanel-side > button,
-.tpanel-field > button {
+.tpanel-side > button {
   align-self: flex-start;
 }
 
@@ -540,22 +479,8 @@
   }
 }
 
-
-.tpanel-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-050);
-}
-
-.tpanel-label {
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-semibold);
-}
-
 .tcheck,
 .tfiles,
-.tcomments,
 .tactivity {
   display: flex;
   flex-direction: column;
@@ -612,18 +537,6 @@
   font: var(--ds-font-body-small);
 }
 
-.tlabel-new {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-075);
-}
-
-.tlabel-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-050);
-}
-
 .tlabel-swatch {
   inline-size: 1.5rem;
   block-size: 1.25rem;
@@ -638,7 +551,6 @@
 
 @media (width < 48rem) {
   .toolbar-select,
-  .toolbar-scope,
   .toolbar-search {
     inline-size: calc(50% - var(--ds-space-050));
   }
@@ -649,14 +561,8 @@
 }
 
 /* A tab row that sits on its own line above a list (Projects, Purchase). */
-.seg-block {
-  margin-block-end: var(--ds-space-150);
-}
 
 /* Buttons in the side column start on the same edge as the fields above them. */
-.tpanel-field > button {
-  align-self: flex-start;
-}
 
 /* Due date chip with a calendar icon: red when late, green once done (Jira). */
 .tcard-due {
@@ -776,116 +682,9 @@
   max-block-size: none;
 }
 
-.taskboard-page .toolbar-select.toolbar-group {
-  inline-size: 12rem;
-}
-
 /* ---------- Task board header, tabs, filters and side views (reference board) ---------- */
-.tb-title {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-150);
-}
-
-.tb-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  padding: 0 var(--ds-space-050);
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.tb-switch:hover {
-  text-decoration: underline;
-}
-
-.tb-pill {
-  padding: var(--ds-space-025) var(--ds-space-100);
-  border-radius: var(--ds-radius-medium);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-}
-
-.tb-pill.is-ok {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
-}
-
-.tb-pill.is-late {
-  background-color: var(--ds-background-danger);
-  color: var(--ds-text-danger);
-}
 
 /* The overdue count is a quick filter (Jira, Asana): pressing it shows only overdue work. */
-button.tb-pill {
-  border: 0;
-  cursor: pointer;
-}
-
-button.tb-pill.is-late:hover {
-  background-color: var(--ds-background-danger-hovered);
-}
-
-button.tb-pill[aria-pressed='true'] {
-  background-color: var(--ds-background-danger-bold);
-  color: var(--ds-text-inverse);
-}
-
-.tb-tabs {
-  display: flex;
-  gap: var(--ds-space-100);
-  margin-block-end: var(--ds-space-150);
-  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
-  overflow-x: auto;
-}
-
-.tb-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-075);
-  margin-block-end: calc(-1 * var(--ds-border-width-selected, 2px));
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border: 0;
-  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.tb-tab:hover {
-  color: var(--ds-text);
-}
-
-.tb-tab.is-active {
-  border-block-end-color: var(--ds-border-brand);
-  color: var(--ds-text-brand);
-}
-
-.avatar-filter-all {
-  block-size: 2rem;
-  padding: 0 var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-full);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  cursor: pointer;
-}
-
-.avatar-filter-all.is-on {
-  border-color: var(--ds-border-selected);
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
-}
 
 .avatar-photo {
   object-fit: cover;
@@ -1021,26 +820,6 @@ button.tb-pill[aria-pressed='true'] {
   border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
 }
 
-.tbl-row {
-  display: grid;
-  grid-template-columns: 4rem minmax(0, 1fr) auto auto 1.5rem 5.5rem 1.5rem;
-  gap: var(--ds-space-150);
-  align-items: center;
-  inline-size: 100%;
-  min-block-size: 2.5rem;
-  padding: var(--ds-space-050) var(--ds-space-150);
-  border: 0;
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  text-align: start;
-  cursor: pointer;
-}
-
-.tbl-row:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
-}
-
 .tbl-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1052,413 +831,8 @@ button.tb-pill[aria-pressed='true'] {
   text-decoration: line-through;
 }
 
-.tbl-labels {
-  display: inline-flex;
-  gap: var(--ds-space-050);
-}
-
-.tbl-loc {
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-/* Timeline: 35 day columns; bars placed with generated classes. */
-.ttl {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-150);
-}
-
-.ttl-grid {
-  overflow-x: auto;
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
-}
-
-.ttl-head,
-.ttl-row {
-  display: grid;
-  grid-template-columns: 16rem minmax(40rem, 1fr);
-  min-block-size: 2.25rem;
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-}
-
-.ttl-head {
-  background-color: var(--ds-surface-sunken);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-.ttl-days {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(35, minmax(1.25rem, 1fr));
-  align-items: center;
-}
-
-.ttl-day {
-  align-self: stretch;
-  padding: var(--ds-space-075) var(--ds-space-025);
-  border-inline-start: var(--ds-border-width, 1px) solid transparent;
-  white-space: nowrap;
-}
-
-.ttl-day.is-today {
-  color: var(--ds-text-brand);
-  font-weight: var(--ds-font-weight-bold);
-}
-
-.ttl-day.is-sun {
-  background-color: var(--ds-background-neutral);
-}
-
-.ttl-name {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-100);
-  min-inline-size: 0;
-  padding: 0 var(--ds-space-150);
-  border: 0;
-  border-inline-end: var(--ds-border-width, 1px) solid var(--ds-border);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  text-align: start;
-  cursor: pointer;
-}
-
-.ttl-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ttl-lane {
-  margin: 0;
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-  background-color: var(--ds-background-neutral);
-  font: var(--ds-font-heading-xxsmall);
-}
-
-.ttl-bar {
-  display: inline-flex;
-  grid-row: 1;
-  align-items: center;
-  gap: var(--ds-space-050);
-  min-inline-size: 0;
-  block-size: 1.5rem;
-  padding: 0 var(--ds-space-075);
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-background-information-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-body-small);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.ttl-bar.is-late {
-  background-color: var(--ds-background-danger-bold);
-}
-
-.ttl-bar.is-done {
-  background-color: var(--ds-background-success-bold);
-}
-
-.ttl-today {
-  grid-row: 1;
-  justify-self: center;
-  inline-size: var(--ds-border-width-selected, 2px);
-  block-size: 100%;
-  background-color: var(--ds-border-brand);
-}
-
-.ttl-at-1 {
-  grid-column-start: 1;
-}
-
-.ttl-at-2 {
-  grid-column-start: 2;
-}
-
-.ttl-at-3 {
-  grid-column-start: 3;
-}
-
-.ttl-at-4 {
-  grid-column-start: 4;
-}
-
-.ttl-at-5 {
-  grid-column-start: 5;
-}
-
-.ttl-at-6 {
-  grid-column-start: 6;
-}
-
-.ttl-at-7 {
-  grid-column-start: 7;
-}
-
-.ttl-at-8 {
-  grid-column-start: 8;
-}
-
-.ttl-at-9 {
-  grid-column-start: 9;
-}
-
-.ttl-at-10 {
-  grid-column-start: 10;
-}
-
-.ttl-at-11 {
-  grid-column-start: 11;
-}
-
-.ttl-at-12 {
-  grid-column-start: 12;
-}
-
-.ttl-at-13 {
-  grid-column-start: 13;
-}
-
-.ttl-at-14 {
-  grid-column-start: 14;
-}
-
-.ttl-at-15 {
-  grid-column-start: 15;
-}
-
-.ttl-at-16 {
-  grid-column-start: 16;
-}
-
-.ttl-at-17 {
-  grid-column-start: 17;
-}
-
-.ttl-at-18 {
-  grid-column-start: 18;
-}
-
-.ttl-at-19 {
-  grid-column-start: 19;
-}
-
-.ttl-at-20 {
-  grid-column-start: 20;
-}
-
-.ttl-at-21 {
-  grid-column-start: 21;
-}
-
-.ttl-at-22 {
-  grid-column-start: 22;
-}
-
-.ttl-at-23 {
-  grid-column-start: 23;
-}
-
-.ttl-at-24 {
-  grid-column-start: 24;
-}
-
-.ttl-at-25 {
-  grid-column-start: 25;
-}
-
-.ttl-at-26 {
-  grid-column-start: 26;
-}
-
-.ttl-at-27 {
-  grid-column-start: 27;
-}
-
-.ttl-at-28 {
-  grid-column-start: 28;
-}
-
-.ttl-at-29 {
-  grid-column-start: 29;
-}
-
-.ttl-at-30 {
-  grid-column-start: 30;
-}
-
-.ttl-at-31 {
-  grid-column-start: 31;
-}
-
-.ttl-at-32 {
-  grid-column-start: 32;
-}
-
-.ttl-at-33 {
-  grid-column-start: 33;
-}
-
-.ttl-at-34 {
-  grid-column-start: 34;
-}
-
-.ttl-at-35 {
-  grid-column-start: 35;
-}
-
-.ttl-span-1 {
-  grid-column-end: span 1;
-}
-
-.ttl-span-2 {
-  grid-column-end: span 2;
-}
-
-.ttl-span-3 {
-  grid-column-end: span 3;
-}
-
-.ttl-span-4 {
-  grid-column-end: span 4;
-}
-
-.ttl-span-5 {
-  grid-column-end: span 5;
-}
-
-.ttl-span-6 {
-  grid-column-end: span 6;
-}
-
-.ttl-span-7 {
-  grid-column-end: span 7;
-}
-
-.ttl-span-8 {
-  grid-column-end: span 8;
-}
-
-.ttl-span-9 {
-  grid-column-end: span 9;
-}
-
-.ttl-span-10 {
-  grid-column-end: span 10;
-}
-
-.ttl-span-11 {
-  grid-column-end: span 11;
-}
-
-.ttl-span-12 {
-  grid-column-end: span 12;
-}
-
-.ttl-span-13 {
-  grid-column-end: span 13;
-}
-
-.ttl-span-14 {
-  grid-column-end: span 14;
-}
-
-.ttl-span-15 {
-  grid-column-end: span 15;
-}
-
-.ttl-span-16 {
-  grid-column-end: span 16;
-}
-
-.ttl-span-17 {
-  grid-column-end: span 17;
-}
-
-.ttl-span-18 {
-  grid-column-end: span 18;
-}
-
-.ttl-span-19 {
-  grid-column-end: span 19;
-}
-
-.ttl-span-20 {
-  grid-column-end: span 20;
-}
-
-.ttl-span-21 {
-  grid-column-end: span 21;
-}
-
-.ttl-span-22 {
-  grid-column-end: span 22;
-}
-
-.ttl-span-23 {
-  grid-column-end: span 23;
-}
-
-.ttl-span-24 {
-  grid-column-end: span 24;
-}
-
-.ttl-span-25 {
-  grid-column-end: span 25;
-}
-
-.ttl-span-26 {
-  grid-column-end: span 26;
-}
-
-.ttl-span-27 {
-  grid-column-end: span 27;
-}
-
-.ttl-span-28 {
-  grid-column-end: span 28;
-}
-
-.ttl-span-29 {
-  grid-column-end: span 29;
-}
-
-.ttl-span-30 {
-  grid-column-end: span 30;
-}
-
-.ttl-span-31 {
-  grid-column-end: span 31;
-}
-
-.ttl-span-32 {
-  grid-column-end: span 32;
-}
-
-.ttl-span-33 {
-  grid-column-end: span 33;
-}
-
-.ttl-span-34 {
-  grid-column-end: span 34;
-}
-
-.ttl-span-35 {
-  grid-column-end: span 35;
-}
-
 /* Trade chips: small tags in sentence case, like every other badge in the app. */
-.tcard .tlabel,
-.tbl-labels .tlabel {
+.tcard .tlabel {
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-medium);
 }
@@ -1486,75 +860,18 @@ button.tb-pill[aria-pressed='true'] {
   white-space: nowrap;
 }
 
-.ttl-unscheduled {
-  display: flex;
-  padding-inline: var(--ds-space-150);
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-}
-
-.ttl-empty {
-  padding: var(--ds-space-150);
-}
-
-.dd-label {
-  display: inline-flex;
-}
-
 /* Phone: secondary filters fold behind a Filters button so the board keeps the screen. */
-.tb-extras {
-  display: contents;
-}
-
-.tb-filters-toggle {
-  display: none;
-}
 
 @media (width < 48rem) {
-  .tb-filters-toggle {
-    display: inline-flex;
-  }
-
-  .tb-extras {
-    display: none;
-  }
-
-  .tb-extras.is-open {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--ds-space-100);
-    inline-size: 100%;
-  }
-
   .tb-filters .toolbar-search {
     flex: 1 1 10rem;
   }
 
-  .tb-tab {
-    padding: var(--ds-space-075) var(--ds-space-100);
-  }
-
   /* Icons only on a phone, with the open tab named. */
-  .tb-tab:not(.is-active) .tb-tab-text {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 
-  .tb-tabs {
-    gap: 0;
-  }
 }
 
 /* My work */
-.tb-scopes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-075);
-  margin-block-end: var(--ds-space-150);
-}
 
 .mw-head {
   display: flex;
@@ -1595,34 +912,60 @@ button.tb-pill[aria-pressed='true'] {
   color: var(--ds-text-subtle);
 }
 
-.mw-board {
-  margin-inline-start: auto;
-  font-weight: var(--ds-font-weight-medium);
-}
-
 .mw-row {
   display: flex;
   align-items: center;
-  padding-inline-start: var(--ds-space-100);
-}
-
-.mw-row .tbl-row {
-  flex: 1 1 auto;
-}
-
-.mw-projects {
-  display: flex;
-  flex-direction: column;
   gap: var(--ds-space-100);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  padding-inline: var(--ds-space-100);
 }
 
-.mw-projects li {
+/* The row's words open the task; the circle beside them finishes it. */
+.mw-open {
   display: flex;
-  justify-content: space-between;
-  gap: var(--ds-space-150);
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
+  padding: var(--ds-space-150) 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.mw-open .tbl-title {
+  white-space: normal;
+}
+
+.mw-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-025) var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.mw-sub .text-danger {
+  color: var(--ds-text-danger);
+}
+
+h2.mw-head {
+  margin-block-start: 0;
+  font: var(--ds-font-heading-xsmall);
+}
+
+h2.mw-head.is-late {
+  color: var(--ds-text-danger);
+}
+
+.tp-done.is-none {
+  cursor: default;
+}
+
+.tp-done.is-none:hover {
+  background: none;
 }
 
 /* Swimlanes (Jira): one sticky header row; lanes are slim, empty cells stay empty, Create shows on hover. */
@@ -1713,34 +1056,6 @@ button.tb-pill[aria-pressed='true'] {
   color: var(--ds-icon-success);
 }
 
-.tp-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-150);
-  border: 0;
-  border-radius: var(--ds-radius-medium);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  cursor: pointer;
-}
-
-.tp-status.cat-todo {
-  background-color: var(--ds-background-neutral);
-  color: var(--ds-text);
-}
-
-.tp-status.cat-doing {
-  background-color: var(--ds-background-information-bold);
-  color: var(--ds-text-inverse);
-}
-
-.tp-status.cat-done {
-  background-color: var(--ds-background-success-bold);
-  color: var(--ds-text-inverse);
-}
-
 .tp-status-opt {
   padding: 0 var(--ds-space-075);
   border-radius: var(--ds-radius-xsmall);
@@ -1760,35 +1075,6 @@ button.tb-pill[aria-pressed='true'] {
 .tp-status-opt.cat-done {
   background-color: var(--ds-background-success);
   color: var(--ds-text-success);
-}
-
-.tp-details {
-  margin-block-start: var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-}
-
-.tp-details-head {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  inline-size: 100%;
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border: 0;
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-heading-xsmall);
-  text-align: start;
-  cursor: pointer;
-}
-
-.tp-details-head[aria-expanded="false"] {
-  border-block-end: 0;
-}
-
-.tp-details-head[aria-expanded="false"] svg {
-  transform: rotate(-90deg);
 }
 
 .tp-dl {
@@ -1850,12 +1136,6 @@ button.tb-pill[aria-pressed='true'] {
 
 .tp-history {
   color: var(--ds-text-subtle);
-}
-
-.tp-chips {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-050);
 }
 
 /* A snag or RFI shown among tasks: one small badge, the same on the board, in lists and on the calendar. */
@@ -1942,4 +1222,79 @@ button.tb-pill[aria-pressed='true'] {
   margin-top: var(--ds-space-050);
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
+}
+
+/* ---------- Tasks: the list rows, the phone's second line and the filter sheet ---------- */
+.tb-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+}
+
+.tb-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-025) var(--ds-space-100);
+}
+
+.cell-main.is-done {
+  color: var(--ds-text-subtle);
+  text-decoration: line-through;
+}
+
+.tb-phone-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.tb-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-200);
+}
+
+.tb-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-200);
+}
+
+.tb-title .text-select {
+  font: var(--ds-font-body);
+}
+
+.tb-embedded {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Every filter beside the board is words and an arrow, the person picker included. */
+.tb-filters .dt-quick-btn,
+.tb-sheet .dt-quick-btn {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+/* The task window's details: every value starts on one edge, a chooser's words included. */
+.tp-dl.tp-dl {
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+}
+
+.tp-dl dd [class*='__control'] {
+  margin-inline-start: calc(-1 * var(--ds-border-width-selected, 2px));
+}
+
+.tp-dl dd [class*='__value-container'] {
+  padding-inline-start: 0;
+}
+
+/* The parts a task does not have yet, offered as words. */
+.tp-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100) var(--ds-space-200);
 }

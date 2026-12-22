@@ -8,14 +8,6 @@
   margin-block-end: var(--ds-space-150);
 }
 
-.gallery-albums {
-  flex: 1 1 20rem;
-  flex-wrap: wrap;
-  row-gap: 0;
-  margin-block-end: 0;
-  overflow: visible;
-}
-
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
@@ -448,6 +440,6 @@
   inset-block-end: var(--ds-space-150);
 }
 
-.gallery-albums .stage-tab {
-  white-space: nowrap;
+.gallery-bar > .tabs {
+  flex: 1 1 20rem;
 }

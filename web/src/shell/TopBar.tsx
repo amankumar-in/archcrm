@@ -106,7 +106,9 @@ export function CreateMenu({ compact = false }: { compact?: boolean }) {
                 elemBefore={<Icon label="" color="currentColor" />}
                 onClick={async () => {
                   if (to.startsWith('create:')) return openCreate(to.slice(7) as CreateKind);
-                  navigate(to);
+                  // A meeting added from the calendar starts on the day you are looking at.
+                  const day = to === '/app/calendar?new=1' && window.location.pathname === '/app/calendar' && new URLSearchParams(window.location.search).get('date');
+                  navigate(day ? `${to}&date=${day}&newDay=${day}` : to);
                 }}
               >
                 {label}

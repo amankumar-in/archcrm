@@ -419,12 +419,8 @@
 .cat-toolbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ds-space-150);
-}
-
-.cat-toolbar .field {
-  min-inline-size: 10rem;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-200);
 }
 
 .cat-toolbar-end {
@@ -440,7 +436,7 @@
 
 .cat-row {
   display: grid;
-  grid-template-columns: var(--ds-space-400) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.4fr) var(--ds-space-500);
+  grid-template-columns: var(--ds-space-400) minmax(0, 2fr) minmax(0, 1fr);
   align-items: center;
   gap: var(--ds-space-100);
   min-block-size: var(--ds-space-500);
@@ -460,6 +456,24 @@
   display: none;
 }
 
+/* On a phone the tier sits under the item's name. */
+.cat-tier {
+  grid-row: 2;
+  grid-column: 2;
+  padding-block-end: var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.cat-tier:empty {
+  display: none;
+}
+
+.cat-brand > .num {
+  grid-row: 1;
+  grid-column: 3;
+}
+
 @media (width >= 48rem) {
   .cat-row {
     grid-template-columns: var(--ds-space-400) minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(5.5rem, 0.8fr);
@@ -467,6 +481,20 @@
 
   .cat-hide-sm {
     display: block;
+  }
+
+  .cat-tier,
+  .cat-tier:empty,
+  .cat-brand > .num {
+    display: block;
+    grid-area: auto;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+  }
+
+  .cat-brand > .num {
+    font-weight: inherit;
   }
 }
 
@@ -477,9 +505,18 @@
   font-weight: var(--ds-font-weight-semibold);
 }
 
+.cat-category {
+  margin: 0;
+  padding: var(--ds-space-250) var(--ds-space-050) var(--ds-space-050);
+  font: var(--ds-font-heading-xsmall);
+}
+
 .cat-material {
   grid-template-columns: var(--ds-space-400) minmax(0, 1fr) auto;
-  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.cat-brand.is-under .cat-brand-name {
+  padding-inline-start: var(--ds-space-200);
 }
 
 .cat-material-name {
@@ -499,6 +536,12 @@
 .cat-star {
   display: flex;
   justify-content: center;
+}
+
+@media (width < 48rem) {
+  .cat-star {
+    display: none;
+  }
 }
 
 .cat-head .cat-star {
@@ -553,6 +596,11 @@
 }
 
 .rate-cell-text {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
   display: -webkit-box;
   overflow: hidden;
   color: var(--ds-text-subtle);

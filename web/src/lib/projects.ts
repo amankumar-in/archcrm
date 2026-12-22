@@ -97,7 +97,7 @@ export interface ProjectDetail {
   figures: ProjectFigures | null;
   canSeeMoney: boolean;
   deliveries: Array<{ id: string; receivedOn: string; challanNumber: string | null; orderId: string; orderNumber: number; vendorName: string; lines: Array<{ description: string; unit: string; quantity: number; rejected: number }> }>;
-  payments: Array<{ id: string; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
+  payments: Array<{ id: string; /** Typed on the project, paid on an invoice, or an advance. */ src: 'p' | 'i' | 'a'; number?: number | null; milestoneId: string | null; amount: number; receivedOn: string; mode: string; reference: string | null; note: string | null; byName: string | null }>;
   progress: number;
   lateStages: number;
   currentStage: string | null;

@@ -1,6 +1,7 @@
 // Vendors (Zoho Books Vendors): list with what is owed to each, and a vendor page with the GST, PAN, MSME, terms, TDS
 // and bank details, tiles for payables and credits, and tabs for bills, orders, advances, payments and the statement.
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
+import { StatementCard } from '../../components/Statement';
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '../../ui/Button';
@@ -17,7 +18,8 @@ import { ItemTable, type ItemLine } from '../../components/ItemTable';
 import { allGstRates } from '../../lib/quote-math';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import {MoreActions, RecordTabs } from '../../components/Record';
+import { MoreActions } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
@@ -237,9 +239,9 @@ export function VendorPage() {
         </div>
       </div>
           <>
-            <RecordTabs
+            <Tabs
               label={v.name}
-              active={tab}
+              value={tab}
               onChange={setTab}
               tabs={[
                 { key: 'bills', label: t.vendorTabs.bills, count: d.bills.length },
@@ -343,60 +345,17 @@ function Statement({ vendorId }: { vendorId: string }) {
     queryFn: () => api<{ vendor: { name: string; gstin: string | null }; firm: string; from: string; to: string; opening: number; closing: number; rows: Array<{ date: string; ref: string; billed: number; paid: number; balance: number }> }>(`/api/vendors/${vendorId}/statement?from=${r.from}&to=${r.to}`),
   });
   return (
-    <Panel
-      title={q.data ? t.statementTitle(q.data.vendor.name) : t.vendorTabs.statement}
-      actions={
-        <span className="quick-actions">
-          <SelectField id="st-period" label={t.statementPeriod} options={Object.entries(t.periods).map(([key, label]) => ({ key, label }))} value={period} onChange={(v) => setPeriod(v ?? 'fy')} />
-          <Button onClick={() => window.print()}>{t.print}</Button>
-        </span>
-      }
-    >
-      <ErrorNotice error={q.error} />
-      {q.data && (
-        <div className="stack-sm print-area">
-          <p className="muted">{`${q.data.firm} · ${t.statementFor(formatDate(q.data.from), formatDate(q.data.to))}`}</p>
-          <div className="rate-matrix-wrap">
-            <table className="budget-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t.colDate}</th>
-                  <th scope="col">{t.colTransaction}</th>
-                  <th scope="col" className="num">{t.colBilled}</th>
-                  <th scope="col" className="num">{t.colPaidCol}</th>
-                  <th scope="col" className="num">{t.colBalance}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{formatDate(q.data.from)}</td>
-                  <th scope="row">{t.opening}</th>
-                  <td />
-                  <td />
-                  <td className="num">{inr2(q.data.opening)}</td>
-                </tr>
-                {q.data.rows.map((x, i) => (
-                  <tr key={i}>
-                    <td>{formatDate(x.date)}</td>
-                    <td>{x.ref}</td>
-                    <td className="num">{x.billed ? inr2(x.billed) : ''}</td>
-                    <td className="num">{x.paid ? inr2(x.paid) : ''}</td>
-                    <td className="num">{inr2(x.balance)}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td />
-                  <th scope="row" className="strong">{t.closing}</th>
-                  <td />
-                  <td />
-                  <td className="num strong">{inr2(q.data.closing)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </Panel>
+    <StatementCard
+      period={period}
+      onPeriod={setPeriod}
+      error={q.error}
+      party={q.data?.vendor.name ?? ''}
+      issuer={q.data ? [q.data.firm, q.data.vendor.gstin && `GSTIN ${q.data.vendor.gstin}`].filter(Boolean).join(' · ') : ''}
+      charged={t.colBilled}
+      paid={t.colPaidCol}
+      closing={t.closing}
+      data={q.data && { ...q.data, rows: q.data.rows.map((x) => ({ date: x.date, ref: x.ref, charged: x.billed, paid: x.paid, balance: x.balance })) }}
+    />
   );
 }
 

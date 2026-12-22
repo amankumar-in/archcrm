@@ -22,6 +22,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { notify } from '../lib/notify.js';
+import { invoiceLines } from '../lib/quote-lines.js';
 import { logPurchase, ownerIds, purchaseHistory } from '../lib/purchase-log.js';
 import { numberAndIssue, saveItems } from './invoices.js';
 import { filePath } from './media.js';
@@ -52,25 +53,6 @@ export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
   await logPurchase(ctx.workspace.id, 'quotation', q.id, `Submitted for approval: ${why}`, ctx.user.id);
   await notify(await askedFor(ctx, 'quotations.edit'), { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'needs your approval', recordType: 'quotation', recordLabel: label(q, ctx.workspace.quotePrefix), link: `/app/quotations/${q.id}`, snippet: why });
   return held!;
-}
-
-/** Items for an invoice from a quotation: its chosen lines with the quote discount spread over them, and transport. */
-async function invoiceLines(q: Quote) {
-  const items = (await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position))).filter((i) => !i.optional || i.selected);
-  const afterLines = items.reduce((s, i) => s + Number(i.amount), 0);
-  const factor = afterLines > 0 ? Math.max(0, Number(q.taxable) - Number(q.shipping)) / afterLines : 1;
-  const lines = items.map((i) => ({
-    description: i.section ? `${i.section}: ${i.description}` : i.description,
-    hsnSac: i.hsnSac,
-    unit: i.unit,
-    quantity: Number(i.quantity),
-    rate: Number(i.rate),
-    discountPercent: 0,
-    discountAmount: Math.round((Number(i.quantity) * Number(i.rate) - Number(i.amount) * Math.min(1, factor)) * 100) / 100,
-    gstRate: Number(i.gstRate),
-  }));
-  if (q.shipping > 0) lines.push({ description: 'Transport and handling', hsnSac: '996511', unit: 'lumpsum', quantity: 1, rate: q.shipping, discountPercent: 0, discountAmount: 0, gstRate: Number(q.shippingGstRate) });
-  return lines;
 }
 
 /** Make the tax invoice for an accepted quotation (draft, or issued when asked and possible) and mark it Invoiced. */

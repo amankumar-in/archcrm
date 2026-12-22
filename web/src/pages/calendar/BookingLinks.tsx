@@ -3,7 +3,7 @@ import { Checkbox } from '@atlaskit/checkbox';
 import Lozenge from '@atlaskit/lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ErrorNotice } from '../../components/common';
+import { ErrorNotice, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
@@ -44,6 +44,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [askConfirm, confirmDialog] = useConfirm();
   const link = (token: string) => `${window.location.origin}/book/${token}`;
   const save = async () => {
     if (!editing) return;
@@ -110,6 +111,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
           </form>
         ) : (
           <div className="stack">
+            {confirmDialog}
             <p className="muted">{t.manageIntro}</p>
             <ErrorNotice error={q.error ?? error} />
             {(q.data?.pages ?? []).length === 0 && <p className="muted">{t.none}</p>}
@@ -124,7 +126,6 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
                   <span className="quick-actions">
                     <Button
                       spacing="compact"
-                      appearance="primary"
                       isDisabled={!p.enabled}
                       onClick={async () => {
                         await navigator.clipboard.writeText(link(p.token));
@@ -140,6 +141,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
                       spacing="compact"
                       appearance="subtle"
                       onClick={async () => {
+                        if (!(await askConfirm({ title: t.askRemove(p.name), body: t.askRemoveBody, action: t.remove, danger: true }))) return;
                         await api(`/api/booking-pages/${p.id}`, { method: 'DELETE' });
                         await q.refetch();
                       }}

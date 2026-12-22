@@ -98,8 +98,12 @@
   gap: var(--ds-space-200);
 }
 
-.home-top > .today {
+.home-main {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  min-inline-size: 0;
 }
 
 .home-side {
@@ -120,16 +124,6 @@
   align-items: center;
   gap: var(--ds-space-100) var(--ds-space-150);
   padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-075);
-}
-
-.today-head > .card-title {
-  flex: 1;
-}
-
-.today-tabs {
-  flex-basis: 100%;
-  flex-wrap: wrap;
-  order: 3;
 }
 
 .today-add {
@@ -192,7 +186,11 @@
   text-decoration: none;
 }
 
-.home-num:hover {
+p.home-num {
+  margin: 0;
+}
+
+a.home-num:hover {
   color: var(--ds-link);
   text-decoration: none;
 }
@@ -288,26 +286,6 @@
     padding-inline: var(--ds-space-175, 0.875rem);
   }
 
-  .today-head > .card-title {
-    flex: 1;
-  }
-
-  .today-tabs {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .today-days {
-    flex: 1 0 100%;
-  }
-
-  .today-days > .btn {
-    flex: 1;
-    border-color: var(--ds-border);
-    background-color: var(--ds-surface);
-    color: var(--ds-text);
-  }
-
   .home-setup-title,
   .home-setup-steps {
     flex-basis: 100%;
@@ -358,4 +336,14 @@
 
 .home-fold[open] > summary {
   padding-block-end: var(--ds-space-050);
+}
+
+/* The day's heading with its arrows, and the two add buttons at the far end. */
+.today-head .today-add {
+  margin-inline-start: auto;
+}
+
+.today-count {
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
 }

@@ -1,6 +1,8 @@
 // Project photos (Houzz Pro, Buildertrend and Procore photos): every picture of the job in one gallery, with albums
 // by room, stage, kind and source; a full-screen viewer with swipe and arrow keys; before-and-after; 3D models and
 // 360° panoramas; upload, sort into albums and set the cover.
+import { Picks } from '../../ui/Picks';
+import { Tabs } from '../../ui/Tabs';
 import Button, { IconButton } from '../../ui/Button';
 import { CloseIcon as CrossIcon } from '../../ui/icons';
 import { ChevronLeftIcon as ChevronLeft } from '../../ui/icons';
@@ -122,13 +124,8 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
       actions={
         canEdit && (
           <span className="quick-actions">
-            <span className="seg" role="radiogroup" aria-label={t.uploadAs}>
-              {(['photo', 'render', 'pano'] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={uploadKind === k} className={`seg-option${uploadKind === k ? ' is-selected' : ''}`} onClick={() => setUploadKind(k)}>
-                  {t.kinds[k]}
-                </button>
-              ))}
-            </span>
+            <span className="muted">{t.uploadAs}</span>
+            <Picks label={t.uploadAs} value={uploadKind} onChange={setUploadKind} options={(['photo', 'render', 'pano'] as const).map((key) => ({ key, label: t.kinds[key]! }))} />
             <input ref={input} type="file" multiple accept="image/*,.glb,model/gltf-binary" className="visually-hidden" aria-label={t.upload} onChange={(e) => e.currentTarget.files?.length && void upload(e.currentTarget.files)} />
             {items.some((i) => i.photoId) && <Button isSelected={picked !== null} onClick={() => { setPicked(picked ? null : []); setView('grid'); }}>{labels.portal.pick}</Button>}
             <Button appearance="primary" isLoading={busy} onClick={() => input.current?.click()}>{t.upload}</Button>
@@ -138,20 +135,8 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
     >
       <ErrorNotice error={error} />
       <div className="gallery-bar">
-        <div className="stage-tabs gallery-albums" role="tablist" aria-label={t.title}>
-          {albums.map((a) => (
-            <button key={a.key} type="button" role="tab" aria-selected={a.key === current.key} className={`stage-tab${a.key === current.key ? ' is-active' : ''}`} onClick={() => setAlbum(a.key)}>
-              {a.label}
-              <span className="stage-tab-count">{items.filter(a.match).length}</span>
-            </button>
-          ))}
-        </div>
-        {pairs.length > 0 && (
-          <span className="seg" role="radiogroup" aria-label={t.title}>
-            <button type="button" role="radio" aria-checked={view === 'grid'} className={`seg-option${view === 'grid' ? ' is-selected' : ''}`} onClick={() => setView('grid')}>{t.grid}</button>
-            <button type="button" role="radio" aria-checked={view === 'compare'} className={`seg-option${view === 'compare' ? ' is-selected' : ''}`} onClick={() => setView('compare')}>{t.beforeAfter}</button>
-          </span>
-        )}
+        <Tabs label={t.title} value={current.key} onChange={setAlbum} tabs={albums.map((a) => ({ key: a.key, label: a.label, count: items.filter(a.match).length }))} />
+        {pairs.length > 0 && <Picks label={t.title} value={view} onChange={setView} options={[{ key: 'grid', label: t.grid }, { key: 'compare', label: t.beforeAfter }]} />}
       </div>
       {picked && (
         <div className="gallery-pick" role="toolbar" aria-label={labels.portal.pick}>

@@ -56,19 +56,6 @@ export function PathBar({ steps, current, onSelect, onOpen, label, visited }: { 
   );
 }
 
-/** Tabs under a record header with a blue underline on the open one (approved design `.tabs`). */
-export function RecordTabs<K extends string>({ tabs, active, onChange, label }: { tabs: Array<{ key: K; label: string; count?: number }>; active: K; onChange: (k: K) => void; label: string }) {
-  return (
-    <div className="rtabs" role="tablist" aria-label={label}>
-      {tabs.map((t) => (
-        <button key={t.key} type="button" role="tab" aria-selected={t.key === active} className={t.key === active ? 'rtab is-active' : 'rtab'} onClick={() => onChange(t.key)}>
-          {t.count !== undefined ? `${t.label} (${t.count})` : t.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 /** Two columns: the open tab on the left, a summary column on the right (approved design `.grid-main`). */
 export function RecordLayout({ main, side }: { main: ReactNode; side: ReactNode }) {
   return (

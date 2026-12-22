@@ -88,6 +88,37 @@ describe('site visits', () => {
   });
 });
 
+describe('booking a visit, and visits left open', () => {
+  let owner: Client;
+  const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+  const list = async (range: string) => (await call(app, owner, 'GET', `/api/site-visits?range=${range}`)).json() as { visits: Array<{ contactName: string; late: boolean }>; overdue: number };
+
+  it('makes a new person a contact and a lead, and finds them again with their work', async () => {
+    ({ owner } = await firmWithMember(app, 'admin'));
+    const made = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Meera Kulkarni', contactPhone: '9812345111', purpose: 'first_meeting', scheduledAt: at(86_400_000) })).json();
+    expect(made.visit.contactId).toBeTruthy();
+    expect(made.visit.leadId).toBe(made.newLead.id);
+    // The same phone is the same person, however the name is typed.
+    const again = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Meera K', contactPhone: '+91 98123 45111', scheduledAt: at(2 * 86_400_000) })).json();
+    expect(again.visit.contactId).toBe(made.visit.contactId);
+    const found = (await call(app, owner, 'GET', '/api/site-visits/clients?q=meera')).json().clients;
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatchObject({ name: 'Meera Kulkarni', contactId: made.visit.contactId });
+    expect(found[0].works[0].leadId).toBe(made.newLead.id);
+    const byRecord = (await call(app, owner, 'GET', `/api/site-visits/clients?leadId=${made.newLead.id}`)).json().clients;
+    expect(byRecord[0].name).toBe('Meera Kulkarni');
+  });
+
+  it('keeps a visit whose time has passed in the scheduled list, marked overdue, never under Past', async () => {
+    await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Left Open', scheduledAt: at(-3 * 86_400_000) });
+    const open = await list('open');
+    expect(open.overdue).toBe(1);
+    expect(open.visits[0]).toMatchObject({ contactName: 'Left Open', late: true });
+    expect((await list('overdue')).visits.map((v) => v.contactName)).toEqual(['Left Open']);
+    expect((await list('past')).visits).toHaveLength(0);
+  });
+});
+
 describe('site visit photos', () => {
   it('uploads, lists, serves with range and deletes a photo', async () => {
     const { owner } = await firmWithMember(app, 'accounts');

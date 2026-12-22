@@ -27,7 +27,7 @@ export interface RoundAction {
   disabledReason?: string;
 }
 
-const iconOnly = new Set(['call', 'wa', 'email', 'sms']);
+const iconOnly = new Set(['call', 'wa', 'email', 'sms', 'note']);
 
 /**
  * HubSpot's classic record page (docs/research/leads-contacts.md, 3.8 and 7A): a left sidebar with the highlight

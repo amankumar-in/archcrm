@@ -95,7 +95,6 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
       <ModalBody>
         <div className="kitchen">
           <div className="kitchen-inputs form">
-            <p className="muted">{t.intro}</p>
             {error && <ErrorNotice error={new Error(error)} />}
             <fieldset className="fieldset">
               <legend className="field-legend">{t.shape}</legend>
@@ -122,7 +121,7 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
               <SelectField id="kw-sink" label={t.sinkOn} options={[{ key: '-1', label: t.none }, ...Array.from({ length: n }, (_, i) => ({ key: String(i), label: t.wall(wallNames[i]!) }))]} value={String(prefs.sinkWall)} onChange={(k) => setInputs({ sinkWall: Number(k ?? -1) })} />
               <SelectField id="kw-hob" label={t.hobOn} options={[{ key: '-1', label: t.none }, ...Array.from({ length: n }, (_, i) => ({ key: String(i), label: t.wall(wallNames[i]!) }))]} value={String(prefs.hobWall)} onChange={(k) => setInputs({ hobWall: Number(k ?? -1) })} />
               <SelectField id="kw-tall" label={t.tall} options={['0', '1', '2', '3'].map((k) => ({ key: k, label: k === '0' ? t.none : k }))} value={String(v.tall)} onChange={(k) => setInputs({ tall: Number(k ?? 0) })} />
-              <SelectField id="kw-tier" label={t.finish} hint={t.finishHint} options={catalogue.tiers.filter((x) => x.active).map((x) => ({ key: x.id, label: x.name }))} value={tier || null} onChange={(k) => setTier(k ?? '')} />
+              <SelectField id="kw-tier" label={t.finish} options={catalogue.tiers.filter((x) => x.active).map((x) => ({ key: x.id, label: x.name }))} value={tier || null} onChange={(k) => setTier(k ?? '')} />
             </div>
           </div>
           <div className="kitchen-plan stack">

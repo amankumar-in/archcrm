@@ -1,5 +1,5 @@
 // Warranties and claims after handover (Buildertrend's Warranty): what is covered and until when, problems the client
-// or the team report, and the service visit that fixes them. Claims are work items, so My work, the board, the
+// or the team report, and the service visit that fixes them. Claims are work items, so Tasks, the board, the
 // calendar and Home show them with tasks, snags and RFIs.
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';

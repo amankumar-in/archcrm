@@ -14,7 +14,7 @@ import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
 import { FieldTests } from '../../components/FieldTests';
 import { TextField } from '../../components/fields';
-import { RecordTabs } from '../../components/Record';
+import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { useCustomObjects } from '../../lib/custom-objects';
@@ -88,7 +88,7 @@ export function ValidationRules() {
   return (
     <>
       <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.title} description={t.intro} actions={add} />
-      <RecordTabs label={labels.fields.objectsLabel} tabs={objects.map((k) => ({ key: k, label: nameOf(k), count: (q.data?.rules ?? []).filter((r) => r.object === k).length }))} active={object} onChange={(k) => setParams({ object: k }, { replace: true })} />
+      <Tabs label={labels.fields.objectsLabel} tabs={objects.map((k) => ({ key: k, label: nameOf(k), count: (q.data?.rules ?? []).filter((r) => r.object === k).length }))} value={object} onChange={(k) => setParams({ object: k }, { replace: true })} />
       <ErrorNotice error={q.error} />
       {q.isPending ? (
         <Loading />

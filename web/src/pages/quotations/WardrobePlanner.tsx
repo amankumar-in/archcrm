@@ -84,7 +84,6 @@ export function WardrobePlanner({
       <ModalBody>
         <div className="kitchen">
           <div className="kitchen-inputs form">
-            <p className="muted">{t.intro}</p>
             {error && <ErrorNotice error={new Error(error)} />}
             <TextField id="wd-room" label={t.room} hint={measured?.lengthFt && measured.widthFt ? t.measured(formatFeetInches(measured.lengthFt), formatFeetInches(measured.widthFt)) : undefined} value={v.room} onChange={(room) => setV((x) => ({ ...x, room }))} />
             {known.length > 0 && (

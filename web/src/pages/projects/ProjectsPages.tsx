@@ -1,3 +1,5 @@
+import { Card } from '../../ui/Card';
+import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
 import { ProjectWarranty } from './ProjectWarranty';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
@@ -11,7 +13,7 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@a
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
@@ -38,6 +40,7 @@ import {
   type Stage,
 } from '../../lib/projects';
 import { PersonField } from '../../components/People';
+import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { Activity, Overview, Quotes, Site, Team, Visits } from './ProjectHub';
@@ -47,7 +50,6 @@ import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientL
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { MapPlace } from '../../components/MapPlace';
-import { MapsLink } from '../../components/MapsLink';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
@@ -706,12 +708,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <section className="proj-schedule">
-                    <header className="hstack">
-                      <h2 className="card-title fill">{pm.schedule}</h2>
-                      {can('projects.edit') && <Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>}
-                      {can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}
-                    </header>
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button><Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button></>}>
                     {!p.contractValue && <p className="muted">{t.noContract}</p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">
@@ -759,11 +756,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       ) : null}
                     </table>
                     <ErrorNotice error={moneyError} />
-                  </section>
+                  </Card>
                 )}
                 {data.canSeeMoney && (
-                  <section className="proj-schedule">
-                    <h2 className="card-title">{pm.received}</h2>
+                  <Card title={pm.received} className="proj-schedule">
                     {data.payments.length === 0 ? (
                       <p className="muted">{pm.noPayments}</p>
                     ) : (
@@ -786,14 +782,14 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
                               <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
                               <td className="wide-only">{pay.byName ?? '—'}</td>
-                              <td className="r">{can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
+                              <td className="r">{pay.src === 'p' && can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     )}
                     {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
-                  </section>
+                  </Card>
                 )}
                 {tools && <Budget data={data} tools={tools} />}
               </>
@@ -810,9 +806,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'documents' && (
               <>
                 {can('documents.view') && (
-                  <Panel title={labels.documents.title}>
-                    <RecordDocuments projectId={p.id} dealId={p.dealId ?? undefined} clientName={p.clientName} />
-                  </Panel>
+                  <RecordDocuments projectId={p.id} dealId={p.dealId ?? undefined} clientName={p.clientName} />
                 )}
               </>
             )}
@@ -849,11 +843,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             </>
           ) : tab !== 'overview' ? (confirmDelete ? <></> : null) : (
           <>
-            <section className="card side-card">
-              <header className="hstack">
-                <h2 className="card-title fill">{labels.hub.lastReport}</h2>
-                <Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>
-              </header>
+            <Card title={labels.hub.lastReport} className="side-card" actions={<Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>}>
               {data.reports[0] ? (
                 <>
                   <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
@@ -862,7 +852,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               ) : (
                 <p className="t-detail side-text">{labels.hub.noReport}</p>
               )}
-            </section>
+            </Card>
             {can('tasks.view') && (
               <HsCard title={labels.hub.tabs.board} action={<HsAdd label={labels.hub.openBoard} onClick={() => setTab('board')} />}>
                 <RecordTasks projectId={p.id} />
@@ -902,18 +892,12 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
                   </>
                 ),
-                siteAddress: p.siteAddress && (
+                siteAddress: (
                   <>
                     <dt>{t.siteAddress}</dt>
                     <dd className="prewrap-inline">
-                      {p.siteAddress} <MapsLink address={p.siteAddress} />
+                      {p.siteAddress} <MapPlace kind="project" id={p.id} address={p.siteAddress} />
                     </dd>
-                  </>
-                ),
-                map: (
-                  <>
-                    <dt>{labels.map.title}</dt>
-                    <dd><MapPlace kind="project" id={p.id} address={p.siteAddress} /></dd>
                   </>
                 ),
                 manager: (
@@ -1077,7 +1061,6 @@ function ProjectInvoices({ projectId }: { projectId: string }) {
 function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail; report: Report | null; otherDay?: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const trades = useProjectOptions().data?.trades ?? [];
-  const input = useRef<HTMLInputElement>(null);
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status === 'not_started');
   const yesterday = new Date(new Date(`${data.today}T00:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
   const [v, setV] = useState({
@@ -1220,11 +1203,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
           <TextAreaField id="dpr-next" label={t.nextPlan} value={v.nextPlan} onChange={(nextPlan) => setV({ ...v, nextPlan })} rows={2} />
           <div className="field">
             <span className="field-legend">{t.photos}</span>
-            <input ref={input} type="file" accept="image/*" multiple className="visually-hidden" onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []))} />
-            <div className="doc-pick">
-              <Button onClick={() => input.current?.click()}>{t.addPhotos}</Button>
-              <span className="muted">{files.length ? files.map((f) => f.name).join(', ') : ''}</span>
-            </div>
+            <FilePick id="dpr-photos" accept="image/*" multiple files={files} onFiles={setFiles} />
           </div>
           <Checkbox label={t.shareWithClient} isChecked={v.sharedWithClient} onChange={(e) => setV({ ...v, sharedWithClient: e.currentTarget.checked })} />
           {progress && <p className="muted" role="status">{progress}</p>}
@@ -1364,6 +1343,7 @@ function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDe
             <SelectField id="pay-mode" label={t.mode} options={modes.map((k) => ({ key: k, label: t.modes[k] ?? k }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
             <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
           </div>
+          <SameReference reference={v.reference} own={payment?.number ? `PR-${String(payment.number).padStart(4, '0')}` : null} />
           <TextAreaField id="pay-note" label={t.notes} value={v.note} onChange={(note) => setV({ ...v, note })} rows={2} />
         </div>
       </ModalBody>

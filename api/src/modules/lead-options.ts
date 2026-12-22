@@ -96,7 +96,7 @@ export const configurations = [
 ] as const;
 
 export const callOutcomes = [
-  { key: 'connected', label: 'Connected' },
+  { key: 'connected', label: 'Spoke' },
   { key: 'no_answer', label: 'No answer' },
   { key: 'busy', label: 'Busy' },
   { key: 'switched_off', label: 'Switched off or not reachable' },

@@ -1,10 +1,14 @@
+import { FilePick } from '../../components/FilePick';
+import { AddIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { DxfPreview } from '../../components/DxfPreview';
 import { SignButton, SignPanel } from './SignPanel';
 import { MarkupViewer, useMarkups } from './Markup';
 import { ContractEditModal, ContractModal } from './Contracts';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
-import Button, { IconButton } from '../../ui/Button';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { StarStarredIcon as StarFilledIcon } from '../../ui/icons';
 import { StarUnstarredIcon } from '../../ui/icons';
 import { FolderClosedIcon } from '../../ui/icons';
@@ -19,9 +23,9 @@ import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message'
 import Select, { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import {
@@ -45,6 +49,7 @@ import { DataTable } from '../../components/DataTable';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.documents;
+const indiaToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const categoryOptions = documentCategories.map((key) => ({ key, label: t.categories[key] ?? key }));
 
 export function DocumentsPage() {
@@ -261,7 +266,7 @@ function MoveModal({ docs, onClose }: { docs: DocumentRow[]; onClose: () => void
             try {
               const r = await api<{ moved: number }>('/api/documents/move', { method: 'POST', json: { ids: docs.map((d) => d.id), folderId: target || null } });
               toast(f.moved(r.moved));
-              await Promise.all([queryClient.invalidateQueries({ queryKey: ['documents'] }), queryClient.invalidateQueries({ queryKey: ['document-folders'] })]);
+              await Promise.all([...['documents', 'contact', 'lead', 'deal', 'project'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })), queryClient.invalidateQueries({ queryKey: ['document-folders'] })]);
               onClose();
             } catch (e) {
               setError(e as Error);
@@ -463,34 +468,34 @@ export function RecordDocuments({ leadId, dealId, projectId, contactId, clientNa
   const query = useQuery({ queryKey: ['documents', 'record', key], queryFn: () => api<{ documents: DocumentRow[] }>(`/api/documents?${key}`) });
   const docs = query.data?.documents ?? [];
   return (
-    <div className="stack-sm">
+    <section className="card next-card">
+      <div className="hstack">
+        <h2 className="card-title fill">{labels.contactRecord.documents}</h2>
+        {can('documents.create') && !contactId && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
+        {can('documents.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading(true)}>{t.upload}</Button>}
+      </div>
       {docs.length ? <DocumentList docs={docs} /> : <p className="muted">{t.emptyRecord}</p>}
-      {can('documents.create') && (
-        <div className="quick-actions">
-          <Button onClick={() => setUploading(true)}>{t.upload}</Button>
-          {!contactId && <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
-        </div>
-      )}
       {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} onClose={() => setContracting(false)} />}
-      {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} clientName={clientName} onClose={() => setUploading(false)} />}
-    </div>
+      {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} clientName={clientName} existing={docs} onClose={() => setUploading(false)} />}
+    </section>
   );
 }
 
-export function UploadModal({ leadId, dealId, projectId, contactId, clientName, category, folderId, onClose }: { leadId?: string; dealId?: string; projectId?: string; contactId?: string; clientName?: string; category?: string; folderId?: string; onClose: () => void }) {
+export function UploadModal({ leadId, dealId, projectId, contactId, clientName, category, folderId, existing = [], onClose }: { /** What is already on this record, to notice the same drawing twice. */ existing?: DocumentRow[]; leadId?: string; dealId?: string; projectId?: string; contactId?: string; clientName?: string; category?: string; folderId?: string; onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const input = useRef<HTMLInputElement>(null);
   // Several files at once (Drive's upload): each keeps its own name and a type guessed from it, unless one is chosen.
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
   const many = files.length > 1;
+  const twin = existing.find((d) => files.some((f) => f.name.replace(/\.[^.]+$/, '').toLowerCase() === d.title.toLowerCase()));
   const folders = useFolders();
   const folderOptions = [{ key: '', label: t.folders.top }, ...folderPaths(folders.data?.folders ?? [])];
   const [folder, setFolder] = useState(folderId ?? '');
   const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [step, setStep] = useState(0);
+  const [noting, setNoting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -545,34 +550,31 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
           }}
         >
           <ErrorNotice error={error} />
-          <div className="field">
-            <span className="field-legend">{t.file}</span>
-            <input
-              ref={input}
-              type="file"
-              className="visually-hidden"
-              accept={acceptTypes}
-              multiple
-              onChange={(e) => {
-                const list = [...(e.currentTarget.files ?? [])];
-                const f = list[0] ?? null;
-                setFiles(list);
-                setError(null);
-                const big = list.find((x) => x.size > MAX_UPLOAD);
-                setErrors(big ? { file: t.tooLarge(formatSize(big.size)) } : {});
-                if (f && list.length === 1) setV((x) => ({ ...x, title: x.title || f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
-              }}
-            />
-            <div className="doc-pick">
-              <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
-              <span className="muted">{many ? `${t.filesChosen(files.length)} · ${formatSize(files.reduce((n, f) => n + f.size, 0))}` : file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
-            </div>
-            {errors.file && <p className="field-error">{errors.file}</p>}
-          </div>
-          {many ? <p className="muted">{t.manyTitles}</p> : <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />}
-          {(folders.data?.folders ?? []).length > 0 && <SelectField id="doc-folder" label={t.folders.folder} options={folderOptions} value={folder} onChange={(x) => setFolder(x ?? '')} />}
-          <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other', titleTouched: true })} />
-          {!dealId && !contactId && (
+          <FilePick
+            id="doc-file"
+            files={files}
+            multiple
+            accept={acceptTypes}
+            hint={t.fileHint}
+            error={errors.file}
+            onFiles={(list) => {
+              const f = list[0];
+              setFiles(list);
+              setError(null);
+              const big = list.find((x) => x.size > MAX_UPLOAD);
+              setErrors(big ? { file: t.tooLarge(formatSize(big.size)) } : {});
+              if (f && list.length === 1) setV((x) => ({ ...x, title: f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
+            }}
+          />
+          {twin && <p className="text-warning" role="status">{t.already(twin.title)} <Link to={`/app/documents/${twin.id}`}>{t.openIt}</Link></p>}
+          {file && (
+            <>
+              {!many && <TextField id="doc-title" label={t.docTitle} value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />}
+              <div className="g2 create-row">
+                <SelectField id="doc-cat" label={t.category} options={categoryOptions} value={v.category} onChange={(category) => setV({ ...v, category: category ?? 'other', titleTouched: true })} />
+                {(folders.data?.folders ?? []).length > 0 && <SelectField id="doc-folder" label={t.folders.folder} options={folderOptions} value={folder} onChange={(x) => setFolder(x ?? '')} />}
+              </div>
+          {!dealId && !contactId && !projectId && (
             <div className="field">
               <label htmlFor="doc-client" className="field-legend">{t.client}</label>
               <AsyncSelect
@@ -581,7 +583,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
                 defaultOptions
                 isClearable
                 isDisabled={Boolean(leadId)}
-                placeholder={labels.calendar.clientPlaceholder}
+                placeholder={labels.bookVisit.clientSearch}
                 loadOptions={async (q: string) => {
                   const res = await api<{ leads: Array<{ id: string; name: string; phone: string }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(q)}`);
                   return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)}` }));
@@ -597,13 +599,15 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
               />
             </div>
           )}
-          <TextAreaField id="doc-notes" label={t.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
+              {noting ? <TextAreaField id="doc-notes" label={t.notes} rows={2} value={v.notes} onChange={(notes) => setV({ ...v, notes })} /> : <div><button type="button" className="lk" onClick={() => setNoting(true)}>{t.addNotes}</button></div>}
+            </>
+          )}
           {progress !== null && <p className="muted" role="status">{many ? t.uploadingMany(step, files.length, progress) : t.uploading(progress)}</p>}
         </form>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button type="submit" form="upload-form" appearance="primary" isLoading={progress !== null}>{t.upload}</Button>
+        <Button type="submit" form="upload-form" appearance="primary" isDisabled={!file} isLoading={progress !== null}>{t.upload}</Button>
       </ModalFooter>
     </ModalDialog>
   );
@@ -630,9 +634,8 @@ function DocumentView({ data }: { data: Detail }) {
   const [wording, setWording] = useState(false);
   const [marking, setMarking] = useState(searchParams.get('markup') !== null);
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [askSent, setAskSent] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const rev = data.revisions.find((r) => r.revision === shown) ?? data.revisions[0];
   const kind = previewKind(rev?.mimeType ?? null, rev?.fileName);
@@ -645,6 +648,18 @@ function DocumentView({ data }: { data: Detail }) {
   const locked = doc.locked;
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['documents'] });
+  // Back to where this document belongs, which also says whose it is.
+  const home = doc.projectId && data.projectName ? { label: data.projectName, to: `/app/projects/${doc.projectId}?tab=documents` }
+    : doc.dealId && data.dealName ? { label: data.dealName, to: `/app/pipeline/${doc.dealId}` }
+    : doc.contactId && data.contactName ? { label: data.contactName, to: `/app/contacts/${doc.contactId}?tab=documents` }
+    : doc.leadId && data.leadName ? { label: data.leadName, to: `/app/leads/${doc.leadId}` }
+    : { label: t.title, to: '/app/documents' };
+  const remove = async () => {
+    if (!(await confirm({ title: t.deleteConfirm, action: t.deleteYes, danger: true }))) return;
+    await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
+    await refresh();
+    navigate(home.to, { replace: true });
+  };
   const shareLink = async () => {
     const { token } = await api<{ token: string }>(`/api/documents/${doc.id}/request-approval`, { method: 'POST' });
     return `${window.location.origin}/d/${token}`;
@@ -673,7 +688,7 @@ function DocumentView({ data }: { data: Detail }) {
     setError(null);
     try {
       await navigator.clipboard.writeText(await shareLink());
-      setCopied(true);
+      toast(t.linkCopied);
       if (awaitingSend) setAskSent(true);
     } catch (e) {
       setError(e as Error);
@@ -692,10 +707,7 @@ function DocumentView({ data }: { data: Detail }) {
   return (
     <>
       <PageHeader
-        crumbs={[
-          { label: t.title, to: '/app/documents' },
-          ...(data.dealName || data.leadName ? [{ label: (data.dealName ?? data.leadName)!, to: doc.dealId ? `/app/pipeline/${doc.dealId}` : `/app/leads/${doc.leadId}` }] : []),
-        ]}
+        crumbs={[home]}
         title={doc.title}
         description={
           <span className="lead-head-meta">
@@ -705,43 +717,46 @@ function DocumentView({ data }: { data: Detail }) {
             </Lozenge>
           </span>
         }
-      />
-      <div className="quick-actions">
-        {rev && (
-          <>
-            <a className="doc-action" href={url} target="_blank" rel="noopener noreferrer">{t.open}</a>
-            <a className="doc-action" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</a>
-            {(kind === 'pdf' || kind === 'image') && (
+        actions={
+          <span className="quick-actions">
+            {rev && (kind === 'pdf' || kind === 'image') && (
               <Button onClick={() => setMarking(true)}>{(markups.data?.open ?? 0) > 0 ? t.markup.openCount(markups.data!.open) : t.markup.open}</Button>
             )}
-          </>
-        )}
-        {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
-        {can('documents.edit') && doc.status === 'for_approval' && data.clientPhone && (
-          <Button
-            onClick={async () => {
-              const win = window.open('', '_blank');
-              try {
-                const link = await shareLink();
-                const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
-                if (win) win.location.href = target;
-                else window.open(target, '_blank', 'noopener');
-              } catch (e) {
-                win?.close();
-                setError(e as Error);
-              }
-            }}
-          >
-            {t.remind}
-          </Button>
-        )}
-        {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && (
-          <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
-        )}
-        {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
-        {can('documents.edit') && doc.sourceText && <Button onClick={() => setWording(true)}>{labels.contracts.edit}</Button>}
-        {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
-      </div>
+            {rev && <LinkButton href={fileUrl(doc.id, rev.revision, true)}>{t.download}</LinkButton>}
+            {can('documents.edit') && doc.sourceText && <Button onClick={() => setWording(true)}>{labels.contracts.edit}</Button>}
+            {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
+            {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
+            {can('documents.edit') && doc.status === 'for_approval' && data.clientPhone && (
+              <Button
+                onClick={async () => {
+                  const win = window.open('', '_blank');
+                  try {
+                    const link = await shareLink();
+                    const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
+                    if (win) win.location.href = target;
+                    else window.open(target, '_blank', 'noopener');
+                  } catch (e) {
+                    win?.close();
+                    setError(e as Error);
+                  }
+                }}
+              >
+                {t.remind}
+              </Button>
+            )}
+            {can('documents.edit') && awaitingSend && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
+            <DropdownMenu<HTMLButtonElement> placement="bottom-end" shouldRenderToParent trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}>
+              <DropdownItemGroup>
+                {rev && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
+                {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && <DropdownItem onClick={() => void copyLink()}>{t.copyLink}</DropdownItem>}
+                {can('documents.edit') && <DropdownItem onClick={() => setEditing(true)}>{t.edit}</DropdownItem>}
+                {can('documents.delete') && <DropdownItem onClick={() => void remove()}>{labels.common.delete}</DropdownItem>}
+              </DropdownItemGroup>
+            </DropdownMenu>
+          </span>
+        }
+      />
+      {confirmDialog}
       <ErrorNotice error={error} />
       {locked && (
         <SectionMessage
@@ -810,7 +825,7 @@ function DocumentView({ data }: { data: Detail }) {
                   }
                 }}
               />
-              {doc.shareExpiresOn && doc.shareExpiresOn < new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10) && <p className="text-warning">{t.linkEnded}</p>}
+              {doc.shareExpiresOn && doc.shareExpiresOn < indiaToday() && <p className="text-warning">{t.linkEnded}</p>}
             </Panel>
           )}
           <Panel title={t.revisions}>
@@ -849,27 +864,6 @@ function DocumentView({ data }: { data: Detail }) {
               <p className="prewrap-inline">{doc.notes}</p>
             </Panel>
           )}
-          <div className="danger-row event-extra-actions">
-            {can('documents.edit') && <Button appearance="subtle" onClick={() => setEditing(true)}>{t.edit}</Button>}
-            {can('documents.delete') && !confirmDelete && <Button appearance="subtle" onClick={() => setConfirmDelete(true)}>{labels.common.delete}</Button>}
-          </div>
-          {confirmDelete && (
-            <SectionMessage appearance="error" title={t.deleteConfirm}>
-              <div className="quick-actions">
-                <Button
-                  appearance="danger"
-                  onClick={async () => {
-                    await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
-                    await refresh();
-                    navigate('/app/documents', { replace: true });
-                  }}
-                >
-                  {t.deleteYes}
-                </Button>
-                <Button appearance="subtle" onClick={() => setConfirmDelete(false)}>{labels.common.cancel}</Button>
-              </div>
-            </SectionMessage>
-          )}
         </div>
       </div>
       {revising && <RevisionModal docId={doc.id} onClose={() => setRevising(false)} onDone={(n) => setShown(n)} />}
@@ -896,7 +890,6 @@ function DocumentView({ data }: { data: Detail }) {
 
 function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () => void; onDone: (rev: number) => void }) {
   const queryClient = useQueryClient();
-  const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');
   const [label, setLabel] = useState('');
@@ -910,11 +903,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <input ref={input} type="file" accept={acceptTypes} className="visually-hidden" onChange={(e) => { setError(null); setFile(e.currentTarget.files?.[0] ?? null); }} />
-          <div className="doc-pick">
-            <Button onClick={() => input.current?.click()}>{t.chooseFile}</Button>
-            <span className="muted">{file ? `${file.name} · ${formatSize(file.size)}` : t.fileHint}</span>
-          </div>
+          <FilePick id="rev-file" files={file ? [file] : []} accept={acceptTypes} hint={t.fileHint} onFiles={(list) => { setError(null); setFile(list[0] ?? null); }} />
           <TextField id="rev-label" label={t.revisionLabel} value={label} onChange={setLabel} hint={t.revisionLabelHint} />
           <TextAreaField id="rev-note" label={t.revisionNote} value={note} onChange={setNote} hint={t.revisionNoteHint} />
           {progress !== null && <p className="muted" role="status">{t.uploading(progress)}</p>}
@@ -975,7 +964,7 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
                 cacheOptions
                 defaultOptions
                 isClearable
-                placeholder={labels.calendar.clientPlaceholder}
+                placeholder={labels.bookVisit.clientSearch}
                 loadOptions={async (q: string) => {
                   const res = await api<{ leads: Array<{ id: string; name: string; phone: string }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(q)}`);
                   return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)}` }));

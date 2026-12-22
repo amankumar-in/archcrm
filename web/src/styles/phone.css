@@ -325,17 +325,6 @@ body.ph-sheet-open {
   font: var(--ds-font-heading-large);
 }
 
-.ph-scopes {
-  padding-block: 0;
-}
-
-.ph-scopes .ph-choice {
-  flex: none;
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-150);
-  white-space: nowrap;
-}
-
 .ph-card {
   display: block;
   inline-size: 100%;
@@ -347,46 +336,6 @@ body.ph-sheet-open {
 }
 
 @media (width < 48rem) {
-  .ph-page .tb-tabs {
-    margin-block-end: 0;
-  }
-
-  /* My work rows on a phone: title on its own line, then status, due date and assignee. */
-  .ph-page .tbl-row {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "title title avatar"
-      "meta due avatar";
-    row-gap: var(--ds-space-050);
-    padding: var(--ds-space-150);
-  }
-
-  .ph-page .tbl-row > .tcard-key,
-  .ph-page .tbl-row > .tbl-labels,
-  .ph-page .tbl-row > .tprio-icon {
-    display: none;
-  }
-
-  .ph-page .tbl-row > .tbl-title {
-    grid-area: title;
-    font: var(--ds-font-body-large);
-    white-space: normal;
-  }
-
-  .ph-page .tbl-row > .tbl-loc {
-    grid-area: meta;
-  }
-
-  .ph-page .tbl-row > .tcard-due,
-  .ph-page .tbl-row > span:nth-last-child(2) {
-    grid-area: due;
-  }
-
-  .ph-page .tbl-row > :last-child {
-    grid-area: avatar;
-    align-self: center;
-  }
-
   .ph-page .mw-head {
     flex-wrap: nowrap;
     min-inline-size: 0;
@@ -405,10 +354,6 @@ body.ph-sheet-open {
     font: var(--ds-font-heading-xsmall);
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .ph-page .mw-board {
-    flex: none;
   }
 }
 
@@ -586,21 +531,6 @@ body.ph-sheet-open {
   z-index: 5;
   inset-block-start: 0;
   background-color: var(--ds-surface);
-}
-
-.gc-phone-today {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border: var(--ds-border-width-selected, 2px) solid var(--ds-border-bold);
-  border-radius: var(--ds-radius-medium);
-  background: none;
-  color: var(--ds-text);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
-  cursor: pointer;
 }
 
 .ph-month-name {
@@ -820,8 +750,9 @@ body.ph-sheet-open {
   order: -1;
 }
 
-.gc-phone .gc-schedule-item .gc-pop-sub {
-  color: var(--ds-text-subtle);
+/* Every line of a coloured pill is written in the pill's own ink: grey on colour cannot be read. */
+.gc-phone .gc-schedule-item :is(.gc-pop-sub, .gc-schedule-time, .gc-schedule-span) {
+  color: inherit;
 }
 
 .ph-action.is-on {
@@ -920,8 +851,6 @@ body.ph-sheet-open {
   min-inline-size: 0;
 }
 
-
-
 /* Month on a phone: compact week rows, bars and chips one line each. */
 .gc-phone-monthwrap .gc-mweek {
   grid-template-rows: 1.75rem repeat(3, 1.125rem) minmax(0, 1fr);
@@ -965,7 +894,6 @@ body.ph-sheet-open {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 
 .ph-more {
   min-block-size: 2.75rem;

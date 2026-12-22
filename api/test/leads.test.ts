@@ -102,7 +102,7 @@ describe('leads', () => {
     expect(connected.json().status).toBe('contacted');
     const detail = (await call(app, owner, 'GET', `/api/leads/${id}`)).json();
     expect(detail.lead.nextFollowUpAt).toBe(when);
-    expect(detail.activities.map((a: { body: string }) => a.body)).toContain('Connected: Wants 3 BHK quote');
+    expect(detail.activities.map((a: { body: string }) => a.body)).toContain('Spoke: Wants 3 BHK quote');
     expect((await call(app, owner, 'POST', `/api/leads/${id}/activities`, { type: 'call' })).statusCode).toBe(400);
   });
 

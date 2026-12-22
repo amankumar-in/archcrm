@@ -734,7 +734,6 @@
   background: var(--series);
 }
 
-
 /* ---------- Pipedrive toolbar ---------- */
 .pd-toolbar,
 .pd-subbar {
@@ -1358,7 +1357,6 @@
   margin: 0 0 var(--ds-space-100);
 }
 
-
 /* ---------- Pipeline editor (Pipedrive): a full page of stage cards side by side ---------- */
 .pe-page {
   position: fixed;
@@ -1642,27 +1640,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.cf-tabs {
-  display: flex;
-  gap: var(--ds-space-050);
-  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-}
-
-.cf-tabs button {
-  padding: var(--ds-space-075) var(--ds-space-150);
-  border: 0;
-  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  cursor: pointer;
-}
-
-.cf-tabs button.is-on {
-  border-block-end-color: var(--ds-border-selected);
-  color: var(--ds-text-selected);
 }
 
 .side-panel-foot {

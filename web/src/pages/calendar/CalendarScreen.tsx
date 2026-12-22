@@ -28,6 +28,7 @@ import Textfield from '@atlaskit/textfield';
 import TextArea from '@atlaskit/textarea';
 import { AsyncSelect } from '@atlaskit/select';
 import Toggle from '@atlaskit/toggle';
+import Lozenge from '@atlaskit/lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -61,8 +62,12 @@ import { useVisitOptions } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { FeedModal, NotifyBanner } from './CalendarPage';
-import { BottomSheet, Fab } from '../../components/Phone';
+import { BottomSheet } from '../../components/Phone';
+import { TextSelect } from '../../components/TextSelect';
+import { useGuestSearch, type GuestOption } from './useGuestSearch';
+import { BookVisit, type VisitPreset } from '../visits/BookVisit';
 import { MenuIcon } from '../../ui/icons';
+import { FilterIcon } from '../../ui/icons';
 import { TaskIcon } from '../../ui/icons';
 import { NotificationIcon } from '../../ui/icons';
 import { SearchIcon } from '../../ui/icons';
@@ -76,11 +81,6 @@ const t = labels.calendar;
 const VIEWS = ['day', '3day', '4day', 'week', 'month', 'year', 'agenda', 'team'] as const;
 /** Google Calendar's view letters (CAL-044). */
 const VIEW_KEYS: Record<string, string> = { day: 'D', week: 'W', month: 'M', year: 'Y', agenda: 'A', '4day': 'X' };
-/** The display time zone in words and as an offset, as Google Calendar's footer and gutter show it (CAL-121, CAL-022). */
-const zonePart = (type: 'long' | 'longOffset') => new Intl.DateTimeFormat('en-IN', { timeZoneName: type }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? '';
-const ZONE_CITY = (Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').pop() ?? '').replace(/_/g, ' ').replace(/^Calcutta$/, 'Kolkata');
-const ZONE_WORDS = `${zonePart('long')}${ZONE_CITY ? ` - ${ZONE_CITY}` : ''}`;
-const ZONE_OFFSET = zonePart('longOffset');
 const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 const SLOT_MIN = 15;
 const MONTH_CHIPS = 3;
@@ -155,6 +155,7 @@ export function CalendarPage() {
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const purposes = useVisitOptions().data?.purposes ?? [];
   const { can, user } = useSession();
+  const findGuests = useGuestSearch();
   // Managers and team leads see their people's calendars, not only owners.
   const { sees } = usePeople();
   const seeAll = !sees || sees.length > 1;
@@ -197,7 +198,8 @@ export function CalendarPage() {
   // Collapsed by default below 64rem (tablet), as Google's tablet layout; the choice is remembered.
   const [railOpen, setRailOpen] = useState(() => (localStorage.getItem('archcrm.cal.rail') ?? (window.matchMedia('(min-width: 64rem)').matches ? '1' : '0')) !== '0');
   const [railSheet, setRailSheet] = useState(false);
-  const [createSheet, setCreateSheet] = useState(false);
+  // The site visit booking window, with the day or slot it was asked for.
+  const [booking, setBooking] = useState<VisitPreset | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
   const update = (patch: Record<string, string | null>) => {
@@ -326,9 +328,11 @@ export function CalendarPage() {
   /** On a phone an item opens full screen first (CAL-164); on a computer the list opens the record. */
   const tapItem = (item: CalendarItem) => setOpenKey(itemKey(item));
   const label = (item: CalendarItem) => (item.kind === 'visit' ? (purposes.find((p) => p.key === item.type)?.label ?? t.kindOne.visit) : item.kind === 'event' ? (t.types[item.type] ?? t.kindOne.event) : t.kindOne[item.kind]);
-  const subOf = (item: CalendarItem) => [label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
+  const subOf = (item: CalendarItem) => [lateVisit(item) ? labels.visits.overdue : null, label(item), item.client !== item.title ? item.client : null, item.location].filter(Boolean).join(' · ');
   const when = (item: CalendarItem) => (item.allDay ? t.allDay : item.start === item.end ? formatTime(item.start) : formatRange(item.start, item.end));
-  const kindClass = (item: CalendarItem) => [`cal-kind-${item.kind}`, item.color ? `cal-color-${item.color}` : '', item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
+  // A visit whose time has passed and was never closed stands out, as overdue tasks do.
+  const lateVisit = (item: CalendarItem) => item.kind === 'visit' && item.status === 'scheduled' && new Date(item.end) < now;
+  const kindClass = (item: CalendarItem) => [`cal-kind-${item.kind}`, lateVisit(item) ? 'cal-late' : '', item.color ? `cal-color-${item.color}` : '', item.type === 'leave' ? 'cal-leave' : '', item.status === 'done' || item.status === 'completed' ? 'cal-done' : ''].filter(Boolean).join(' ');
 
   /** Save a move or resize, showing it at once and putting it back if the server refuses. */
   type Undo = { seriesId: string; startAt: string; endAt: string; exceptions: string[]; recurrenceUntil: string | null; createdId: string | null };
@@ -409,11 +413,6 @@ export function CalendarPage() {
       if (quick.tab === 'task') {
         const res = await api<{ task: { id: string } }>('/api/tasks', { method: 'POST', quiet: true, json: { title: quick.title.trim() || t.untitledTask, dueAt: start.toISOString(), priority: 'normal', assignedTo: user?.id, notes: quick.notes?.trim() || null } });
         toast(t.taskSaved, { actions: [{ label: t.undo, run: () => void api(`/api/tasks/${res.task.id}`, { method: 'DELETE', quiet: true }).then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] })) }] });
-      } else if (quick.tab === 'visit') {
-        await api('/api/site-visits', {
-          method: 'POST',
-          json: { contactName: quick.title.trim(), contactPhone: quick.phone?.trim() || null, purpose: quick.purpose ?? purposes[0]?.key, scheduledAt: start.toISOString(), durationMinutes: Math.round((end.getTime() - start.getTime()) / 60_000), address: quick.location?.trim() || null },
-        });
       } else {
         const res = await api<{ event: { id: string } }>('/api/calendar/events', {
           method: 'POST',
@@ -617,7 +616,7 @@ export function CalendarPage() {
     const ppl = members.filter((m) => item.people.includes(m.userId));
     const primary =
       item.kind === 'visit'
-        ? { text: item.status === 'scheduled' ? t.startVisit : t.openVisit, run: () => navigate(`/app/site-visits/${item.id}`) }
+        ? { text: lateVisit(item) ? labels.visits.complete : t.openVisit, run: () => navigate(`/app/site-visits/${item.id}`) }
         : item.kind === 'event'
           ? { text: t.edit, run: () => update({ event: item.id, occ: item.repeats ? item.start : null }) }
           : item.kind === 'follow_up'
@@ -675,7 +674,10 @@ export function CalendarPage() {
           </li>
           <li>
             <CalendarIcon label={t.type} color="currentColor" />
-            <span>{label(item)}</span>
+            <span>
+              {label(item)}
+              {lateVisit(item) && <Lozenge appearance="removed">{labels.visits.overdue}</Lozenge>}
+            </span>
           </li>
           {item.client && (
             <li>
@@ -793,7 +795,6 @@ export function CalendarPage() {
           <Button appearance={item.kind === 'task' ? 'default' : 'primary'} onClick={primary.run}>
             {primary.text}
           </Button>
-          {item.kind === 'visit' && item.status === 'scheduled' && <Button onClick={() => navigate(`/app/site-visits/${item.id}`)}>{t.openVisit}</Button>}
           {(lead || deal) && <Button onClick={() => navigate(deal ?? lead!)}>{deal ? t.openDeal : t.openLead}</Button>}
         </div>
       </div>
@@ -896,15 +897,19 @@ export function CalendarPage() {
                 {(['event', 'visit', 'task'] as const)
                   .filter((k) => k === 'event' || (k === 'visit' ? can('site_visits.create') : can('tasks.create')))
                   .map((k) => (
-                    <button key={k} type="button" role="tab" aria-selected={(quick.tab ?? 'event') === k} className={(quick.tab ?? 'event') === k ? 'is-on' : undefined} onClick={() => setQuick({ ...quick, tab: k })}>
+                    <button key={k} type="button" role="tab" aria-selected={(quick.tab ?? 'event') === k} className={(quick.tab ?? 'event') === k ? 'is-on' : undefined} onClick={() => {
+                      if (k !== 'visit') return setQuick({ ...quick, tab: k });
+                      setQuick(null);
+                      setBooking({ day: dayKey(c.day), time: timeKey(start), minutes: Math.max(30, Math.round((end.getTime() - start.getTime()) / 60_000)) });
+                    }}>
                       {t.quickTabs[k]}
                     </button>
                   ))}
               </div>
               <Textfield
                 autoFocus
-                aria-label={quick.tab === 'visit' ? t.visitWho : t.eventTitle}
-                placeholder={quick.tab === 'visit' ? t.visitWho : t.quickPlaceholder}
+                aria-label={t.eventTitle}
+                placeholder={t.quickPlaceholder}
                 value={quick.title}
                 onChange={(e) => setQuick({ ...quick, title: e.currentTarget.value })}
               />
@@ -912,7 +917,6 @@ export function CalendarPage() {
                 <ClockIcon label="" color="currentColor" />
                 <span>
                   {quick.tab === 'task' ? `${formatDay(c.day)} · ${formatTime(start)}` : `${formatDay(c.day)} · ${formatRange(start.toISOString(), end.toISOString())}`}
-                  {(quick.tab ?? 'event') === 'event' && <span className="gc-pop-sub">{`${ZONE_WORDS} · ${repeatWords(quick.repeat || null, c.day)}`}</span>}
                 </span>
               </p>
               {(quick.tab ?? 'event') === 'event' && (
@@ -933,38 +937,6 @@ export function CalendarPage() {
                       ))}
                     </select>
                   </label>
-                  {members.length > 1 && (
-                    <div className="gc-quick-row">
-                      <PeopleGroupIcon label={t.guests} color="currentColor" />
-                      <span className="gc-quick-guests">
-                        <span className="gc-guest is-organiser">
-                          <Initials name={user?.name ?? ''} small title={false} />
-                          {t.organiser}
-                        </span>
-                        {members
-                          .filter((m) => m.userId !== user?.id)
-                          .map((m) => {
-                            const on = (quick.guests ?? []).includes(m.userId);
-                            return (
-                              <button key={m.userId} type="button" aria-pressed={on} className={on ? 'gc-guest is-on' : 'gc-guest'} onClick={() => setQuick({ ...quick, guests: on ? (quick.guests ?? []).filter((x) => x !== m.userId) : [...(quick.guests ?? []), m.userId] })}>
-                                <Initials name={m.name} small title={false} />
-                                {m.name}
-                              </button>
-                            );
-                          })}
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-              {quick.tab === 'visit' && (
-                <>
-                  <Textfield aria-label={t.visitPhone} placeholder={t.visitPhone} type="tel" value={quick.phone ?? ''} onChange={(e) => setQuick({ ...quick, phone: e.currentTarget.value })} />
-                  <select className="gc-quick-select" aria-label={t.visitPurpose} value={quick.purpose ?? purposes[0]?.key ?? ''} onChange={(e) => setQuick({ ...quick, purpose: e.currentTarget.value })}>
-                    {purposes.map((p) => (
-                      <option key={p.key} value={p.key}>{p.label}</option>
-                    ))}
-                  </select>
                 </>
               )}
               {(quick.tab ?? 'event') === 'event' && (
@@ -976,15 +948,14 @@ export function CalendarPage() {
                         aria-label={t.addGuests}
                         cacheOptions
                         defaultOptions={false}
-                        placeholder={t.guestSearchContacts}
+                        placeholder={t.guestSearch}
                         value={null}
-                        loadOptions={async (input: string) => {
-                          const res = await api<{ contacts: Array<{ id: string; name: string; phone: string | null }> }>(`/api/contacts?pageSize=8&q=${encodeURIComponent(input)}`).catch(() => ({ contacts: [] }));
-                          return res.contacts.map((x) => ({ value: x.id, label: [x.name, x.phone ? formatPhone(x.phone) : null].filter(Boolean).join(' · '), name: x.name }));
-                        }}
+                        loadOptions={(input: string) => findGuests(input, { users: [user?.id ?? '', ...(quick.guests ?? [])], contacts: (quick.contacts ?? []).map((c) => c.id) })}
                         onChange={(o) => {
-                          const v = o as { value: string; name: string } | null;
-                          if (v && !(quick.contacts ?? []).some((c) => c.id === v.value)) setQuick({ ...quick, contacts: [...(quick.contacts ?? []), { id: v.value, name: v.name }] });
+                          const v = o as GuestOption | null;
+                          if (v?.team) {
+                            setQuick({ ...quick, guests: [...(quick.guests ?? []), v.value] });
+                          } else if (v) setQuick({ ...quick, contacts: [...(quick.contacts ?? []), { id: v.value, name: v.name }] });
                         }}
                         menuPosition="fixed"
                         menuPortalTarget={document.body}
@@ -992,8 +963,14 @@ export function CalendarPage() {
                       />
                     </span>
                   </div>
-                  {(quick.contacts ?? []).length > 0 && (
+                  {((quick.contacts ?? []).length > 0 || (quick.guests ?? []).length > 0) && (
                     <span className="gc-quick-guests">
+                      {members.filter((m) => (quick.guests ?? []).includes(m.userId)).map((m) => (
+                        <button key={m.userId} type="button" className="gc-guest is-on" onClick={() => setQuick({ ...quick, guests: (quick.guests ?? []).filter((x) => x !== m.userId) })} aria-label={t.removeGuest(m.name)}>
+                          {m.name}
+                          <CrossIcon label="" size="small" color="currentColor" />
+                        </button>
+                      ))}
                       {(quick.contacts ?? []).map((c) => (
                         <button key={c.id} type="button" className="gc-guest is-on" onClick={() => setQuick({ ...quick, contacts: (quick.contacts ?? []).filter((x) => x.id !== c.id) })} aria-label={t.removeGuest(c.name)}>
                           {c.name}
@@ -1010,10 +987,6 @@ export function CalendarPage() {
                       ))}
                     </select>
                   </label>
-                  <p className="gc-quick-cal">
-                    <Initials name={user?.name ?? ''} small title={false} />
-                    {t.quickCalendarLine(user?.name ?? '', quick.notify === 'none' ? t.noNotification : t.notifyBefore(Number(quick.notify ?? 30)))}
-                  </p>
                 </>
               )}
               <TextArea aria-label={t.description} placeholder={t.addDescription} minimumRows={1} resize="smart" value={quick.notes ?? ''} onChange={(e) => setQuick({ ...quick, notes: e.currentTarget.value })} />
@@ -1031,8 +1004,7 @@ export function CalendarPage() {
                   appearance="subtle"
                   onClick={() => {
                     setQuick(null);
-                    if (quick.tab === 'visit') navigate('/app/site-visits/new');
-                    else if (quick.tab === 'task') navigate('/app/tasks?task=new');
+                    if (quick.tab === 'task') navigate('/app/tasks?task=new');
                     else update({ new: '1', newDay: dayKey(c.day), newTime: timeKey(start), newEnd: timeKey(end), newTitle: quick.title || null, newType: quick.type });
                   }}
                 >
@@ -1129,7 +1101,6 @@ export function CalendarPage() {
       </div>
       <div className="gc-allday-row">
         <div className={`gc-gutter-head gc-allday-label gc-arspan-${shownLanes}`}>
-          <span className="gc-zone-offset">{ZONE_OFFSET}</span>
           {t.allDayShort}
           {lanes.length > ALLDAY_LANES && (
             <IconButton appearance="subtle" spacing="compact" icon={alldayOpen ? ChevronUpIcon : ChevronDownIcon} label={alldayOpen ? t.collapseAllDay : t.expandAllDay} onClick={() => setAlldayOpen(!alldayOpen)} />
@@ -1359,7 +1330,10 @@ export function CalendarPage() {
   const schedule = (
     <div className="gc-schedule">
       {scheduleList.map((d) => {
-        const list = itemsOn(d);
+        const all = itemsOn(d);
+        const stages = all.filter((i) => i.kind === 'stage');
+        const folded = stages.length > 1 && !stagesOpen;
+        const list = folded ? all.filter((i) => i.kind !== 'stage') : all;
         const isToday = sameDay(d, today);
         const nowAt = isToday ? list.findIndex((i) => !i.allDay && new Date(i.start) > now) : -1;
         const nowLine = (
@@ -1378,7 +1352,15 @@ export function CalendarPage() {
             </div>
             <ul className="gc-schedule-items">
               {isToday && pending.length > 0 && <li>{pendingChip('')}</li>}
-              {list.length === 0 && <li className="gc-schedule-none">{t.nothingToday}</li>}
+              {stages.length > 1 && (
+                <li>
+                  <button type="button" className="gc-stage-fold" aria-expanded={!folded} onClick={() => setStages(folded)}>
+                    <FlagIcon label="" size="small" color="currentColor" />
+                    {folded ? t.stagesRunning(stages.length) : t.hideStages}
+                  </button>
+                </li>
+              )}
+              {all.length === 0 && <li className="gc-schedule-none">{t.nothingToday}</li>}
               {list.map((item, i) => [
                 i === nowAt ? nowLine : null,
                 <li key={itemKey(item)}>
@@ -1412,15 +1394,7 @@ export function CalendarPage() {
     <>
       {(projectsList.data?.projects.length ?? 0) > 0 && (
         <section className="gc-rail-section">
-          <h2 className="gc-rail-title">{t.project}</h2>
-          <select className="gc-project" aria-label={t.project} value={projectFilter} onChange={(e) => update({ project: e.currentTarget.value || null })}>
-            <option value="">{t.allProjects}</option>
-            {projectsList.data!.projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+          <TextSelect label={t.project} options={[{ key: '', label: t.allProjects }, ...projectsList.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value={projectFilter} onChange={(v) => update({ project: v || null })} />
         </section>
       )}
       <section className="gc-rail-section">
@@ -1475,7 +1449,7 @@ export function CalendarPage() {
       {canCreate && (
         <div className="gc-create">
           <Button appearance="primary" iconBefore={AddIcon} shouldFitContainer onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>
-            {t.create}
+            {t.createItems.event}
           </Button>
           <DropdownMenu<HTMLButtonElement>
             placement="bottom-end"
@@ -1483,8 +1457,7 @@ export function CalendarPage() {
             trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="primary" icon={ChevronDownIcon} label={t.createWhat} />}
           >
             <DropdownItemGroup>
-              <DropdownItem elemBefore={<CalendarIcon label="" color="currentColor" />} description={t.createDesc.event} onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>{t.createItems.event}</DropdownItem>
-              {can('site_visits.create') && <DropdownItem elemBefore={<LocationIcon label="" color="currentColor" />} description={t.createDesc.visit} onClick={() => navigate('/app/site-visits/new')}>{t.createItems.visit}</DropdownItem>}
+              {can('site_visits.create') && <DropdownItem elemBefore={<LocationIcon label="" color="currentColor" />} description={t.createDesc.visit} onClick={() => setBooking({ day: dayKey(anchor) })}>{t.createItems.visit}</DropdownItem>}
               {can('tasks.create') && <DropdownItem elemBefore={<TaskIcon label="" color="currentColor" />} description={t.createDesc.task} onClick={() => navigate('/app/tasks?task=new')}>{t.createItems.task}</DropdownItem>}
             </DropdownItemGroup>
           </DropdownMenu>
@@ -1561,7 +1534,8 @@ export function CalendarPage() {
   // ---------- Phone: Google Calendar app layout ----------
   if (isMobile) {
     const phoneViews = (['agenda', 'day', '3day', 'week', 'month'] as const).filter((v) => (allowed as readonly string[]).includes(v));
-    const phoneTitle = view === 'day' ? formatDay(days[0]!) : view === 'month' ? formatMonth(anchor) : formatMonth(days[0]!);
+    const shortMonth = new Intl.DateTimeFormat('en-IN', { month: 'short', year: 'numeric' });
+    const phoneTitle = view === 'day' ? formatShortDay(days[0]!) : shortMonth.format(view === 'month' ? anchor : days[0]!);
     const monthGrid = monthGridOf(miniMonth);
     const selected = itemsOn(anchor);
     const modals = (
@@ -1569,11 +1543,12 @@ export function CalendarPage() {
         {params.get('new') && (
           <EventModal
             copyOf={params.get('copy')}
-            defaults={{ day: params.get('newDay') ?? undefined, time: params.get('newTime') ?? undefined, endTime: params.get('newEnd') ?? undefined, title: params.get('newTitle') ?? undefined, type: params.get('newType') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), leadLabel: params.get('client') ?? undefined }}
-            onClose={() => update({ new: null, newDay: null, newTime: null, newEnd: null, newTitle: null, newType: null, copy: null, leadId: null, dealId: null, client: null })}
+            defaults={{ day: params.get('newDay') ?? undefined, time: params.get('newTime') ?? undefined, endTime: params.get('newEnd') ?? undefined, title: params.get('newTitle') ?? undefined, type: params.get('newType') ?? undefined, leadId: params.get('leadId'), dealId: params.get('dealId'), projectId: params.get('projectId'), clientLabel: params.get('client') ?? undefined }}
+            onClose={() => update({ new: null, newDay: null, newTime: null, newEnd: null, newTitle: null, newType: null, copy: null, leadId: null, dealId: null, projectId: null, client: null })}
           />
         )}
         {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
+        {booking && <BookVisit preset={booking} onClose={() => setBooking(null)} />}
         {bookingOpen && <BookingLinksPanel onClose={() => setBookingOpen(false)} />}
         {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
             setFeedOpen(false);
@@ -1664,17 +1639,20 @@ export function CalendarPage() {
           if (nowMsRef() - st.t < 600 && Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(dx < 0 ? 1 : -1);
         }}
       >
+        {/* One line, as Google Calendar's app: what to show, the month and its arrows, the view, search, today. */}
         <div className="gc-phone-bar">
-          <IconButton appearance="subtle" icon={MenuIcon} label={t.calendars} onClick={() => setRailSheet(true)} />
+          <IconButton appearance="subtle" icon={FilterIcon} label={t.calendars} onClick={() => setRailSheet(true)} />
+          <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={t.previous} onClick={() => go(-1)} />
           <button type="button" className="ph-month-toggle" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)}>
             {phoneTitle}
-            <ChevronDownIcon label="" color="currentColor" />
+            <ChevronDownIcon label="" size="small" color="currentColor" />
           </button>
+          <IconButton appearance="subtle" spacing="compact" icon={ChevronRightIcon} label={t.next} onClick={() => go(1)} />
           <span className="spacer" />
+          <TextSelect label={t.viewsTitle} options={phoneViews.map((x) => ({ key: x, label: t.views[x]! }))} value={view as (typeof phoneViews)[number]} onChange={setView} />
           <IconButton appearance="subtle" icon={SearchIcon} label={t.search} isSelected={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setSearch(''); }} />
-          <button type="button" className="gc-phone-today" aria-label={t.today} onClick={() => update({ date: null })}>
-            {new Date().getDate()}
-          </button>
+          {/* Only when today is out of view, where pressing it does something. */}
+          {!days.some((d) => sameDay(d, today)) && <Button appearance="subtle" spacing="compact" onClick={() => update({ date: null })}>{t.today}</Button>}
         </div>
         {stripOpen && (
           <div className="ph-month">
@@ -1740,39 +1718,19 @@ export function CalendarPage() {
             </section>
           </>
         )}
-        <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
         <BottomSheet open={railSheet} title={t.calendars} footer="done" onClose={() => setRailSheet(false)}>
-          {/* The Android app's drawer: views first, then calendars (CAL-162). */}
-          <nav className="ph-actions" aria-label={t.viewsTitle}>
-            {phoneViews.map((v) => (
-              <button key={v} type="button" className={v === view ? 'ph-action is-on' : 'ph-action'} aria-current={v === view ? 'true' : undefined} onClick={() => { setView(v); setRailSheet(false); }}>
-                {t.views[v]}
-              </button>
-            ))}
-          </nav>
-          <div className="gc-phone-cals">{calSections}</div>
-        </BottomSheet>
-        <BottomSheet open={createSheet} title={t.createWhat} footer="none" onClose={() => setCreateSheet(false)}>
-          <div className="ph-actions">
-            <button type="button" className="ph-action" onClick={() => { setCreateSheet(false); update({ new: '1', newDay: dayKey(anchor) }); }}>
-              <CalendarIcon label="" color="currentColor" />
-              {t.kindOne.event}
-            </button>
-            {can('site_visits.create') && (
-              <button type="button" className="ph-action" onClick={() => navigate('/app/site-visits/new')}>
-                <LocationIcon label="" color="currentColor" />
-                {t.kindOne.visit}
-              </button>
+          <div className="gc-phone-cals">
+            {calSections}
+            {can('calendar.create') && (
+              <Button appearance="subtle" onClick={() => { setRailSheet(false); setBookingOpen(true); }}>
+                {labels.booking.manage}
+              </Button>
             )}
-            {can('tasks.create') && (
-              <button type="button" className="ph-action" onClick={() => navigate('/app/tasks?task=new')}>
-                <TaskIcon label="" color="currentColor" />
-                {labels.tasks.add}
-              </button>
-            )}
+            <Button appearance="subtle" onClick={() => { setRailSheet(false); setFeedOpen(true); }}>
+              {t.subscribe}
+            </Button>
           </div>
         </BottomSheet>
-        {canCreate && !params.get('new') && !params.get('event') && <Fab label={t.create} onClick={() => setCreateSheet(true)} />}
         {openKey && items.find((i) => itemKey(i) === openKey) && (
           <PhoneDetail onClose={() => setOpenKey(null)} label={t.close}>
             {popover(items.find((i) => itemKey(i) === openKey)!)}
@@ -1947,8 +1905,6 @@ export function CalendarPage() {
               {view === 'agenda' && schedule}
             </>
           )}
-          <p className="muted gc-tz">{t.zoneNote(ZONE_WORDS)}</p>
-          <p className="muted gc-hint">{t.shortcuts}</p>
         </div>
       </div>
       {params.get('new') && (
@@ -1962,12 +1918,14 @@ export function CalendarPage() {
             type: params.get('newType') ?? undefined,
             leadId: params.get('leadId'),
             dealId: params.get('dealId'),
-            leadLabel: params.get('client') ?? undefined,
+            projectId: params.get('projectId'),
+            clientLabel: params.get('client') ?? undefined,
           }}
-          onClose={() => update({ new: null, newDay: null, newTime: null, newEnd: null, newTitle: null, newType: null, copy: null, leadId: null, dealId: null, client: null })}
+          onClose={() => update({ new: null, newDay: null, newTime: null, newEnd: null, newTitle: null, newType: null, copy: null, leadId: null, dealId: null, projectId: null, client: null })}
         />
       )}
       {params.get('event') && <EventModal eventId={params.get('event') as string} occurrence={params.get('occ')} onClose={() => update({ event: null, occ: null })} />}
+      {booking && <BookVisit preset={booking} onClose={() => setBooking(null)} />}
       {bookingOpen && <BookingLinksPanel onClose={() => setBookingOpen(false)} />}
       {feedOpen && <FeedModal result={params.get('google')} onClose={() => {
             setFeedOpen(false);

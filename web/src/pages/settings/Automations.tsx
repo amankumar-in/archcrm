@@ -1,3 +1,4 @@
+import { Card } from '../../ui/Card';
 import Button, { IconButton } from '../../ui/Button';
 import { PeopleSelect, PersonSelect } from '../../components/People';
 import { ErrorMessage, Label } from '@atlaskit/form';
@@ -191,13 +192,11 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
       />
       {confirmUi}
       <div className="auto-flow">
-        <section className="rcard auto-step">
-          <h2 className="rcard-title">{t.nameStep}</h2>
+        <Card title={t.nameStep} className="auto-step">
           <Label htmlFor="auto-name">{t.name}</Label>
           <Textfield id="auto-name" value={name} placeholder={t.namePlaceholder} onChange={(e) => setName(e.currentTarget.value)} />
-        </section>
-        <section className="rcard auto-step">
-          <h2 className="rcard-title">{t.when}</h2>
+        </Card>
+        <Card title={t.when} className="auto-step">
           <div className="auto-row">
             <Select
               aria-label={t.object}
@@ -240,14 +239,12 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               }}
             />
           )}
-        </section>
-        <section className="rcard auto-step">
-          <h2 className="rcard-title">{t.onlyIf}</h2>
+        </Card>
+        <Card title={t.onlyIf} className="auto-step">
           {conditions.length === 0 && <p className="muted">{t.noConditions}</p>}
           <FieldTests fields={fieldOptions} value={conditions} onChange={setConditions} />
-        </section>
-        <section className="rcard auto-step">
-          <h2 className="rcard-title">{t.then}</h2>
+        </Card>
+        <Card title={t.then} className="auto-step">
           {actions.map((a, i) => (
             <div key={i} className="auto-action">
               <div className="auto-row">
@@ -292,11 +289,10 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
           ))}
           <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setActions([...actions, { type: 'create_task', title: '', dueInDays: 1, assignTo: 'owner' }])}>{t.addAction}</Button>
           <p className="muted">{t.nameHint}</p>
-        </section>
+        </Card>
         {error && <ErrorMessage>{error}</ErrorMessage>}
         {initial && (
-          <section className="rcard auto-step">
-            <h2 className="rcard-title">{t.history}</h2>
+          <Card title={t.history} className="auto-step">
             {runs.length === 0 ? (
               <p className="muted">{t.noRuns}</p>
             ) : (
@@ -311,7 +307,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                 ))}
               </ul>
             )}
-          </section>
+          </Card>
         )}
       </div>
     </>

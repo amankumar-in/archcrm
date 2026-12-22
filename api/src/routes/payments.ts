@@ -6,12 +6,12 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { invoice, invoicePayment, project, projectPayment, purchaseBill, purchaseBillPayment, user, workspace } from '../db/schema/index.js';
+import { customerAdvance, invoice, invoicePayment, project, projectPayment, purchaseBill, purchaseBillPayment, user, workspace } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { emailEnabled, sendMail } from '../lib/mail.js';
 import { logPurchase, paymentMadeNo, purchaseHistory, receiptNo, rupees } from '../lib/purchase-log.js';
-import { applyProjectCredits, paidByInvoice, settle } from './invoices.js';
+import { applyProjectCredits, changeRetainerPayment, paidByInvoice, settle } from './invoices.js';
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
 import { paidThroughOptions } from '../lib/purchase-credits.js';
@@ -85,6 +85,21 @@ async function invoiceRow(id: string | null) {
 
 export async function paymentRoutes(app: FastifyInstance) {
   // ---------- Payments received ----------
+  /** Payments already recorded with this UTR or cheque number, so a form can warn before the same money is typed twice. */
+  app.get('/api/receipts/same-reference', async (request) => {
+    const ctx = await requireMember(request);
+    if (!ctx.permissions.has('costs.view') && !ctx.permissions.has('invoices.view')) throw forbidden('Payments are for people who can see money.');
+    const { reference } = z.object({ reference: z.string().trim().min(4).max(80) }).parse(request.query);
+    const found = (
+      await db.execute(sql`
+        select r.src, r.number, r.received_on::text as "receivedOn", sum(r.amount)::float as amount, coalesce(max(i.number), max(p.name)) as "on", coalesce(max(c.company), max(c.name), max(i.client_name), max(p.client_name)) as "clientName"
+        from client_receipt r left join invoice i on i.id = r.invoice_id left join project p on p.id = r.project_id left join contact c on c.id = r.contact_id
+        where r.workspace_id = ${ctx.workspace.id} and r.amount > 0 and lower(trim(r.reference)) = lower(${reference})
+        group by r.src, r.number, r.received_on order by r.received_on desc limit 5`)
+    ).rows as Array<{ src: string; number: number | null; receivedOn: string; amount: number; on: string | null; clientName: string | null }>;
+    return { payments: found.map(({ src, number, ...x }) => ({ ...x, amount: Number(x.amount), number: number ? `${src === 'a' ? 'ADV' : 'PR'}-${String(number).padStart(4, '0')}` : null })) };
+  });
+
   app.get<{ Params: { src: string; id: string } }>('/api/receipts/:src/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
@@ -123,7 +138,10 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (r.src === 'p') {
       if (!Number.isInteger(body.amount) || !Number.isInteger(body.tds) || !Number.isInteger(body.bankCharges)) throw badRequest('Enter the amount in whole rupees.');
       await db.update(projectPayment).set(body).where(eq(projectPayment.id, r.id));
-    } else await db.update(invoicePayment).set(body).where(eq(invoicePayment.id, r.id));
+    } else {
+      if (inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, body);
+      await db.update(invoicePayment).set(body).where(eq(invoicePayment.id, r.id));
+    }
     if (inv) {
       await settle(inv);
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Payment ${r.number ?? ''} edited: ${rupees(r.amount)} → ${rupees(body.amount)}`.replace('  ', ' '), ctx.user.id);
@@ -136,9 +154,10 @@ export async function paymentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.edit');
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
+    const inv = await invoiceRow(r.invoiceId);
+    if (r.src === 'i' && inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, null);
     if (r.src === 'p') await db.delete(projectPayment).where(eq(projectPayment.id, r.id));
     else await db.delete(invoicePayment).where(eq(invoicePayment.id, r.id));
-    const inv = await invoiceRow(r.invoiceId);
     if (inv) {
       await settle(inv);
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Payment ${r.number ?? ''} of ${rupees(r.amount)} deleted`, ctx.user.id);
@@ -152,6 +171,8 @@ export async function paymentRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.edit');
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
     if (r.src !== 'p' || r.invoiceId) throw badRequest('Only money not yet used on an invoice can be refunded. Raise a credit note for an invoice.');
+    const [held] = await db.select({ number: customerAdvance.number }).from(projectPayment).innerJoin(customerAdvance, eq(customerAdvance.id, projectPayment.advanceId)).where(eq(projectPayment.id, r.id));
+    if (held) throw badRequest(`This is the same money as advance ADV-${String(held.number).padStart(4, '0')}. Refund it from there.`);
     const body = z.object({ amount: z.number().int().positive(), refundedOn: z.iso.date(), mode: z.enum(paymentModes), reference: text(80) }).parse(request.body);
     if (body.amount > r.amount) throw badRequest(`Only ${rupees(r.amount)} can be refunded.`);
     const note = [r.note, `Refunded ${rupees(body.amount)} on ${body.refundedOn} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`].filter(Boolean).join('\n');

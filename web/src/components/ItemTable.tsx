@@ -1,3 +1,4 @@
+import { wideMenu } from './fields';
 // One item table for every money document (Zoho's item table on invoices, recurring invoices, bills and purchase
 // orders): item and HSN, any extra columns the document needs, quantity, unit, rate, discount, GST, the line amount and
 // a remove button, with Add line and Add from catalogue under it. On a phone each line becomes a small card.
@@ -25,6 +26,9 @@ export interface ItemLine {
   rate: string;
   gstRate: string;
   discountPercent?: string;
+  /** A discount in rupees instead of a percentage. Used where the line has discountMode. */
+  discountAmount?: string;
+  discountMode?: 'pct' | 'amt';
 }
 
 export interface ExtraColumn<T> {
@@ -95,7 +99,7 @@ export function ItemTable<T extends ItemLine>({
         </thead>
         <tbody>
           {rows.map((r, i) => {
-            const amount = lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: discount ? num(r.discountPercent) : 0, gstRate: 0 });
+            const amount = lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: discount && r.discountMode !== 'amt' ? num(r.discountPercent) : 0, discountAmount: discount && r.discountMode === 'amt' ? num(r.discountAmount) : 0, gstRate: 0 });
             return (
               <tr key={r.key}>
                 <td data-label={t.item}>
@@ -130,7 +134,24 @@ export function ItemTable<T extends ItemLine>({
                 )}
                 {showRate && discount && (
                   <td className="item-cell-num" data-label={t.discount}>
-                    <Textfield elemAfterInput={<span className="field-affix field-affix-after">%</span>} aria-label={`${t.discount} ${i + 1}`} inputMode="decimal" value={r.discountPercent ?? ''} onChange={(e) => set(r.key, { discountPercent: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
+                    <Textfield
+                      aria-label={`${t.discount} ${i + 1}`}
+                      inputMode="decimal"
+                      value={(r.discountMode === 'amt' ? r.discountAmount : r.discountPercent) ?? ''}
+                      onChange={(e) => set(r.key, (r.discountMode === 'amt' ? { discountAmount: e.currentTarget.value } : { discountPercent: e.currentTarget.value }) as Partial<T>)}
+                      isCompact
+                      isDisabled={!editable}
+                      elemAfterInput={
+                        r.discountMode ? (
+                          <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={r.discountMode} disabled={!editable} onChange={(e) => set(r.key, (e.currentTarget.value === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' }) as Partial<T>)}>
+                            <option value="pct">{labels.quoteX.discountPct}</option>
+                            <option value="amt">{labels.quoteX.discountRs}</option>
+                          </select>
+                        ) : (
+                          <span className="field-affix field-affix-after">%</span>
+                        )
+                      }
+                    />
                   </td>
                 )}
                 {showRate && (
@@ -181,6 +202,7 @@ export function ItemTable<T extends ItemLine>({
                 menuPosition="fixed"
                 menuPortalTarget={document.body}
                 classNamePrefix="modal-select"
+                styles={wideMenu}
               />
             </div>
           )}

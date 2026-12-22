@@ -1,37 +1,37 @@
 /* Calendar: month grid, week columns and agenda. Items are tinted by kind as in the approved design (no purple). */
 
 .cal-kind-event {
-  --cal-accent: var(--ds-background-accent-blue-subtle);
+  --cal-accent: var(--ds-background-accent-blue-subtler);
   --cal-accent-bold: var(--ds-background-accent-blue-bolder);
   --cal-accent-text: var(--ds-text-accent-blue-bolder);
 }
 
 .cal-kind-visit {
-  --cal-accent: var(--ds-background-accent-green-subtle);
+  --cal-accent: var(--ds-background-accent-green-subtler);
   --cal-accent-bold: var(--ds-background-accent-green-bolder);
   --cal-accent-text: var(--ds-text-accent-green-bolder);
 }
 
 .cal-kind-task {
-  --cal-accent: var(--ds-background-accent-orange-subtle);
+  --cal-accent: var(--ds-background-accent-orange-subtler);
   --cal-accent-bold: var(--ds-background-accent-orange-bolder);
   --cal-accent-text: var(--ds-text-accent-orange-bolder);
 }
 
 .cal-kind-follow_up {
-  --cal-accent: var(--ds-background-accent-teal-subtle);
+  --cal-accent: var(--ds-background-accent-teal-subtler);
   --cal-accent-bold: var(--ds-background-accent-teal-bolder);
   --cal-accent-text: var(--ds-text-accent-teal-bolder);
 }
 
 .cal-kind-stage {
-  --cal-accent: var(--ds-background-accent-gray-subtle);
+  --cal-accent: var(--ds-background-accent-gray-subtler);
   --cal-accent-bold: var(--ds-background-accent-gray-bolder);
   --cal-accent-text: var(--ds-text-accent-gray-bolder);
 }
 
 .cal-kind-delivery {
-  --cal-accent: var(--ds-background-accent-yellow-subtle);
+  --cal-accent: var(--ds-background-accent-yellow-subtler);
   --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
   --cal-accent-text: var(--ds-text-accent-yellow-bolder);
 }
@@ -1445,56 +1445,159 @@
 
 /* Google's event colours (no purple: Lavender and Grape are left out). They override the kind's colour. */
 .cal-color-tomato {
-  --cal-accent: var(--ds-background-accent-red-subtle);
+  --cal-accent: var(--ds-background-accent-red-subtler);
   --cal-accent-bold: var(--ds-background-accent-red-bolder);
   --cal-accent-text: var(--ds-text-accent-red-bolder);
 }
 
 .cal-color-flamingo {
-  --cal-accent: var(--ds-background-accent-magenta-subtle);
+  --cal-accent: var(--ds-background-accent-magenta-subtler);
   --cal-accent-bold: var(--ds-background-accent-magenta-bolder);
   --cal-accent-text: var(--ds-text-accent-magenta-bolder);
 }
 
 .cal-color-tangerine {
-  --cal-accent: var(--ds-background-accent-orange-subtle);
+  --cal-accent: var(--ds-background-accent-orange-subtler);
   --cal-accent-bold: var(--ds-background-accent-orange-bolder);
   --cal-accent-text: var(--ds-text-accent-orange-bolder);
 }
 
 .cal-color-banana {
-  --cal-accent: var(--ds-background-accent-yellow-subtle);
+  --cal-accent: var(--ds-background-accent-yellow-subtler);
   --cal-accent-bold: var(--ds-background-accent-yellow-bolder);
   --cal-accent-text: var(--ds-text-accent-yellow-bolder);
 }
 
 .cal-color-sage {
-  --cal-accent: var(--ds-background-accent-lime-subtle);
+  --cal-accent: var(--ds-background-accent-lime-subtler);
   --cal-accent-bold: var(--ds-background-accent-lime-bolder);
   --cal-accent-text: var(--ds-text-accent-lime-bolder);
 }
 
 .cal-color-basil {
-  --cal-accent: var(--ds-background-accent-green-subtle);
+  --cal-accent: var(--ds-background-accent-green-subtler);
   --cal-accent-bold: var(--ds-background-accent-green-bolder);
   --cal-accent-text: var(--ds-text-accent-green-bolder);
 }
 
 .cal-color-peacock {
-  --cal-accent: var(--ds-background-accent-teal-subtle);
+  --cal-accent: var(--ds-background-accent-teal-subtler);
   --cal-accent-bold: var(--ds-background-accent-teal-bolder);
   --cal-accent-text: var(--ds-text-accent-teal-bolder);
 }
 
 .cal-color-blueberry {
-  --cal-accent: var(--ds-background-accent-blue-subtle);
+  --cal-accent: var(--ds-background-accent-blue-subtler);
   --cal-accent-bold: var(--ds-background-accent-blue-bolder);
   --cal-accent-text: var(--ds-text-accent-blue-bolder);
 }
 
 .cal-color-graphite {
-  --cal-accent: var(--ds-background-accent-gray-subtle);
+  --cal-accent: var(--ds-background-accent-gray-subtler);
   --cal-accent-bold: var(--ds-background-accent-gray-bolder);
   --cal-accent-text: var(--ds-text-accent-gray-bolder);
 }
 
+
+/* Site visits: the views and whose visits, on one line. */
+.visit-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.visit-count {
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+/* Complete, reschedule or cancel, on an overdue visit. */
+.visit-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.visit-card > .visit-acts {
+  padding: 0 var(--ds-space-100) var(--ds-space-100);
+}
+
+/* The Client field of a booking: the person chosen, or the search and what it finds. */
+.client-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-100);
+}
+
+.client-search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.client-results {
+  max-block-size: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--ds-space-100);
+  inline-size: 100%;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-small);
+  background: none;
+  color: var(--ds-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.client-result:hover,
+.client-result:focus-visible {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.bv-newphone {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.bv-newphone > .field {
+  align-self: stretch;
+}
+
+.dtable .cell-person:has(> .avatar-initials) {
+  white-space: nowrap;
+}
+
+/* The visit's header: its number, when, how long and who, each changed by pressing it. */
+.visit-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-150);
+}
+
+.visit-head-person {
+  min-inline-size: 13rem;
+}
+
+/* Purpose and address under the client: one line, cut short rather than broken. */
+.dtable .visit-sub {
+  display: block;
+  max-inline-size: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

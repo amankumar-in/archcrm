@@ -1,3 +1,4 @@
+import { Card } from '../../ui/Card';
 import Button, { IconButton } from '../../ui/Button';
 import { DeleteIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
@@ -20,8 +21,7 @@ function ReasonList({ kind, title }: { kind: 'unqualified' | 'lost'; title: stri
   };
   if (q.isPending) return <Loading />;
   return (
-    <section className="rcard nset">
-      <h2 className="rcard-title">{title}</h2>
+    <Card title={title} className="nset">
       <ul className="nset-list">
         {(q.data?.reasons ?? []).map((r) => (
           <li key={r.id}>
@@ -63,7 +63,7 @@ function ReasonList({ kind, title }: { kind: 'unqualified' | 'lost'; title: stri
         <Textfield isCompact aria-label={t.newReason} placeholder={t.newReason} value={label} onChange={(e) => setLabel(e.currentTarget.value)} />
         <Button type="submit" appearance="primary">{t.addReason}</Button>
       </form>
-    </section>
+    </Card>
   );
 }
 

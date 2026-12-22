@@ -329,8 +329,8 @@ async function visits(q: Q, p: Q): Promise<Report> {
 
 async function received(q: Q) {
   const [r] = await rows<{ total: number }>(sql`
-    select coalesce(sum(p.amount + p.tds + p.bank_charges), 0)::bigint as total from project_payment p join project pr on pr.id = p.project_id
-    where pr.workspace_id = ${q.ws} and p.received_on between ${q.from}::date and ${q.to}::date ${ownerIs(sql`pr.manager_id`, q)}`);
+    select coalesce(sum(p.amount), 0)::bigint as total from client_receipt p left join project pr on pr.id = p.project_id
+    where p.workspace_id = ${q.ws} and p.received_on between ${q.from}::date and ${q.to}::date ${ownerIs(sql`pr.manager_id`, q)}`);
   return n(r?.total);
 }
 

@@ -10,7 +10,7 @@ import { sqlStartOfTodayIst } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { leadBase, openLead } from '../lib/counts.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { isGoogleMapsUrl, placeVisit, positionInLink, positionOfLink, type Position } from '../lib/geo.js';
+import { isGoogleMapsUrl, placeOfLink, placeVisit, positionInLink, positionOfLink, type Position } from '../lib/geo.js';
 import { among, peopleFor } from '../lib/record-access.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { loadLead } from './leads.js';
@@ -168,6 +168,13 @@ export async function mapRoutes(app: FastifyInstance) {
     const [item] = k === 'lead' ? await leads(ctx, eq(lead.id, id)) : k === 'visit' ? (await visits(ctx, eq(siteVisit.id, id))).items : await projects(ctx, eq(project.id, id));
     return { position: item?.position ?? null, mayEdit: ctx.permissions.has(editOf[k]) };
   };
+
+  /** What a pasted Google Maps link points to, so the form can show the place at once. */
+  app.post('/api/map/read-link', async (request) => {
+    await requireMember(request);
+    const { mapsUrl } = z.object({ mapsUrl: z.string().trim().max(2000).refine(isGoogleMapsUrl, 'Paste a Google Maps link (Share, then Copy link in Google Maps).') }).parse(request.body);
+    return placeOfLink(mapsUrl).catch(() => ({ position: null, name: null }));
+  });
 
   app.get<{ Params: { kind: string; id: string } }>('/api/map/:kind/:id', async (request) => {
     const ctx = await requireMember(request);

@@ -45,6 +45,11 @@ textarea:focus-visible {
   gap: var(--ds-space-200);
 }
 
+/* A section with nothing in it yet takes no space. */
+.stack:empty {
+  display: none;
+}
+
 .loading {
   display: flex;
   justify-content: center;

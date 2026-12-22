@@ -1131,10 +1131,9 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const { p, w } = await shared(request.params.token);
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
-    const [stages, milestones, payments, tools] = await Promise.all([
+    const [stages, milestones, tools] = await Promise.all([
       db.select({ id: projectStage.id, name: projectStage.name, status: projectStage.status, plannedStart: projectStage.plannedStart, plannedEnd: projectStage.plannedEnd, progress: projectStage.progress }).from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
       db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)),
-      db.select({ amount: projectPayment.amount, tds: projectPayment.tds, receivedOn: projectPayment.receivedOn }).from(projectPayment).where(eq(projectPayment.projectId, p.id)),
       toolsView(p, true),
     ]);
     const approved = await approvedChanges(p.id);
@@ -1148,7 +1147,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
       stages,
       payments: {
         contract: shows(w, 'value') ? contract : null,
-        received: !shows(w, 'value') ? 0 : (await projectFigures([p.id])).get(p.id)?.received ?? payments.reduce((s, x) => s + x.amount + x.tds, 0),
+        received: !shows(w, 'value') ? 0 : (await projectFigures([p.id])).get(p.id)?.received ?? 0,
         schedule: !shows(w, 'value') ? [] : milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),

@@ -1,7 +1,9 @@
-import Button from '../../ui/Button';
+import Button, { IconButton } from '../../ui/Button';
+import { CrossIcon, EditIcon } from '../../ui/icons';
 import { useState } from 'react';
 import { ErrorNotice } from '../../components/common';
-import { SelectField, TextField } from '../../components/fields';
+import { TextSelect } from '../../components/TextSelect';
+import { TextField } from '../../components/fields';
 import { SendMark } from '../../components/WaitingList';
 import { featureFields, removeAtVisit, saveAtVisit, seen, type Mark, type VisitRef } from '../../lib/visit-changes';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
@@ -52,12 +54,12 @@ export function RoomFeatures({ visit, room, canEdit }: { visit: VisitRef; room: 
               </li>
             ) : (
               <li key={x.id} className="room-feature">
-                <span className={`room-feature-kind k-${x.kind}`}>{f.kinds[x.kind] ?? x.kind}</span>
+                <span>{f.kinds[x.kind] ?? x.kind}</span>
                 <span className="room-feature-line">{featureLine(x).split(' · ').slice(1).join(' · ')}<SendMark mark={x.mark} /></span>
                 {canEdit && (
-                  <span className="quick-actions">
-                    <Button spacing="compact" appearance="subtle" onClick={() => setEditing(x.id)}>{labels.common.edit}</Button>
-                    <Button spacing="compact" appearance="subtle" onClick={() => void del(x)}>{labels.common.delete}</Button>
+                  <span className="hstack">
+                    <IconButton spacing="compact" icon={EditIcon} label={`${labels.common.edit}: ${f.kinds[x.kind] ?? x.kind}`} isTooltipDisabled onClick={() => setEditing(x.id)} />
+                    <IconButton spacing="compact" icon={CrossIcon} label={`${labels.common.delete}: ${f.kinds[x.kind] ?? x.kind}`} isTooltipDisabled onClick={() => void del(x)} />
                   </span>
                 )}
               </li>
@@ -69,7 +71,7 @@ export function RoomFeatures({ visit, room, canEdit }: { visit: VisitRef; room: 
         (editing === 'new' ? (
           <FeatureForm visit={visit} room={room} onDone={() => setEditing(null)} />
         ) : (
-          <Button spacing="compact" onClick={() => setEditing('new')}>{`+ ${f.add}`}</Button>
+          <div><button type="button" className="lk" onClick={() => setEditing('new')}>{f.add}</button></div>
         ))}
     </div>
   );
@@ -91,6 +93,7 @@ function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: 
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [more, setMore] = useState(Boolean(feature?.wall || feature?.offsetFt || feature?.notes || (feature?.count ?? 1) > 1));
   const lv = featureLevel[v.kind];
   const sized = !['electrical', 'switchboard', 'plumbing', 'ac', 'gas'].includes(v.kind);
   return (
@@ -118,17 +121,25 @@ function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: 
         }
       }}
     >
-      <div className="feature-grid">
-        <SelectField id={`ft-kind-${key}`} label={f.kind} options={featureKinds.map((k) => ({ key: k, label: f.kinds[k]! }))} value={v.kind} onChange={(kind) => setV({ ...v, kind: kind ?? 'window' })} error={errors.kind} />
-        <SelectField id={`ft-wall-${key}`} label={f.wall} clearable options={Object.entries(f.walls).map(([k, label]) => ({ key: k, label }))} value={v.wall || null} onChange={(wall) => setV({ ...v, wall: wall ?? '' })} hint={f.wallHint} />
-        {sized && <TextField id={`ft-w-${key}`} label={f.width} value={v.widthFt} onChange={(widthFt) => setV({ ...v, widthFt })} error={errors.widthFt} autoComplete="off" />}
-        {sized && v.kind !== 'beam' && <TextField id={`ft-h-${key}`} label={f.height} value={v.heightFt} onChange={(heightFt) => setV({ ...v, heightFt })} error={errors.heightFt} autoComplete="off" />}
-        {lv && <TextField id={`ft-l-${key}`} label={lv === 'drop' ? f.drop : lv === 'sill' ? f.sill : f.atHeight} value={v.levelFt} onChange={(levelFt) => setV({ ...v, levelFt })} error={errors.levelFt} autoComplete="off" />}
-        <TextField id={`ft-o-${key}`} label={f.offset} value={v.offsetFt} onChange={(offsetFt) => setV({ ...v, offsetFt })} error={errors.offsetFt} autoComplete="off" />
-        <TextField id={`ft-c-${key}`} label={f.count} type="number" value={v.count} onChange={(count) => setV({ ...v, count })} />
-        <TextField id={`ft-n-${key}`} label={f.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
+      <div className="feature-line">
+        <TextSelect label={f.kind} options={featureKinds.map((k) => ({ key: k, label: f.kinds[k]! }))} value={v.kind} onChange={(kind) => setV({ ...v, kind })} />
+        {sized && <TextField id={`ft-w-${key}`} label={f.width} value={v.widthFt} onChange={(widthFt) => setV({ ...v, widthFt })} error={errors.widthFt} autoComplete="off" placeholder={`4'`} />}
+        {sized && v.kind !== 'beam' && <TextField id={`ft-h-${key}`} label={f.height} value={v.heightFt} onChange={(heightFt) => setV({ ...v, heightFt })} error={errors.heightFt} autoComplete="off" placeholder={`4'`} />}
+        {lv && <TextField id={`ft-l-${key}`} label={lv === 'drop' ? f.drop : lv === 'sill' ? f.sill : f.atHeight} value={v.levelFt} onChange={(levelFt) => setV({ ...v, levelFt })} error={errors.levelFt} autoComplete="off" placeholder={`3'`} />}
       </div>
-      <p className="muted room-help">{labels.visits.lengthHelp}</p>
+      {errors.kind && <p className="field-error" role="alert">{errors.kind}</p>}
+      {more ? (
+        <>
+          <div className="feature-line">
+            <TextSelect label={f.wall} options={[{ key: '', label: f.anyWall }, ...Object.entries(f.walls).map(([k, label]) => ({ key: k, label }))]} value={v.wall} onChange={(wall) => setV({ ...v, wall })} />
+            <TextField id={`ft-o-${key}`} label={f.offset} value={v.offsetFt} onChange={(offsetFt) => setV({ ...v, offsetFt })} error={errors.offsetFt} autoComplete="off" placeholder={`2'`} />
+            <TextField id={`ft-c-${key}`} label={f.count} inputMode="numeric" value={v.count} onChange={(count) => setV({ ...v, count })} />
+          </div>
+          <TextField id={`ft-n-${key}`} label={f.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
+        </>
+      ) : (
+        <div><button type="button" className="lk" onClick={() => setMore(true)}>{f.more}</button></div>
+      )}
       <div className="form-actions">
         <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{f.save}</Button>
         <Button appearance="subtle" spacing="compact" onClick={onDone}>{labels.common.cancel}</Button>

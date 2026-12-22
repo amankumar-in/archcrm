@@ -1,11 +1,11 @@
 import { useSession } from '../../session/SessionProvider';
-import { IconButton, LinkButton } from '../../ui/Button';
+import { IconButton, LinkButton, LinkIconButton } from '../../ui/Button';
+import { PhoneIcon } from '../../ui/icons';
 import { usePeople } from '../../lib/people';
 import { PersonSelect } from '../../components/People';
 import { ChevronLeftIcon } from '../../ui/icons';
 import { ChevronRightIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
-import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -14,6 +14,7 @@ import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
 import { useVisitOptions, type VisitSummary } from '../../lib/visits';
 import { labels } from '../../labels';
+import { DayPick } from '../../components/DayPick';
 
 const t = labels.dayRoute;
 const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
@@ -55,13 +56,11 @@ export function DayRoute() {
       <div className="toolbar">
         {seeAll && (
           <div className="toolbar-select">
-            <PersonSelect label={t.person} only={sees ?? undefined} value={person} onChange={(v) => v && set({ person: v })} />
+            <PersonSelect inline label={t.person} only={sees ?? undefined} value={person} onChange={(v) => v && set({ person: v })} />
           </div>
         )}
         <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.prev} onClick={() => set({ day: shiftDay(day, -1) })} />
-        <div className="toolbar-date">
-          <Textfield isCompact type="date" aria-label={t.day} value={day} onChange={(e) => e.currentTarget.value && set({ day: e.currentTarget.value })} />
-        </div>
+        <DayPick label={t.day} value={day} onChange={(v) => set({ day: v })} />
         <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.next} onClick={() => set({ day: shiftDay(day, 1) })} />
       </div>
       <ErrorNotice error={q.error} />
@@ -72,7 +71,7 @@ export function DayRoute() {
       ) : (
         <div className="stack">
           <div className="route-summary">
-            <strong>{t.summary(stops.length, time(stops[0]!.scheduledAt), time(endOf(stops[stops.length - 1]!)))}</strong>
+            {stops.length > 1 && <strong>{t.summary(stops.length, time(stops[0]!.scheduledAt), time(endOf(stops[stops.length - 1]!)))}</strong>}
             {routeUrl && (
               <span className="quick-actions">
                 <LinkButton appearance="primary" href={routeUrl} target="_blank">
@@ -80,7 +79,6 @@ export function DayRoute() {
                 </LinkButton>
               </span>
             )}
-            <p className="muted">{t.routeHint}</p>
             {routed.length < stops.length && <p className="muted">{t.noAddressCount(stops.length - routed.length)}</p>}
           </div>
           <ol className="route-list">
@@ -106,9 +104,7 @@ export function DayRoute() {
                         </LinkButton>
                       )}
                       {v.contactPhone && (
-                        <LinkButton spacing="compact" appearance="subtle" href={`tel:${v.contactPhone}`}>
-                          {t.call}
-                        </LinkButton>
+                        <LinkIconButton spacing="compact" appearance="subtle" icon={PhoneIcon} label={`${t.call} ${v.contactName}`} href={`tel:${v.contactPhone}`} />
                       )}
                     </span>
                     {gap != null && <span className={gap < 0 ? 'text-danger' : gap < 30 ? 'text-warning' : 'muted'}>{gap < 0 ? t.overlap : gap < 30 ? t.tight(gap) : t.gap(gap)}</span>}

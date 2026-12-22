@@ -1,3 +1,4 @@
+import { EditIcon } from '../../ui/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -209,10 +210,7 @@ export function ContactRecord() {
     ...d.leads.filter((l) => !['converted', 'unqualified'].includes(l.status)).map(leadRow),
   ];
   const visitBtn = can('site_visits.create') && (
-    <Button spacing="compact" onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button>
-  );
-  const leadBtn = can('leads.create') && (
-    <Button spacing="compact" onClick={() => setWindow('lead')}>{r.newLead}</Button>
+    <Button spacing="compact" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button>
   );
 
   const detail = (label: string, field: ContactFieldId, value: ReactNode, add?: string) =>
@@ -270,6 +268,7 @@ export function ContactRecord() {
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
+          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => setLog('note') }] : []),
         ]}
         primary={!supplier && can('leads.create') ? <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={
@@ -369,7 +368,7 @@ export function ContactRecord() {
             {tab === 'sales' && (
               <>
                 <Section title={r.dealsTitle} rows={d.deals.map(dealRow)} empty={r.noDeals} />
-                <Section title={r.leadsTitle} rows={d.leads.map(leadRow)} empty={r.noLeads} action={leadBtn} />
+                <Section title={r.leadsTitle} rows={d.leads.map(leadRow)} empty={r.noLeads} />
                 {d.referred.length > 0 && <Section title={c.referred} rows={d.referred.map((l) => ({ ...leadRow(l), title: l.name, detail: [leadNumber(l.number)] }))} empty="" />}
               </>
             )}
@@ -385,7 +384,7 @@ export function ContactRecord() {
             {tab === 'quotes' && (
               <Section
                 title={r.quotes}
-                action={can('quotations.create') && <Button spacing="compact" onClick={() => run(newQuote({ contactId: x.id }))}>{labels.quotes.newQuote}</Button>}
+                action={can('quotations.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => run(newQuote({ contactId: x.id }))}>{labels.quotes.newQuote}</Button>}
                 empty={r.noQuotes}
                 rows={d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, title: `${pad('Q', q.number)}${q.version > 1 ? ` v${q.version}` : ''}`, detail: [q.title, q.sentAt && r.sentOn(formatDate(q.sentAt))], amount: rupees(q.total), status: labels.quotes.status[q.status] ?? q.status, tone: doneTone[q.status] }))}
               />
@@ -394,9 +393,9 @@ export function ContactRecord() {
               <>
                 <Section
                   title={labels.invoices.title}
-                  action={can('invoices.create') && <Button spacing="compact" onClick={() => run(newInvoice({ kind: 'tax', contactId: x.id }))}>{labels.invoices.new}</Button>}
+                  action={can('invoices.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => run(newInvoice({ kind: 'tax', contactId: x.id }))}>{labels.invoices.new}</Button>}
                   empty={r.noInvoices}
-                  rows={d.invoices.map((i) => ({ key: i.id, to: `/app/invoices/${i.id}`, title: i.number ?? labels.top.draftInvoice, detail: [i.kind === 'retainer' ? labels.invoices.newRetainer : ((labels.invoices.kinds as Record<string, string>)[i.kind] ?? i.kind), i.invoiceDate && formatDate(i.invoiceDate), i.dueDate && !['paid', 'void', 'draft'].includes(i.status) && r.dueBy(formatDate(i.dueDate))], amount: rupees(i.total), status: labels.invoices.status[i.status] ?? i.status, tone: doneTone[i.status] }))}
+                  rows={d.invoices.map((i) => ({ key: i.id, to: `/app/invoices/${i.id}`, title: i.number ?? labels.top.draftInvoice, detail: [i.kind === 'retainer' ? labels.invoices.retainer : ((labels.invoices.kinds as Record<string, string>)[i.kind] ?? i.kind), i.invoiceDate && formatDate(i.invoiceDate), i.dueDate && !['paid', 'void', 'draft'].includes(i.status) && r.dueBy(formatDate(i.dueDate))], amount: rupees(i.total), status: labels.invoices.status[i.status] ?? i.status, tone: doneTone[i.status] }))}
                 />
                 <ClientStatement contactId={x.id} />
               </>
@@ -412,10 +411,7 @@ export function ContactRecord() {
               <Section title={r.warranties} empty="" rows={d.warranties.map((w) => ({ key: w.id, to: `/app/projects/${w.projectId}/warranty`, title: w.item, detail: [w.projectName, r.warrantyTo(formatDate(w.endsOn))], status: w.openClaims ? r.claims(w.openClaims) : undefined, tone: 'moved' }))} />
             )}
             {tab === 'documents' && (
-              <section className="card next-card">
-                <h2 className="card-title">{r.documents}</h2>
-                <RecordDocuments contactId={x.id} clientName={x.name} />
-              </section>
+              <RecordDocuments contactId={x.id} clientName={x.name} />
             )}
           </>
         }
@@ -432,7 +428,7 @@ export function ContactRecord() {
       )}
       {window_ === 'visit' && (
         <BookVisit
-          target={{ contactId: x.id, name: x.name, ref: contactNumber(x.number), phone: formatPhone(x.phone), area: [x.address, x.city].filter(Boolean).join(', ') || undefined, works: [...d.projects.filter((p) => p.status !== 'cancelled').map((p) => ({ projectId: p.id, name: p.name, address: p.siteAddress })), ...d.deals.filter((dl) => dl.kind === 'open').map((dl) => ({ dealId: dl.id, name: `${labels.deals.deal} ${dealNumber(dl.number)}` })), ...d.leads.filter((l) => !['converted', 'unqualified'].includes(l.status)).map((l) => ({ leadId: l.id, name: `${labels.leadTop.leadWord} ${leadNumber(l.number)}` }))] }}
+          target={{ contactId: x.id, name: x.name, ref: contactNumber(x.number), phone: formatPhone(x.phone), area: [x.address, x.city].filter(Boolean).join(', ') || undefined, works: [...d.projects.filter((p) => !['cancelled', 'completed'].includes(p.status)).map((p) => ({ projectId: p.id, name: p.name, address: p.siteAddress })), ...d.deals.filter((dl) => dl.kind === 'open').map((dl) => ({ dealId: dl.id, name: `${labels.deals.deal} ${dealNumber(dl.number)}` })), ...d.leads.filter((l) => !['converted', 'unqualified'].includes(l.status)).map((l) => ({ leadId: l.id, name: `${labels.leadTop.leadWord} ${leadNumber(l.number)}` })), ...d.projects.filter((p) => p.status === 'completed').map((p) => ({ projectId: p.id, name: labels.bookVisit.doneWork(p.name), address: p.siteAddress, done: true }))] }}
           onClose={() => setWindow(null)}
         />
       )}

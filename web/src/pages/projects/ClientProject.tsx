@@ -1,9 +1,10 @@
 // The client's project page (Buildertrend's client portal): progress, schedule, payments, change
 // orders to approve and selections to make. Opened from WhatsApp without signing in.
+import { FilePick } from '../../components/FilePick';
 import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading } from '../../components/common';
@@ -257,7 +258,6 @@ function PortalWarranty({ base, warranty, onSent }: { base: string; warranty: No
   const [sent, setSent] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const input = useRef<HTMLInputElement>(null);
   const send = async () => {
     setBusy(true);
     setError(null);
@@ -317,11 +317,10 @@ function PortalWarranty({ base, warranty, onSent }: { base: string; warranty: No
           <TextField id="pw-loc" label={w.portalWhere} value={v.location} onChange={(location) => setV({ ...v, location })} />
           <TextAreaField id="pw-desc" label={w.details} value={v.description} onChange={(description) => setV({ ...v, description })} />
           <TextField id="pw-name" label={t.yourName} required value={v.name} onChange={(name) => setV({ ...v, name })} autoComplete="name" />
-          <input ref={input} type="file" accept="image/*" className="visually-hidden" aria-label={w.portalPhoto} onChange={(e) => setPhoto(e.currentTarget.files?.[0] ?? null)} />
-          <span className="quick-actions">
-            <Button onClick={() => input.current?.click()}>{w.portalPhoto}</Button>
-            {photo && <span className="muted">{photo.name}</span>}
-          </span>
+          <div className="field">
+            <span className="field-legend">{w.portalPhoto}</span>
+            <FilePick id="pw-photo" accept="image/*" files={photo ? [photo] : []} onFiles={(f) => setPhoto(f[0] ?? null)} />
+          </div>
           <div className="form-actions">
             <Button appearance="primary" isLoading={busy} isDisabled={!v.title.trim() || !v.name.trim()} onClick={() => void send()}>{w.portalSend}</Button>
             <Button appearance="subtle" onClick={() => setOpen(false)}>{labels.common.cancel}</Button>

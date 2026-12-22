@@ -194,6 +194,8 @@ export const projectPayment = pgTable(
     milestoneId: uuid('milestone_id').references(() => projectMilestone.id, { onDelete: 'set null' }),
     /** The invoice this payment settles, when one was raised. */
     invoiceId: uuid('invoice_id'),
+    /** Money drawn from this advance (a paid retainer), so it is not a second receipt: the advance itself is counted. */
+    advanceId: uuid('advance_id'),
     amount: bigint('amount', { mode: 'number' }).notNull(),
     /** Tax deducted at source by the client (business clients). Counts towards what the client has settled. */
     tds: bigint('tds', { mode: 'number' }).notNull().default(0),
@@ -209,5 +211,5 @@ export const projectPayment = pgTable(
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
-  (t) => [index('project_payment_project_idx').on(t.projectId, t.receivedOn)],
+  (t) => [index('project_payment_project_idx').on(t.projectId, t.receivedOn), index('project_payment_advance_idx').on(t.advanceId)],
 );

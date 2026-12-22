@@ -46,6 +46,8 @@ const t = labels.quotes;
 const e = labels.quoteEdit;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const nowMs = () => Date.now();
+/** Untouched new quotations on their way out, by id. */
+const leaving = new Map<string, ReturnType<typeof setTimeout>>();
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 
 interface Item {
@@ -261,7 +263,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
 
   const [h, setH] = useState({
-    title: q.title,
+    title: q.title === t.printTitle ? '' : q.title,
     clientName: q.clientName === 'Client' ? '' : q.clientName,
     clientPhone: q.clientPhone ?? '',
     clientAddress: q.clientAddress ?? '',
@@ -536,6 +538,28 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   useEffect(() => {
     saveRef.current = save;
   });
+  // "New quotation" opened only to look: with nothing typed, the draft goes when the page is left and its number is free
+  // again. The wait lets the page restart (after a template, or in development) without losing it.
+  const typed = useRef(false);
+  useEffect(() => {
+    if (state.kind !== 'idle') typed.current = true;
+  }, [state]);
+  useEffect(() => {
+    const id = q.id;
+    clearTimeout(leaving.get(id));
+    if (data.items.length || q.version > 1) return;
+    return () => {
+      if (typed.current) return;
+      leaving.set(
+        id,
+        setTimeout(() => {
+          void api<{ removed: boolean }>(`/api/quotations/${id}?untouched=1`, { method: 'DELETE', quiet: true })
+            .then((r) => (r.removed ? queryClient.invalidateQueries({ queryKey: ['quotations'] }) : undefined))
+            .catch(() => undefined);
+        }, 400),
+      );
+    };
+  }, [q.id, q.version, data.items.length, queryClient]);
   // Autosave a second and a half after the last change, as Zoho and PandaDoc do for drafts.
   useEffect(() => {
     if (state.kind !== 'dirty') return;
@@ -675,13 +699,13 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     }
     return sum;
   };
+  const otherState = h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? (states.find((s) => s.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : null;
   const missing: string[] = [];
   if (!data.firm.gstin) missing.push(t.missingGstin);
   if (!(data.firm.bank.number || data.firm.bank.upi)) missing.push(t.missingBank);
   // Never empty, so the line keeps its height and nothing below it moves.
   const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : q.updatedAt ? t.savedAt(formatTime(new Date(q.updatedAt))) : '\u00a0';
 
-  const firstLine = (text: string) => text.split('\n').map((x) => x.trim()).filter(Boolean);
   const more = (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
@@ -690,7 +714,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     >
       <DropdownItemGroup>
         {phone && <DropdownItem onClick={() => void openPreview()}>{e.preview}</DropdownItem>}
-        {phone && <DropdownItem href={`/app/quotations/${q.id}/print`}>{t.print}</DropdownItem>}
+        {phone && <DropdownItem href={`/app/quotations/${q.id}/print?pdf=1`}>{t.print}</DropdownItem>}
         {can('quotations.create') && <DropdownItem onClick={() => void clone()}>{t.clone}</DropdownItem>}
         {can('quotations.create') && <DropdownItem onClick={() => setSaveTplOpen(true)}>{t.saveAsTemplate}</DropdownItem>}
         {can('quotations.delete') && (
@@ -710,8 +734,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   );
   const oneLine = (x: string) => x.split('\n').map((y) => y.trim()).filter(Boolean).join(', ');
   const addressParts = [h.clientAddress.trim() && e.billTo(oneLine(h.clientAddress)), h.siteAddress.trim() && e.siteAt(oneLine(h.siteAddress)), h.clientGstin && `${t.clientGstin} ${h.clientGstin}`].filter(Boolean);
-  const notesLines = firstLine(h.notes);
-  const termsLines = firstLine(h.terms);
 
   return (
     <>
@@ -729,11 +751,11 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="pill">{t.status.draft}</span>
               <span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>
             </span>
-            <span className="hs-sub">{e.forLine(h.clientName.trim(), h.title.trim())}</span>
+            <span className="hs-sub">{[h.clientName.trim(), h.title.trim() === t.printTitle ? '' : h.title.trim()].filter(Boolean).join(' · ')}</span>
           </div>
           <div className="rec-acts">
             {!phone && <Button onClick={() => void openPreview()}>{e.preview}</Button>}
-            {!phone && <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>}
+            {!phone && <LinkButton href={`/app/quotations/${q.id}/print?pdf=1`}>{t.print}</LinkButton>}
             <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
             <Button appearance="primary" isLoading={sending} onClick={() => void openSend()}>{e.send}</Button>
             {more}
@@ -756,7 +778,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <section className="card qedit-client">
               <header className="hstack">
                 <h2 className="card-title fill">{e.client}</h2>
-                {h.contactId && <span className="t-detail">{t.contactPicked(h.clientName)}</span>}
                 {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
               </header>
               <div className="qedit-client-row">
@@ -768,12 +789,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold" open={billingOpen} onToggle={(ev) => setBillingOpen(ev.currentTarget.open)}>
                   <summary>
                     <span className="fold-title">{e.address}</span>
-                    <span className="fill">{addressParts.length ? addressParts.join(' · ') : e.addressEmpty}</span>
+                    <span className="fill">{addressParts.join(' · ')}</span>
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <div className="qedit-address">
                     <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
-                    <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} hint={t.siteAddressHint} />
+                    <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} />
                     <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
                   </div>
                 </details>
@@ -781,22 +802,17 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             </section>
             <section className="card qedit-subject">
               <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
-              <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} hint={t.scopeHint} />
+              <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} />
             </section>
           </div>
           <aside className="card qedit-details">
             <h2 className="card-title">{e.details}</h2>
-            <div className="field">
-              <span className="field-label">{t.quoteNo}</span>
-              <span className="qdoc-number">{quoteNumber(q.number, q.version)}</span>
-            </div>
-            <TextField id="qd-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
+            <TextField id="qd-date" label={t.quoteDate} type="date" required value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
             <PersonField id="qd-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
-            <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} />
+            <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} hint={otherState ? t.posOtherState(otherState) : undefined} />
             <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
             <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
-            <p className="t-detail qedit-note">{e.posHint}</p>
           </aside>
         </div>
 
@@ -806,10 +822,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <h2 id="qd-items-title" className="card-title fill">{e.items}</h2>
             {can('quotations.edit') && (
               <span className="qedit-faster">
-                <span className="t-detail">{e.faster}</span>
-                <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
-                {catalogue && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
-                {catalogue && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
+                <Button appearance="subtle" spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
+                {catalogue && <Button appearance="subtle" spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
+                {catalogue && <Button appearance="subtle" spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
               </span>
             )}
           </header>
@@ -981,14 +996,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </div>
           <div className="qt-add">
             <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
-            <Button iconBefore={AddIcon} onClick={addHeading}>
-              {t.addHeading}
-              <span className="qt-add-hint">{e.addHeadingHint}</span>
-            </Button>
-            <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>
-              {t.addAreaRow}
-              <span className="qt-add-hint">{e.addAreaHint}</span>
-            </Button>
+            <Button iconBefore={AddIcon} onClick={addHeading}>{t.addHeading}</Button>
+            <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>{t.addAreaRow}</Button>
           </div>
         </section>
 
@@ -996,7 +1005,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           <div className="qedit-main">
             <section className="card qplan" aria-labelledby="qd-plan-title">
               <h2 id="qd-plan-title" className="card-title">{e.plan}</h2>
-              <p className="t-detail qplan-hint">{e.planHint}</p>
               <div className="qplan-table" role="table" aria-labelledby="qd-plan-title">
                 <div className="qplan-head" role="row">
                   <span role="columnheader">{e.step}</span>
@@ -1021,7 +1029,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               </div>
               <div className="hstack qplan-foot">
                 <button type="button" className="lk" onClick={addStep}>{`+ ${e.addStep}`}</button>
-                {planSum > 0 && <span className={planSum === 100 ? 't-detail' : 't-detail text-warning'}>{planSum === 100 ? e.addsUp(planSum) : e.addsUpShort(planSum)}</span>}
+                {planSum > 0 && planSum !== 100 && <span className="t-detail text-warning">{e.addsUpShort(planSum)}</span>}
               </div>
             </section>
 
@@ -1030,7 +1038,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold">
                   <summary>
                     <span className="fold-title">{t.notes}</span>
-                    <span className="fill">{notesLines.length ? notesLines[0] : e.notesEmpty}</span>
+                    <span className="fill" />
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <TextAreaField id="qd-notes" label={t.notes} value={h.notes} onChange={(notes) => change({ notes })} />
@@ -1038,7 +1046,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold">
                   <summary>
                     <span className="fold-title">{t.terms}</span>
-                    <span className="fill">{termsLines.length ? e.lines(termsLines.length, termsLines[0]!) : e.termsEmpty}</span>
+                    <span className="fill" />
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <TextAreaField id="qd-terms" label={t.terms} value={h.terms} onChange={(terms) => change({ terms })} />
@@ -1046,7 +1054,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold">
                   <summary>
                     <span className="fold-title">{e.designs}</span>
-                    <span className="fill">{e.designsHint}</span>
+                    <span className="fill" />
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
@@ -1054,7 +1062,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold">
                   <summary>
                     <span className="fold-title">{e.files}</span>
-                    <span className="fill">{e.filesHint}</span>
+                    <span className="fill" />
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
@@ -1062,18 +1070,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 <details className="fold">
                   <summary>
                     <span className="fold-title">{e.comments}</span>
-                    <span className="fill">{e.commentsHint}</span>
+                    <span className="fill" />
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </summary>
                   <QuoteActivity id={q.id} />
-                </details>
-                <details className="fold">
-                  <summary>
-                    <span className="fold-title">{e.tax}</span>
-                    <span className="fill">{h.reverseCharge ? e.taxOn : e.taxOff}</span>
-                    <ChevronDownIcon label="" size="small" color="currentColor" />
-                  </summary>
-                  <Checkbox label={labels.quoteX.reverseCharge} isChecked={h.reverseCharge} onChange={(ev) => change({ reverseCharge: ev.currentTarget.checked })} />
                 </details>
               </div>
             </section>
@@ -1136,19 +1136,20 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   </dd>
                 </>
               )}
-              <dt>
-                {t.adjustment}
-                <span className="qtot-sub">{e.adjustmentHint}</span>
-              </dt>
+              <dt>{t.adjustment}</dt>
               <dd>
                 <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => change({ adjustment: ev.currentTarget.value })} />
               </dd>
-              <dt>{t.roundOff}</dt>
-              <dd>{inrSigned(totals.roundOff)}</dd>
+              {totals.roundOff !== 0 && (
+                <>
+                  <dt>{t.roundOff}</dt>
+                  <dd>{inrSigned(totals.roundOff)}</dd>
+                </>
+              )}
               <dt className="qtot-grand">{t.total}</dt>
               <dd className="qtot-grand">{inr2(totals.total)}</dd>
             </dl>
-            <p className="t-detail qedit-note">{e.totalHint}</p>
+            <Checkbox label={labels.quoteX.reverseCharge} isChecked={h.reverseCharge} onChange={(ev) => change({ reverseCharge: ev.currentTarget.checked })} />
           </aside>
         </div>
         {catalogue && h.tierId && hasMaterials && (
@@ -1191,7 +1192,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <ModalTitle>{e.previewTitle(quoteNumber(q.number, q.version))}</ModalTitle>
           </ModalHeader>
           <ModalBody>
-            <p className="t-detail">{e.previewHint}</p>
             <div className="qedit-preview">
               <QuoteSheet data={preview} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
             </div>
@@ -1636,7 +1636,6 @@ function TemplatePicker({
       </ModalHeader>
       <ModalBody>
         <div className="new-quote">
-          <p className="muted">{t.tplHint}</p>
           <ErrorNotice error={error} />
           <div className="form-grid">
             <SelectField id="tp-work" label={t.workType} options={workTypes.map((w) => ({ key: w.id, label: w.name }))} value={workTypeId || null} onChange={(v) => { setWorkTypeId(v ?? ''); setChoice(''); }} />
@@ -1650,7 +1649,7 @@ function TemplatePicker({
               </ChoiceCard>
             ))}
             <ChoiceCard selected={selected === 'package'} onSelect={() => setChoice('package')} title={t.pricingPackage} meta={pkg?.ratePerSqft ? t.perSqft(inr0(pkg.ratePerSqft)) : t.noRate}>
-              {pkg?.inclusions ?? t.pricingPackageHint}
+              {pkg?.inclusions}
             </ChoiceCard>
           </div>
           {hasLines && <Checkbox label={t.tplReplace} isChecked={replace} onChange={(e) => setReplace(e.currentTarget.checked)} />}

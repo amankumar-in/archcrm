@@ -58,34 +58,79 @@ export function positionInLink(value: string): Position | null {
   return view ? position(view[1], view[2]) : null;
 }
 
+/** Text that carries a Google Maps link (what Share gives, or a pasted link): the link on its own, and the words around it. */
+export function splitMapsLink(value: string): { text: string; mapsUrl: string | null } {
+  const mapsUrl = value.split(/\s+/).find(isGoogleMapsUrl) ?? null;
+  return { text: mapsUrl ? value.replace(mapsUrl, '').split('\n').map((x) => x.trim()).filter(Boolean).join('\n') : value, mapsUrl };
+}
+
+/** The place's own name and address, when the link says it: /maps/place/<name> or ?q=<name>. */
+function nameInLink(u: URL): string | null {
+  let name = /\/maps\/place\/([^/@]+)/.exec(u.pathname)?.[1] ?? null;
+  try {
+    name = name ? decodeURIComponent(name.replace(/\+/g, ' ')) : (u.searchParams.get('q') ?? u.searchParams.get('query'));
+  } catch {
+    return null;
+  }
+  name = name?.trim() ?? null;
+  // Coordinates ("25.6,85.05" or 25°36'34"N) are a position, not a name.
+  return name && !new RegExp(`^(?:loc:)?\\s*${PAIR}\\s*$`).test(name) && !/^\d+°/.test(name) ? name.slice(0, 500) : null;
+}
+
+export interface LinkPlace {
+  position: Position | null;
+  name: string | null;
+}
+/** Links read a moment ago, so booking after pasting doesn't ask Google twice. */
+const recent = new Map<string, LinkPlace>();
+
 /** Calls Google for a short link. Tests replace this with a fake. */
 let linkFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8_000) });
-export const setLinkFetch = (f: typeof fetch) => (linkFetch = f);
+export const setLinkFetch = (f: typeof fetch) => {
+  recent.clear();
+  linkFetch = f;
+};
 export const realLinkFetch = linkFetch;
 
 /** The position behind any Google Maps link. Null when the link names a place without saying where it is. Throws when Google can't be reached. */
-export async function positionOfLink(value: string): Promise<Position | null> {
-  const known = positionInLink(value);
-  if (known) return known;
+export const positionOfLink = async (value: string) => (await placeOfLink(value)).position;
+
+/** Where a Google Maps link points, and what the place is called there. */
+export async function placeOfLink(value: string): Promise<LinkPlace> {
+  const had = recent.get(value);
+  if (had) return had;
+  const found = await readLink(value);
+  if (found.position) {
+    if (recent.size >= 200) recent.delete(recent.keys().next().value!);
+    recent.set(value, found);
+  }
+  return found;
+}
+
+async function readLink(value: string): Promise<LinkPlace> {
   let u = new URL(value);
-  if (!isShort(u)) return null;
+  let name = nameInLink(u);
+  const known = positionInLink(value);
+  if (known || !isShort(u)) return { position: known, name };
   for (let hop = 0; hop < 5; hop++) {
-    if (!mayFollow(u)) return null;
+    if (!mayFollow(u)) return { position: null, name };
     const res = await linkFetch(u, { redirect: 'manual', headers: { 'user-agent': 'Mozilla/5.0' } });
     await res.body?.cancel().catch(() => undefined);
     const to = res.headers.get('location');
     if (!to) {
       if (res.status >= 500 || res.status === 429) throw new Error(`Google Maps answered ${res.status}`);
-      return null;
+      return { position: null, name };
     }
     u = new URL(to, u);
     // Google's cookie page carries the real address with it.
     const next = u.hostname.startsWith('consent.') ? u.searchParams.get('continue') : null;
     if (next) u = new URL(next);
-    const found = mayFollow(u) ? positionInLink(u.toString()) : null;
-    if (found) return found;
+    if (!mayFollow(u)) continue;
+    name = nameInLink(u) ?? name;
+    const position = positionInLink(u.toString());
+    if (position) return { position, name };
   }
-  return null;
+  return { position: null, name };
 }
 
 /**
@@ -94,8 +139,8 @@ export async function positionOfLink(value: string): Promise<Position | null> {
  */
 export async function placeVisit(id: string, mapsUrl: string): Promise<void> {
   try {
-    const p = await positionOfLink(mapsUrl);
-    await db.execute(sql`update site_visit set lat = ${p?.lat ?? null}, lng = ${p?.lng ?? null}, geo_from = ${p ? 'link' : 'none'} where id = ${id} and maps_url = ${mapsUrl} and geo_from is distinct from 'pin'`);
+    const { position: p, name } = await placeOfLink(mapsUrl);
+    await db.execute(sql`update site_visit set address = coalesce(address, ${name}::text), lat = ${p?.lat ?? null}, lng = ${p?.lng ?? null}, geo_from = ${p ? 'link' : 'none'} where id = ${id} and maps_url = ${mapsUrl} and geo_from is distinct from 'pin'`);
   } catch {
     // No answer from Google: the map tries again the next time it is opened.
   }

@@ -1,3 +1,5 @@
+import { Picks } from '../../ui/Picks';
+import { WhenField } from '../../components/WhenField';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -265,15 +267,8 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
           </Panel>
 
           <Panel title={t.step.when}>
-            <span className="seg" role="group" aria-label={t.step.when}>
-              <button type="button" className={later ? 'seg-option' : 'seg-option is-selected'} aria-pressed={!later} onClick={() => setLater(false)}>
-                {t.now}
-              </button>
-              <button type="button" className={later ? 'seg-option is-selected' : 'seg-option'} aria-pressed={later} onClick={() => setLater(true)}>
-                {t.later}
-              </button>
-            </span>
-            {later && <TextField id="cmp-at" type="datetime-local" label={t.time} hint={t.timeHint} value={at} onChange={setAt} />}
+            <Picks label={t.step.when} value={later ? 'later' : 'now'} onChange={(k) => setLater(k === 'later')} options={[{ key: 'now', label: t.now }, { key: 'later', label: t.later }]} />
+            {later && <WhenField id="cmp-at" label={t.time} value={at} onChange={setAt} />}
           </Panel>
         </div>
 

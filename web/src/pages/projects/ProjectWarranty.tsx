@@ -1,4 +1,6 @@
 // A project's Warranty tab (Buildertrend): what is covered and until when, claims, and the visit that fixes each.
+import { TextSelect } from '../../components/TextSelect';
+import { WhenField } from '../../components/WhenField';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -153,11 +155,7 @@ function CoverModal({ base, projectId, item, from, onClose, onSaved }: { base: s
           <ErrorNotice error={error} />
           <TextField id="wc-item" label={t.item} required value={v.item} onChange={(x) => setV({ ...v, item: x })} error={errors.item} />
           {!item && (
-            <div className="room-suggestions">
-              {t.suggestions.map((s) => (
-                <button key={s.item} type="button" className="stage-tab" onClick={() => setV({ ...v, item: s.item, months: String(s.months) })}>{s.item}</button>
-              ))}
-            </div>
+            <TextSelect label={t.common} value={t.suggestions.some((s) => s.item === v.item) ? v.item : ''} onChange={(item) => { const s = t.suggestions.find((x) => x.item === item); if (s) setV({ ...v, item: s.item, months: String(s.months) }); }} options={[{ key: '', label: t.common }, ...t.suggestions.map((s) => ({ key: s.item as string, label: s.item }))]} />
           )}
           <div className="form-grid form-grid-pair">
             <TextField id="wc-from" label={t.startsOn} type="date" required value={v.startsOn} onChange={(startsOn) => setV({ ...v, startsOn })} error={errors.startsOn} />
@@ -199,7 +197,7 @@ function ClaimModal({ base, item, covers, onClose, onSaved }: { base: string; it
             <SelectField id="cl-loc" label={labels.ptools.location} clearable options={[...new Set([...labels.visits.roomSuggestions, ...(v.location ? [v.location] : [])])].map((x) => ({ key: x, label: x }))} value={v.location || null} onChange={(location) => setV({ ...v, location: location ?? '' })} />
             <SelectField id="cl-pri" label={labels.ptools.priority} options={Object.entries(labels.ptools.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(p) => setV({ ...v, priority: (p as Claim['priority']) ?? 'medium' })} />
             <PersonField id="cl-who" label={labels.ptools.assignee} clearable value={v.assigneeId || null} onChange={(assigneeId) => setV({ ...v, assigneeId: assigneeId ?? '' })} />
-            <TextField id="cl-due" label={labels.ptools.dueDate} type="date" value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
+            <WhenField id="cl-due" label={labels.ptools.dueDate} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           </div>
           <TextAreaField id="cl-desc" label={t.details} value={v.description} onChange={(description) => setV({ ...v, description })} />
           {item?.photoId && <img className="snag-thumb" src={mediaSrc(`${base}/claims/${item.id}/photo`)} alt={t.photo} />}

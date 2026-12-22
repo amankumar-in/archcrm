@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { campaign, contact, contactActivity, deal, document, invoice, lead, leadActivity, project, expense, purchaseOrder, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
+import { labelOf, leadOptions } from '../modules/lead-options.js';
 import type { Permission } from '../access/permissions.js';
 
 /**
@@ -12,7 +13,7 @@ import type { Permission } from '../access/permissions.js';
  * its total and its first rows, narrowed by type, last updated and "mine". Numbers (L-0012, Q-0003, PO-0007, T-41)
  * and phone numbers match as well as names. A user who sees only their own records finds only those.
  */
-export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'expenses', 'tasks', 'work', 'visits', 'documents', 'campaigns', 'notes'] as const;
+export const searchTypes = ['contacts', 'leads', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'expenses', 'tasks', 'work', 'visits', 'documents', 'campaigns', 'notes'] as const;
 type SearchType = (typeof searchTypes)[number];
 
 const permissionOf: Record<SearchType, Permission> = {
@@ -42,6 +43,8 @@ export interface SearchHit {
   phone?: string | null;
   email?: string | null;
 }
+
+const projectStatus = { planning: 'Planning', in_progress: 'In progress', on_hold: 'On hold', completed: 'Completed', cancelled: 'Cancelled' } as const;
 
 const pad = (n: number | null) => String(n ?? 0).padStart(4, '0');
 
@@ -100,37 +103,37 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       const n = num('L');
       const where = and(eq(lead.workspaceId, ws), isNull(lead.archivedAt), own(ctx, lead.ownerId, lead.createdBy), mine(lead.ownerId), recent(lead.updatedAt), or(ilike(lead.name, like), ilike(lead.email, like), ilike(lead.locality, like), ilike(lead.city, like), phone(lead.phone), phone(lead.altPhone), n !== null ? eq(lead.number, n) : undefined));
       const [rows, [c]] = await Promise.all([
-        db.select({ id: lead.id, number: lead.number, name: lead.name, phone: lead.phone, email: lead.email, locality: lead.locality, city: lead.city, updatedAt: lead.updatedAt, owner: ownerName(lead.ownerId) }).from(lead).where(where).orderBy(desc(lead.updatedAt)).limit(o.limit),
+        db.select({ id: lead.id, number: lead.number, name: lead.name, phone: lead.phone, email: lead.email, locality: lead.locality, city: lead.city, status: lead.status, updatedAt: lead.updatedAt, owner: ownerName(lead.ownerId) }).from(lead).where(where).orderBy(desc(lead.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(lead).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [`L-${pad(r.number)}`, r.locality, r.city].filter(Boolean).join(' · '), to: `/app/leads/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone, email: r.email })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [labelOf(leadOptions.statuses, r.status), `L-${pad(r.number)}`, r.locality ?? r.city].filter(Boolean).join(' · '), to: `/app/leads/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone, email: r.email })) };
     }
     case 'contacts': {
       const n = num('C');
       const where = and(eq(contact.workspaceId, ws), isNull(contact.archivedAt), own(ctx, contact.ownerId, contact.createdBy), mine(contact.ownerId), recent(contact.updatedAt), or(ilike(contact.name, like), ilike(contact.company, like), ilike(contact.email, like), ilike(contact.city, like), ilike(contact.gstin, like), phone(contact.phone), phone(contact.altPhone), n !== null ? or(eq(contact.number, n), sql`${n} = any(${contact.mergedNumbers})`) : undefined));
       const [rows, [c]] = await Promise.all([
-        db.select({ id: contact.id, number: contact.number, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, updatedAt: contact.updatedAt, owner: ownerName(contact.ownerId) }).from(contact).where(where).orderBy(desc(contact.updatedAt)).limit(o.limit),
+        db.select({ id: contact.id, number: contact.number, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, work: sql<string | null>`(select case p.status when 'completed' then 'Past client' else 'Project running' end from project p left join deal d on d.id = p.deal_id left join lead l on l.id = coalesce(p.lead_id, d.lead_id) where coalesce(p.contact_id, d.contact_id, l.contact_id) = contact.id and p.archived_at is null and p.status <> 'cancelled' order by (p.status = 'completed') limit 1)`, updatedAt: contact.updatedAt, owner: ownerName(contact.ownerId) }).from(contact).where(where).orderBy(desc(contact.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(contact).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [`C-${pad(r.number)}`, r.company, r.city].filter(Boolean).join(' · '), to: `/app/contacts/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone, email: r.email })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [r.work, `C-${pad(r.number)}`, r.company, r.city].filter(Boolean).join(' · '), to: `/app/contacts/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone, email: r.email })) };
     }
     case 'deals': {
       const n = num('D');
       const where = and(eq(deal.workspaceId, ws), isNull(deal.archivedAt), own(ctx, deal.ownerId, deal.createdBy), mine(deal.ownerId), recent(deal.updatedAt), or(ilike(deal.name, like), n !== null ? eq(deal.number, n) : undefined));
       const [rows, [c]] = await Promise.all([
-        db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, updatedAt: deal.updatedAt, owner: ownerName(deal.ownerId) }).from(deal).where(where).orderBy(desc(deal.updatedAt)).limit(o.limit),
+        db.select({ id: deal.id, number: deal.number, name: deal.name, value: deal.value, stage: sql<string | null>`(select s.name from pipeline_stage s where s.id = ${deal.stageId})`, updatedAt: deal.updatedAt, owner: ownerName(deal.ownerId) }).from(deal).where(where).orderBy(desc(deal.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(deal).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [`D-${pad(r.number)}`, r.value ? `₹${Number(r.value).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/pipeline/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [r.stage, `D-${pad(r.number)}`, r.value ? `₹${Number(r.value).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/pipeline/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'projects': {
       const n = num('P');
       const where = and(eq(project.workspaceId, ws), isNull(project.archivedAt), own(ctx, project.managerId, project.supervisorId, project.createdBy), mine(project.managerId), recent(project.updatedAt), or(ilike(project.name, like), ilike(project.clientName, like), ilike(project.siteAddress, like), phone(project.clientPhone), n !== null ? eq(project.number, n) : undefined));
       const [rows, [c]] = await Promise.all([
-        db.select({ id: project.id, number: project.number, name: project.name, client: project.clientName, phone: project.clientPhone, updatedAt: project.updatedAt, owner: ownerName(project.managerId) }).from(project).where(where).orderBy(desc(project.updatedAt)).limit(o.limit),
+        db.select({ id: project.id, number: project.number, name: project.name, client: project.clientName, phone: project.clientPhone, status: project.status, updatedAt: project.updatedAt, owner: ownerName(project.managerId) }).from(project).where(where).orderBy(desc(project.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(project).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [`P-${pad(r.number)}`, r.client].filter(Boolean).join(' · '), to: `/app/projects/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [projectStatus[r.status], `P-${pad(r.number)}`, r.client].filter(Boolean).join(' · '), to: `/app/projects/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone })) };
     }
     case 'quotations': {
       const n = num('Q');
@@ -224,10 +227,10 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
     case 'documents': {
       const where = and(eq(document.workspaceId, ws), own(ctx, document.createdBy), mine(document.createdBy), recent(document.updatedAt), or(ilike(document.title, like), ilike(document.notes, like)));
       const [rows, [c]] = await Promise.all([
-        db.select({ id: document.id, title: document.title, category: document.category, updatedAt: document.updatedAt, owner: ownerName(document.createdBy) }).from(document).where(where).orderBy(desc(document.updatedAt)).limit(o.limit),
+        db.select({ id: document.id, title: document.title, category: document.category, about: sql<string | null>`coalesce((select name from project where id = ${document.projectId}), (select name from deal where id = ${document.dealId}), (select name from lead where id = ${document.leadId}), (select name from contact where id = ${document.contactId}))`, updatedAt: document.updatedAt, owner: ownerName(document.createdBy) }).from(document).where(where).orderBy(desc(document.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(document).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.title, sub: r.category ?? '', to: `/app/documents/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.title, sub: r.about ?? '', to: `/app/documents/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'notes': {
       // Calls and notes logged on leads and contacts (HubSpot searches notes too), with the words around the match.

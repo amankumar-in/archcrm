@@ -1,13 +1,19 @@
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
-import DatePicker from '@atlaskit/datetime-picker/date-picker';
-import DateTimePicker from '@atlaskit/datetime-picker/date-time-picker';
-import TimePicker from '@atlaskit/datetime-picker/time-picker';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import { useState, type ReactNode } from 'react';
 import { amountInWords, parseAmount } from '../lib/money';
+import { labels } from '../labels';
 import type { Option } from '../lib/leads';
+import { IconButton } from '../ui/Button';
+import { CrossIcon } from '../ui/icons';
+import { DayPick, TimePick } from './DayPick';
+
+/** A menu is as wide as its longest answer, never cut to the width of the box it opens from. On a phone it wraps instead. */
+export const wideMenu = {
+  menu: (base: object) => ({ ...base, width: 'max-content', minWidth: 'min(100%, calc(100vw - 2rem))', maxWidth: globalThis.innerWidth < 768 ? 'calc(100vw - 9rem)' : 'min(32rem, calc(100vw - 2rem))' }),
+};
 
 export interface FieldProps {
   id: string;
@@ -33,9 +39,6 @@ export function Wrap({ id, label, required, error, hint, hideLabel, children }: 
   );
 }
 
-/** Every quarter hour of the day, "00:00" to "23:45". */
-const QUARTER_HOURS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
-
 export function TextField({
   value,
   onChange,
@@ -44,6 +47,8 @@ export function TextField({
   autoComplete,
   onBlur,
   autoFocus,
+  placeholder,
+  suggestions,
   ...common
 }: FieldProps & {
   value: string;
@@ -53,65 +58,21 @@ export function TextField({
   autoComplete?: string;
   onBlur?: () => void;
   autoFocus?: boolean;
+  placeholder?: string;
+  /** Offered while typing; anything else can still be typed. */
+  suggestions?: readonly string[];
 }) {
-  // Dates use the ADS pickers (calendar and time list, Indian date order) instead of the browser's dd/mm/yyyy box.
-  if (type === 'date') {
+  // A date or a time is a choice, not typing: words that open the calendar or the list in one press.
+  if (type === 'date' || type === 'time' || type === 'datetime-local') {
+    const w = labels.when;
+    const [day = '', time = ''] = type === 'time' ? ['', value] : value.split('T');
     return (
       <Wrap {...common}>
-        <DatePicker
-          id={common.id}
-          value={value}
-          onChange={(v) => onChange(v)}
-          locale="en-IN"
-          dateFormat="D MMM YYYY"
-          weekStartDay={1}
-          placeholder="Pick a date"
-          spacing="compact"
-          isInvalid={Boolean(common.error)}
-          isRequired={common.required}
-          shouldShowCalendarButton
-          clearControlLabel={`Clear ${common.label}`}
-          openCalendarLabel={`Open calendar for ${common.label}`}
-        />
-      </Wrap>
-    );
-  }
-  // Times use the ADS time list in 15-minute steps and read "9:30 am", as the calendar grid does.
-  if (type === 'time') {
-    return (
-      <Wrap {...common}>
-        <TimePicker
-          id={common.id}
-          value={value}
-          onChange={(v) => onChange(v)}
-          locale="en-IN"
-          timeFormat="h:mm a"
-          times={QUARTER_HOURS}
-          timeIsEditable
-          spacing="compact"
-          isInvalid={Boolean(common.error)}
-          isRequired={common.required}
-          placeholder="Time"
-          clearControlLabel={`Clear ${common.label}`}
-        />
-      </Wrap>
-    );
-  }
-  if (type === 'datetime-local') {
-    return (
-      <Wrap {...common}>
-        <DateTimePicker
-          id={common.id}
-          value={value}
-          onChange={(v) => onChange(v ? v.slice(0, 16) : '')}
-          locale="en-IN"
-          spacing="compact"
-          isInvalid={Boolean(common.error)}
-          isRequired={common.required}
-          clearControlLabel={`Clear ${common.label}`}
-          datePickerProps={{ dateFormat: 'D MMM YYYY', weekStartDay: 1, placeholder: 'Date', shouldShowCalendarButton: true, label: common.label }}
-          timePickerProps={{ placeholder: 'Time', label: `${common.label} time`, timeIsEditable: true }}
-        />
+        <span className="line-picks">
+          {type !== 'time' && <DayPick id={common.id} label={common.label} value={day} empty={w.pick} onChange={(d) => onChange(type === 'date' ? d : `${d}T${time.slice(0, 5) || '11:00'}`)} />}
+          {(type === 'time' || (type === 'datetime-local' && day)) && <TimePick quarters label={type === 'time' ? common.label : w.time} value={time.slice(0, 5)} none={value ? undefined : w.time} onChange={(x) => onChange(type === 'time' ? x : `${day}T${x}`)} />}
+          {type !== 'time' && value && !common.required && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={w.clear} isTooltipDisabled onClick={() => onChange('')} />}
+        </span>
       </Wrap>
     );
   }
@@ -125,11 +86,14 @@ export function TextField({
         autoComplete={autoComplete}
         onBlur={onBlur}
         autoFocus={autoFocus}
+        placeholder={placeholder}
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
         isCompact
+        list={suggestions && `${common.id}-list`}
         onChange={(e) => onChange(e.currentTarget.value)}
       />
+      {suggestions && <datalist id={`${common.id}-list`}>{suggestions.map((x) => <option key={x} value={x} />)}</datalist>}
     </Wrap>
   );
 }
@@ -177,6 +141,7 @@ export function SelectField({
         menuPosition="fixed"
         menuPortalTarget={document.body}
         classNamePrefix="modal-select"
+        styles={wideMenu}
         closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
       />
     </Wrap>
@@ -206,6 +171,7 @@ export function MultiSelectField({
         menuPosition="fixed"
         menuPortalTarget={document.body}
         classNamePrefix="modal-select"
+        styles={wideMenu}
         closeMenuOnScroll={(e) => !(e.target instanceof Element && e.target.closest('.modal-select__menu'))}
       />
     </Wrap>

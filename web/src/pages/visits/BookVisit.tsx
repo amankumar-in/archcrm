@@ -1,35 +1,31 @@
+import { useMembers } from '../../lib/leads';
+import { AddressField } from '../../components/AddressField';
 import { Checkbox } from '@atlaskit/checkbox';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ErrorNotice } from '../../components/common';
+import { ErrorNotice, Loading } from '../../components/common';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
-import { PersonField } from '../../components/People';
+import { dayKey, DayPick, TimePick } from '../../components/DayPick';
+import { TextAreaField, TextField } from '../../components/fields';
+import { PersonSelect } from '../../components/People';
+import { TextSelect } from '../../components/TextSelect';
+import { ClientSearch, type ClientChoice } from './ClientSearch';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api, ApiError } from '../../lib/api';
-import { formatDateTime, leadNumber, useLeadOptions } from '../../lib/leads';
+import { formatDateTime, formatPhone, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useVisitOptions, type Visit } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
-import { ChevronDownIcon } from '../../ui/icons';
 
 const v = labels.visits;
 const b = labels.bookVisit;
 const pad = (n: number) => String(n).padStart(2, '0');
-const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const plus = (days: number) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
   return d;
-};
-const dayFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-/** Every half hour from 7 am to 9 pm, as "HH:MM". */
-const TIMES = Array.from({ length: 29 }, (_, i) => `${pad(7 + Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
-const timeText = (t: string) => {
-  const [h, m] = t.split(':').map(Number) as [number, number];
-  return `${h % 12 || 12}:${pad(m)} ${h < 12 ? 'am' : 'pm'}`;
 };
 /** The next full hour between 10 am and 6 pm today, else 11 am tomorrow. */
 function firstSlot(): { day: string; time: string } {
@@ -38,51 +34,74 @@ function firstSlot(): { day: string; time: string } {
   return h > 18 ? { day: dayKey(plus(1)), time: '11:00' } : { day: dayKey(d), time: `${pad(Math.max(10, h))}:00` };
 }
 
-export interface VisitFor {
-  /** Booked from a person in Contacts, who may have several jobs: `works` lets you say which one it is for. */
-  contactId?: string;
-  works?: Array<{ leadId?: string; dealId?: string; projectId?: string; name: string; address?: string | null }>;
+/** Who the visit is for and what is already known about them, so nothing is typed twice. */
+export type VisitFor = ClientChoice;
+
+/** What the place you booked from already knows about the visit itself. */
+export interface VisitPreset {
+  /** A record to book for, when only its id is known (a link, or Create on its page). */
   leadId?: string;
   dealId?: string;
   projectId?: string;
-  /** Who the visit is for and what is already known, so nothing is typed twice. */
-  name: string;
-  ref?: string;
-  phone?: string | null;
-  area?: string;
-  configuration?: string | null;
+  contactId?: string;
+  /** A warranty claim this is the service visit for. */
+  claimId?: string;
+  purpose?: string;
+  note?: string;
+  /** "YYYY-MM-DD" and "HH:MM", from the day or slot pressed on the calendar. */
+  day?: string;
+  time?: string;
+  minutes?: number;
+  address?: string;
 }
 
 /**
- * Book a site visit in a window over the record you are on (a lead, a deal, a project). When and why come first;
- * the address, flat type and phone come from the record; after booking you are back on that record, and the visit
- * shows there.
+ * Book a site visit in a window over the page you are on: the one booking form, from a lead, deal, project or
+ * contact, and from Site visits, Calendar and Create, where you first choose the client. When and why come first;
+ * the address, flat type and phone come from the record; after booking you are still where you were.
  */
-export function BookVisit({ target, onClose }: { target: VisitFor; onClose: () => void }) {
+export function BookVisit({ target, preset = {}, onClose }: { target?: VisitFor; preset?: VisitPreset; onClose: () => void }) {
+  const { leadId, dealId, projectId, contactId } = preset;
+  const of = Object.entries({ projectId, dealId, leadId, contactId }).find(([, id]) => id);
+  const linked = useQuery({
+    queryKey: ['visit-client', of?.join('=')],
+    queryFn: () => api<{ clients: VisitFor[] }>(`/api/site-visits/clients?${of![0]}=${of![1]}`),
+    enabled: !target && Boolean(of),
+  });
+  const known = target ?? linked.data?.clients[0];
   return (
-    <CreatePanel title={b.title} intro={[b.forWho(target.name), target.ref, target.area, target.phone].filter(Boolean).join(' · ')} onClose={onClose}>
-      {() => <Form target={target} onClose={onClose} />}
+    <CreatePanel title={b.title} intro={target && [target.name, formatPhone(target.phone ?? null)].filter(Boolean).join(' · ')} onClose={onClose}>
+      {() => (!target && of && linked.isPending ? <Loading /> : <Form initial={known} fixed={Boolean(target)} preset={preset} onClose={onClose} />)}
     </CreatePanel>
   );
 }
 
-function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
+function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: boolean; preset: VisitPreset; onClose: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useSession();
+  const members = useMembers();
   const markDirty = useMarkDirty();
   const purposes = useVisitOptions().data?.purposes ?? [];
   const configurations = useLeadOptions().data?.configurations ?? [];
   const reminders = useQuery({ queryKey: ['client-reminders'], queryFn: () => api<{ settings: { on: boolean; channel: string; hours: number[] } }>('/api/client-reminders'), staleTime: 60_000 });
   const slot = firstSlot();
-  const [f, setF] = useState({ day: slot.day, time: slot.time, minutes: '60', purpose: 'measurement', address: target.works?.[0]?.address ?? target.area ?? '', mapsUrl: '', assignedTo: user?.id ?? '', landmark: '', gateNote: '', instructions: '', bhk: target.configuration ?? '', remind: true });
-  const [pickDay, setPickDay] = useState(false);
+  // Opened without a record: the client is chosen here, or is someone new.
+  const [chosen, setChosen] = useState<VisitFor | undefined>(initial);
+  const [fresh, setFresh] = useState<{ name: string; phone: string } | null>(null);
+  const target: VisitFor = chosen ?? { name: '' };
+  const addressOf = (t?: VisitFor) => t?.works?.[0]?.address ?? t?.area ?? '';
+  const past = Boolean(preset.day && preset.day < dayKey(new Date()));
+  const [f, setF] = useState({ day: preset.day && !past ? preset.day : slot.day, time: preset.time && !past ? preset.time : slot.time, minutes: String(preset.minutes ?? 60), purpose: preset.purpose ?? 'measurement', address: preset.address ?? addressOf(initial), mapsUrl: '', assignedTo: user?.id ?? '', landmark: '', gateNote: '', instructions: preset.note ?? '', bhk: initial?.configuration ?? '', remind: true });
+  const [access, setAccess] = useState(Boolean(preset.note));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   // With one job there is nothing to ask; with several, the running one is picked and can be changed.
   const works = target.works ?? [];
-  const [work, setWork] = useState(works.length ? '0' : '');
+  // Finished work is never assumed: the visit is probably about something new.
+  const firstWork = (t?: VisitFor) => (t?.works?.length && !t.works[0]!.done ? '0' : '');
+  const [work, setWork] = useState(firstWork(initial));
   const job = works[Number(work || -1)];
   const onFile = (w: string) => works[Number(w || -1)]?.address ?? target.area ?? '';
   // Changing the job changes the address with it, unless one was typed.
@@ -90,24 +109,23 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
     setF((s) => (s.address === onFile(work) ? { ...s, address: onFile(w) } : s));
     setWork(w);
   };
+  const pickClient = (next: VisitFor | undefined) => {
+    markDirty(true);
+    setF((s) => ({ ...s, address: s.address === addressOf(chosen) ? addressOf(next) : s.address, bhk: next?.configuration ?? s.bhk }));
+    setWork(firstWork(next));
+    setChosen(next);
+    setFresh(null);
+    setErrors({});
+  };
   const set = <K extends keyof typeof f>(k: K) => (value: (typeof f)[K] | null) => {
     markDirty(true);
     setF((s) => ({ ...s, [k]: value ?? '' }));
   };
 
-  const sat = plus(((6 - new Date().getDay() + 7) % 7) || 7);
-  const days: Array<[string, string]> = [
-    [dayKey(plus(0)), b.today(dayFmt.format(plus(0)))],
-    [dayKey(plus(1)), b.tomorrow],
-    ...(dayKey(sat) !== dayKey(plus(1)) ? ([[dayKey(sat), dayFmt.format(sat)]] as Array<[string, string]>) : []),
-  ];
-  const quickDay = days.some(([k]) => k === f.day);
-  const top = purposes.slice(0, 4);
-  const rest = purposes.slice(4);
-  const pickedPurpose = purposes.find((p) => p.key === f.purpose);
   const on = reminders.data?.settings.on;
 
   const save = async () => {
+    if (!chosen && !fresh?.name.trim()) return setErrors(fresh ? { contactName: b.needName } : { client: b.needClient });
     setSaving(true);
     setError(null);
     try {
@@ -117,6 +135,9 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         quiet: true,
         json: {
           contactId: target.contactId,
+          contactName: fresh?.name.trim() || undefined,
+          contactPhone: fresh?.phone.trim() || undefined,
+          warrantyClaimId: preset.claimId,
           leadId: target.leadId ?? job?.leadId,
           dealId: target.dealId ?? job?.dealId,
           projectId: target.projectId ?? job?.projectId,
@@ -124,7 +145,8 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
           noClientReminder: !f.remind,
           scheduledAt: at.toISOString(),
           durationMinutes: Number(f.minutes) || 60,
-          address: f.address.trim() || (job?.projectId ? undefined : target.area) || undefined,
+          // With only a map link, the address is whatever the link says, never an old one.
+          address: f.address.trim() || (job?.projectId || f.mapsUrl ? undefined : target.area) || undefined,
           mapsUrl: f.mapsUrl || undefined,
           assignedTo: f.assignedTo || null,
           instructions: f.instructions || undefined,
@@ -138,13 +160,18 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
         queryClient.invalidateQueries({ queryKey: ['visits'] }),
         queryClient.invalidateQueries({ queryKey: ['journey'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar'] }),
+        queryClient.invalidateQueries({ queryKey: ['visit-client'] }),
+        queryClient.invalidateQueries({ queryKey: ['map'] }),
+        queryClient.invalidateQueries({ queryKey: ['contacts'] }),
+        ...(target.projectId ? [queryClient.invalidateQueries({ queryKey: ['project', target.projectId] })] : []),
         ...(target.contactId ? [queryClient.invalidateQueries({ queryKey: ['contact', target.contactId] })] : []),
         ...(target.leadId ? [queryClient.invalidateQueries({ queryKey: ['lead', target.leadId] })] : []),
         ...(target.dealId ? [queryClient.invalidateQueries({ queryKey: ['deal', target.dealId] })] : []),
       ]);
       // You stay on the record you booked from; the confirmation offers the visit itself.
       if (res.newLead) await queryClient.invalidateQueries({ queryKey: ['leads'] });
-      toast(res.newLead ? b.bookedWithLead(formatDateTime(at), leadNumber(res.newLead.number)) : b.booked(formatDateTime(at)), { actions: [{ label: b.open, run: () => navigate(`/app/site-visits/${res.visit.id}`) }] });
+      const told = f.assignedTo && f.assignedTo !== user?.id ? members.data?.members.find((m) => m.id === f.assignedTo)?.name : undefined;
+      toast([res.newLead ? b.bookedWithLead(formatDateTime(at), leadNumber(res.newLead.number)) : b.booked(formatDateTime(at)), told && b.told(told)].filter(Boolean).join('. '), { actions: [{ label: b.open, run: () => navigate(`/app/site-visits/${res.visit.id}`) }] });
       onClose();
     } catch (err) {
       setSaving(false);
@@ -163,87 +190,56 @@ function Form({ target, onClose }: { target: VisitFor; onClose: () => void }) {
       }}
     >
       <ErrorNotice error={error} />
-      <div className="field" role="group" aria-labelledby="bv-when">
-        <span className="field-label" id="bv-when">{v.when} <span className="required" aria-hidden="true">*</span></span>
-        <span className="chips">
-          {days.map(([k, text]) => (
-            <button key={k} type="button" className="chip" aria-pressed={f.day === k && !pickDay} onClick={() => { setPickDay(false); set('day')(k); }}>{text}</button>
-          ))}
-          <button type="button" className="chip" aria-pressed={pickDay || !quickDay} onClick={() => setPickDay(true)}>{pickDay || quickDay ? b.pickDate : dayFmt.format(new Date(`${f.day}T00:00`))}</button>
-          {pickDay && <input className="when-input" type="date" aria-label={b.pickDate} min={dayKey(new Date())} value={f.day} onChange={(e) => e.currentTarget.value && set('day')(e.currentTarget.value)} />}
-          <span className="chip chip-select">
-            <select aria-label={b.time} value={f.time} onChange={(e) => set('time')(e.currentTarget.value)}>
-              {TIMES.map((t) => (
-                <option key={t} value={t}>{timeText(t)}</option>
-              ))}
-            </select>
-            <ChevronDownIcon label="" size="small" />
-          </span>
-          <span className="chip chip-select">
-            <select aria-label={v.duration} value={f.minutes} onChange={(e) => set('minutes')(e.currentTarget.value)}>
-              {b.lengths.map(([m, text]) => (
-                <option key={m} value={m}>{text}</option>
-              ))}
-            </select>
-            <ChevronDownIcon label="" size="small" />
-          </span>
-        </span>
-        {errors.scheduledAt && <span className="field-error" role="alert">{errors.scheduledAt}</span>}
-      </div>
-      {works.length > 0 && (
-        <div className="field" role="group" aria-labelledby="bv-work">
-          <span className="field-label" id="bv-work">{b.work}</span>
-          <span className="chips">
-            {works.map((w, i) => (
-              <button key={w.projectId ?? w.dealId ?? w.leadId} type="button" className="chip" aria-pressed={work === String(i)} onClick={() => pickWork(String(i))}>{w.name}</button>
-            ))}
-            <button type="button" className="chip" aria-pressed={work === ''} onClick={() => pickWork('')}>{b.noWork}</button>
-          </span>
-        </div>
-      )}
-      <div className="field" role="group" aria-labelledby="bv-purpose">
-        <span className="field-label" id="bv-purpose">{v.purpose} <span className="required" aria-hidden="true">*</span></span>
-        <span className="chips">
-          {top.map((p) => (
-            <button key={p.key} type="button" className="chip" aria-pressed={f.purpose === p.key} onClick={() => set('purpose')(p.key)}>{p.label}</button>
-          ))}
-          {pickedPurpose && !top.includes(pickedPurpose) && <button type="button" className="chip is-on" aria-pressed="true">{pickedPurpose.label}</button>}
-          {rest.length > 0 && (
-            <span className="chip chip-select">
-              <select aria-label={b.morePurposes(rest.length)} value="" onChange={(e) => e.currentTarget.value && set('purpose')(e.currentTarget.value)}>
-                <option value="">{b.morePurposes(rest.length)}</option>
-                {rest.map((p) => (
-                  <option key={p.key} value={p.key}>{p.label}</option>
-                ))}
-              </select>
-              <ChevronDownIcon label="" size="small" />
-            </span>
-          )}
-        </span>
-      </div>
-      <div className="g2 create-row">
-        <TextAreaField id="bv-address" label={v.address} rows={1} value={f.address} onChange={set('address')} error={errors.address} />
-        <PersonField id="bv-assigned" label={v.assignedTo} value={f.assignedTo || null} onChange={set('assignedTo')} clearable />
-      </div>
-      <div className="folds">
-        <details className="fold" open={errors.mapsUrl ? true : undefined}>
-          <summary><span className="fold-title">{b.gettingIn}</span><span className="t-detail fill">{[v.mapsUrl, v.landmark, v.gateNote, v.instructions].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
-          <div className="vstack">
-            <TextField id="bv-maps" label={v.mapsUrl} type="url" inputMode="text" value={f.mapsUrl} onChange={set('mapsUrl')} error={errors.mapsUrl} hint={v.mapsHint} />
-            <div className="g2 create-row">
-              <TextField id="bv-landmark" label={v.landmark} value={f.landmark} onChange={set('landmark')} hint={v.landmarkHint} />
-              <TextField id="bv-gate" label={v.gateNote} value={f.gateNote} onChange={set('gateNote')} hint={v.gateNoteHint} />
-            </div>
-            <TextAreaField id="bv-instructions" label={v.instructions} rows={2} value={f.instructions} onChange={set('instructions')} />
-          </div>
-        </details>
-        <details className="fold">
-          <summary><span className="fold-title">{b.property}</span><span className="t-detail fill">{f.bhk ? `${v.bhk}: ${configurations.find((c) => c.key === f.bhk)?.label ?? f.bhk}` : ''}</span><ChevronDownIcon label="" size="small" /></summary>
+      {!fixed &&
+        (fresh ? (
           <div className="g2 create-row">
-            <SelectField id="bv-bhk" label={v.bhk} options={configurations.map((c) => ({ key: c.key, label: c.label }))} value={f.bhk || null} onChange={set('bhk')} clearable />
+            <TextField id="bv-name" label={b.newName} required autoFocus value={fresh.name} onChange={(name) => { markDirty(true); setFresh({ ...fresh, name }); }} error={errors.contactName} />
+            <div className="bv-newphone">
+              <TextField id="bv-phone" label={v.phone} type="tel" inputMode="tel" value={fresh.phone} onChange={(phone) => { markDirty(true); setFresh({ ...fresh, phone }); }} error={errors.contactPhone} />
+              <Button appearance="subtle" onClick={() => setFresh(null)}>{b.searchInstead}</Button>
+            </div>
           </div>
-        </details>
-      </div>
+        ) : (
+          <ClientSearch chosen={chosen} onPick={pickClient} onNew={(name) => { setFresh(/^[+\d\s-]+$/.test(name) ? { name: '', phone: name } : { name, phone: '' }); setErrors({}); }} error={errors.client} />
+        ))}
+      {/* One line for each answer: what it is on the left, the answer itself on the right, pressed to change it. */}
+      <dl className="lines">
+        <dt>{b.when}</dt>
+        <dd>
+          <DayPick id="bv-day" label={v.when} min={dayKey(new Date())} value={f.day} onChange={set('day')} />
+          <TimePick label={b.time} value={f.time} onChange={set('time')} />
+          <TextSelect label={v.duration} value={f.minutes} onChange={set('minutes')} options={[...(b.lengths.some(([m]) => m === f.minutes) ? [] : [{ key: f.minutes, label: v.lengthOf(Number(f.minutes)) }]), ...b.lengths.map(([key, label]) => ({ key, label }))]} />
+          {errors.scheduledAt && <span className="field-error" role="alert">{errors.scheduledAt}</span>}
+        </dd>
+        <dt>{v.purpose}</dt>
+        <dd><TextSelect label={v.purpose} value={f.purpose} onChange={set('purpose')} options={purposes} /></dd>
+        <dt>{v.assignedTo}</dt>
+        <dd><PersonSelect inline label={v.assignedTo} clearable placeholder={b.nobody} value={f.assignedTo || null} onChange={set('assignedTo')} /></dd>
+        {works.length > 0 && (
+          <>
+            <dt>{b.work}</dt>
+            <dd><TextSelect label={b.work} value={work} onChange={pickWork} options={[...works.map((w, i) => ({ key: String(i), label: w.name })), { key: '', label: b.noWork }]} /></dd>
+          </>
+        )}
+        {fresh && configurations.length > 0 && (
+          <>
+            <dt>{v.bhk}</dt>
+            <dd><TextSelect label={v.bhk} value={f.bhk} onChange={set('bhk')} options={[{ key: '', label: b.noWork }, ...configurations]} /></dd>
+          </>
+        )}
+      </dl>
+      <AddressField id="bv-address" label={v.address} value={f.address} mapsUrl={f.mapsUrl} onChange={(next) => { markDirty(true); setF((s) => ({ ...s, ...next })); }} error={errors.address ?? errors.mapsUrl} />
+      {access ? (
+        <>
+          <TextAreaField id="bv-instructions" label={b.noteFor} autoFocus rows={1} value={f.instructions} onChange={set('instructions')} />
+          <div className="g2 create-row">
+            <TextField id="bv-landmark" label={v.landmark} value={f.landmark} onChange={set('landmark')} hint={v.landmarkHint} />
+            <TextField id="bv-gate" label={v.gateNote} value={f.gateNote} onChange={set('gateNote')} hint={v.gateNoteHint} />
+          </div>
+        </>
+      ) : (
+        <div><button type="button" className="lk" onClick={() => setAccess(true)}>{b.gettingIn}</button></div>
+      )}
       {/* Only offered when the organization sends reminders at all, and it says what will go and when. */}
       {on && (
         <div className="bv-remind">

@@ -43,6 +43,7 @@ export interface CalendarEvent {
   notes: string | null;
   leadId: string | null;
   dealId: string | null;
+  projectId?: string | null;
   ownerId: string | null;
   attendees: string[];
   reminderMinutes: number | null;

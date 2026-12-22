@@ -1,3 +1,4 @@
+import { Tabs } from '../ui/Tabs';
 import { IconButton } from '../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -143,14 +144,7 @@ export function NotificationsMenu() {
               </DropdownItemGroup>
             </DropdownMenu>
           </div>
-          <div className="ntf-tabs" role="tablist">
-            {(['direct', 'watching'] as const).map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'ntf-tab is-active' : 'ntf-tab'} onClick={() => setTab(k)}>
-                {k === 'direct' ? t.direct : t.watching}
-                {unread[k] > 0 && <span className="ntf-tab-count">{unread[k]}</span>}
-              </button>
-            ))}
-          </div>
+          <Tabs label={t.title} value={tab} onChange={setTab} tabs={(['direct', 'watching'] as const).map((key) => ({ key, label: key === 'direct' ? t.direct : t.watching, count: unread[key] }))} />
           <div className="ntf-body">
             {tab === 'direct' && attention.length > 0 && (
               <section className="ntf-group">

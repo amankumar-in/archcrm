@@ -10,7 +10,6 @@
   white-space: nowrap;
 }
 
-
 .profile-trigger:hover {
   background-color: var(--ds-background-neutral-subtle-hovered);
 }
@@ -110,8 +109,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-
 
 .top-badge {
   position: absolute;
@@ -249,7 +246,6 @@ form,
   margin-block-start: 0;
 }
 
-
 .search-hit-text {
   display: flex;
   flex-direction: column;
@@ -300,44 +296,6 @@ form,
   gap: var(--ds-space-050);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-}
-
-.ntf-tabs {
-  display: flex;
-  gap: var(--ds-space-050);
-  padding: 0 var(--ds-space-200);
-  border-block-end: var(--ds-border-width-selected) solid var(--ds-border);
-}
-
-.ntf-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-075);
-  margin-block-end: calc(-1 * var(--ds-border-width-selected));
-  padding: var(--ds-space-100) var(--ds-space-100);
-  border: 0;
-  border-block-end: var(--ds-border-width-selected) solid transparent;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  cursor: pointer;
-}
-
-.ntf-tab.is-active {
-  border-block-end-color: var(--ds-border-brand);
-  color: var(--ds-text-brand);
-}
-
-.ntf-tab-count {
-  min-inline-size: 1.25rem;
-  padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-radius-full);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
-  text-align: center;
 }
 
 .ntf-body {
@@ -730,6 +688,11 @@ form,
   margin: 0 0 0 auto;
 }
 
+
+.find-close {
+  display: none;
+}
+
 /* Phone: the panel fills the screen and the filter column moves under the results. */
 @media (width < 48rem) {
   .find-wrap {
@@ -747,9 +710,14 @@ form,
     overflow-y: auto;
   }
 
-  .find-side {
-    border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
-    border-inline-start: 0;
+  /* A thumb goes straight to the result: no side column, no keys. */
+  .find-side,
+  .find-esc {
+    display: none;
+  }
+
+  .find-head .find-close {
+    display: inline;
   }
 
   .find-foot {
@@ -1268,4 +1236,9 @@ body {
 .more-row:focus-visible {
   color: var(--ds-text-subtle);
   text-decoration: none;
+}
+
+.ntf > .tabs {
+  flex: none;
+  padding-inline: var(--ds-space-200);
 }

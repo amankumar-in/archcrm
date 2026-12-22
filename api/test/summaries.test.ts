@@ -75,7 +75,7 @@ describe('Summary of a record’s notes', () => {
     const made = await call(app, owner, 'POST', '/api/ai/summary', { leadId: l.id });
     expect(made.statusCode).toBe(200);
     expect(made.json().summary).toMatchObject({ summary: good.summary, byName: 'Asha Rao', newNotes: 0, changed: false });
-    expect(asked[0]).toContain('call, connected] Connected: Wants a white modular kitchen');
+    expect(asked[0]).toContain('call, connected] Spoke: Wants a white modular kitchen');
     expect(asked[0]).toContain('[phone]');
     expect(asked[0]).not.toContain('98200 22222');
     // Once: the visit's note is also on the lead's timeline.

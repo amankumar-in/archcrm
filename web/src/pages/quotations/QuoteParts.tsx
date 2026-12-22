@@ -8,13 +8,11 @@ import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
 import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
-import { formatDateTime } from '../../lib/leads';
 import { lineAmount, quoteTotals } from '../../lib/quote-math';
-import { brandsFor, inr0, inr2, pickForTier, rateFor, type Catalogue, type LibraryItem, type Quotation, type Tier } from '../../lib/quotations';
+import { brandsFor, inr0, inr2, pickForTier, rateFor, type Catalogue, type LibraryItem, type Tier } from '../../lib/quotations';
 import { units } from '../../lib/quote-math';
 import { labels } from '../../labels';
 
-import { ArrowRightIcon, CheckMarkIcon, ClockIcon, CrossIcon } from '../../ui/icons';
 const t = labels.quotes;
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 
@@ -130,80 +128,6 @@ export function BrandPicker({ items, tiers, material, tierId, value, onPick, id 
         classNamePrefix="modal-select"
       />
     </div>
-  );
-}
-
-/** Add a line from the catalogue, grouped by category; the tier's brand of each material comes first. */
-export function CataloguePicker({ items, tierId, onPick }: { items: LibraryItem[]; tierId: string; onPick: (item: LibraryItem) => void }) {
-  const visible = items.filter((i) => !i.material || !i.tierId || !tierId || i.tierId === tierId);
-  const groups = [...new Set(visible.map((i) => i.category || t.unsectioned))].map((category) => ({
-    label: category,
-    options: visible
-      .filter((i) => (i.category || t.unsectioned) === category)
-      .map((i) => ({ value: i.id, label: `${i.material ?? i.description}${i.brand ? ` · ${i.brand}` : ''}${i.rate ? ` · ${inr2(i.rate)}/${unitLabel(i.unit)}` : ''}` })),
-  }));
-  return (
-    <div className="quote-library-pick">
-      <Select
-        aria-label={t.addFromCatalogue}
-        placeholder={t.addFromCatalogue}
-        options={groups}
-        value={null}
-        onChange={(o) => {
-          const item = items.find((i) => i.id === (o as { value: string } | null)?.value);
-          if (item) onPick(item);
-        }}
-        menuPosition="fixed"
-        menuPortalTarget={document.body}
-        classNamePrefix="modal-select"
-      />
-    </div>
-  );
-}
-
-const ago = (iso: string) => formatDateTime(iso);
-
-/** Zoho's "What's next?" strip at the top of a quotation. */
-export function WhatsNext({ q, shown, actions }: { q: Quotation; shown: string; actions?: React.ReactNode }) {
-  const text =
-    shown === 'draft' ? t.nextDraft : shown === 'viewed' && q.viewedAt ? t.nextViewed(ago(q.viewedAt)) : shown === 'expired' ? t.nextExpired : shown === 'accepted' ? t.nextAccepted : shown === 'sent' ? t.nextSent : null;
-  if (!text) return null;
-  return (
-    // One slim line with the action inline (Zoho's What's next), the same strip as invoices and bills.
-    <div className={`next-strip${shown === 'expired' ? ' next-strip-warn' : shown === 'accepted' ? ' next-strip-good' : ''}`} role="status">
-      <span className="next-strip-text">
-        <span className="strong">{t.whatsNext}</span> {text}
-      </span>
-      {actions && <span className="quick-actions">{actions}</span>}
-    </div>
-  );
-}
-
-export function QuoteHistory({ q }: { q: Quotation & { createdAt?: string } }) {
-  const sent = q.status !== 'draft' && q.status !== 'pending_approval' && q.status !== 'approved';
-  const events: Array<{ at: string | null; label: string; tone: string }> = [];
-  if (q.createdAt) events.push({ at: q.createdAt, label: t.histCreated, tone: 'ok' });
-  if (q.sentAt) events.push({ at: q.sentAt, label: t.histSent, tone: 'info' });
-  if (q.viewedAt) events.push({ at: q.viewedAt, label: t.histViewed, tone: 'info' });
-  else if (sent && q.status === 'sent') events.push({ at: null, label: t.histViewed, tone: 'wait' });
-  if (q.decidedAt && (q.status === 'accepted' || q.status === 'rejected')) events.push({ at: q.decidedAt, label: t.histDecided(q.status), tone: q.status === 'accepted' ? 'ok' : 'bad' });
-  if (!events.length) return null;
-  return (
-    <Panel title={t.history}>
-      <ol className="quote-history">
-        {events.map((e) => (
-          <li key={e.label} className="item item-one">
-            <span className={`ic ${e.tone === 'ok' ? 'ic-done' : e.tone === 'bad' ? 'ic-late' : ''}`} aria-hidden="true">
-              {e.tone === 'ok' ? <CheckMarkIcon label="" /> : e.tone === 'bad' ? <CrossIcon label="" /> : e.tone === 'wait' ? <ClockIcon label="" /> : <ArrowRightIcon label="" />}
-            </span>
-            <span className="item-main">
-              <span className="item-title">{e.label}</span>
-              <span className="item-sub">{e.at ? ago(e.at) : labels.quoteSent.notOpened}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
-    </Panel>
   );
 }
 

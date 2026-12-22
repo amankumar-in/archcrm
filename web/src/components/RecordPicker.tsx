@@ -1,3 +1,4 @@
+import { wideMenu } from './fields';
 import { AsyncSelect } from '@atlaskit/select';
 import { useState } from 'react';
 import { api } from '../lib/api';
@@ -41,6 +42,7 @@ export function RecordPicker({ object, id, value, onChange, placeholder, invalid
       }}
       menuPortalTarget={document.body}
       classNamePrefix="modal-select"
+      styles={wideMenu}
     />
   );
 }

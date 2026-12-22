@@ -6,14 +6,12 @@ import { ViewPicker } from '../../components/ViewPicker';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { EyeOpenIcon as EyeIcon } from '../../ui/icons';
-import { AttachmentIcon } from '../../ui/icons';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { displayStatus, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
+import { displayStatus, inrFull, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
@@ -47,6 +45,9 @@ interface Row {
   leadName: string | null;
 }
 
+/** A draft starts as 'Client' and 'Quotation' until it is filled in: neither is worth a line. */
+const clientOf = (x: Row) => (x.clientName === 'Client' ? '' : x.clientName);
+const titleOf = (x: Row) => (x.title === t.printTitle || x.title === x.clientName ? '' : x.title);
 const statusLabel = (s: string) => t.status[s] ?? t.status2[s] ?? s;
 /** Zoho's status views across the top of the list. */
 const tabKeys = ['all', 'pending_approval', 'approved', 'draft', 'sent', 'viewed', 'accepted', 'invoiced', 'rejected', 'expired', 'superseded'] as const;
@@ -54,7 +55,6 @@ const tabKeys = ['all', 'pending_approval', 'approved', 'draft', 'sent', 'viewed
 export function QuotationsList() {
   const { can } = useSession();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const tab = (tabKeys as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof tabKeys)[number]) : 'all';
   const [search, setSearch] = useState('');
@@ -85,20 +85,11 @@ export function QuotationsList() {
   const rows = tab === 'all' || tab === 'superseded' ? all : all.filter((x) => x.shown === tab || (tab === 'sent' && (x.shown === 'viewed' || x.shown === 'expired')));
   const isMobile = useIsMobile();
   const statuses = ['draft', 'pending_approval', 'approved', 'sent', 'viewed', 'expired', 'accepted', 'invoiced', 'rejected', 'superseded'].map((x) => ({ value: statusLabel(x), label: statusLabel(x) }));
-  const clone = async (id: string) => {
-    try {
-      const res = await api<{ quotation: { id: string } }>(`/api/quotations/${id}/clone`, { method: 'POST' });
-      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
-      navigate(`/app/quotations/${res.quotation.id}`);
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
   // Zoho's view picker, the same control as every money list.
   const tabs = (
     <ViewPicker
       label={t.title}
-      views={tabKeys.map((k) => ({ key: k, label: t.tabs[k] ?? k, count: k !== 'superseded' && tab !== 'superseded' ? counts[k] : undefined }))}
+      views={tabKeys.map((k) => ({ key: k, label: t.tabs[k] ?? k, count: k !== 'superseded' && tab !== 'superseded' ? counts[k] || undefined : undefined }))}
       active={tab}
       onChange={(k) =>
         setParams((p) => {
@@ -115,7 +106,7 @@ export function QuotationsList() {
       <Textfield aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
     </div>
   );
-  const empty = <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
+  const empty = <EmptyState header={q || tab !== 'all' ? t.noneFound : t.empty} primaryAction={!q && tab === 'all' && can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
   return (
     <>
       <PageHeader
@@ -138,7 +129,7 @@ export function QuotationsList() {
           <Loading />
         ) : isMobile ? (
           <>
-            <div className="toolbar">{tabs}{search_}</div>
+            <div className="toolbar is-line">{tabs}{search_}</div>
             {rows.length === 0 ? (
               empty
             ) : (
@@ -147,15 +138,15 @@ export function QuotationsList() {
                   <li key={x.id}>
                     <Link to={`/app/quotations/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
-                        <span className="lead-card-name">{x.title}</span>
+                        <span className="lead-card-name">{clientOf(x) || t.noClient}</span>
                         <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge>
                       </span>
-                      <span className="lead-card-sub">{`${x.clientName} · ${inr2(x.total)}`}</span>
                       <span className="lead-card-meta">
                         <span>{quoteNumber(x.number, x.version)}</span>
-                        {x.tier && <span>{[x.workType, x.tier].filter(Boolean).join(' · ')}</span>}
                         <span>{formatDate(x.quoteDate)}</span>
+                        {x.total > 0 && <span className="strong num">{inrFull(x.total)}</span>}
                       </span>
+                      {titleOf(x) && <span className="lead-card-sub">{titleOf(x)}</span>}
                     </Link>
                   </li>
                 ))}
@@ -173,39 +164,29 @@ export function QuotationsList() {
             empty={empty}
             toolbar={<>{tabs}{search_}</>}
             columns={[
-              { key: 'date', label: t.colDate, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },
               { key: 'number', label: t.colNumber, fixed: true, value: (x) => quoteNumber(x.number, x.version), render: (x) => (
-                  <span className="quote-number-cell">
-                    <Link to={`/app/quotations/${x.id}`} onClick={(e) => e.stopPropagation()}>{quoteNumber(x.number, x.version)}</Link>
-                    {x.viewedAt && (
-                      <span className="quote-mark" title={t.viewedTip(formatDate(x.viewedAt.slice(0, 10)))} aria-label={t.viewedTip(formatDate(x.viewedAt.slice(0, 10)))}>
-                        <EyeIcon label="" size="small" />
-                      </span>
-                    )}
-                    {Boolean(x.attachments) && (
-                      <span className="quote-mark" title={t.hasFiles(x.attachments!)} aria-label={t.hasFiles(x.attachments!)}>
-                        <AttachmentIcon label="" size="small" />
-                      </span>
-                    )}
+                  <span className="cell-two">
+                    <Link to={`/app/quotations/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{quoteNumber(x.number, x.version)}</Link>
+                    <span className="t-detail">{formatDate(x.quoteDate)}</span>
                   </span>
                 ) },
-              { key: 'reference', label: t.colReference, value: (x) => x.referenceNumber, hidden: true, render: (x) => x.referenceNumber ?? '—' },
-              { key: 'client', label: t.colClient, value: (x) => x.clientName, render: (x) => <span className="strong">{x.clientName}</span> },
-              { key: 'title', label: t.colTitle, value: (x) => x.title, render: (x) => x.title },
-              { secondary: true, key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(rows.map((x) => linkedName(x)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => <LinkedTo record={x} /> },
-              { secondary: true, key: 'work', label: t.colWork, value: (x) => x.workType, filter: 'text', render: (x) => x.workType ?? '—' },
-              { secondary: true, key: 'tier', label: t.colTier, value: (x) => x.tier, filter: 'text', render: (x) => (x.tier ? <span className="tier-tag">{x.tier}</span> : '—') },
-              { key: 'salesperson', label: t.colSalesperson, value: (x) => x.salesperson, hidden: true, render: (x) => x.salesperson ?? '—' },
-              { secondary: true, key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil ? formatDate(x.validUntil) : '—') },
+              { key: 'client', label: t.colClient, value: (x) => clientOf(x), render: (x) => (
+                  <span className="cell-two">
+                    <span className={clientOf(x) ? 'strong' : 'muted'}>{clientOf(x) || t.noClient}</span>
+                    {titleOf(x) && <span className="t-detail">{titleOf(x)}</span>}
+                  </span>
+                ) },
               { key: 'status', label: labels.leads.status, value: (x) => statusLabel(x.shown), filter: statuses, render: (x) => <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge> },
-              { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => <span className="num strong">{inr2(x.total)}</span> },
+              { key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil && ['draft', 'approved', 'pending_approval', 'sent', 'viewed', 'expired'].includes(x.shown) ? formatDate(x.validUntil) : '') },
+              { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => (x.total ? <span className="num strong">{inrFull(x.total)}</span> : '') },
+              { key: 'date', label: t.colDate, hidden: true, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },
+              { key: 'title', label: t.colTitle, hidden: true, value: (x) => x.title, render: (x) => titleOf(x) },
+              { key: 'reference', label: t.colReference, value: (x) => x.referenceNumber, hidden: true, render: (x) => x.referenceNumber ?? '' },
+              { hidden: true, key: 'linked', label: labels.linked.col, value: (x) => linkedName(x), filter: [...new Set(rows.map((x) => linkedName(x)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => (linkedName(x) ? <LinkedTo record={x} /> : '') },
+              { hidden: true, key: 'work', label: t.colWork, value: (x) => x.workType, filter: 'text', render: (x) => x.workType ?? '' },
+              { hidden: true, key: 'tier', label: t.colTier, value: (x) => x.tier, filter: 'text', render: (x) => x.tier ?? '' },
+              { key: 'salesperson', label: t.colSalesperson, value: (x) => x.salesperson, hidden: true, render: (x) => x.salesperson ?? '' },
             ]}
-            rowActions={(x) => (
-              <>
-                <LinkButton spacing="compact" appearance="subtle" href={`/app/quotations/${x.id}/print`}>{t.print}</LinkButton>
-                {can('quotations.create') && <Button spacing="compact" appearance="subtle" onClick={() => void clone(x.id)}>{t.clone}</Button>}
-              </>
-            )}
             bulk={
               [
                 ...(can('quotations.edit')

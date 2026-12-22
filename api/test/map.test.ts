@@ -62,6 +62,19 @@ describe('Reading a position from a Google Maps link', () => {
 });
 
 describe('The map', () => {
+  it('takes a link pasted as the address for what it is, and never keeps an old address beside it', async () => {
+    links['https://maps.app.goo.gl/shop'] = 'https://www.google.com/maps/place/Asha+Tiles,+Baner/data=!3d18.56!4d73.78';
+    const l = await lead('Link Lead', '9812300077');
+    const v = await visit({ leadId: l.id, address: 'https://maps.app.goo.gl/shop' });
+    await placed(v.id).toBe('link');
+    const row = () => call(app, owner, 'GET', `/api/site-visits/${v.id}`).then((r) => r.json().visit);
+    expect(await row()).toMatchObject({ address: 'Asha Tiles, Baner', mapsUrl: 'https://maps.app.goo.gl/shop' });
+    const read = await call(app, owner, 'POST', '/api/map/read-link', { mapsUrl: 'https://maps.app.goo.gl/shop' });
+    expect(read.json()).toEqual({ position: { lat: 18.56, lng: 73.78 }, name: 'Asha Tiles, Baner' });
+    // What Share gives: the place's name, then the link.
+    await call(app, owner, 'PATCH', `/api/site-visits/${v.id}`, { address: 'Gate 2, Asha Tiles\nhttps://maps.app.goo.gl/shop' });
+    expect((await row()).address).toBe('Gate 2, Asha Tiles');
+  });
   it('reads short links, follows them only to Google, and remembers a link without a position', async () => {
     links['https://maps.app.goo.gl/good'] = 'https://www.google.com/maps/place/Site/data=!3d18.52!4d73.85';
     links['https://maps.app.goo.gl/name'] = 'https://www.google.com/maps?q=Kothrud,Pune';

@@ -1,3 +1,4 @@
+import { Tabs } from '../../ui/Tabs';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { CrossIcon } from '../../ui/icons';
@@ -84,13 +85,7 @@ export function CardFieldsPanel({ pipelineId, pipelineName, onClose }: { pipelin
             ))}
           </ul>
           <h3 className="cf-heading">{t.available}</h3>
-          <div className="cf-tabs" role="tablist">
-            {(['deal', 'person'] as const).map((k) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'is-on' : ''} onClick={() => setTab(k)}>
-                {t.tabs[k]}
-              </button>
-            ))}
-          </div>
+          <Tabs label={t.available} value={tab} onChange={setTab} tabs={(['deal', 'person'] as const).map((key) => ({ key, label: t.tabs[key] }))} />
           <ul className="cf-list">
             {CARD_FIELDS[tab]
               .filter((f) => !picked.includes(f) && match(f))

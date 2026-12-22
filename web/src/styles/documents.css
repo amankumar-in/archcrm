@@ -5,9 +5,6 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
   list-style: none;
 }
 
@@ -20,13 +17,18 @@
   align-items: center;
   gap: var(--ds-space-150);
   min-block-size: var(--ds-space-600);
-  padding: var(--ds-space-100) var(--ds-space-150);
+  padding: var(--ds-space-100) 0;
   color: var(--ds-text);
   text-decoration: none;
 }
 
 .doc-row:hover {
-  background-color: var(--ds-background-neutral-subtle-hovered);
+  color: var(--ds-text);
+  text-decoration: none;
+}
+
+.doc-row:hover .doc-title {
+  color: var(--ds-link);
 }
 
 .doc-badge {
@@ -60,13 +62,6 @@
 .doc-meta {
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
-}
-
-.doc-pick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
 }
 
 .doc-action {
@@ -596,17 +591,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ds-space-100);
-}
-
-.contract-insert {
-  min-height: 32px;
-  max-width: 100%;
-  padding: 0 var(--ds-space-100);
-  border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text);
-  font: var(--ds-font-body);
 }
 
 .contract-text {

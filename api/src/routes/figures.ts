@@ -7,7 +7,8 @@ import { contactFigures, dealFigures, invoiceFigures, projectFigures, receivable
 import { lead, task } from '../db/schema/index.js';
 import { and, count, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { leadBase, openLead, overdueTask } from '../lib/counts.js';
-import { sqlNow } from '../lib/clock.js';
+import { nowMs, sqlNow } from '../lib/clock.js';
+import { workItems } from '../lib/work-items.js';
 import { conversations } from './inbox.js';
 
 /**
@@ -44,7 +45,7 @@ export async function figureRoutes(app: FastifyInstance) {
   /**
    * The numbers beside menu items: what is waiting for this person. Each is the same set its page shows:
    * Inbox = chats with an unread reply; Leads = leads to call ("New, not contacted" plus "Overdue follow-ups");
-   * My work = my late tasks; Invoices = overdue invoices.
+   * Tasks = my late tasks, snags, RFIs and claims (what the Tasks page lists); Invoices = overdue invoices.
    */
   app.get('/api/figures/menu', async (request) => {
     const ctx = await requireMember(request);
@@ -54,7 +55,12 @@ export async function figureRoutes(app: FastifyInstance) {
       has('leads.view')
         ? db.select({ n: count() }).from(lead).where(and(leadBase(ctx), or(eq(lead.status, 'new'), and(openLead, isNotNull(lead.nextFollowUpAt), lt(lead.nextFollowUpAt, sqlNow()))))).then((r) => r[0]?.n ?? 0)
         : 0,
-      has('tasks.view') ? db.select({ n: count() }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), overdueTask())).then((r) => r[0]?.n ?? 0) : 0,
+      has('tasks.view') ? db.select({ n: count() }).from(task).where(and(eq(task.workspaceId, ctx.workspace.id), eq(task.assignedTo, ctx.user.id), overdueTask())).then(async (r) => {
+        // Due dates of snags, RFIs and claims are days, so they are late from the next day (IST).
+        const today = new Date(nowMs() + 330 * 60_000).toISOString().slice(0, 10);
+        const work = await workItems(ctx, { assignee: ctx.user.id, openOnly: true });
+        return (r[0]?.n ?? 0) + work.filter((w) => w.dueDate && w.dueDate < today).length;
+      }) : 0,
       has('invoices.view') ? receivables(ctx.workspace.id).then((r) => r.overdue) : 0,
     ]);
     return { inbox, leads, tasks, invoices };

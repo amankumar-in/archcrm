@@ -13,6 +13,8 @@ export interface DocumentRow {
   sharedRevision: number | null;
   leadId: string | null;
   leadName: string | null;
+  contactName: string | null;
+  projectName: string | null;
   dealId: string | null;
   dealName: string | null;
   updatedAt: string;
@@ -33,6 +35,8 @@ export interface DocumentDetail {
     currentRevision: number;
     leadId: string | null;
     dealId: string | null;
+    contactId: string | null;
+    projectId: string | null;
     notes: string | null;
     shared: boolean;
     clientResponseBy: string | null;
@@ -50,6 +54,8 @@ export interface DocumentDetail {
   revisions: Array<{ id: string; revision: number; label?: string | null; fileName: string; mimeType: string; sizeBytes: number; note: string | null; createdAt: string; uploadedByName: string | null }>;
   responses: Array<{ id: string; revision: number; decision: 'approved' | 'changes_requested'; name: string; note: string | null; verifiedBy: string; createdAt: string }>;
   leadName: string | null;
+  contactName: string | null;
+  projectName: string | null;
   dealName: string | null;
   clientPhone: string | null;
 }
@@ -118,7 +124,7 @@ export function guessCategory(name: string) {
   if (/quot|boq|estimate/.test(n)) return 'quotation';
   if (/invoice|bill|receipt/.test(n)) return 'invoice';
   if (/\bpo\b|purchase/.test(n)) return 'purchase_order';
-  if (/plan|elevation|section|layout|detail|\.(dwg|dxf|rvt|ifc)$/.test(n)) return 'drawing';
+  if (/drawing|sketch|plan|elevation|section|layout|detail|\.(dwg|dxf|rvt|ifc)$/.test(n)) return 'drawing';
   if (/render|3d|view/.test(n)) return '3d_view';
   if (/site|photo|img_|whatsapp image/.test(n) || /\.(jpg|jpeg|heic)$/.test(n)) return 'site_photo';
   if (/\.(png|webp)$/.test(n)) return '3d_view';

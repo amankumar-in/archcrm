@@ -1,5 +1,6 @@
 // Project hub tabs (Procore project home, Buildertrend job): overview, site rooms, visits, quotations,
 // team and activity. The other tabs live in ProjectsPages and ProjectTools.
+import { Card } from '../../ui/Card';
 import { SummaryCard } from '../../components/SummaryCard';
 import { featureLine } from '../visits/RoomFeatures';
 import type { RoomFeature } from '../../lib/visits';
@@ -216,11 +217,7 @@ export function Overview({ data, tools, base, onStart, onDone, onStage }: { data
           </ul>
         </Panel>
       )}
-      <section className="proj-schedule">
-        <header className="hstack">
-          <h2 className="card-title fill">{t.schedule}</h2>
-          <Link className="lk" to={`${base}/schedule`}>{pv.openTimeline}</Link>
-        </header>
+      <Card title={t.schedule} className="proj-schedule" actions={<Link className="lk" to={`${base}/schedule`}>{pv.openTimeline}</Link>}>
         <table className="ptable">
           <thead>
             <tr>
@@ -264,7 +261,7 @@ export function Overview({ data, tools, base, onStart, onDone, onStage }: { data
             })}
           </tbody>
         </table>
-      </section>
+      </Card>
       <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
     </div>
   );

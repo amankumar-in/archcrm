@@ -12,7 +12,7 @@ import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message'
 import Textfield from '@atlaskit/textfield';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
@@ -27,10 +27,12 @@ import { activeWorkspace, api } from '../../lib/api';
 import type { InvoiceDetail } from '../../lib/invoices';
 import { formatDate, formatFullDate } from '../../lib/leads';
 import { allGstRates } from '../../lib/quote-math';
-import { inr2 } from '../../lib/quotations';
+import { inr2, inrFull } from '../../lib/quotations';
+import { SameReference } from './SameReference';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { useSession } from '../../session/SessionProvider';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 
@@ -77,50 +79,98 @@ export function PaymentsReceived() {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const view = params.get('view') ?? 'all';
-  const [adding, setAdding] = useState(false);
+  const isMobile = useIsMobile();
+  const [search, setSearch] = useState('');
   const [receiving, setReceiving] = useState(false);
+  const needle = search.trim().toLowerCase();
   const q = useQuery({ queryKey: ['payments-received', view], queryFn: () => api<{ payments: PaymentRow[]; total: number }>(`/api/payments-received?view=${view}`) });
+  const rows = (q.data?.payments ?? []).filter((p) => !needle || [p.clientName, p.number, p.reference, p.invoiceNumber, String(p.amount)].some((x) => x?.toLowerCase().includes(needle)));
+  const pageOf = (p: PaymentRow) => (p.src === 'a' ? `/app/invoices/advances/${p.id}` : `/app/invoices/payments/${p.src}/${p.id}`);
+  const toolbar = (
+    <>
+                <ViewPicker label={t.sections.payments} views={Object.keys(t.paymentViews).map((key) => ({ key, label: t.paymentViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />
+                <div className="toolbar-search">
+                  <Textfield isCompact aria-label={t.searchPayments} placeholder={t.searchPayments} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+                </div>
+    </>
+  );
+  const empty = <EmptyState header={needle || view !== 'all' ? t.nonePayments : t.noPaymentsYet} />;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.payments} description={t.paymentsIntro} actions={
-          can('invoices.edit') && (
-            <span className="quick-actions">
-              <Button onClick={() => setAdding(true)}>{t.recordAdvance}</Button>
-              <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receivePayment}</Button>
-            </span>
-          )
-        } />
+      <PageHeader crumbs={[]} title={t.title} actions={can('invoices.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receivePayment}</Button>} />
       <InvoiceSections active="payments" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
+        ) : isMobile ? (
+          <>
+            <div className="toolbar is-line">{toolbar}</div>
+            {rows.length === 0 ? (
+              empty
+            ) : (
+              <ul className="card-list">
+                {rows.map((p) => (
+                  <li key={`${p.type}-${p.id}`} className="lead-card-item">
+                    <Link to={pageOf(p)} className="lead-card">
+                      <span className="lead-card-top">
+                        <span className="lead-card-name">{p.clientName}</span>
+                        <span className="strong num">{inrFull(p.amount)}</span>
+                      </span>
+                      <span className="lead-card-sub">{[p.number, formatDate(p.date), t.modes[p.mode] ?? p.mode, p.reference].filter(Boolean).join(' · ')}</span>
+                      <span className="lead-card-sub">{p.invoiceNumber ?? t.paymentTypes[p.type]}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
         ) : (
           <DataTable
             id="payments-received"
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
-            rows={q.data?.payments ?? []}
+            rows={rows}
             rowKey={(p) => `${p.type}-${p.id}`}
-            rowHref={(p) => (p.src === 'a' ? `/app/invoices/advances/${p.id}` : `/app/invoices/payments/${p.src}/${p.id}`)}
+            rowHref={pageOf}
             exportName="payments-received"
-            toolbar={<ViewPicker label={t.sections.payments} views={Object.keys(t.paymentViews).map((key) => ({ key, label: t.paymentViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />}
-            empty={<EmptyState header={t.noPaymentsYet} description={t.paymentsIntro} />}
+            toolbar={toolbar}
+            empty={empty}
             columns={[
-              { key: 'date', label: t.col.date, value: (p) => p.date, filter: 'date', render: (p) => formatDate(p.date) },
-              { key: 'number', label: t.paymentNo, value: (p) => p.number, render: (p) => <span className="strong">{p.number ?? '—'}</span> },
-              { tabletHidden: true, key: 'type', label: t.colType, value: (p) => t.paymentTypes[p.type], render: (p) => t.paymentTypes[p.type] ?? p.type },
-              { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => <span className="strong">{p.clientName}</span> },
-              { tabletHidden: true, key: 'invoice', label: t.col.number, value: (p) => p.invoiceNumber, render: (p) => (p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`}>{p.invoiceNumber ?? t.draftNumber}</Link> : '—') },
-              { secondary: true, key: 'reference', label: t.colReference, value: (p) => p.reference, render: (p) => p.reference ?? '—' },
-              { secondary: true, key: 'mode', label: t.mode, value: (p) => t.modes[p.mode] ?? p.mode, render: (p) => t.modes[p.mode] ?? p.mode },
-              { key: 'amount', label: t.col.amount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inr2(p.amount)}</span> },
-              { key: 'unused', label: t.colUnused, align: 'end', value: (p) => p.unused, filter: 'number', render: (p) => (p.unused > 0.005 ? <span className="strong">{inr2(p.unused)}</span> : '—') },
+              {
+                key: 'number',
+                label: t.paymentNo,
+                fixed: true,
+                value: (p) => p.number,
+                render: (p) => (
+                  <>
+                    <Link to={pageOf(p)} className="cell-main">{p.number ?? t.receipt}</Link>
+                    <span className="cell-sub">{formatDate(p.date)}</span>
+                  </>
+                ),
+              },
+              { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => p.clientName },
+              { key: 'invoice', label: t.receiveCol.invoice, value: (p) => p.invoiceNumber, render: (p) => (p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`}>{p.invoiceNumber ?? t.draftNumber}</Link> : t.paymentTypes[p.type]) },
+              {
+                key: 'mode',
+                label: t.mode,
+                value: (p) => t.modes[p.mode] ?? p.mode,
+                render: (p) => (
+                  <>
+                    <span>{t.modes[p.mode] ?? p.mode}</span>
+                    {p.reference && <span className="cell-sub">{p.reference}</span>}
+                  </>
+                ),
+              },
+              { key: 'amount', label: t.col.amount, align: 'end', value: (p) => p.amount, filter: 'number', render: (p) => <span className="strong">{inrFull(p.amount)}</span> },
+              { key: 'unused', label: t.colUnused, align: 'end', value: (p) => p.unused, filter: 'number', render: (p) => (p.unused > 0.005 ? inrFull(p.unused) : '') },
+              { key: 'date', label: t.col.date, hidden: true, value: (p) => p.date, filter: 'date', render: (p) => formatDate(p.date) },
+              { key: 'type', label: t.colType, hidden: true, value: (p) => t.paymentTypes[p.type], render: (p) => t.paymentTypes[p.type] ?? p.type },
+              { key: 'reference', label: t.colReference, hidden: true, value: (p) => p.reference, render: (p) => p.reference ?? '' },
             ]}
           />
         )}
       </div>
-      {adding && <AdvanceModal onClose={() => setAdding(false)} onDone={() => queryClient.invalidateQueries({ queryKey: ['payments-received'] })} />}
-      {receiving && <ReceivePaymentModal onClose={() => setReceiving(false)} onDone={() => queryClient.invalidateQueries({ queryKey: ['payments-received'] })} />}
+      {receiving && <ReceivePaymentModal onClose={() => setReceiving(false)} onDone={() => queryClient.invalidateQueries()} />}
     </>
   );
 }
@@ -150,7 +200,7 @@ function autoSplit(amount: number, open: OpenInvoice[]) {
 /** One payment across a client's invoices (Zoho Books' Record Payment): oldest first unless split by hand; the rest is an advance. */
 function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<unknown> }) {
   const [client, setClient] = useState<{ value: string; label: string } | null>(null);
-  const [v, setV] = useState({ amount: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '' });
+  const [v, setV] = useState({ amount: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '', description: '' });
   const [split, setSplit] = useState<Record<string, string>>({});
   const [byHand, setByHand] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -168,7 +218,6 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <p className="muted">{t.receiveIntro}</p>
           <div className="field">
             <label htmlFor="rcv-client" className="field-legend">{t.receiveClient}</label>
             <AsyncSelect
@@ -193,10 +242,10 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
             <TextField id="rcv-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
             <TextField id="rcv-dep" label={t.depositTo} value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} />
           </div>
-          {client && open.data && invoices.length === 0 && <p className="muted">{t.receiveNone}</p>}
+          <SameReference reference={v.reference} />
           {invoices.length > 0 && (
             <div className="rate-matrix-wrap">
-              <table className="budget-table is-aligned">
+              <table className="budget-table is-aligned is-narrow">
                 <thead>
                   <tr>
                     <th scope="col">{t.receiveCol.invoice}</th>
@@ -228,11 +277,12 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
               </table>
             </div>
           )}
-          {num(v.amount) > 0 && (
-            <p className={extra < -0.005 ? 'text-danger' : 'muted'}>
-              {extra < -0.005 ? t.receiveOver(inr2(-extra)) : [t.receiveApplied(inr2(applied)), extra > 0.005 ? t.receiveExtra(inr2(extra)) : ''].filter(Boolean).join(' · ')}
+          {num(v.amount) > 0 && client && open.data && (
+            <p className={extra < -0.005 ? 'text-danger' : undefined} aria-live="polite">
+              {extra < -0.005 ? t.receiveOver(inrFull(-extra)) : [applied > 0 ? t.receiveApplied(inrFull(applied)) : '', extra > 0.005 ? t.receiveExtra(inrFull(extra)) : ''].filter(Boolean).join(' · ')}
             </p>
           )}
+          {client && open.data && extra > 0.005 && <TextField id="rcv-for" label={t.advanceFor} value={v.description} onChange={(description) => setV({ ...v, description })} />}
         </div>
       </ModalBody>
       <ModalFooter>
@@ -247,7 +297,7 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
             try {
               await api('/api/payments/receive', {
                 method: 'POST',
-                json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, depositTo: v.depositTo || null, allocations: invoices.map((o) => ({ invoiceId: o.id, amount: num(shown[o.id] ?? '') })) },
+                json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, depositTo: v.depositTo || null, description: v.description || null, allocations: invoices.map((o) => ({ invoiceId: o.id, amount: num(shown[o.id] ?? '') })) },
               });
               await onDone();
               toast(t.receiveDone);
@@ -266,71 +316,11 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
   );
 }
 
-function AdvanceModal({ onClose, onDone }: { onClose: () => void; onDone: () => Promise<unknown> }) {
-  const [client, setClient] = useState<{ value: string; label: string } | null>(null);
-  const [v, setV] = useState({ amount: '', receivedOn: todayIst(), mode: 'upi', reference: '', depositTo: '', description: '' });
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  return (
-    <ModalDialog onClose={onClose} width="small">
-      <ModalHeader>
-        <ModalTitle>{t.advanceTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <ErrorNotice error={error} />
-          <div className="field">
-            <label htmlFor="adv-client" className="field-legend">{t.client}</label>
-            <AsyncSelect
-              inputId="adv-client"
-              cacheOptions
-              defaultOptions
-              loadOptions={async (s: string) => (await api<{ contacts: Array<{ id: string; name: string; company: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`)).contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name }))}
-              value={client as never}
-              onChange={(o) => setClient(o as typeof client)}
-              menuPosition="fixed"
-              menuPortalTarget={document.body}
-              classNamePrefix="modal-select"
-            />
-          </div>
-          <TextField id="adv-amt" label={t.amount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-          <TextField id="adv-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-          <SelectField id="adv-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-          <TextField id="adv-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-          <TextField id="adv-dep" label={t.depositTo} value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} />
-          <TextAreaField id="adv-for" label={t.advanceFor} value={v.description} onChange={(description) => setV({ ...v, description })} rows={2} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!client || !num(v.amount)}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              await api('/api/customer-advances', { method: 'POST', json: { contactId: client?.value, amount: num(v.amount), receivedOn: v.receivedOn, mode: v.mode, reference: v.reference || null, depositTo: v.depositTo || null, description: v.description || null } });
-              await onDone();
-              onClose();
-            } catch (e) {
-              setError(e as Error);
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.common.save}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
-  );
-}
-
 interface AdvanceDetail {
   advance: { id: string; number: string; clientName: string; receivedOn: string; amount: number; mode: string; reference: string | null; depositTo: string | null; description: string | null; refunded: number; retainerId: string | null };
   used: Array<{ amount: number; receivedOn: string; invoiceId: string; number: string | null }>;
+  /** The same transfer typed again on a project; it is counted once, here. */
+  sameAs: Array<{ id: string; number: string | null; projectName: string }>;
   balance: number;
   firm: InvoiceDetail['firm'];
 }
@@ -355,7 +345,7 @@ export function AdvancePage() {
               <Initials name={d.advance.clientName} title={false} />
             </span>
             <h1 className="hs-name">{`${d.advance.number} · ${d.advance.clientName}`}</h1>
-            <span className="hs-line">{[formatFullDate(d.advance.receivedOn), inr2(d.advance.amount), t.modes[d.advance.mode] ?? d.advance.mode].join(' · ')}</span>
+            <span className="hs-line">{[formatFullDate(d.advance.receivedOn), t.modes[d.advance.mode] ?? d.advance.mode, d.advance.reference].filter(Boolean).join(' · ')}</span>
           </>
         }
         buttons={[]}
@@ -369,10 +359,7 @@ export function AdvancePage() {
         onTab={() => undefined}
         main={
           <div className="stack">
-          <Panel title={t.usedOn}>
-            {d.used.length === 0 ? (
-              <p className="muted">—</p>
-            ) : (
+          {d.used.length > 0 && <Panel title={t.usedOn}>
               <ul className="tool-list money-list">
                 {d.used.map((u) => (
                   <li key={`${u.invoiceId}-${u.receivedOn}-${u.amount}`} className="tool-row">
@@ -384,8 +371,7 @@ export function AdvancePage() {
                   </li>
                 ))}
               </ul>
-            )}
-          </Panel>
+          </Panel>}
           <MoneyFiles type="advance" id={d.advance.id} />
           </div>
         }
@@ -394,8 +380,18 @@ export function AdvancePage() {
             <dl className="details">
               <dt>{t.amountReceived}</dt>
               <dd>{inr2(d.advance.amount)}</dd>
-              <dt>{t.colUnused}</dt>
-              <dd className="strong">{inr2(d.balance)}</dd>
+              {d.balance > 0 && (
+                <>
+                  <dt>{t.colUnused}</dt>
+                  <dd className="strong">{inr2(d.balance)}</dd>
+                </>
+              )}
+              {(d.sameAs ?? []).map((x) => (
+                <Fragment key={x.id}>
+                  <dt>{t.alsoOn}</dt>
+                  <dd><Link to={`/app/invoices/payments/p/${x.id}`}>{[x.number, x.projectName].filter(Boolean).join(' · ')}</Link></dd>
+                </Fragment>
+              ))}
               {d.advance.refunded > 0 && (
                 <>
                   <dt>{t.refund}</dt>
@@ -503,8 +499,12 @@ export function AdvanceReceipt() {
           <dd>{formatFullDate(a.receivedOn)}</dd>
           <dt>{t.mode}</dt>
           <dd>{t.modes[a.mode] ?? a.mode}</dd>
-          <dt>{t.reference}</dt>
-          <dd>{a.reference ?? '—'}</dd>
+          {a.reference && (
+            <>
+              <dt>{t.reference}</dt>
+              <dd>{a.reference}</dd>
+            </>
+          )}
           <dt>{t.amountInWords}</dt>
           <dd>{rupeesInWords(a.amount)}</dd>
         </dl>
@@ -547,7 +547,7 @@ export function ApprovalBanner({ data, onChange }: { data: InvoiceDetail; onChan
         title={t.pendingTitle}
         actions={data.canApprove ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
       >
-        <p>{t.pendingBody(inr2(workspace?.invoiceApprovalLimit ?? 0))}</p>
+        <p>{t.pendingBody(inrFull(workspace?.invoiceApprovalLimit ?? 0))}</p>
       </SectionMessage>
       {reason !== null && (
         <ModalDialog onClose={() => setReason(null)} width="small">
@@ -580,9 +580,10 @@ export function AdvancesBanner({ data, onChange }: { data: InvoiceDetail; onChan
   const applied = Object.values(use ?? {}).reduce((s, x) => s + num(x), 0);
   return (
     <>
-      <SectionMessage appearance="information" title={t.advancesTitle(inr2(total))} actions={[<SectionMessageAction key="u" onClick={() => setUse({})}>{t.useAdvances}</SectionMessageAction>]}>
-        <p>{t.advancesBody}</p>
-      </SectionMessage>
+      <div className="next-strip next-strip-good" role="status">
+        <span className="next-strip-text">{t.advancesTitle(inrFull(total))}</span>
+        <Button spacing="compact" onClick={() => setUse({})}>{t.useAdvances}</Button>
+      </div>
       {use && (
         <ModalDialog onClose={() => setUse(null)} width="medium">
           <ModalHeader>
@@ -664,9 +665,8 @@ export function EinvoicePanel({ data, onChange }: { data: InvoiceDetail; onChang
             <dd>{inv.irnAckDate ? formatFullDate(inv.irnAckDate.slice(0, 10)) : '—'}</dd>
           </dl>
         ) : (
-          <p className="muted">{inv.irnCancelledAt ? t.irnCancelled : t.einvoiceNone}</p>
+          inv.irnCancelledAt && <p className="muted">{t.irnCancelled}</p>
         )}
-        {!live && <p className="muted">{t.einvoiceHow}</p>}
         <span className="quick-actions">
           <Button
             onClick={async () => {
@@ -805,7 +805,7 @@ export function RecurringList() {
   const q = useQuery({ queryKey: ['recurring-invoices'], queryFn: () => api<{ profiles: Profile[] }>('/api/recurring-invoices') });
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.invoices.module, to: '/app/invoices' }]} title={t.sections.recurring} description={t.recurringIntro} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
+      <PageHeader crumbs={[]} title={t.title} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
       <InvoiceSections active="recurring" />
       <ErrorNotice error={q.error} />
       <div className="list-panel">
@@ -818,13 +818,13 @@ export function RecurringList() {
             rows={q.data?.profiles ?? []}
             rowKey={(p) => p.id}
             rowHref={(p) => `/app/invoices/recurring/${p.id}`}
-            empty={<EmptyState header={t.noProfiles} description={t.noProfilesBody} />}
+            empty={<EmptyState header={t.noProfiles} />}
             columns={[
               { key: 'client', label: t.col.client, value: (p) => p.clientName, render: (p) => <span className="strong">{p.clientName}</span> },
               { key: 'name', label: t.profileName, fixed: true, value: (p) => p.profileName, render: (p) => <Link to={`/app/invoices/recurring/${p.id}`}>{p.profileName}</Link> },
               { key: 'frequency', label: t.repeatEvery, value: (p) => t.frequency(p.every, p.unit), render: (p) => t.frequency(p.every, p.unit) },
-              { key: 'last', label: t.lastOn, value: (p) => p.lastOn, render: (p) => (p.lastOn ? formatDate(p.lastOn) : '—') },
-              { key: 'next', label: t.nextOn, value: (p) => p.nextOn, render: (p) => (p.nextOn && p.status === 'active' ? formatDate(p.nextOn) : '—') },
+              { key: 'last', label: t.lastOn, value: (p) => p.lastOn, render: (p) => (p.lastOn ? formatDate(p.lastOn) : '') },
+              { key: 'next', label: t.nextOn, value: (p) => p.nextOn, render: (p) => (p.nextOn && p.status === 'active' ? formatDate(p.nextOn) : '') },
               { key: 'status', label: t.col.status, value: (p) => t.profileStatus[p.status], render: (p) => <Lozenge appearance={statusLook[p.status] ?? 'default'}>{t.profileStatus[p.status]}</Lozenge> },
               { key: 'amount', label: t.col.amount, align: 'end', value: (p) => p.amount ?? 0, render: (p) => inr2(p.amount ?? 0) },
             ]}
@@ -889,7 +889,7 @@ export function RecurringPage() {
       <ErrorNotice error={error} />
           <Panel title={t.madeInvoices}>
             {invoices.length === 0 ? (
-              <p className="muted">—</p>
+              <p className="muted">{t.empty}</p>
             ) : (
               <div className="rate-matrix-wrap">
                 <table className="budget-table">
@@ -911,7 +911,7 @@ export function RecurringPage() {
                         </td>
                         <td>{t.status[i.status] ?? i.status}</td>
                         <td className="num">{inr2(i.total)}</td>
-                        <td className="num">{i.balance ? inr2(i.balance) : '—'}</td>
+                        <td className="num">{i.balance ? inr2(i.balance) : ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -937,12 +937,16 @@ export function RecurringPage() {
             <dl className="details">
               <dt>{t.startOn}</dt>
               <dd>{formatDate(p.startOn)}</dd>
-              <dt>{t.endsOn}</dt>
-              <dd>{p.endsOn ? formatDate(p.endsOn) : '—'}</dd>
+              {p.endsOn && (
+                <>
+                  <dt>{t.endsOn}</dt>
+                  <dd>{formatDate(p.endsOn)}</dd>
+                </>
+              )}
               <dt>{t.termsDays}</dt>
               <dd>{p.paymentTermsDays}</dd>
               <dt>{t.autoIssue}</dt>
-              <dd>{p.autoIssue ? labels.pay.yes : '—'}</dd>
+              <dd>{p.autoIssue ? labels.pay.yes : t.no}</dd>
             </dl>
           </Panel>
         }

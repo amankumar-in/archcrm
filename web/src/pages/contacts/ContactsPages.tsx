@@ -1,3 +1,4 @@
+import { Tabs } from '../../ui/Tabs';
 import { fieldColumns, useFields } from '../../lib/fields';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { PhoneSearch } from '../../components/Phone';
@@ -99,26 +100,18 @@ export function ContactsList() {
       <div className="list-panel">
       {isMobile && (
         <>
-          {/* HubSpot app list: saved views as chips, one search with a filter sheet, the count and sort line. */}
-          <div className="ph-chips ph-scopes" role="tablist" aria-label={c.type}>
-            {typeOptions.map((o) => (
-              <button
-                key={o.value || 'all'}
-                type="button"
-                role="tab"
-                aria-selected={type === o.value}
-                className={type === o.value ? 'ph-choice is-on' : 'ph-choice'}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  if (o.value) next.set('type', o.value);
-                  else next.delete('type');
-                  setParams(next, { replace: true });
-                }}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
+          {/* Saved views as tabs, then one search with a filter sheet, the count and sort line. */}
+          <Tabs
+            label={c.type}
+            value={type}
+            tabs={typeOptions.map((o) => ({ key: o.value, label: o.label }))}
+            onChange={(value) => {
+              const next = new URLSearchParams(params);
+              if (value) next.set('type', value);
+              else next.delete('type');
+              setParams(next, { replace: true });
+            }}
+          />
         </>
       )}
       <ErrorNotice error={list.error} />
@@ -135,7 +128,7 @@ export function ContactsList() {
                 className="lead-card-item"
                 actions={[
                   ...(x.phone ? [{ key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, tone: 'success' as const }, { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, href: whatsappUrl(x.phone), external: true, tone: 'success' as const }] : []),
-                  ...(can('contacts.edit') ? [{ key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=call`), tone: 'brand' as const }, { key: 'note', label: labels.swipe.note, icon: NoteIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=note`), tone: 'neutral' as const }] : []),
+                  ...(can('contacts.edit') ? [{ key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=note`), tone: 'brand' as const }, { key: 'note', label: labels.swipe.note, icon: NoteIcon, onClick: () => navigate(`/app/contacts/${x.id}?log=note`), tone: 'neutral' as const }] : []),
                 ]}
               >
                 <Link to={`/app/contacts/${x.id}`} className="lead-card has-avatar">

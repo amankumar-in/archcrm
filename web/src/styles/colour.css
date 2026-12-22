@@ -202,37 +202,6 @@
   color: var(--ds-text-inverse);
 }
 
-.rtabs {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--ds-space-050);
-  margin-block-end: var(--ds-space-150);
-  overflow-x: auto;
-  border-block-end: var(--ds-border-width-selected, 2px) solid var(--ds-border);
-}
-
-.rtab {
-  flex: none;
-  margin-block-end: calc(-1 * var(--ds-border-width-selected, 2px));
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border: 0;
-  border-block-end: var(--ds-border-width-selected, 2px) solid transparent;
-  background: none;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body);
-  font-weight: var(--ds-font-weight-medium);
-  cursor: pointer;
-}
-
-.rtab:hover {
-  color: var(--ds-text);
-}
-
-.rtab.is-active {
-  border-block-end-color: var(--ds-border-brand);
-  color: var(--ds-text-brand);
-}
-
 .record-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -245,7 +214,6 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
-
 
 /* A select sitting in a label/value list: no second label, compact. */
 .inline-select .field > label {

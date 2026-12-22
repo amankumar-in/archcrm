@@ -404,22 +404,9 @@
 
 /* Phones: a panel's buttons go under its heading instead of squeezing it onto two lines. */
 @media (width < 40rem) {
+  /* What you can do stays beside the heading while it fits, as on the desktop. */
   .panel-head {
     flex-wrap: wrap;
-  }
-
-  .panel-head > :not(h2) {
-    flex: 1 1 100%;
-  }
-
-  /* The Summary card's one short button fits beside its heading. */
-  .summary-card .panel-head > button {
-    flex: none;
-  }
-
-  /* A lone menu button stays beside the heading. */
-  .panel-head > [aria-haspopup]:not(:has(+ *)) {
-    flex: none;
   }
 
   .panel-head .quick-actions {
@@ -435,6 +422,16 @@
 
   .row-list-members .row-meta {
     justify-content: flex-start;
+  }
+
+  /* A row with no picture (a pending invitation): the words take the picture's column too. */
+  .row-list-members .row-main:first-child {
+    grid-column: 1 / 3;
+  }
+
+  .row-list-members .row-main:first-child + .row-meta {
+    grid-column: 3;
+    justify-content: flex-end;
   }
 }
 

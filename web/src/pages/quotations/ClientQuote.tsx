@@ -79,7 +79,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
         {q.status === 'accepted' && q.signedName && (
           <div className="cq-banner cq-banner-ok" role="status">
             {q.signature && <img className="cq-signature" src={q.signature} alt="" />}
-            <span>{c.acceptedBanner(q.signedName, q.signedAt ? formatFullDate(q.signedAt.slice(0, 10)) : '')}</span>
+            <span>{c.acceptedBanner(q.signedName, q.signedAt ? formatFullDate(q.signedAt) : '')}</span>
           </div>
         )}
         {q.status === 'rejected' && <div className="cq-banner" role="status">{c.declinedBanner}</div>}
@@ -277,7 +277,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
             <h2 id="cq-notes" className="cq-h2">{c.yourQuestions}</h2>
             <ul className="cq-files">
               {extra.comments!.map((m) => (
-                <li key={m.at}>{`${formatFullDate(m.at.slice(0, 10))}: ${m.text}`}</li>
+                <li key={m.at}>{`${formatFullDate(m.at)}: ${m.text}`}</li>
               ))}
             </ul>
           </section>

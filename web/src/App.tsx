@@ -109,7 +109,6 @@ const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => (
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
-const VisitForm = lazy(() => import('./pages/visits/VisitForm').then((m) => ({ default: m.VisitForm })));
 const VisitsList = lazy(() => import('./pages/visits/VisitsList').then((m) => ({ default: m.VisitsList })));
 const LeadDetail = lazy(() => import('./pages/leads/LeadDetail').then((m) => ({ default: m.LeadDetail })));
 const LeadFormPage = lazy(() => import('./pages/leads/LeadForm').then((m) => ({ default: m.LeadFormPage })));
@@ -271,7 +270,7 @@ const router = createBrowserRouter([
           { path: '/app/site-visits', element: <RequirePermission permission="site_visits.view"><VisitsList /></RequirePermission> },
           { path: '/app/map', element: withSuspense(<MapPage />) },
           { path: '/app/site-visits/route', element: <RequirePermission permission="site_visits.view">{withSuspense(<DayRoute />)}</RequirePermission> },
-          { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitForm /></RequirePermission> },
+          { path: '/app/site-visits/new', element: <RequirePermission permission="site_visits.create"><VisitsList booking /></RequirePermission> },
           { path: '/app/site-visits/:id', element: <RequirePermission permission="site_visits.view"><VisitDetail /></RequirePermission> },
           { path: '/app/projects', element: <RequirePermission permission="projects.view">{withSuspense(<ProjectsList />)}</RequirePermission> },
           { path: '/app/projects/new', element: <RequirePermission permission="projects.create">{withSuspense(<ProjectForm />)}</RequirePermission> },

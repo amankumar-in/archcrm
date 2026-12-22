@@ -5,7 +5,6 @@ import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
-import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -53,7 +52,7 @@ interface ReceiptDetail {
   emailOn: boolean;
 }
 
-export const receiptHref = (src: string, id: string) => `/app/invoices/payments/${src}/${id}`;
+const receiptHref = (src: string, id: string) => `/app/invoices/payments/${src}/${id}`;
 
 export function ReceiptPage() {
   const { src = '', id = '' } = useParams();
@@ -84,7 +83,7 @@ export function ReceiptPage() {
               <Initials name={r.clientName} title={false} />
             </span>
             <h1 className="hs-name">{`${label} · ${r.clientName}`}</h1>
-            <span className="hs-line">{[formatFullDate(r.receivedOn), inr2(r.amount), t.modes[r.mode] ?? r.mode].join(' · ')}</span>
+            <span className="hs-line">{[formatFullDate(r.receivedOn), t.modes[r.mode] ?? r.mode, r.reference].filter(Boolean).join(' · ')}</span>
           </>
         }
         buttons={[]}
@@ -117,9 +116,7 @@ export function ReceiptPage() {
                 ))}
               </ul>
             ) : (
-              <SectionMessage appearance="information">
-                <p>{t.notOnInvoice}</p>
-              </SectionMessage>
+              <p className="muted">{t.notOnInvoice}</p>
             )}
             {q.data.history.length > 0 && (
               <ul className="tool-list">
@@ -127,7 +124,7 @@ export function ReceiptPage() {
                   <li key={h.id} className="tool-row">
                     <span className="tool-main">
                       <span>{h.text}</span>
-                      <span className="muted">{[h.byName, formatFullDate(h.at.slice(0, 10))].filter(Boolean).join(' · ')}</span>
+                      <span className="muted">{[h.byName, formatFullDate(h.at)].filter(Boolean).join(' · ')}</span>
                     </span>
                   </li>
                 ))}
@@ -141,8 +138,6 @@ export function ReceiptPage() {
         right={
           <Panel title={t.paymentTypes[r.invoiceId ? 'invoice' : 'advance'] ?? t.paymentNo}>
             <dl className="details">
-              <dt>{t.paymentNo}</dt>
-              <dd className="strong">{label}</dd>
               <dt>{t.amountReceived}</dt>
               <dd>{inr2(r.amount)}</dd>
               {r.tds > 0 && (
@@ -157,8 +152,6 @@ export function ReceiptPage() {
                   <dd>{inr2(r.bankCharges)}</dd>
                 </>
               )}
-              <dt>{t.reference}</dt>
-              <dd>{r.reference ?? '—'}</dd>
               {r.depositTo && (
                 <>
                   <dt>{t.depositTo}</dt>
@@ -192,6 +185,7 @@ export function ReceiptPage() {
       {modal === 'edit' && (
         <PaymentModal
           title={t.editPayment}
+          own={r.number}
           url={`/api/receipts/${r.src}/${r.id}`}
           method="PUT"
           due={r.invoiceId ? (due.data?.balance ?? 0) + total : total}
@@ -275,8 +269,12 @@ export function ReceiptPrint() {
           <dd>{formatFullDate(r.receivedOn)}</dd>
           <dt>{t.mode}</dt>
           <dd>{t.modes[r.mode] ?? r.mode}</dd>
-          <dt>{t.reference}</dt>
-          <dd>{r.reference ?? '—'}</dd>
+          {r.reference && (
+            <>
+              <dt>{t.reference}</dt>
+              <dd>{r.reference}</dd>
+            </>
+          )}
           {r.invoiceNumber && (
             <>
               <dt>{t.paidInvoice}</dt>

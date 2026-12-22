@@ -1,3 +1,4 @@
+import { TextSelect } from '../../components/TextSelect';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -59,11 +60,7 @@ function Form({ lead, onClose }: { lead: Lead; onClose: () => void }) {
           {pipelines.length > 1 && <SelectField id="cv-pipeline" label={d.pipeline} options={pipelines.map((p) => ({ key: p.id, label: p.name }))} value={pipeline?.id ?? null} onChange={(v) => { setPipelineId(v); setStageId(null); }} inModal />}
           <div className="field" role="group" aria-labelledby="cv-stage">
             <span className="field-label" id="cv-stage">{d.stage}</span>
-            <span className="chips">
-              {openStages.map((s) => (
-                <button key={s.id} type="button" className="chip" aria-pressed={stage?.id === s.id} onClick={() => setStageId(s.id)}>{s.name}</button>
-              ))}
-            </span>
+            <TextSelect label={d.stage} value={stage?.id ?? ''} onChange={setStageId} options={openStages.map((x) => ({ key: x.id, label: x.name }))} />
           </div>
           <div className="cv-value">
             <MoneyField id="cv-value" label={workspace?.dealValueIncludesGst ? c.valueWithGst : c.valueBeforeGst} value={value} onChange={setValue} hint={budget ? `${labels.leads.budget}: ${budget}. ${c.valueHint}` : c.valueHint} />

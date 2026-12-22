@@ -1,6 +1,7 @@
 import Button from '../../ui/Button';
 import { useState } from 'react';
-import { ErrorNotice } from '../../components/common';
+import { ErrorNotice, Panel } from '../../components/common';
+import { AddIcon } from '../../ui/icons';
 import { TextAreaField } from '../../components/fields';
 import { SendMark } from '../../components/WaitingList';
 import { formatDateTime } from '../../lib/leads';
@@ -13,6 +14,7 @@ const short = (s: string) => (s.length > 60 ? `${s.slice(0, 60)}…` : s);
 /** Notes written at the site. They also show on the lead's timeline. */
 export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: Array<VisitNote & { mark?: Mark }>; canEdit: boolean }) {
   const [text, setText] = useState('');
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [editing, setEditing] = useState<{ note: VisitNote; body: string } | null>(null);
@@ -32,7 +34,10 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
   const add = async () => {
     const body = text.trim();
     const id = crypto.randomUUID();
-    if (await run(() => saveAtVisit(visit, { kind: 'note.add', method: 'POST', path: '/notes', json: { id, body }, about: short(body), key: `note:${id}`, creates: `note:${id}` }))) setText('');
+    if (await run(() => saveAtVisit(visit, { kind: 'note.add', method: 'POST', path: '/notes', json: { id, body }, about: short(body), key: `note:${id}`, creates: `note:${id}` }))) {
+      setText('');
+      setAdding(false);
+    }
   };
   const save = async () => {
     if (!editing) return;
@@ -41,17 +46,18 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
     if (await run(() => saveAtVisit(visit, { kind: 'note.edit', method: 'PATCH', path: `/notes/${note.id}`, json: { body, base: { body: note.body } }, about: short(body), key: `note:${note.id}` }))) setEditing(null);
   };
   return (
+    <Panel title={n.title} actions={canEdit && !adding && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setAdding(true)}>{n.label}</Button>}>
     <div className="stack">
       <ErrorNotice error={error} />
-      {canEdit && (
+      {adding && (
         <div className="stack-sm">
-          <TextAreaField id="visit-note" label={n.label} value={text} onChange={setText} hint={n.placeholder} />
+          <TextAreaField id="visit-note" label={n.label} hideLabel autoFocus value={text} onChange={setText} />
           <div className="form-actions">
             <Button appearance="primary" isDisabled={!text.trim()} isLoading={busy && !editing} onClick={() => void add()}>{n.add}</Button>
+            <Button appearance="subtle" onClick={() => { setText(''); setAdding(false); }}>{labels.common.cancel}</Button>
           </div>
         </div>
       )}
-      {notes.length === 0 && <p className="muted">{n.none}</p>}
       {notes.length > 0 && (
         <ul className="visit-notes">
           {notes.map((x) =>
@@ -82,5 +88,6 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
         </ul>
       )}
     </div>
+    </Panel>
   );
 }

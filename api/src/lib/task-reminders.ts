@@ -49,7 +49,7 @@ export async function sendDueDigest(at = now()) {
     group by t.workspace_id, t.assigned_to`);
   for (const p of people) {
     const parts = [p.today ? `${p.today} due today` : null, p.overdue ? `${p.overdue} overdue` : null].filter(Boolean).join(' and ');
-    await notify([p.assigned_to], { workspaceId: p.workspace_id, actorId: null, kind: 'due_digest', action: `You have ${parts}`, recordType: 'task', recordLabel: 'My work', link: '/app/tasks?view=board' });
+    await notify([p.assigned_to], { workspaceId: p.workspace_id, actorId: null, kind: 'due_digest', action: `You have ${parts}`, recordType: 'task', recordLabel: 'Tasks', link: '/app/tasks?view=board' });
   }
   return people.length;
 }

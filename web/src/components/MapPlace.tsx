@@ -1,11 +1,10 @@
 import Button from '../ui/Button';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '@atlaskit/modal-dialog';
 import type { Marker } from 'maplibre-gl';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { api } from '../lib/api';
-import { findMe, keepCentre, keyOf, lastCentre, placeKey, usePlace, type MapKind, type Place, type PlaceOf, type Point } from '../lib/map';
+import { findMe, isMapsLink, keepCentre, lastCentre, placeKey, usePlace, type MapKind, type Place, type PlaceOf, type Point } from '../lib/map';
 import { directionsUrl } from '../lib/visits';
 import { labels } from '../labels';
 import { ErrorNotice } from './common';
@@ -15,23 +14,46 @@ import { toast } from './Toast';
 
 const t = labels.map;
 
-/** On a lead, visit or project: see it on the map, or say where it is. */
+/** Where Google Maps should open for a record: the pin someone set, else the link or address, else the best position known. */
+export function placeHref(position: Place | null | undefined, record: { mapsUrl: string | null; address: string | null }) {
+  const point = position ? `https://www.google.com/maps/search/?api=1&query=${position.lat},${position.lng}` : null;
+  if (position?.from === 'pin') return point;
+  return directionsUrl({ ...record, address: record.address?.replace(/\s*\n\s*/g, ', ').trim() || null }) ?? point;
+}
+
+/** After an address on a lead or project: open it in Google Maps, or say exactly where it is. */
 export function MapPlace({ kind, id, address }: { kind: MapKind; id: string; address: string | null }) {
   const q = usePlace(kind, id);
   const [setting, setSetting] = useState(false);
-  if (!q.data) return <span className="muted">—</span>;
-  const { position, mayEdit } = q.data;
+  const position = q.data?.position ?? null;
+  const href = placeHref(position, { mapsUrl: null, address });
   return (
     <span className="map-place">
-      {position && <Link to={`/app/map?at=${keyOf({ kind, id })}`}>{t.see}</Link>}
-      {mayEdit && (
-        <Button appearance="subtle" spacing="compact" onClick={() => setSetting(true)}>
+      {href && <a href={href} target="_blank" rel="noreferrer">{t.see}</a>}
+      {q.data?.mayEdit && (
+        <button type="button" className="lk" onClick={() => setSetting(true)}>
           {position ? t.change : t.set}
-        </Button>
+        </button>
       )}
-      {!position && !mayEdit && <span className="muted">—</span>}
-      {setting && <SetPlace kind={kind} id={id} address={address} position={position} onClose={() => setSetting(false)} />}
+      <ModalTransition>{setting && <SetPlace kind={kind} id={id} address={address} position={position} onClose={() => setSetting(false)} />}</ModalTransition>
     </span>
+  );
+}
+
+/** A picture of where the site is. Pressing it opens the place in Google Maps. */
+export function MapPicture({ at, href }: { at: Point; href: string }) {
+  return (
+    <a className="map-picture" href={href} target="_blank" rel="noreferrer" aria-label={t.see}>
+      <MapCanvas
+        still
+        label={t.see}
+        start={{ at, zoom: 14 }}
+        onReady={(m) => {
+          const pin = new m.lib.Marker({ color: tokenColour('--ds-background-brand-bold') }).setLngLat([at.lng, at.lat]).addTo(m.map);
+          return () => void pin.remove();
+        }}
+      />
+    </a>
   );
 }
 
@@ -135,18 +157,19 @@ export function SetPlace({ kind, id, name, address, position, onClose }: { kind:
               {t.mine}
             </Button>
           </div>
-          <form
-            className="map-link"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void run('link', () => put({ mapsUrl: link.trim() }, t.saved));
+          <TextField
+            id="map-link"
+            label={t.link}
+            hint={busy === 'link' ? t.reading : t.linkHint}
+            type="url"
+            inputMode="text"
+            value={link}
+            onChange={(x) => {
+              setLink(x);
+              // A pasted link is the answer: nothing more to press.
+              if (isMapsLink(x.trim()) && busy !== 'link') void run('link', () => put({ mapsUrl: x.trim() }, t.saved));
             }}
-          >
-            <TextField id="map-link" label={t.link} hint={t.linkHint} type="url" inputMode="text" value={link} onChange={setLink} />
-            <Button type="submit" isLoading={busy === 'link'} isDisabled={!link.trim()}>
-              {t.useLink}
-            </Button>
-          </form>
+          />
         </div>
       </ModalBody>
       <ModalFooter>

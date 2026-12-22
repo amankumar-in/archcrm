@@ -1,4 +1,4 @@
-// Snags (punch list), RFIs and warranty claims are work like tasks: they show in My work, on the task board and on the calendar
+// Snags (punch list), RFIs and warranty claims are work like tasks: they show in Tasks, on the task board and on the calendar
 // as the same kind of card, each opening its own record on the project. One reader keeps those places alike.
 import { inArray, and, eq, isNotNull, sql, type SQL } from 'drizzle-orm';
 import { db } from '../db/client.js';

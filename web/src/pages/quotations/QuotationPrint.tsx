@@ -10,7 +10,7 @@ import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix } from '../../lib/quotations';
 import { labels } from '../../labels';
-import { PAPER, usePaperTheme } from '../../components/paper';
+import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
 import { useFirmTypes } from '../auth/fields';
 
@@ -43,6 +43,7 @@ export function rupeesInWords(amount: number) {
 export function QuotationPrint() {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`) });
+  usePrintOnOpen(Boolean(query.data));
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   return (
@@ -389,10 +390,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   <td className="num">{inrSigned(totals.adjustment)}</td>
                 </tr>
               )}
-              <tr>
-                <td>{t.roundOff}</td>
-                <td className="num">{inrSigned(totals.roundOff)}</td>
-              </tr>
+              {totals.roundOff !== 0 && (
+                <tr>
+                  <td>{t.roundOff}</td>
+                  <td className="num">{inrSigned(totals.roundOff)}</td>
+                </tr>
+              )}
               <tr className="print-grand">
                 <td>{t.total}</td>
                 <td className="num">{inr2(totals.total)}</td>
@@ -421,7 +424,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           <div className="print-sign">
             <p>{t.clientAcceptance}</p>
             {q.signature && <img className="print-signature" src={q.signature} alt={t.signedBy(q.signedName ?? '')} />}
-            <p className="print-sign-line">{q.signedName && q.signedAt ? t.signedBy(`${q.signedName}, ${formatFullDate(q.signedAt.slice(0, 10))}`) : t.clientSignature}</p>
+            <p className="print-sign-line">{q.signedName && q.signedAt ? t.signedBy(`${q.signedName}, ${formatFullDate(q.signedAt)}`) : t.clientSignature}</p>
           </div>
           <div className="print-sign">
             <p>{`For ${firm.legalName || firm.name}`}</p>

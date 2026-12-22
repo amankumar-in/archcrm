@@ -39,12 +39,12 @@
 }
 
 /* A menu is words and an arrow; a picture on its own is a picture. Neither needs a box: boxes are for typing in. */
-.btn-default[aria-haspopup],
+.btn-default[aria-haspopup]:not(:has(.btn-ic + .btn-text)),
 .btn-default.btn-icon {
   color: var(--ds-text-subtle);
 }
 
-.btn-default[aria-haspopup]:hover,
+.btn-default[aria-haspopup]:not(:has(.btn-ic + .btn-text)):hover,
 .btn-default.btn-icon:hover {
   color: var(--ds-text);
 }
@@ -65,7 +65,12 @@
 }
 
 .btn-default:not(.btn-icon) {
-  padding-inline: var(--ds-space-050);
+  padding-inline: 0;
+}
+
+/* With no box around them, words in a row need the room between them instead. */
+.btn-default:not(.btn-icon) + .btn:not(.btn-icon) {
+  margin-inline-start: var(--ds-space-075);
 }
 
 .btn-sm {
@@ -235,9 +240,6 @@
     font: var(--app-font-control);
   }
 
-  .btn-default:not(.btn-icon) {
-    padding-inline: var(--ds-space-050);
-  }
 
   .btn-icon {
     inline-size: 2.625rem;
@@ -508,6 +510,17 @@
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
 
+/* More tabs than fit slide sideways. */
+.tabs-scroll {
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.card-count {
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
 .tab {
   display: inline-flex;
   flex: none;
@@ -556,21 +569,30 @@
 }
 
 /* ---------- Two- or three-way switch ---------- */
+
+/* A grey track with the chosen one raised on it, so it reads as a switch and not as a faint button. */
 .seg {
   display: inline-flex;
   flex: none;
-  overflow: hidden;
+  align-items: center;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: 2px;
+  overflow: auto hidden;
   border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-neutral);
 }
 
 .seg-item,
-.seg > button {
+.seg button {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: var(--ds-space-075);
-  min-block-size: 2rem;
-  padding: 0 var(--ds-space-150);
+  min-block-size: calc(var(--app-control-height) - 4px);
+  padding: 0 var(--ds-space-125, 0.625rem);
   border: 0;
+  border-radius: var(--ds-radius-small);
   background: none;
   color: var(--ds-text-subtle);
   font: var(--app-font-control-small);
@@ -581,19 +603,21 @@
 }
 
 .seg-item:hover,
-.seg > button:hover {
+.seg button:hover {
   color: var(--ds-text);
   text-decoration: none;
 }
 
 .seg-item.is-on,
-.seg > button.is-on,
-.seg > button[aria-pressed="true"],
+.seg button.is-on,
+.seg button.is-selected,
+.seg button[aria-pressed="true"],
 .seg-item[aria-pressed="true"],
 .seg-item[aria-checked="true"],
 .seg-item[aria-selected="true"] {
-  background-color: var(--ds-background-selected);
-  color: var(--ds-text-selected);
+  background-color: var(--ds-surface-raised);
+  box-shadow: var(--ds-shadow-raised);
+  color: var(--ds-text);
 }
 
 @media (width < 48rem) {
@@ -602,7 +626,7 @@
   }
 
   .seg-item,
-  .seg > button {
+  .seg button {
     flex: 1;
     justify-content: center;
     min-block-size: var(--app-touch-min);
@@ -1096,5 +1120,226 @@ button.jstep {
 @media print {
   .print-only {
     display: block;
+  }
+}
+
+/* A choice of what to look at: words and an arrow (components/TextSelect). */
+.text-select {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  color: var(--ds-text-subtle);
+}
+
+.text-select:hover {
+  color: var(--ds-text);
+}
+
+.text-select > select {
+  appearance: none;
+  field-sizing: content;
+  min-block-size: var(--app-control-height-small);
+  padding-block: 0;
+  padding-inline: 0 1.25rem;
+  border: 0;
+  border-radius: var(--ds-radius-small);
+  background: none;
+  color: inherit;
+  font: var(--app-font-control);
+  cursor: pointer;
+}
+
+.text-select > select option {
+  background-color: var(--ds-surface-overlay);
+  color: var(--ds-text);
+}
+
+.text-select > .icon {
+  position: absolute;
+  inset-inline-end: 0;
+  pointer-events: none;
+}
+
+/* A date as words: the device's own date field lies over them, so one press opens the calendar. */
+.day-pick {
+  min-block-size: var(--app-control-height-small);
+  font: var(--app-font-control);
+}
+
+.day-pick-text {
+  padding-inline-end: 1.25rem;
+}
+
+.day-pick > input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.text-select:focus-within {
+  border-radius: var(--ds-radius-small);
+  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
+  outline-offset: 2px;
+}
+
+/* Choices side by side on one line: Today, Tomorrow, a date, a time. */
+.line-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-200);
+  min-block-size: var(--app-control-height-small);
+}
+
+/* A form's choices as lines: the question on the left, the answer beside it. */
+.lines {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--ds-space-050) var(--ds-space-300);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+}
+
+.lines > dt {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.lines > dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-200);
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.lines .text-select {
+  color: var(--ds-text);
+}
+
+/* One of a few answers, as words; the chosen one is ticked. */
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: var(--app-control-height-small);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-link);
+  font: var(--app-font-control);
+  cursor: pointer;
+}
+
+.pick:hover {
+  text-decoration: underline;
+}
+
+.pick.is-on {
+  color: var(--ds-text);
+}
+
+@media (width < 48rem) {
+  .lines {
+    column-gap: var(--ds-space-150);
+  }
+
+  .lines > dd {
+    column-gap: var(--ds-space-100);
+  }
+
+  .lines .text-select > select,
+  .lines .day-pick {
+    min-block-size: 2.5rem;
+  }
+}
+
+/* ---------- Choosing a file (components/FilePick) ---------- */
+.fpick {
+  display: grid;
+  justify-items: start;
+  gap: var(--ds-space-100);
+}
+
+.fpick-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-050);
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 11rem;
+  padding: var(--ds-space-300) var(--ds-space-200);
+  border: var(--ds-border-width-selected, 2px) dashed var(--ds-border-bold);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  text-align: center;
+  cursor: pointer;
+}
+
+.fpick-drop:hover,
+.fpick-drop.is-over {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+}
+
+.fpick-drop > .icon {
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--ds-link);
+}
+
+.fpick-title {
+  color: var(--ds-link);
+  font: var(--ds-font-heading-small);
+}
+
+.fpick-list {
+  display: grid;
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fpick-file {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.fpick-file > img,
+.fpick-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-neutral);
+  object-fit: cover;
+}
+
+.fpick-file .item-title {
+  overflow-wrap: anywhere;
+}
+
+/* A phone has nothing to drop. */
+@media (hover: none) {
+  .fpick-or {
+    display: none;
   }
 }

@@ -35,7 +35,7 @@ export function arrange(members: Member[], teams: OrgTeam[]): PeopleGroup[] {
   const placed = new Set<string>();
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'en-IN');
 
-  const tree = (people: Member[]): PersonRow[] => {
+  const tree = (people: Member[], leadId?: string | null): PersonRow[] => {
     const here = new Set(people.map((m) => m.userId));
     const rows: PersonRow[] = [];
     const seen = new Set<string>();
@@ -45,6 +45,8 @@ export function arrange(members: Member[], teams: OrgTeam[]): PeopleGroup[] {
       rows.push({ member: m, depth, managerName: m.managerId ? (byId.get(m.managerId)?.name ?? null) : null });
       people.filter((x) => x.managerId === m.userId).sort(byName).forEach((x) => add(x, depth + 1));
     };
+    // The lead heads the list, whoever they themselves report to.
+    people.filter((m) => m.userId === leadId).forEach((m) => add(m, 0));
     people.filter((m) => !m.managerId || !here.has(m.managerId)).sort(byName).forEach((m) => add(m, 0));
     people.forEach((m) => add(m, 0));
     return rows;
@@ -61,7 +63,7 @@ export function arrange(members: Member[], teams: OrgTeam[]): PeopleGroup[] {
         const people = active.filter((m) => !placed.has(m.userId) && (team.members.includes(m.userId) || team.leadId === m.userId));
         people.forEach((m) => placed.add(m.userId));
         const name = path ? `${path} / ${team.name}` : team.name;
-        groups.push({ team, path: name, depth, rows: tree(people) });
+        groups.push({ team, path: name, depth, rows: tree(people, team.leadId) });
         walk(team.id, name, depth + 1);
       });
   };

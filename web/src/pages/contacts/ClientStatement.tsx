@@ -1,12 +1,8 @@
-import Button from '../../ui/Button';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNotice, Panel } from '../../components/common';
-import { SelectField } from '../../components/fields';
+import { StatementCard } from '../../components/Statement';
 import { api } from '../../lib/api';
-import { formatDate } from '../../lib/leads';
-import { inr2, inrSigned } from '../../lib/quotations';
 import { labels } from '../../labels';
 
 const t = labels.clientStatement;
@@ -38,60 +34,16 @@ export function ClientStatement({ contactId }: { contactId: string }) {
   const q = useQuery({ queryKey: ['client-statement', contactId, r.from, r.to], queryFn: () => api<Statement>(`/api/contacts/${contactId}/statement?from=${r.from}&to=${r.to}`) });
   const refText = (x: Statement['rows'][number]) => (x.kind === 'invoice' ? t.invoiceRef(x.ref) : x.kind === 'credit' ? t.creditNote(x.ref) : x.kind === 'payment' ? t.paymentRef(x.ref) : x.ref);
   return (
-    <Panel
-      title={t.heading}
-      actions={
-        <span className="quick-actions no-print">
-          <SelectField id="cs-period" label={t.period} options={Object.entries(t.periods).map(([key, label]) => ({ key, label }))} value={period} onChange={(v) => setPeriod(v ?? 'fy')} />
-          <Button onClick={() => window.print()}>{t.print}</Button>
-        </span>
-      }
-    >
-      <ErrorNotice error={q.error} />
-      {q.data && (
-        <div className="stack-sm print-area">
-          <p className="print-only"><strong>{t.title(q.data.client.name)}</strong></p>
-          <p className="print-only">{`${q.data.firm.legalName || q.data.firm.name} · ${t.from(formatDate(q.data.from), formatDate(q.data.to))}${q.data.client.gstin ? ` · GSTIN ${q.data.client.gstin}` : ''}`}</p>
-          <div className="rate-matrix-wrap">
-            <table className="budget-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t.colDate}</th>
-                  <th scope="col">{t.colTransaction}</th>
-                  <th scope="col" className="num">{t.colInvoiced}</th>
-                  <th scope="col" className="num">{t.colReceived}</th>
-                  <th scope="col" className="num">{t.colBalance}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>{formatDate(q.data.from)}</td>
-                  <th scope="row">{t.opening}</th>
-                  <td />
-                  <td />
-                  <td className="num">{inrSigned(q.data.opening)}</td>
-                </tr>
-                {q.data.rows.map((x, i) => (
-                  <tr key={i}>
-                    <td>{formatDate(x.date)}</td>
-                    <td>{x.token ? <Link to={`/inv/${x.token}`} target="_blank">{refText(x)}</Link> : refText(x)}</td>
-                    <td className="num">{x.debit ? inr2(x.debit) : ''}</td>
-                    <td className="num">{x.credit ? inr2(x.credit) : ''}</td>
-                    <td className="num">{inrSigned(x.balance)}</td>
-                  </tr>
-                ))}
-                <tr>
-                  <td />
-                  <th scope="row" className="strong">{q.data.closing < 0 ? t.inAdvance : t.closing}</th>
-                  <td />
-                  <td />
-                  <td className="num strong">{inrSigned(Math.abs(q.data.closing))}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-    </Panel>
+    <StatementCard
+      period={period}
+      onPeriod={setPeriod}
+      error={q.error}
+      party={q.data?.client.name ?? ''}
+      issuer={q.data ? [q.data.firm.legalName || q.data.firm.name, q.data.client.gstin && `GSTIN ${q.data.client.gstin}`].filter(Boolean).join(' · ') : ''}
+      charged={t.colInvoiced}
+      paid={t.colReceived}
+      closing={q.data && q.data.closing < 0 ? t.inAdvance : t.closing}
+      data={q.data && { ...q.data, closing: Math.abs(q.data.closing), rows: q.data.rows.map((x) => ({ date: x.date, ref: x.token ? <Link to={`/inv/${x.token}`} target="_blank">{refText(x)}</Link> : refText(x), charged: x.debit, paid: x.credit, balance: x.balance })) }}
+    />
   );
 }

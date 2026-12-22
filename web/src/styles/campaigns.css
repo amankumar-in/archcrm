@@ -127,8 +127,7 @@
   text-align: center;
 }
 
-.cmp-sub,
-.cmp-groups {
+.cmp-sub {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

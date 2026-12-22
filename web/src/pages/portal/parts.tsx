@@ -1,4 +1,5 @@
 // Pieces both the client's and the vendor's pages use: the firm's header in its colour, documents, quotations, photos.
+import { Tabs } from '../../ui/Tabs';
 import { useState } from 'react';
 import Lozenge from '../../components/Lozenge';
 import { BeforeAfter, Lightbox, Thumb, type MediaItem } from '../../components/media/Gallery';
@@ -127,14 +128,7 @@ export function PhotosCard({ photos, src }: { photos: PortalPhoto[]; src: (id: s
   return (
     <PortalCard id="pc-photos" title={t.photos}>
       {rooms.length > 1 && (
-        <div className="stage-tabs" role="tablist" aria-label={t.photos}>
-          {[null, ...rooms].map((r) => (
-            <button key={r ?? 'all'} type="button" role="tab" aria-selected={room === r} className={`stage-tab${room === r ? ' is-active' : ''}`} onClick={() => setRoom(r)}>
-              {r ?? t.allPhotos}
-              <span className="stage-tab-count">{r ? items.filter((i) => i.room === r).length : items.length}</span>
-            </button>
-          ))}
-        </div>
+        <Tabs label={t.photos} value={room ?? ''} onChange={(r) => setRoom(r || null)} tabs={[{ key: '', label: t.allPhotos, count: items.length }, ...rooms.map((r) => ({ key: r, label: r, count: items.filter((i) => i.room === r).length }))]} />
       )}
       {pairs.length > 0 && (
         <div className="ba-grid">

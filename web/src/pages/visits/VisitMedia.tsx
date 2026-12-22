@@ -6,7 +6,10 @@ import { PanoViewer } from '../../components/media/Viewers';
 import { toast } from '../../components/Toast';
 import { formatDateTime } from '../../lib/leads';
 import { SketchEditor } from './SketchEditor';
-import { ErrorNotice } from '../../components/common';
+import { ErrorNotice, Panel } from '../../components/common';
+import { MenuButton } from '../../components/MenuButton';
+import { useIsMobile } from '../../shell/use-is-mobile';
+import { AddIcon, CameraIcon, GlobeIcon, ImageIcon, MicIcon, VideoIcon } from '../../ui/icons';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import Lozenge from '../../components/Lozenge';
@@ -57,6 +60,8 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
   const changes = useVisitChanges(visitId);
 
   const panoInput = useRef<HTMLInputElement>(null);
+  const voice = useVoiceNote(visit);
+  const isMobile = useIsMobile();
   const [sketching, setSketching] = useState<Media | null>(null);
   const add = async (file: File, fields: Record<string, string> = {}, needs?: string[]) => {
     const id = crypto.randomUUID();
@@ -111,21 +116,35 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
       };
     });
   const items = [...saved.filter((m) => !m.gone), ...onPhone];
-  return (
-    <div className="stack">
-      {canEdit && (
-        <div className="media-actions">
-          <input ref={photoInput} className="visually-hidden" type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.currentTarget)} />
-          <input ref={videoInput} className="visually-hidden" type="file" accept="video/*" capture="environment" onChange={(e) => pick(e.currentTarget)} />
-          <input ref={galleryInput} className="visually-hidden" type="file" accept="image/*,video/*" multiple onChange={(e) => pick(e.currentTarget)} />
-          <Button appearance="primary" onClick={() => photoInput.current?.click()} isDisabled={busy}>{v.takePhoto}</Button>
-          <Button onClick={() => videoInput.current?.click()} isDisabled={busy}>{v.recordVideo}</Button>
-          <input ref={panoInput} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pick(e.currentTarget, { pano: '1' })} />
-          <VoiceNote visit={visit} disabled={busy} />
-          <Button appearance="subtle" onClick={() => panoInput.current?.click()} isDisabled={busy} title={v.pano.hint}>{v.pano.add}</Button>
-          <Button appearance="subtle" onClick={() => galleryInput.current?.click()} isDisabled={busy}>{v.fromGallery}</Button>
-        </div>
+  const adding = canEdit && (
+    <span className="hstack">
+      {/* On a phone the camera is the reason you are here; at a desk there is no camera, only files. */}
+      {isMobile && <Button spacing="compact" iconBefore={CameraIcon} onClick={() => photoInput.current?.click()} isDisabled={busy}>{v.takePhoto}</Button>}
+      {voice.recording ? (
+        <Button spacing="compact" appearance="warning" onClick={voice.stop}>{`${v.voice.stop} · ${voice.time}`}</Button>
+      ) : (
+        <MenuButton
+          label={v.addMedia}
+          iconBefore={AddIcon}
+          isDisabled={busy}
+          items={[
+            isMobile && { label: v.recordVideo, icon: VideoIcon, onClick: () => videoInput.current?.click() },
+            { label: isMobile ? v.fromGallery : v.uploadMedia, icon: ImageIcon, onClick: () => galleryInput.current?.click() },
+            { label: v.voice.record, icon: MicIcon, onClick: voice.start },
+            { label: v.pano.add, icon: GlobeIcon, onClick: () => panoInput.current?.click() },
+          ]}
+        />
       )}
+    </span>
+  );
+  return (
+    <Panel title={v.media} actions={adding}>
+      <input ref={photoInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.currentTarget)} />
+      <input ref={videoInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="video/*" capture="environment" onChange={(e) => pick(e.currentTarget)} />
+      <input ref={galleryInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/*,video/*" multiple onChange={(e) => pick(e.currentTarget)} />
+      <input ref={panoInput} className="visually-hidden" tabIndex={-1} aria-hidden="true" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => pick(e.currentTarget, { pano: '1' })} />
+    <div className="stack">
+      {voice.error && <p className="field-error" role="alert">{voice.error}</p>}
       <ErrorNotice error={error} />
       {unsaved && (
         <div className="unsaved-file">
@@ -150,7 +169,7 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
         </ul>
       )}
       {items.length === 0 ? (
-        <p className="muted">{v.noMedia}</p>
+        !canEdit && <p className="muted">{v.noMedia}</p>
       ) : (
         <ul className="media-grid">
           {items.filter((m) => m.kind !== 'audio').map((m) => (
@@ -200,6 +219,7 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
         />
       )}
     </div>
+    </Panel>
   );
 }
 
@@ -277,7 +297,7 @@ function VoicePlayer({ media: m }: { media: Media }) {
  * Record a voice note with the phone's microphone (MediaRecorder). The sound is written to the phone every few seconds
  * while it is recorded, so closing the app part way keeps what was said until then.
  */
-function VoiceNote({ visit, disabled }: { visit: VisitRef; disabled: boolean }) {
+function useVoiceNote(visit: VisitRef) {
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [secs, setSecs] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -323,16 +343,5 @@ function VoiceNote({ visit, disabled }: { visit: VisitRef; disabled: boolean }) 
     }
   };
   const mmss = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
-  return (
-    <>
-      {rec ? (
-        <Button appearance="warning" onClick={() => { rec.stop(); setRec(null); }}>{`${v.voice.stop} · ${mmss}`}</Button>
-      ) : (
-        <Button onClick={() => void start()} isDisabled={disabled}>{v.voice.record}</Button>
-      )}
-      {rec && <span className="voice-live" role="status">{v.voice.recording(mmss)}</span>}
-      {error && <p className="field-error">{error}</p>}
-    </>
-  );
+  return { recording: Boolean(rec), time: mmss, error, start: () => void start(), stop: () => { rec?.stop(); setRec(null); } };
 }
-

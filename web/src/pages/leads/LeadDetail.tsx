@@ -1,3 +1,6 @@
+import { EditIcon } from '../../ui/icons';
+import { Picks } from '../../ui/Picks';
+import { WhenField } from '../../components/WhenField';
 import { RecordBranch } from '../../components/Branch';
 import { mediaSrc } from '../../components/media/Gallery';
 import { PersonSelect } from '../../components/People';
@@ -33,7 +36,6 @@ import {
   toLocalInput,
 } from '../../lib/leads';
 import { MapPlace } from '../../components/MapPlace';
-import { MapsLink } from '../../components/MapsLink';
 import { dealNumber } from '../../lib/deals';
 import { Upcoming } from '../../components/Upcoming';
 import { RecordDocuments } from '../documents/DocumentsPages';
@@ -165,8 +167,6 @@ export function LeadDetail() {
   const logParam = params.get('log');
   const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
   const [addingTask, setAddingTask] = useState(logParam === 'task');
-  // The follow-up date being picked, when neither of the one-press answers fits.
-  const [pickAt, setPickAt] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ['lead', id],
@@ -278,13 +278,6 @@ export function LeadDetail() {
     ['score', labels.leadRecord.score, labels.leadTop.scoreOf(score)],
   ];
   const lacking = details.filter(([key, , value]) => !value && ['requirement', 'propertyType', 'budget', 'carpetArea', 'possessionDate'].includes(key)).map(([, label]) => label.replace(/ \(.*/, '').toLowerCase());
-  // Set the next follow-up in one press.
-  const followAt = (days: number, hour: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    d.setHours(hour, 0, 0, 0);
-    return d;
-  };
   const setFollowUp = async (d: Date | null) => {
     await update({ nextFollowUpAt: d ? d.toISOString() : null });
     if (d) toast(labels.leadTop.followSet(formatDateTime(d)));
@@ -332,6 +325,7 @@ export function LeadDetail() {
           { key: 'call', label: l.call, icon: PhoneIcon, href: lead.phone ? `tel:${lead.phone}` : undefined, onClick: () => { setTab('overview'); setComposer('call'); }, disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp'), disabled: !lead.phone, disabledReason: labels.hsRecord.noPhone },
           ...(lead.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
+          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); } }] : []),
         ]}
         more={actionsMenu}
         primary={
@@ -356,19 +350,10 @@ export function LeadDetail() {
             {options && lead.status !== 'converted' && (
               <div className="card status-path" role="group" aria-label={l.status}>
                 <span className="t-detail status-path-label">{l.status}</span>
-                <span className="chips status-path-steps">
-                  {stageSteps.filter((st) => st.key !== 'converted').map((st) => (
-                    <button key={st.key} type="button" className="chip chip-sm" aria-pressed={lead.status === st.key} disabled={!canEdit} onClick={() => lead.status !== st.key && void update({ status: st.key })}>
-                      {st.label}
-                    </button>
-                  ))}
-                </span>
+                <Picks label={l.status} disabled={!canEdit} value={lead.status} onChange={(status) => lead.status !== status && void update({ status })} options={stageSteps.filter((st) => st.key !== 'converted')} />
                 <span className="t-detail fill">{labels.hsLead.forTime(timeAgo(statusSince))}</span>
                 {canEdit && (
-                  <span className="chips">
-                    <button type="button" className="chip chip-sm" aria-pressed={lead.status === 'not_now'} onClick={() => (lead.status === 'not_now' ? undefined : setNotNow(true))}>{labelOf(options.statuses, 'not_now')}</button>
-                    <button type="button" className="chip chip-sm" aria-pressed={lead.status === 'unqualified'} onClick={() => (lead.status === 'unqualified' ? undefined : setReasonFor(true))}>{labelOf(options.statuses, 'unqualified')}</button>
-                  </span>
+                  <Picks label={l.status} value={lead.status} onChange={(k) => k !== lead.status && (k === 'not_now' ? setNotNow(true) : setReasonFor(true))} options={(['not_now', 'unqualified'] as const).map((key) => ({ key: key as string, label: labelOf(options.statuses, key) }))} />
                 )}
               </div>
             )}
@@ -471,25 +456,7 @@ export function LeadDetail() {
                   <span className="item-detail">{labels.leadTop.inStatus(labelOf(options?.statuses, lead.status), timeAgo(statusSince), lastActivity ? formatDateTime(lastActivity) : null)}</span>
                 </span>
                 {canEdit && (
-                  <span className="chips">
-                    {new Date().getHours() < 17 && <button type="button" className="chip" onClick={() => void setFollowUp(followAt(0, 17))}>{labels.leadTop.today5}</button>}
-                    <button type="button" className="chip" onClick={() => void setFollowUp(followAt(1, 11))}>{labels.leadTop.tomorrow11}</button>
-                    <button type="button" className="chip" aria-pressed={pickAt !== null} onClick={() => setPickAt(pickAt === null ? toLocalInput(lead.nextFollowUpAt) : null)}>{labels.leadTop.pick}</button>
-                    {lead.nextFollowUpAt && <button type="button" className="chip" onClick={() => void setFollowUp(null)}>{labels.leadTop.clear}</button>}
-                  </span>
-                )}
-                {pickAt !== null && (
-                  <form
-                    className="follow-pick"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!pickAt) return;
-                      void setFollowUp(new Date(pickAt)).then(() => setPickAt(null));
-                    }}
-                  >
-                    <TextField id="follow-at" label={l.nextFollowUp} type="datetime-local" value={pickAt} onChange={setPickAt} />
-                    <Button type="submit" appearance="primary" isDisabled={!pickAt}>{labels.common.save}</Button>
-                  </form>
+                  <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(lead.nextFollowUpAt)} onChange={(x) => void setFollowUp(x ? new Date(x) : null)} />
                 )}
               </section>
             )}
@@ -498,7 +465,7 @@ export function LeadDetail() {
                 <p>{labels.leads.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
               </SectionMessage>
             )}
-            <Upcoming leadId={lead.id} name={lead.name} onVisit={() => setBooking(true)} adding={addingTask} onAdding={setAddingTask} />
+            <Upcoming planned={Boolean(lead.nextFollowUpAt)} leadId={lead.id} name={lead.name} onVisit={() => setBooking(true)} adding={addingTask} onAdding={setAddingTask} />
             <SummaryCard record={{ leadId: lead.id }} version={noteVersion} start={false} />
             <div id="lead-composer">
               <LogActivity key={`${lead.id}-${lead.nextFollowUpAt}-${composer}`} lead={lead} url={`/api/leads/${lead.id}/activities`} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canEdit} action={<SummariseButton record={{ leadId: lead.id }} version={noteVersion} />}>
@@ -517,8 +484,7 @@ export function LeadDetail() {
                     <Detail label={l.propertyStatus}>{labelOf(options?.propertyStatuses, lead.propertyStatus)}</Detail>
                     <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>
                     <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>
-                    <Detail label={l.locality}>{place && <>{place} <MapsLink address={place} /></>}</Detail>
-                    <Detail label={labels.map.title}><MapPlace kind="lead" id={lead.id} address={place} /></Detail>
+                    <Detail label={l.locality}><>{place} <MapPlace kind="lead" id={lead.id} address={place} /></></Detail>
                   </dl>
                 </RecordCard>
                 <SitePhotos photos={photos} total={photoCount} />
@@ -542,9 +508,7 @@ export function LeadDetail() {
               </RecordCard>
             )}
             {tab === 'documents' && (
-              <RecordCard title={labels.leadRecord.files}>
-                <RecordDocuments leadId={lead.id} clientName={lead.name} />
-              </RecordCard>
+              <RecordDocuments leadId={lead.id} clientName={lead.name} />
             )}
           </>
         }
@@ -671,22 +635,12 @@ function NotNowModal({ onClose, onSave }: { onClose: () => void; onSave: (date: 
       <ModalBody>
         <div className="form">
           <p className="muted">{labels.lost.notNowBody}</p>
-          <div className="lchips" role="group" aria-label={labels.lost.why}>
-            <span className="muted">{labels.lost.why}</span>
-            {labels.lost.notNowReasons.map((r) => (
-              <button key={r} type="button" aria-pressed={why === r} className={why === r ? 'lchip is-on' : 'lchip'} onClick={() => setWhy(why === r ? null : r)}>
-                {r}
-              </button>
-            ))}
+          <div className="field">
+            <span className="field-label" id="nn-why">{labels.lost.why}</span>
+            <Picks labelledBy="nn-why" value={why} onChange={(r) => setWhy(why === r ? null : r)} options={labels.lost.notNowReasons.map((r) => ({ key: r as string, label: r }))} />
           </div>
           <TextField id="reengage" label={labels.lost.reengageOn} type="date" required value={date} onChange={setDate} />
-          <div className="lchips" role="group" aria-label={labels.lost.quick}>
-            {labels.lost.quickDates.map(([days, text]) => (
-              <button key={days} type="button" aria-pressed={date === plusDays(days)} className={date === plusDays(days) ? 'lchip is-on' : 'lchip'} onClick={() => setDate(plusDays(days))}>
-                {text}
-              </button>
-            ))}
-          </div>
+          <Picks label={labels.lost.quick} value={date} onChange={setDate} options={labels.lost.quickDates.map(([days, label]) => ({ key: plusDays(days), label }))} />
           <TextAreaField id="notnow-note" label={labels.lost.note} value={note} onChange={setNote} rows={2} hint={labels.lost.noteHint} />
         </div>
       </ModalBody>

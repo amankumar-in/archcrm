@@ -95,7 +95,7 @@ export function QuoteApprovalBanner({ id, status, canApprove, onChange }: { id: 
       setError(e as Error);
     }
   };
-  if (status === 'approved') return <SectionMessage appearance="success" title={t.approvedTitle}><p>{t.approvedBody}</p></SectionMessage>;
+  if (status === 'approved') return <SectionMessage appearance="success" title={t.approvedTitle}></SectionMessage>;
   return (
     <>
       <ErrorNotice error={error} />
@@ -104,7 +104,7 @@ export function QuoteApprovalBanner({ id, status, canApprove, onChange }: { id: 
         title={t.pendingTitle}
         actions={canApprove ? [<SectionMessageAction key="a" onClick={() => void decide('approve')}>{t.approve}</SectionMessageAction>, <SectionMessageAction key="r" onClick={() => setReason('')}>{t.reject}</SectionMessageAction>] : []}
       >
-        <p>{t.pendingBody}</p>
+        {null}
       </SectionMessage>
       {reason !== null && (
         <ModalDialog onClose={() => setReason(null)} width="small">
@@ -140,11 +140,10 @@ export function EmailQuoteModal({ id, number, clientEmail, clientName, onClose, 
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <TextField id="qe-to" label={t.sendTo} type="email" required value={v.to} onChange={(to) => setV({ ...v, to })} hint={t.sendToHint} />
+          <TextField id="qe-to" label={t.sendTo} type="email" required value={v.to} onChange={(to) => setV({ ...v, to })} />
           <TextField id="qe-cc" label={t.cc} value={v.cc} onChange={(cc) => setV({ ...v, cc })} />
           <TextField id="qe-subject" label={t.subject} required value={v.subject} onChange={(subject) => setV({ ...v, subject })} />
           <TextAreaField id="qe-body" label={t.message} required value={v.message} onChange={(message) => setV({ ...v, message })} rows={6} />
-          <p className="muted">{t.emailLinkNote}</p>
         </div>
       </ModalBody>
       <ModalFooter>
@@ -204,7 +203,7 @@ export function QuoteFiles({ id, canEdit }: { id: string; canEdit: boolean }) {
                 <a href={`${API_URL}/api/quotations/${id}/attachments/${f.id}?ws=${activeWorkspace.get() ?? ''}`} target="_blank" rel="noopener noreferrer" className="strong">
                   {f.fileName}
                 </a>
-                <span className="muted">{`${Math.max(1, Math.round(f.sizeBytes / 1024))} KB · ${formatDate(f.createdAt.slice(0, 10))}`}</span>
+                <span className="muted">{`${Math.max(1, Math.round(f.sizeBytes / 1024))} KB · ${formatDate(f.createdAt)}`}</span>
               </span>
               {canEdit && (
                 <>

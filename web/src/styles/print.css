@@ -123,6 +123,7 @@
 .print-bottom {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+  align-items: start;
   gap: var(--ds-space-300);
   padding-block: var(--ds-space-200);
 }

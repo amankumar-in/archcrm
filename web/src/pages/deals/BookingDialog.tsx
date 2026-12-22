@@ -1,3 +1,4 @@
+import { Picks } from '../../ui/Picks';
 // Booking a job (HubSpot "Closed won" + Buildertrend "Convert to job"), the one dialog for every place it can start: the
 // deal's Won button and stage bar, a card dropped on Booked, an accepted quotation, and Start project on a booked deal.
 // It records the booking advance, moves the deal to Booked and starts the project with the accepted quotation.
@@ -13,6 +14,7 @@ import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { projectNumber } from '../../lib/projects';
 import { inr2, quoteNumber, type Quotation, type QuoteDetail } from '../../lib/quotations';
+import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
@@ -115,19 +117,7 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
       {deal && <MoneyField id="b-value" label={labels.deals.value} required value={v.value} onChange={(value) => setV({ ...v, value })} />}
       <div className="field">
         <span className="field-label" id="bk-got">{b.advanceAsk}</span>
-        <div className="lchips" role="group" aria-labelledby="bk-got">
-          {num(expected) > 0 && (
-            <button type="button" className="lchip" aria-pressed={v.got === 'yes'} onClick={() => setV({ ...v, got: 'yes' })}>
-              {b.gotYes(inr2(num(expected)))}
-            </button>
-          )}
-          <button type="button" className="lchip" aria-pressed={v.got === 'other'} onClick={() => setV({ ...v, got: 'other' })}>
-            {num(expected) > 0 ? b.gotOther : b.gotSome}
-          </button>
-          <button type="button" className="lchip" aria-pressed={v.got === 'no'} onClick={() => setV({ ...v, got: 'no' })}>
-            {b.gotNo}
-          </button>
-        </div>
+        <Picks labelledBy="bk-got" value={v.got} onChange={(got) => setV({ ...v, got })} options={[...(num(expected) > 0 ? [{ key: 'yes' as const, label: b.gotYes(inr2(num(expected))) }] : []), { key: 'other' as const, label: num(expected) > 0 ? b.gotOther : b.gotSome }, { key: 'no' as const, label: b.gotNo }]} />
       </div>
       {(v.got === 'yes' || v.got === 'other') && (
         <div className="form-grid form-grid-pair">
@@ -135,6 +125,7 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
           <TextField id="bk-on" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
           <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).filter(([k]) => k !== 'online').map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
           <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+          <SameReference reference={v.reference} />
         </div>
       )}
     </>
