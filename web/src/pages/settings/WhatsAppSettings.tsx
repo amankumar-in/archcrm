@@ -1,12 +1,12 @@
 import Button from '@atlaskit/button/new';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
-import { launchEmbeddedSignup, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
+import { launchEmbeddedSignup, loadSdk, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 
 const t = labels.whatsapp;
 
@@ -17,6 +17,10 @@ export function WhatsAppSettings() {
   const templates = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: () => api<{ templates: WaTemplate[] }>('/api/whatsapp/templates'), enabled: Boolean(q.data?.account) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const signup = q.data?.signup;
+  useEffect(() => {
+    if (signup && !q.data?.account) loadSdk(signup.appId, signup.graphVersion).catch(setError);
+  }, [signup, q.data?.account]);
   if (q.isPending) return <Loading />;
   const data = q.data;
   const acc = data?.account ?? null;

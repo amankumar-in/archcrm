@@ -16,7 +16,8 @@ declare global {
 }
 
 let sdk: Promise<FbSdk> | null = null;
-function loadSdk(appId: string, version: string) {
+/** Load the Facebook SDK ahead of the click: browsers block Meta's window when it opens after a wait. */
+export function loadSdk(appId: string, version: string) {
   sdk ??= new Promise<FbSdk>((resolve, reject) => {
     window.fbAsyncInit = () => {
       window.FB!.init({ appId, autoLogAppEvents: true, xfbml: false, version });
@@ -40,7 +41,8 @@ const metaOrigin = (origin: string) => /^https:\/\/([a-z0-9-]+\.)*facebook\.com$
 
 /** Returns null when the person closes the window without finishing. */
 export async function launchEmbeddedSignup(cfg: { appId: string; configId: string; graphVersion: string }) {
-  const FB = await loadSdk(cfg.appId, cfg.graphVersion);
+  // Use the SDK already loaded with the page, so the window opens straight from the click.
+  const FB = window.FB ?? (await loadSdk(cfg.appId, cfg.graphVersion));
   let session: { phoneNumberId: string; wabaId: string; businessId: string | null } | null = null;
   const onMessage = (event: MessageEvent) => {
     if (!metaOrigin(event.origin) || typeof event.data !== 'string') return;
