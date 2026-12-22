@@ -1,0 +1,524 @@
+/* Every list in the app: view tabs with counts, search and one Filter button, the table on a card, a quiet footer. */
+.dt {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  min-inline-size: 0;
+}
+
+.dt-views {
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dt-toolbar-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+}
+
+.dt-toolbar.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dt-search {
+  flex: none;
+  inline-size: 12rem;
+  max-inline-size: 100%;
+}
+
+/* The quick filters, opened by the Filter button. */
+.dt-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+}
+
+.dt-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  min-block-size: var(--app-control-height-small);
+  padding: 0 var(--ds-space-125, 0.625rem);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--app-font-control-small);
+  font-weight: var(--ds-font-weight-semibold);
+  cursor: pointer;
+}
+
+.dt-quick-btn.is-on {
+  border-color: var(--app-next-border);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+/* A filter that is on, in words. */
+.dt-chip {
+  max-inline-size: 100%;
+  cursor: default;
+}
+
+.dt-chip:hover {
+  background-color: var(--ds-surface);
+}
+
+.dt-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dt-chip-x {
+  display: inline-flex;
+  margin-inline-end: calc(var(--ds-space-050) * -1);
+  padding: var(--ds-space-025);
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+}
+
+.dt-chip-x:hover {
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+}
+
+/* ---------- The table, on a card: rules only between rows ---------- */
+.dt-card.table-wrap {
+  flex: 1;
+  padding: var(--ds-space-050) var(--ds-space-200);
+  overflow-x: auto;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+}
+
+.dtable {
+  inline-size: 100%;
+  border-collapse: collapse;
+  background: none;
+}
+
+.dtable th,
+.dtable td {
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-100);
+  border: 0;
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  background: none;
+  font: var(--ds-font-body);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.dtable th {
+  padding-block: var(--ds-space-100);
+  border-block-start: 0;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-caption);
+  white-space: nowrap;
+}
+
+.dtable .th-sort {
+  color: inherit;
+  font: inherit;
+}
+
+.dtable tr.is-clickable:hover td {
+  background-color: var(--ds-surface-hovered);
+}
+
+.dtable tr.is-selected td {
+  background-color: var(--ds-background-selected);
+}
+
+.dtable .cell-sub {
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.dtable a.cell-main,
+.dtable .cell-main {
+  color: var(--ds-link);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.dt-empty,
+.dt-none {
+  margin: 0;
+  padding: var(--ds-space-500) var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  text-align: center;
+}
+
+.dt-empty > .dt-none {
+  padding: 0;
+  border: 0;
+}
+
+/* ---------- Footer: count and pages; export and copy link sit quietly at the right ---------- */
+.dt-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dt-count {
+  color: var(--app-pill-text);
+  font: var(--app-font-caption);
+}
+
+.dt-pages {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+}
+
+.dt-page {
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  padding: 0 var(--ds-space-075);
+  border: var(--ds-border-width) solid transparent;
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-control-small);
+  cursor: pointer;
+}
+
+.dt-page.is-current {
+  border-color: var(--ds-border-input);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+}
+
+.dt-quiet,
+.dt-quiet-link {
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.dt-quiet-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dt-quiet-link:hover {
+  color: var(--ds-link);
+  text-decoration: underline;
+}
+
+/* Bulk actions lay over the toolbar while rows are ticked. */
+.bulkbar {
+  border-radius: var(--ds-radius-large);
+}
+
+/* ---------- Page header: where you are, the title, and the page's actions at the right ---------- */
+.page-header {
+  align-items: center;
+  margin: 0;
+}
+
+.page-header h1 {
+  font: var(--ds-font-heading-large);
+}
+
+.page-header .breadcrumbs,
+.page-header .crumb {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.page-description {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.page-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+/* Row actions are always there, with their words. */
+.dt-row-actions {
+  inline-size: 1%;
+  white-space: nowrap;
+}
+
+.dt-row-actions > * {
+  visibility: visible;
+  opacity: 1;
+}
+
+.dt-row-actions .quick-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-075);
+}
+
+.dt-chip {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+/* ---------- Leads ---------- */
+.lead-name,
+.lead-want {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.lead-name-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
+
+.pill-sm {
+  padding-inline: var(--ds-space-100);
+  font: var(--app-font-group);
+}
+
+/* The list sits straight on the page; only the table is a card. */
+.list-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  border: 0;
+  background: none;
+}
+
+.dt .dt-bottom {
+  position: static;
+}
+
+.dt .dt-views {
+  gap: var(--ds-space-075);
+  padding: 0;
+  border: 0;
+}
+
+/* Cells wrap rather than push the last columns off the screen; states and actions stay on one line. */
+.dt-card .dtable td {
+  max-inline-size: 17rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dt-card .dtable td:has(> .pill),
+.dt-card .dtable td:has(> .loz),
+.dt-card .dtable td:has(> .lozenge-row),
+.dt-card .dtable td.dt-row-actions,
+.dt-card .dtable td.num {
+  max-inline-size: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.dt-card .dtable .lead-name-row,
+.dt-card .dtable .cell-sub {
+  overflow-wrap: normal;
+}
+
+.dt-card .dtable th:first-child,
+.dt-card .dtable td:first-child {
+  padding-inline-start: 0;
+}
+
+.dt-card .dtable th:last-child,
+.dt-card .dtable td:last-child {
+  padding-inline-end: 0;
+}
+
+@media (width >= 64rem) {
+  .dt-toolbar.toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .dt-toolbar > .t-detail,
+  .dt-toolbar > .btn {
+    flex: none;
+  }
+}
+
+/* ---------- Phone lists ---------- */
+.ph-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+/* A button that shows the current choice and opens the list of choices. */
+.ph-picker {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0 var(--ds-space-175, 0.875rem);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+/* A choice in a sheet. */
+.ph-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0 var(--ds-space-050);
+  border: 0;
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+
+li:first-child > .ph-row {
+  border-block-start: 0;
+}
+
+.ph-row.is-on {
+  color: var(--ds-text-selected);
+}
+
+.ph-seg {
+  display: inline-flex;
+}
+
+.ph-search {
+  display: flex;
+  gap: var(--ds-space-100);
+}
+
+.ph-search-field {
+  flex: 1;
+  min-block-size: 2.75rem;
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.ph-filter-word {
+  min-block-size: 2.75rem;
+}
+
+.ph-none {
+  padding: var(--ds-space-300) 0;
+  text-align: center;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lead-card2 {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+}
+
+.lead-card2 > p {
+  margin: 0;
+}
+
+.lead-card2-name {
+  font: var(--ds-font-heading-xsmall);
+  white-space: normal;
+}
+
+.lead-card2-when {
+  color: var(--ds-text);
+}
+
+.lead-card2-acts {
+  display: flex;
+  gap: var(--ds-space-100);
+  margin-block-start: var(--ds-space-100);
+}
+
+.lead-card2-acts > .btn-fill {
+  flex: 1;
+  inline-size: auto;
+}
+
+/* Tighter cells and a name column that keeps its line, so eight columns and two buttons fit a 1280 screen. */
+.dt-card .dtable th,
+.dt-card .dtable td {
+  padding-inline: var(--ds-space-075);
+}
+
+.dt-card .dtable .lead-name {
+  min-inline-size: 9.5rem;
+}
+
+.dt-card .dtable .col-check {
+  inline-size: 1.5rem;
+}
+
+/* The column's own menu (sort, filter, move, hide) shows when you point at the heading, and takes little room. */
+.dtable .th-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+}
+
+.dtable .th-cell .btn-icon {
+  inline-size: 1.125rem;
+  min-block-size: 1.25rem;
+  opacity: 0;
+}
+
+.dtable th:hover .th-cell .btn-icon,
+.dtable .th-cell .btn-icon:focus-visible,
+.dtable .th-cell .btn-icon[aria-expanded="true"] {
+  opacity: 1;
+}

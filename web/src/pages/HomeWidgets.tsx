@@ -1,5 +1,5 @@
 import { Checkbox } from '@atlaskit/checkbox';
-import { AddIcon } from '../ui/icons';
+import { AddIcon, ChevronRightIcon, RupeeIcon } from '../ui/icons';
 import { ArrowDownIcon } from '../ui/icons';
 import { ArrowUpIcon } from '../ui/icons';
 import { CalendarIcon } from '../ui/icons';
@@ -7,7 +7,6 @@ import { CheckMarkIcon } from '../ui/icons';
 import { CommentIcon } from '../ui/icons';
 import { FileIcon } from '../ui/icons';
 import { LocationIcon } from '../ui/icons';
-import { PageIcon } from '../ui/icons';
 import { PhoneIcon } from '../ui/icons';
 import { TaskIcon } from '../ui/icons';
 import type { NewCoreIconProps } from '../ui/icons';
@@ -102,6 +101,8 @@ interface Row {
   actions: ReactNode;
   /** One action only: it stays at the right of the row on a phone instead of taking a line of its own. */
   one?: boolean;
+  /** On a phone the whole row opens the record, shown by an arrow. */
+  nav?: boolean;
   sort: number;
 }
 
@@ -161,8 +162,12 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   };
 
   const rows: Row[] = [];
+  // One action leads: only the first overdue invoice's Record payment is the solid blue button.
+  let ledPayment = false;
   const quiet = (k: string) => <Button appearance="subtle" spacing="compact" onClick={() => dismiss(k)}>{t.dismiss}</Button>;
   const openBtn = (href: string, label: string = t.open) => <LinkButton spacing="compact" href={href}>{label}</LinkButton>;
+  /** "Open" on a row whose title already opens it: shown on desktop, dropped on a phone where the whole row is the link. */
+  const openWide = (href: string) => <span className="wide-only"><LinkButton spacing="compact" href={href}>{t.open}</LinkButton></span>;
 
   /* Things waiting on you. Late ones only show while looking at today. */
   if (show.attention && isToday) {
@@ -170,8 +175,10 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       const k = `${x.kind}:${x.id}`;
       if (dismissed.includes(k) || x.kind === 'task') continue;
       if (x.kind === 'invoice') {
-        rows.push({ key: k, group: 'late', tab: 'attention', tone: 'late', Icon: PageIcon, title: t.invoiceTitle(x.ref ?? x.title, x.who ?? '', inr(x.amount ?? 0)), detail: t.invoiceDetail, href: x.href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 0,
-          actions: <>{can('invoices.edit') && <LinkButton appearance="primary" spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton>}{openBtn(x.href)}{quiet(k)}</> });
+        const lead = !ledPayment;
+        ledPayment = true;
+        rows.push({ key: k, group: 'late', tab: 'attention', tone: 'late', Icon: RupeeIcon, title: t.invoiceTitle(x.ref ?? x.title, x.who ?? '', inr(x.amount ?? 0)), detail: t.invoiceDetail, href: x.href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 0,
+          actions: <>{can('invoices.edit') && <LinkButton appearance={lead ? 'primary' : 'default'} spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton>}{openBtn(x.href)}{quiet(k)}</> });
       } else if (x.kind === 'follow_up') {
         rows.push({ key: k, group: 'late', tab: 'attention', tone: 'late', Icon: PhoneIcon, title: t.followTitle(x.title), detail: t.followDetail(x.phone ?? null, x.at ? formatDate(x.at) : ''), href: `/app/leads/${x.id}`, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 2,
           actions: <>{openBtn(x.href, t.call)}{quiet(k)}</> });
@@ -195,8 +202,8 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       const where = [x.client && !x.title.includes(x.client) ? x.client : null, x.location].filter(Boolean).join(' · ');
       if (x.kind === 'visit') {
         const href = `/app/site-visits/${x.id}`;
-        rows.push({ key: `visit:${x.id}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: LocationIcon, title: `${when}  ${t.visitTitle(x.title)}`, detail: where || t.visit, href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, sort: start,
-          actions: <>{x.location && <LinkButton spacing="compact" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.location)}`} target="_blank">{t.directions}</LinkButton>}{openBtn(href)}</> });
+        rows.push({ key: `visit:${x.id}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: LocationIcon, title: `${when}  ${t.visitTitle(x.title)}`, detail: where || t.visit, href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, one: true, sort: start,
+          actions: <>{x.location && <LinkButton spacing="compact" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.location)}`} target="_blank">{t.directions}</LinkButton>}{openWide(href)}</> });
       } else if (x.kind === 'follow_up') {
         // An overdue follow-up is already in the Late group.
         if (isToday && start < now) continue;
@@ -204,7 +211,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
         rows.push({ key: `follow:${x.id}`, group: 'today', tab: 'meetings', tone: 'plain', Icon: PhoneIcon, title: `${when}  ${t.followToday(x.title.replace(/^Follow-up:\s*/i, ''))}`, detail: where || labels.home.attentionKinds.follow_up!, href, sort: start, one: true, actions: openBtn(`${href}?log=call`, t.call) });
       } else {
         const href = `/app/calendar?event=${x.id}`;
-        rows.push({ key: `event:${x.id}:${x.start}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: CalendarIcon, title: `${when}  ${x.title}`, detail: [t.meeting, where].filter(Boolean).join(', '), href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, sort: start, one: true, actions: openBtn(href) });
+        rows.push({ key: `event:${x.id}:${x.start}`, group: 'today', tab: 'meetings', tone: soon ? 'due' : 'plain', Icon: CalendarIcon, title: `${when}  ${x.title}`, detail: [t.meeting, where].filter(Boolean).join(', '), href, pill: soon ? { text: h.startingSoon, tone: 'due' } : undefined, sort: start, one: true, nav: true, actions: openWide(href) });
       }
     }
   }
@@ -216,15 +223,19 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
   let later = 0;
   if (show.tasks) {
     for (const x of openTasks) {
+      const k = `task:${x.id}`;
+      if (dismissed.includes(k)) continue;
       const due = x.dueAt ? new Date(x.dueAt).getTime() : null;
       const href = workHref(x) ?? `?task=${x.id}`;
       const isTask = (x.kind ?? 'task') === 'task';
       const on = x.projectName ?? x.dealName ?? x.leadName ?? null;
-      const acts = <>{isTask && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void complete(x.id)}>{t.done}</Button>}{openBtn(href)}</>;
+      // A task about a drawing or document shows the page; other tasks the tick box.
+      const Icon = x.documentId ? FileIcon : TaskIcon;
+      const doneBtn = isTask && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void complete(x.id)}>{t.done}</Button>;
       if (due !== null && due < now && isToday) {
-        rows.push({ key: `task:${x.id}`, group: 'late', tab: 'tasks', tone: 'late', Icon: TaskIcon, title: x.title, detail: t.taskDetail(workKey(x), on, t.dueOn(formatDate(x.dueAt!))), href, pill: { text: lateBy(x.dueAt, now), tone: 'late' }, sort: 1, actions: acts });
+        rows.push({ key: k, group: 'late', tab: 'tasks', tone: 'late', Icon, title: x.title, detail: t.taskDetail(workKey(x), on, t.dueOn(formatDate(x.dueAt!))), href, pill: { text: lateBy(x.dueAt, now), tone: 'late' }, sort: 1, actions: <>{doneBtn}{openBtn(href)}<span className="narrow-only">{quiet(k)}</span></> });
       } else if (due !== null && due >= day.getTime() && due < dayEnd) {
-        rows.push({ key: `task:${x.id}`, group: 'today', tab: 'tasks', tone: 'plain', Icon: TaskIcon, title: x.title, detail: t.taskDetail(workKey(x), on, isToday ? t.dueToday : ''), href, sort: Number.MAX_SAFE_INTEGER - 1, actions: acts });
+        rows.push({ key: k, group: 'today', tab: 'tasks', tone: 'plain', Icon, title: x.title, detail: t.taskDetail(workKey(x), on, isToday ? t.dueToday : ''), href, one: true, sort: Number.MAX_SAFE_INTEGER - 1, actions: <>{doneBtn}{openWide(href)}</> });
       } else if (due === null || due >= dayEnd) later += 1;
     }
   }
@@ -238,6 +249,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
 
   const line = (r: Row) => (
     <li key={r.key} className={r.one ? 'item item-one' : 'item'}>
+      {r.nav && r.href && <Link to={r.href} className="item-cover" aria-hidden="true" tabIndex={-1} />}
       <span className={r.tone === 'late' ? 'ic ic-late' : r.tone === 'due' ? 'ic ic-due' : 'ic'} aria-hidden="true">
         <r.Icon label="" color="currentColor" />
       </span>
@@ -251,6 +263,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       </span>
       {r.pill && <span className={r.pill.tone === 'late' ? 'pill pill-late item-pill' : 'pill pill-due item-pill'}>{r.pill.text}</span>}
       <span className="item-acts">{r.actions}</span>
+      {r.nav && <span className="item-go" aria-hidden="true"><ChevronRightIcon label="" size="small" /></span>}
     </li>
   );
   const group = (g: 'late' | 'today') => {

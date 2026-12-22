@@ -25,10 +25,8 @@ import { CrossIcon } from '../ui/icons';
 import { CopyIcon } from '../ui/icons';
 import { DeleteIcon } from '../ui/icons';
 import { createPortal } from 'react-dom';
-import { DownloadIcon } from '../ui/icons';
 import { EyeOpenStrikethroughIcon as EyeOffIcon } from '../ui/icons';
 import { FilterIcon } from '../ui/icons';
-import { ListBulletedIcon as ListIcon } from '../ui/icons';
 import { SearchIcon } from '../ui/icons';
 import { SettingsIcon } from '../ui/icons';
 import { ShowMoreHorizontalIcon } from '../ui/icons';
@@ -197,6 +195,7 @@ export function DataTable<R>({
   groupBy = [],
   defaultGroup,
   defaultView,
+  defaultSort,
 }: {
   /** Module key: saved views and column choices are stored under it. */
   id: string;
@@ -226,6 +225,8 @@ export function DataTable<R>({
   defaultGroup?: string;
   /** The built-in view a person lands on the first time (HubSpot opens a useful view, not everything). */
   defaultView?: string;
+  /** How the list is ordered until the person picks something else (the column they work from). */
+  defaultSort?: { key: string; dir: 1 | -1 };
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -271,6 +272,8 @@ export function DataTable<R>({
     if (!openedFromLink) localStorage.setItem(`${storeKey}.view`, v ?? '');
   };
   const [showFilters, setShowFilters] = useState(false);
+  // The row of quick filters under the Filter button.
+  const [showQuick, setShowQuick] = useState(false);
   // Esc closes the All filters panel, as every side panel should.
   useEffect(() => {
     if (!showFilters) return;
@@ -321,30 +324,33 @@ export function DataTable<R>({
   const me = useSession().user?.name ?? '';
   const byKey = new Map(columns.map((c) => [c.key, c]));
 
+  /** The rows a set of filters lets through. One function, so a view tab's count is exactly what opening it shows. */
+  const matchRows = (filters: Condition[], match: ViewState['match']) => {
+    const active = filters.filter((f) => byKey.get(f.col)?.value && (!needsValue(f.op) || f.value !== ''));
+    if (!active.length) return rows;
+    // "Pune sales" or "Asha and their people" stands for the people in it today.
+    const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team:|under:|branch:|me(\||$))/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (v === 'me' ? [me] : /^(team|under|branch):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
+    const named = new Map(active.map((f) => [f, asNames(f)]));
+    const pass = (r: R, f: Condition) => {
+      const c = named.get(f)!;
+      const kind = byKey.get(f.col)!.filter ?? 'text';
+      return c.op === 'not' && c.value.includes('|') ? !test(byKey.get(f.col)!.value!(r), { ...c, op: 'in' }, kind) : test(byKey.get(f.col)!.value!(r), c, kind);
+    };
+    const isQuick = (f: Condition) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col));
+    const required = active.filter(isQuick);
+    const advanced = active.filter((f) => !isQuick(f));
+    // Groups: AND inside a group, OR between groups. Older views with "match any" treat each condition as a group.
+    const groups = new Map<number, Condition[]>();
+    advanced.forEach((f, i) => {
+      const g = f.group ?? (match === 'any' ? 1000 + i : 0);
+      groups.set(g, [...(groups.get(g) ?? []), f]);
+    });
+    return rows.filter((r) => required.every((f) => pass(r, f)) && (groups.size === 0 || [...groups.values()].some((g) => g.every((f) => pass(r, f)))));
+  };
+
   const filtered = useMemo(() => {
-    const active = state.filters.filter((f) => byKey.get(f.col)?.value && (!needsValue(f.op) || f.value !== ''));
-    let list = rows;
-    if (active.length) {
-      // "Pune sales" or "Asha and their people" stands for the people in it today.
-      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team:|under:|branch:|me(\||$))/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (v === 'me' ? [me] : /^(team|under|branch):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
-      const named = new Map(active.map((f) => [f, asNames(f)]));
-      const pass = (r: R, f: Condition) => {
-        const c = named.get(f)!;
-        const kind = byKey.get(f.col)!.filter ?? 'text';
-        return c.op === 'not' && c.value.includes('|') ? !test(byKey.get(f.col)!.value!(r), { ...c, op: 'in' }, kind) : test(byKey.get(f.col)!.value!(r), c, kind);
-      };
-      const isQuick = (f: Condition) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col));
-      const required = active.filter(isQuick);
-      const advanced = active.filter((f) => !isQuick(f));
-      // Groups: AND inside a group, OR between groups. Older views with "match any" treat each condition as a group.
-      const groups = new Map<number, Condition[]>();
-      advanced.forEach((f, i) => {
-        const g = f.group ?? (state.match === 'any' ? 1000 + i : 0);
-        groups.set(g, [...(groups.get(g) ?? []), f]);
-      });
-      list = rows.filter((r) => required.every((f) => pass(r, f)) && (groups.size === 0 || [...groups.values()].some((g) => g.every((f) => pass(r, f)))));
-    }
-    const s = state.sort;
+    let list = matchRows(state.filters, state.match);
+    const s = state.sort ?? defaultSort ?? null;
     const sortCol = s ? byKey.get(s.key) : undefined;
     if (s && sortCol?.value) {
       const get = sortCol.sortBy ?? sortCol.value;
@@ -467,25 +473,83 @@ export function DataTable<R>({
     </DropdownMenu>
   );
 
+  const SORT_MENU = (
+        <DropdownMenu<HTMLButtonElement>
+          shouldRenderToParent
+          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+            <Button {...props} ref={triggerRef} spacing="compact" iconAfter={(state.sort ?? defaultSort)?.dir === -1 ? SortDescIcon : SortAscIcon}>
+              {state.sort ? (byKey.get(state.sort.key)?.label ?? '') : defaultSort ? (byKey.get(defaultSort.key)?.label ?? '') : t.notSorted}
+            </Button>
+          )}
+        >
+          <DropdownItemRadioGroup id={`${id}-sort`} title={t.sortBy}>
+            {sortable.map((c) => (
+              <DropdownItemRadio key={c.key} id={c.key} isSelected={state.sort?.key === c.key} onClick={() => update({ sort: { key: c.key, dir: state.sort?.key === c.key ? state.sort.dir : 1 } })}>
+                {c.label}
+              </DropdownItemRadio>
+            ))}
+          </DropdownItemRadioGroup>
+          <DropdownItemRadioGroup id={`${id}-dir`} title={t.order} hasSeparator>
+            <DropdownItemRadio id="asc" isSelected={state.sort?.dir === 1} onClick={() => state.sort && update({ sort: { ...state.sort, dir: 1 } })}>{t.ascending}</DropdownItemRadio>
+            <DropdownItemRadio id="desc" isSelected={state.sort?.dir === -1} onClick={() => state.sort && update({ sort: { ...state.sort, dir: -1 } })}>{t.descending}</DropdownItemRadio>
+          </DropdownItemRadioGroup>
+          {state.sort && (
+            <DropdownItemGroup hasSeparator>
+              <DropdownItem onClick={() => update({ sort: null })}>{t.clearSort}</DropdownItem>
+            </DropdownItemGroup>
+          )}
+        </DropdownMenu>
+  );
+  const GROUP_MENU = (
+    <>
+        {groupBy.length > 0 && (
+          <DropdownMenu<HTMLButtonElement>
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
+              <Button {...props} ref={triggerRef} spacing="compact" isSelected={Boolean(grouper)} iconAfter={ChevronDownIcon}>
+                {grouper ? t.groupedBy(grouper.label) : t.group}
+              </Button>
+            )}
+          >
+            <DropdownItemRadioGroup id={`${id}-group`} title={t.group}>
+              <DropdownItemRadio id="none" isSelected={!grouper} onClick={() => { setGroupKey(''); localStorage.setItem(`${storeKey}.group`, ''); }}>{t.noGroup}</DropdownItemRadio>
+              {groupBy.map((g) => (
+                <DropdownItemRadio key={g.key} id={g.key} isSelected={groupKey === g.key} onClick={() => { setGroupKey(g.key); localStorage.setItem(`${storeKey}.group`, g.key); }}>
+                  {g.label}
+                </DropdownItemRadio>
+              ))}
+            </DropdownItemRadioGroup>
+          </DropdownMenu>
+        )}
+    </>
+  );
+
   return (
     <div className="dt">
-      <div className="dt-views" role="tablist" aria-label={t.views}>
-        <button type="button" role="tab" aria-selected={!viewId} className={!viewId ? 'dt-view is-active' : 'dt-view'} onClick={() => openView(null)}>
-          <ListIcon label="" size="small" color="currentColor" />
+      <div className="tabs dt-views" role="tablist" aria-label={t.views}>
+        <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
           {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
         </button>
-        {builtIn.map((v) => (
-          <button key={v.key} type="button" role="tab" aria-selected={viewId === `builtin:${v.key}`} className={viewId === `builtin:${v.key}` ? 'dt-view is-active' : 'dt-view'} onClick={() => openBuiltIn(v.key, v.state)}>
-            <ListIcon label="" size="small" color="currentColor" />
-            {v.label}
-          </button>
-        ))}
-        {saved.map((v) => (
-          <button key={v.id} type="button" role="tab" aria-selected={viewId === v.id} className={viewId === v.id ? 'dt-view is-active' : 'dt-view'} onClick={() => openView(v)}>
-            {v.shared || v.sharedWith.length > 0 ? <PeopleGroupIcon label={t.sharedIcon} size="small" color="currentColor" /> : <FilterIcon label="" size="small" color="currentColor" />}
-            {v.name}
-          </button>
-        ))}
+        {builtIn.map((v) => {
+          const n = matchRows(v.state.filters ?? [], v.state.match ?? 'all').length;
+          return (
+            <button key={v.key} type="button" role="tab" aria-selected={viewId === `builtin:${v.key}`} className="tab" onClick={() => openBuiltIn(v.key, v.state)}>
+              {v.label}
+              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
+            </button>
+          );
+        })}
+        {saved.map((v) => {
+          const st = decode(v.query);
+          const n = matchRows(st.filters, st.match).length;
+          return (
+            <button key={v.id} type="button" role="tab" aria-selected={viewId === v.id} className="tab" onClick={() => openView(v)}>
+              {(v.shared || v.sharedWith.length > 0) && <PeopleGroupIcon label={t.sharedIcon} size="small" color="currentColor" />}
+              {v.name}
+              <span className={n ? 'tab-n' : 'tab-n is-zero'}>{n}</span>
+            </button>
+          );
+        })}
         <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={t.addView} onClick={() => setViewDialog('new')} />
         {activeView?.canEdit && (
           <Button appearance="subtle" spacing="compact" onClick={() => setViewDialog('edit')}>
@@ -577,7 +641,34 @@ export function DataTable<R>({
           </span>
         )}
         {toolbar}
-        {/* One toolbar band (HubSpot): search, the module's scope control, quick filters, All filters, sort, columns. */}
+        <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
+          {t.filter}
+          {activeFilters > 0 && <span className="cnt">{activeFilters}</span>}
+        </Button>
+        {/* Each filter that is on, in words, with a way to take it off. */}
+        {state.filters.filter((f) => !needsValue(f.op) || f.value !== '').map((f, i) => {
+          const col = byKey.get(f.col);
+          if (!col) return null;
+          const kind = col.filter ?? 'text';
+          const vals = f.value.split('|').map((v) => (kind === 'people' ? peopleText(v) : v));
+          const text = f.op === 'in' || f.op === 'is' ? `${col.label}: ${vals.join(', ')}` : f.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(f.value))}` : `${col.label} ${(t.ops[f.op] ?? '')}${needsValue(f.op) ? ` ${vals.join(', ')}` : ''}`;
+          return (
+            <span key={`${f.col}-${f.op}-${i}`} className="chip chip-sm dt-chip">
+              <span className="dt-chip-text">{text}</span>
+              <button type="button" className="dt-chip-x" aria-label={t.removeFilterOf(col.label)} onClick={() => update({ filters: state.filters.filter((x) => x !== f) })}>
+                <CrossIcon label="" size="small" color="currentColor" />
+              </button>
+            </span>
+          );
+        })}
+        <span className="spacer" />
+        <span className="t-detail">{t.sortedByLabel}</span>
+        {SORT_MENU}
+        {GROUP_MENU}
+        {columnsMenu('icon')}
+      </div>
+      {showQuick && (
+      <div className="dt-quick" role="group" aria-label={t.filter}>
           {quick.map((key) => {
           const col = byKey.get(key);
           if (!col) return null;
@@ -645,7 +736,7 @@ export function DataTable<R>({
             </DropdownMenu>
           );
         })}
-        <Button iconBefore={FilterIcon} isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
+        <Button spacing="compact" appearance="subtle" isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
           {advancedCount ? t.allFiltersN(advancedCount) : t.allFilters}
         </Button>
         {activeFilters > 0 && (
@@ -653,54 +744,8 @@ export function DataTable<R>({
             {t.clearAll}
           </Button>
         )}
-
-        <DropdownMenu<HTMLButtonElement>
-          shouldRenderToParent
-          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-            <Button {...props} ref={triggerRef} iconBefore={state.sort?.dir === -1 ? SortDescIcon : SortAscIcon} isSelected={Boolean(state.sort)}>
-              {state.sort ? t.sortedBy(byKey.get(state.sort.key)?.label ?? '') : t.sortBy}
-            </Button>
-          )}
-        >
-          <DropdownItemRadioGroup id={`${id}-sort`} title={t.sortBy}>
-            {sortable.map((c) => (
-              <DropdownItemRadio key={c.key} id={c.key} isSelected={state.sort?.key === c.key} onClick={() => update({ sort: { key: c.key, dir: state.sort?.key === c.key ? state.sort.dir : 1 } })}>
-                {c.label}
-              </DropdownItemRadio>
-            ))}
-          </DropdownItemRadioGroup>
-          <DropdownItemRadioGroup id={`${id}-dir`} title={t.order} hasSeparator>
-            <DropdownItemRadio id="asc" isSelected={state.sort?.dir === 1} onClick={() => state.sort && update({ sort: { ...state.sort, dir: 1 } })}>{t.ascending}</DropdownItemRadio>
-            <DropdownItemRadio id="desc" isSelected={state.sort?.dir === -1} onClick={() => state.sort && update({ sort: { ...state.sort, dir: -1 } })}>{t.descending}</DropdownItemRadio>
-          </DropdownItemRadioGroup>
-          {state.sort && (
-            <DropdownItemGroup hasSeparator>
-              <DropdownItem onClick={() => update({ sort: null })}>{t.clearSort}</DropdownItem>
-            </DropdownItemGroup>
-          )}
-        </DropdownMenu>
-        {groupBy.length > 0 && (
-          <DropdownMenu<HTMLButtonElement>
-            shouldRenderToParent
-            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-              <Button {...props} ref={triggerRef} isSelected={Boolean(grouper)} iconAfter={ChevronDownIcon}>
-                {grouper ? t.groupedBy(grouper.label) : t.group}
-              </Button>
-            )}
-          >
-            <DropdownItemRadioGroup id={`${id}-group`} title={t.group}>
-              <DropdownItemRadio id="none" isSelected={!grouper} onClick={() => { setGroupKey(''); localStorage.setItem(`${storeKey}.group`, ''); }}>{t.noGroup}</DropdownItemRadio>
-              {groupBy.map((g) => (
-                <DropdownItemRadio key={g.key} id={g.key} isSelected={groupKey === g.key} onClick={() => { setGroupKey(g.key); localStorage.setItem(`${storeKey}.group`, g.key); }}>
-                  {g.label}
-                </DropdownItemRadio>
-              ))}
-            </DropdownItemRadioGroup>
-          </DropdownMenu>
-        )}
-        <span className="spacer" />
-        {columnsMenu('icon')}
       </div>
+      )}
       </div>
 
       {showFilters &&
@@ -805,15 +850,20 @@ export function DataTable<R>({
             empty
           ) : (
             // HubSpot: a view with nothing in it says so and offers to clear the filters.
-            <EmptyState
-              header={t.noMatchTitle}
-              description={t.noMatchBody}
-              primaryAction={state.filters.length > 0 ? <Button onClick={() => update({ filters: [] })}>{t.clearAll}</Button> : undefined}
-            />
+            // A ready-made view with nothing in it is usually good news; say it plainly ("No overdue follow-ups").
+            activeBuiltIn && !changed ? (
+              <p className="dt-none">{t.noneIn(activeBuiltIn.label)}</p>
+            ) : (
+              <EmptyState
+                header={t.noMatchTitle}
+                description={t.noMatchBody}
+                primaryAction={state.filters.length > 0 ? <Button onClick={() => update({ filters: [] })}>{t.clearAll}</Button> : undefined}
+              />
+            )
           )}
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap card dt-card">
           <table className="dtable">
             <thead>
               <tr>
@@ -958,7 +1008,7 @@ export function DataTable<R>({
 
       {/* One footer band: count, pages, page size, export and the view's save buttons. */}
       <div className="dt-bottom">
-        <span className="dt-count">{noun(filtered.length)}</span>
+        <span className="pill dt-count">{noun(filtered.length)}</span>
         {filtered.length > 0 && (
         <nav className="dt-pages" aria-label={t.pagination}>
             <Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
@@ -1004,18 +1054,20 @@ export function DataTable<R>({
           </nav>
         )}
         <span className="spacer" />
-        <Button
-          appearance="subtle"
-          onClick={() => {
-            void navigator.clipboard?.writeText(`${window.location.origin}${listLink(window.location.pathname, state)}`).catch(() => undefined);
-            toast(t.linkCopied);
-          }}
-        >
-          {t.copyLink}
-        </Button>
-        <Button iconBefore={DownloadIcon} onClick={() => setExporting({ name: `${exportName ?? id} - ${viewTitle()}`, all: false })}>
-          {t.export}
-        </Button>
+        <span className="dt-quiet">
+          <button type="button" className="dt-quiet-link" onClick={() => setExporting({ name: `${exportName ?? id} - ${viewTitle()}`, all: false })}>{t.export}</button>
+          {' · '}
+          <button
+            type="button"
+            className="dt-quiet-link"
+            onClick={() => {
+              void navigator.clipboard?.writeText(`${window.location.origin}${listLink(window.location.pathname, state)}`).catch(() => undefined);
+              toast(t.linkCopied);
+            }}
+          >
+            {t.copyLink}
+          </button>
+        </span>
         {changed && (
           <>
             <Button iconBefore={UndoIcon} onClick={reset}>

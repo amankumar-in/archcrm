@@ -668,15 +668,6 @@
   white-space: nowrap;
 }
 
-.dt-row-actions > * {
-  opacity: 0;
-}
-
-.dtable tr:hover .dt-row-actions > *,
-.dtable tr:focus-within .dt-row-actions > * {
-  opacity: 1;
-}
-
 @media (width < 40rem) {
   .dt-filter-row {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -899,14 +890,14 @@
    columns at the end of a money list are never cut off on a 1366 px laptop or a 768 px tablet. */
 @media (width <= 1599px) {
   .dtable .dt-secondary,
-  .dtable .dt-row-actions,
-  .dtable .dt-row-actions-head,
   .dtable .col-add {
     display: none;
   }
 }
 
 @media (width <= 1023px) {
+  .dtable .dt-row-actions,
+  .dtable .dt-row-actions-head,
   .dtable .dt-tablet-hide {
     display: none;
   }

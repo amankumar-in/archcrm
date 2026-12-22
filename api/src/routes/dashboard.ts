@@ -29,17 +29,17 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const r = (await db.execute(sql`select
         (select count(*)::int from membership where workspace_id = ${w.id} and status = 'active') as members,
         (select count(*)::int from invitation where workspace_id = ${w.id}) as invites,
-        (select count(*)::int from lead_source where workspace_id = ${w.id}) as sources,
         (select count(*)::int from lead where workspace_id = ${w.id} and archived_at is null) as leads,
-        (select count(*)::int from quote_library_item where workspace_id = ${w.id}) as items`)) as unknown as { rows: Array<Record<string, number>> };
+        (select count(*)::int from quotation where workspace_id = ${w.id}) as quotes`)) as unknown as { rows: Array<Record<string, number>> };
     const c = r.rows[0] ?? {};
+    // The path to getting paid: who you are, a first lead, a teammate, a first quotation, and where clients pay you.
     return {
       steps: {
-        firm: Boolean(w.gstin && w.addressLine),
-        team: (c.members ?? 0) > 1 || (c.invites ?? 0) > 0,
-        source: (c.sources ?? 0) > 0,
-        rates: (c.items ?? 0) > 0,
+        company: Boolean(w.name?.trim()),
         lead: (c.leads ?? 0) > 0,
+        team: (c.members ?? 0) > 1 || (c.invites ?? 0) > 0,
+        quotation: (c.quotes ?? 0) > 0,
+        bank: Boolean((w.bankAccountNumber && w.bankIfsc) || w.upiId),
       },
     };
   });

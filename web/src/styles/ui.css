@@ -381,6 +381,7 @@
 
 /* A count inside a blue button or tab. */
 .cnt {
+  margin-inline-start: var(--ds-space-075);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -619,7 +620,10 @@ a.item-title:hover {
 }
 
 /* The state in words after the detail: phones only (desktop shows the pill). */
-.item-state {
+.item-state,
+.item-go,
+.item-cover,
+.narrow-only {
   display: none;
 }
 
@@ -642,8 +646,30 @@ a.item-title:hover {
     padding-inline-start: 2.875rem;
   }
 
-  .item-pill {
+  .item-pill,
+  .wide-only {
     display: none;
+  }
+
+  .narrow-only {
+    display: contents;
+  }
+
+  /* A row that opens its record: the whole row is the link and an arrow says so. */
+  .item:has(> .item-cover) {
+    position: relative;
+  }
+
+  .item-cover {
+    position: absolute;
+    inset: 0;
+    display: block;
+  }
+
+  .item-go {
+    display: inline-flex;
+    align-self: center;
+    color: var(--ds-text-subtle);
   }
 
   .item-state {

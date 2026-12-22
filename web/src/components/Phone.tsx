@@ -20,9 +20,11 @@ export function PhoneSearchBar({ value, onChange, placeholder, filterCount, onFi
         <SearchIcon label="" color="currentColor" />
         <input type="search" inputMode="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.currentTarget.value)} />
       </label>
-      <button type="button" className={filterCount ? 'ph-filter-btn is-on' : 'ph-filter-btn'} onClick={onFilter} aria-label={filterCount ? p.filtersN(filterCount) : p.filters}>
+      {/* The word, not just the icon: testers did not recognise the icon alone. */}
+      <button type="button" className={filterCount ? 'btn ph-filter-word is-selected' : 'btn ph-filter-word'} onClick={onFilter}>
         <FilterIcon label="" color="currentColor" />
-        {filterCount > 0 && <span className="ph-filter-count">{filterCount}</span>}
+        {p.filter}
+        {filterCount > 0 && <span className="cnt">{filterCount}</span>}
       </button>
     </div>
   );

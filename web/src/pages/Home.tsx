@@ -42,8 +42,8 @@ const greetingWord = () => {
   const hr = new Date().getHours();
   return hr < 12 ? h.morning : hr < 17 ? h.afternoon : h.evening;
 };
-const setupOrder = ['firm', 'lead', 'team', 'rates', 'source'] as const;
-const setupLinks: Record<(typeof setupOrder)[number], string> = { firm: '/app/settings/firm', team: '/app/settings/users', source: '/app/settings/lead-sources', rates: '/app/quotations/catalogue', lead: '/app/leads/new' };
+const setupOrder = ['company', 'lead', 'team', 'quotation', 'bank'] as const;
+const setupLinks: Record<(typeof setupOrder)[number], string> = { company: '/app/settings/firm', lead: '/app/leads/new', team: '/app/settings/users', quotation: '/app/quotations', bank: '/app/settings/firm#bank' };
 
 /** A section that is one line on a phone until it is opened (owner reporting should not push the day's work down). */
 function Fold({ title, summary, children }: { title: string; summary: string; children: ReactNode }) {

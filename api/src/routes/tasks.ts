@@ -567,6 +567,7 @@ export async function taskRoutes(app: FastifyInstance) {
         leadName: lead.name,
         dealId: task.dealId,
         dealName: deal.name,
+        documentId: task.documentId,
         completedAt: task.completedAt,
         checkTotal: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id})`,
         checkDone: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id} and ${taskCheckItem.done})`,

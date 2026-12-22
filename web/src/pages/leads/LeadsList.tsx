@@ -1,7 +1,7 @@
 import { fieldColumns, useFields } from '../../lib/fields';
 import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
-import { BottomSheet, ChipRow, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
-import Button, { IconButton, LinkIconButton } from '../../ui/Button';
+import { BottomSheet, ChipRow, PhoneSearchBar, SheetChoices } from '../../components/Phone';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { LeadsBoard } from './LeadsBoard';
 import { LeadCreatePanel } from './LeadForm';
 import { BoardIcon } from '../../ui/icons';
@@ -11,20 +11,19 @@ import { Initials } from '../../components/Initials';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
-import { AddIcon } from '../../ui/icons';
+import { AddIcon, ChevronDownIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
 import { CommentIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
 import { TaskIcon } from '../../ui/icons';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ImportWizard } from '../../components/ImportWizard';
-import { SwipeRow } from '../../components/SwipeRow';
 import { RestoreRecordsPanel } from '../../components/RecordHistory';
 import { DataTable, decode, type SavedView } from '../../components/DataTable';
 import { PhoneIcon } from '../../ui/icons';
 import { EmailIcon } from '../../ui/icons';
 import Lozenge from '../../components/Lozenge';
 import Textfield from '@atlaskit/textfield';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
@@ -33,7 +32,6 @@ import {
   formatDate,
   formatDateTime,
   formatPhone,
-  isOverdue,
   labelOf,
   leadNumber,
   priorityAppearance,
@@ -55,7 +53,23 @@ type Col = 'name' | 'phone' | 'source' | 'requirement' | 'city' | 'budget' | 'st
 const FILTER_KEYS = ['q', 'status', 'source', 'owner', 'city', 'priority', 'followUp', 'created', 'service'] as const;
 
 
-/** Leads: HubSpot's index layout on desktop (shared table), cards on a phone. */
+const CLOSED = ['converted', 'unqualified', 'not_now'];
+/** Where a lead's next follow-up stands. An open lead with none set is the one the list exists to catch. */
+function followState(lead: LeadSummary, now = Date.now()): 'none' | 'overdue' | 'today' | 'later' | 'closed' {
+  if (CLOSED.includes(lead.status)) return 'closed';
+  if (!lead.nextFollowUpAt) return 'none';
+  const at = new Date(lead.nextFollowUpAt).getTime();
+  if (at < now) return 'overdue';
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  return at <= end.getTime() ? 'today' : 'later';
+}
+const waited = (iso: string) => {
+  const h = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 3_600_000));
+  return h < 48 ? t.waitingH(h) : t.waitingD(Math.round(h / 24));
+};
+
+/** Leads: the shared list on desktop, cards on a phone. */
 export function LeadsList() {
   const isMobile = useIsMobile();
   return isMobile ? <LeadsMobile /> : <LeadsTable />;
@@ -74,7 +88,6 @@ function LeadsTable() {
   const [restoring, setRestoring] = useState(false);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
-  const [today] = useState(() => new Date().toISOString().slice(0, 10));
   useEffect(() => {
     const id = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(id);
@@ -154,30 +167,34 @@ function LeadsTable() {
               { key: 'open', label: t.viewOpen, state: { filters: [{ col: 'status', op: 'in', value: openStatuses.join('|') }] } },
               { key: 'mine', label: t.viewMine, state: { filters: [{ col: 'owner', op: 'in', value: user?.name ?? '' }] } },
               { key: 'new', label: t.viewNew, state: { filters: [{ col: 'status', op: 'in', value: labelOf(options?.statuses, 'new') }] } },
-              { key: 'overdue', label: t.viewOverdue, state: { filters: [{ col: 'followUp', op: 'before', value: today }] } },
+              { key: 'overdue', label: t.viewOverdue, state: { filters: [{ col: 'followState', op: 'in', value: t.follow.overdue! }] } },
               { key: 'hot', label: t.viewHot, state: { filters: [{ col: 'priority', op: 'in', value: labelOf(options?.priorities, 'hot') }] } },
             ]}
-            quick={['owner', 'created', 'status', 'source', 'priority']}
+            quick={['owner', 'created', 'status', 'followState', 'source', 'priority']}
+            defaultSort={{ key: 'followUp', dir: 1 }}
             columns={[
               { key: 'name', label: t.col.name!, fixed: true, value: (x) => x.name, render: (x) => <LeadCell col="name" lead={x} options={options} /> },
-              { key: 'phone', label: t.col.phone!, value: (x) => x.phone, hidden: true, render: (x) => <LeadCell col="phone" lead={x} options={options} /> },
-              { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source), filter: opts(options?.sources), render: (x) => <LeadCell col="source" lead={x} options={options} /> },
               { key: 'requirement', label: t.col.requirement!, value: (x) => labelOf(options?.services, x.service), filter: opts(options?.services), render: (x) => <LeadCell col="requirement" lead={x} options={options} /> },
-              { key: 'city', label: t.col.city!, value: (x) => [x.locality, x.city].filter(Boolean).join(', '), render: (x) => <LeadCell col="city" lead={x} options={options} /> },
-              { key: 'budget', label: t.col.budget!, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
               { key: 'status', label: t.col.status!, value: (x) => labelOf(options?.statuses, x.status), sortBy: (x) => (options?.statuses ?? []).findIndex((o) => o.key === x.status), filter: opts(options?.statuses), render: (x) => <LeadCell col="status" lead={x} options={options} /> },
-              { key: 'priority', label: t.col.priority!, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => <LeadCell col="priority" lead={x} options={options} /> },
+              // Sorted so that open leads with nothing planned come first, then the most overdue, then the soonest.
+              { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, sortBy: (x) => { const st = followState(x); return st === 'closed' ? Number.MAX_SAFE_INTEGER : st === 'none' ? 0 : new Date(x.nextFollowUpAt!).getTime(); }, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },
               { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: 'people', render: (x) => <LeadCell col="owner" lead={x} options={options} /> },
-              { key: 'followUp', label: t.col.followUp!, value: (x) => x.nextFollowUpAt, filter: 'date', render: (x) => <LeadCell col="followUp" lead={x} options={options} /> },
+              { key: 'source', label: t.col.source!, value: (x) => labelOf(options?.sources, x.source), filter: opts(options?.sources), render: (x) => <LeadCell col="source" lead={x} options={options} /> },
               { key: 'created', label: t.col.created!, value: (x) => x.createdAt, filter: 'date', render: (x) => <LeadCell col="created" lead={x} options={options} /> },
+              // Folded into other columns by default; still there to add, sort and filter by.
+              { key: 'phone', label: t.col.phone!, value: (x) => x.phone, hidden: true, render: (x) => <LeadCell col="phone" lead={x} options={options} /> },
+              { key: 'city', label: t.col.city!, hidden: true, value: (x) => [x.locality, x.city].filter(Boolean).join(', '), render: (x) => <LeadCell col="city" lead={x} options={options} /> },
+              { key: 'budget', label: t.col.budget!, hidden: true, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => <LeadCell col="budget" lead={x} options={options} /> },
+              { key: 'priority', label: t.col.priority!, hidden: true, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => <LeadCell col="priority" lead={x} options={options} /> },
+              { key: 'followState', label: t.follow.label!, hidden: true, value: (x) => t.follow[followState(x)]!, filter: (['none', 'overdue', 'today', 'later'] as const).map((k) => ({ value: t.follow[k]!, label: t.follow[k]! })), render: (x) => <>{t.follow[followState(x)]}</> },
               // The firm's own fields as optional columns (Settings > Fields).
               ...fieldColumns(customFields, members),
             ]}
             rowActions={(x) => (
               <span className="quick-actions">
-                {!x.phone && x.email && <LinkIconButton spacing="compact" href={`mailto:${x.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${x.name}`} appearance="subtle" />}
-                {x.phone && <LinkIconButton spacing="compact" href={`tel:${x.phone}`} icon={PhoneIcon} label={`${l.call} ${x.name}`} appearance="subtle" />}
-                {x.phone && <LinkIconButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${x.name}`} appearance="subtle" />}
+                {!x.phone && x.email && <LinkButton spacing="compact" href={`mailto:${x.email}`} iconBefore={EmailIcon}>{labels.leadRecord.email}</LinkButton>}
+                {x.phone && <LinkButton spacing="compact" href={`tel:${x.phone}`} iconBefore={PhoneIcon}>{l.call}</LinkButton>}
+                {x.phone && <LinkButton spacing="compact" href={whatsappUrl(x.phone)} target="_blank">{l.whatsapp}</LinkButton>}
               </span>
             )}
             bulk={[
@@ -245,8 +262,7 @@ function phoneQuery(view: SavedView, options: LeadOptions | undefined, members: 
 
 function LeadsMobile() {
   const [params, setParams] = useSearchParams();
-  const { can } = useSession();
-  const navigate = useNavigate();
+  const board = params.get('view') === 'board';
   const options = useLeadOptions().data;
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [city] = useState(params.get('city') ?? '');
@@ -285,7 +301,7 @@ function LeadsMobile() {
   }
   apiQuery.set('sort', sort);
   apiQuery.set('page', String(page));
-  apiQuery.set('pageSize', String(pageSize));
+  apiQuery.set('pageSize', String(board ? 500 : pageSize));
   const leads = useQuery({
     queryKey: ['leads', apiQuery.toString()],
     queryFn: () => api<{ leads: LeadSummary[]; total: number }>(`/api/leads?${apiQuery}`),
@@ -341,33 +357,43 @@ function LeadsMobile() {
 
 
   const [sheet, setSheet] = useState(false);
+  const [sortSheet, setSortSheet] = useState(false);
+  const [viewSheet, setViewSheet] = useState(false);
+  const [laneSheet, setLaneSheet] = useState(false);
+  // The board on a phone shows one status at a time, picked from a list.
+  const [lane, setLane] = useState('new');
+  const sortLabels: Record<string, string> = { newest: l.sortNewest, oldest: l.sortOldest, follow_up: l.sortFollowUp, updated: l.sortUpdated };
+  // Each view's count, fetched when the picker opens.
+  const viewCounts = useQueries({
+    queries: allViews.map((v) => {
+      const q = new URLSearchParams(v.query);
+      if (!q.get('status')) q.set('status', 'open');
+      if (q.get('status') === 'all') q.delete('status');
+      q.set('pageSize', '1');
+      return { queryKey: ['leads', 'count', q.toString()], queryFn: () => api<{ total: number }>(`/api/leads?${q}`), enabled: viewSheet, staleTime: 30_000 };
+    }),
+  });
   const activeChips = chips
     .filter(([k]) => k !== 'status' || status !== 'open')
     .filter(([k]) => params.get(k))
     .map(([k, opts, lbl]) => ({ key: k, label: `${lbl}: ${opts.find((o) => o.value === params.get(k))?.label ?? (k === 'owner' ? ownerText(params.get(k)!) : params.get(k))}`, onRemove: () => set({ [k]: null }) }));
   return (
     <div className="ph-page">
-      <div className="ph-titlebar">
-        <h1 className="ph-title">{l.title}</h1>
-        <span className="muted">{total ? t.countShort(total) : ''}</span>
+      <div className="hstack">
+        <h1 className="page-title">{l.title}</h1>
+        <span className="pill fill-none">{total ? t.countShort(total) : ''}</span>
+        <span className="fill" />
+        <span className="seg ph-seg" role="group" aria-label={labels.leadBoard.board}>
+          <button type="button" className={board ? undefined : 'is-on'} aria-pressed={!board} onClick={() => set({ view: null }, true)}>{t.listView}</button>
+          <button type="button" className={board ? 'is-on' : undefined} aria-pressed={board} onClick={() => set({ view: 'board' }, true)}>{labels.leadBoard.board}</button>
+        </span>
       </div>
-      <div className="ph-chips ph-scopes" role="tablist" aria-label={t.views}>
-        {allViews.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            role="tab"
-            aria-selected={activeView?.id === v.id}
-            className={activeView?.id === v.id ? 'ph-choice is-on' : 'ph-choice'}
-            onClick={() => {
-              setSearch('');
-              setParams(new URLSearchParams(v.query), { replace: true });
-            }}
-          >
-            {v.name}
-          </button>
-        ))}
-      </div>
+      {/* One picker for the saved views: the six tabs ran off the right edge with no hint. */}
+      <button type="button" className="ph-picker" aria-haspopup="dialog" onClick={() => setViewSheet(true)}>
+        <span className="t-detail">{t.view}</span>
+        <span className="fill t-title">{`${activeView?.name ?? t.customView} · ${total}`}</span>
+        <ChevronDownIcon label="" size="small" color="currentColor" />
+      </button>
       <PhoneSearchBar value={search} onChange={setSearch} placeholder={t.search} filterCount={activeChips.length} onFilter={() => setSheet(true)} />
       <ChipRow chips={activeChips} onClearAll={() => setParams(new URLSearchParams(), { replace: true })} />
       <ErrorNotice error={leads.error} />
@@ -381,11 +407,29 @@ function LeadsMobile() {
         )
       ) : (
         <>
-          {/* HubSpot app: the result count and the sort, then cards grouped under date headings. */}
-          <button type="button" className="ph-sortline" onClick={() => setSheet(true)}>
-            {`${t.countShort(total)} · ${labels.phone.sortedBy(({ newest: l.sortNewest, oldest: l.sortOldest, follow_up: l.sortFollowUp, updated: l.sortUpdated } as Record<string, string>)[sort] ?? l.sortNewest)}`}
-          </button>
-          {groupByDay(rows).map(([day, list]) => (
+          <div className="hstack">
+            <span className="t-detail fill">{labels.table.sortedByLabel}</span>
+            <Button spacing="compact" iconAfter={ChevronDownIcon} onClick={() => setSortSheet(true)}>
+              {sortLabels[sort] ?? l.sortNewest}
+            </Button>
+          </div>
+          {board && (
+            <button type="button" className="ph-picker" aria-haspopup="dialog" onClick={() => setLaneSheet(true)}>
+              <span className="t-detail">{t.col.status}</span>
+              <span className="fill t-title">{`${labelOf(options?.statuses, lane)} · ${rows.filter((x) => x.status === lane).length}`}</span>
+              <ChevronDownIcon label="" size="small" color="currentColor" />
+            </button>
+          )}
+          {board && (
+            <ul className="card-list">
+              {rows.filter((x) => x.status === lane).map((lead) => (
+                <LeadCard key={lead.id} lead={lead} options={options} />
+              ))}
+              {rows.filter((x) => x.status === lane).length === 0 && <li className="t-detail ph-none">{labels.table.noneIn(labelOf(options?.statuses, lane))}</li>}
+            </ul>
+          )}
+          {!board &&
+            groupByDay(rows).map(([day, list]) => (
             <section key={day} className="ph-daygroup">
               <h2 className="ph-dayhead">{day}</h2>
               <ul className="card-list">
@@ -422,7 +466,43 @@ function LeadsMobile() {
           onChange={(v) => set({ sort: v[0] && v[0] !== 'newest' ? v[0] : null }, true)}
         />
       </BottomSheet>
-      {can('leads.create') && <Fab label={l.add} onClick={() => navigate('/app/leads/new')} />}
+      <BottomSheet open={sortSheet} title={labels.table.sortedByLabel} footer="none" onClose={() => setSortSheet(false)}>
+        <SheetChoices title={labels.phone.sort} options={Object.entries(sortLabels).map(([value, label]) => ({ value, label }))} value={[sort]} onChange={(v) => { set({ sort: v[0] && v[0] !== 'newest' ? v[0] : null }, true); setSortSheet(false); }} />
+      </BottomSheet>
+      <BottomSheet open={viewSheet} title={t.views} footer="none" onClose={() => setViewSheet(false)}>
+        <ul className="home-list">
+          {allViews.map((v, i) => (
+            <li key={v.id}>
+              <button
+                type="button"
+                className={activeView?.id === v.id ? 'ph-row is-on' : 'ph-row'}
+                onClick={() => {
+                  setSearch('');
+                  const next = new URLSearchParams(v.query);
+                  if (board) next.set('view', 'board');
+                  setParams(next, { replace: true });
+                  setViewSheet(false);
+                }}
+              >
+                <span className="fill">{v.name}</span>
+                <span className={viewCounts[i]?.data?.total ? 'tab-n' : 'tab-n is-zero'}>{viewCounts[i]?.data?.total ?? ''}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </BottomSheet>
+      <BottomSheet open={laneSheet} title={t.col.status!} footer="none" onClose={() => setLaneSheet(false)}>
+        <ul className="home-list">
+          {(options?.statuses ?? []).map((st) => (
+            <li key={st.key}>
+              <button type="button" className={lane === st.key ? 'ph-row is-on' : 'ph-row'} onClick={() => { setLane(st.key); setLaneSheet(false); }}>
+                <span className="fill">{st.label}</span>
+                <span className="tab-n is-zero">{rows.filter((x) => x.status === st.key).length}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </BottomSheet>
     </div>
   );
 }
@@ -431,10 +511,13 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
   switch (col) {
     case 'name':
       return (
-        <span className="grow">
-          <Link to={`/app/leads/${lead.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
-            {lead.name}
-          </Link>
+        <span className="lead-name">
+          <span className="lead-name-row">
+            <Link to={`/app/leads/${lead.id}`} className="cell-main" onClick={(e) => e.stopPropagation()}>
+              {lead.name}
+            </Link>
+            {lead.priority === 'hot' && <span className="pill pill-late pill-sm">{labelOf(options?.priorities, 'hot')}</span>}
+          </span>
           <span className="cell-sub">{[leadNumber(lead.number), formatPhone(lead.phone) || lead.email].filter(Boolean).join(' · ')}</span>
         </span>
       );
@@ -442,8 +525,20 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
       return <>{formatPhone(lead.phone) || '—'}</>;
     case 'source':
       return <>{labelOf(options?.sources, lead.source)}</>;
-    case 'requirement':
-      return <>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ') || '—'}</>;
+    case 'requirement': {
+      // What the client asked for, where, and the budget, in one place (they were three columns that ran off the screen).
+      const what = [labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ');
+      const where = lead.locality ?? lead.city;
+      const budget = labelOf(options?.budgets, lead.budget);
+      return what ? (
+        <span className="lead-want">
+          <span>{[what, where].filter(Boolean).join(', ')}</span>
+          {budget && <span className="cell-sub">{budget}</span>}
+        </span>
+      ) : (
+        <span className="cell-sub">{[t.notFilled, where, budget].filter(Boolean).join(' · ')}</span>
+      );
+    }
     case 'city':
       return <>{[lead.locality, lead.city].filter(Boolean).join(', ') || '—'}</>;
     case 'budget':
@@ -458,61 +553,57 @@ function LeadCell({ col, lead, options }: { col: Col; lead: LeadSummary; options
     case 'priority':
       return <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>;
     case 'owner':
-      return lead.ownerName ? (
-        <span className="owner-cell">
-          <Initials name={lead.ownerName} small title={false} />
-          {lead.ownerName}
-        </span>
-      ) : (
-        <span className="muted">—</span>
-      );
-    case 'followUp':
-      return lead.nextFollowUpAt ? <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span> : <span className="muted">—</span>;
+      return lead.ownerName ? <Initials name={lead.ownerName} small /> : <span className="cell-sub">{labels.leads.unassigned}</span>;
+    case 'followUp': {
+      const st = followState(lead);
+      if (st === 'closed') return <span className="cell-sub">{lead.status === 'not_now' ? t.follow.paused : '—'}</span>;
+      if (st === 'none') return <span className="pill pill-late">{`${t.follow.none} · ${waited(lead.createdAt)}`}</span>;
+      return <span className={st === 'overdue' ? 'pill pill-late' : st === 'today' ? 'pill pill-due' : 'pill'}>{formatDateTime(lead.nextFollowUpAt!)}</span>;
+    }
     case 'created':
-      return <>{formatDate(lead.createdAt)}</>;
+      return <span className="cell-sub">{formatDate(lead.createdAt)}</span>;
   }
 }
 
 function LeadCard({ lead, options }: { lead: LeadSummary; options?: LeadOptions }) {
   const navigate = useNavigate();
   const place = [lead.locality, lead.city].filter(Boolean).join(', ');
+  const st = followState(lead);
+  const [menu, setMenu] = useState(false);
   return (
-    <SwipeRow
-      className="lead-card-item"
-      actions={[
-        ...(lead.phone
-          ? [
-              { key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${lead.phone}`, tone: 'success' as const },
-              { key: 'wa', label: l.whatsapp, icon: CommentIcon, href: whatsappUrl(lead.phone), external: true, tone: 'success' as const },
-            ]
-          : [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, href: `mailto:${lead.email}`, tone: 'success' as const }]),
-        { key: 'log', label: labels.swipe.logCall, icon: EditIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=call`), tone: 'brand' },
-        { key: 'task', label: labels.swipe.task, icon: TaskIcon, onClick: () => navigate(`/app/leads/${lead.id}?log=task`), tone: 'neutral' },
-      ]}
-    >
-      <Link to={`/app/leads/${lead.id}`} className="lead-card">
-        <span className="lead-card-top">
-          <span className="lead-card-name">{lead.name}</span>
-          <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
-        </span>
-        <span className="lead-card-sub">{[formatPhone(lead.phone) || lead.email, place].filter(Boolean).join(' · ')}</span>
-        <span className="lead-card-meta">
-          <Lozenge appearance={priorityAppearance[lead.priority] ?? 'default'}>{labelOf(options?.priorities, lead.priority)}</Lozenge>
-          <span>{labelOf(options?.sources, lead.source)}</span>
-          {lead.nextFollowUpAt && <span className={isOverdue(lead.nextFollowUpAt) ? 'text-danger' : undefined}>{formatDateTime(lead.nextFollowUpAt)}</span>}
-        </span>
-      </Link>
-      <span className="lead-card-actions">
+    <li className="card lead-card2">
+      <div className="hstack">
+        <Link to={`/app/leads/${lead.id}`} className="lk fill lead-card2-name">{lead.name}</Link>
+        <Lozenge appearance={statusAppearance[lead.status] ?? 'default'}>{labelOf(options?.statuses, lead.status)}</Lozenge>
+        {lead.priority === 'hot' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
+      </div>
+      <p className="item-detail">{[formatPhone(lead.phone) || lead.email, place, labelOf(options?.sources, lead.source), lead.priority !== 'hot' ? labelOf(options?.priorities, lead.priority) : null].filter(Boolean).join(' · ')}</p>
+      {st !== 'closed' && (
+        <p className="item-detail">
+          {`${t.col.followUp}: `}
+          <span className={st === 'none' || st === 'overdue' ? 't-late' : st === 'today' ? 't-due' : 't-title lead-card2-when'}>{st === 'none' ? t.follow.none : formatDateTime(lead.nextFollowUpAt!)}</span>
+        </p>
+      )}
+      <div className="lead-card2-acts">
         {lead.phone ? (
           <>
-            <LinkIconButton href={`tel:${lead.phone}`} icon={PhoneIcon} label={`${l.call} ${lead.name}`} appearance="subtle" />
-            <LinkIconButton href={whatsappUrl(lead.phone)} target="_blank" icon={CommentIcon} label={`${l.whatsapp} ${lead.name}`} appearance="subtle" />
+            <LinkButton href={`tel:${lead.phone}`} iconBefore={PhoneIcon} shouldFitContainer>{l.call}</LinkButton>
+            <LinkButton href={whatsappUrl(lead.phone)} target="_blank" iconBefore={CommentIcon} shouldFitContainer>{l.whatsapp}</LinkButton>
           </>
         ) : (
-          <LinkIconButton href={`mailto:${lead.email}`} icon={EmailIcon} label={`${labels.leadRecord.email} ${lead.name}`} appearance="subtle" />
+          <LinkButton href={`mailto:${lead.email}`} iconBefore={EmailIcon} shouldFitContainer>{labels.leadRecord.email}</LinkButton>
         )}
-      </span>
-    </SwipeRow>
+        <IconButton appearance="default" icon={ShowMoreHorizontalIcon} label={labels.invoices.more} isTooltipDisabled onClick={() => setMenu(true)} />
+      </div>
+      {/* What used to hide behind a swipe nobody found. */}
+      <BottomSheet open={menu} title={lead.name} footer="none" onClose={() => setMenu(false)}>
+        <ul className="home-list">
+          <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}?log=call`)}><EditIcon label="" />{labels.swipe.logCall}</button></li>
+          <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}?log=task`)}><TaskIcon label="" />{labels.swipe.task}</button></li>
+          <li><button type="button" className="ph-row" onClick={() => navigate(`/app/leads/${lead.id}`)}>{labels.home.t.open}</button></li>
+        </ul>
+      </BottomSheet>
+    </li>
   );
 }
 

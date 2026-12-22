@@ -28,6 +28,8 @@ export interface BoardTask {
   assignedName: string | null;
   projectId: string | null;
   projectName: string | null;
+  /** Set when the task is about a drawing or document (a client asked for changes, or approved it). */
+  documentId?: string | null;
   leadId: string | null;
   leadName: string | null;
   dealId: string | null;
