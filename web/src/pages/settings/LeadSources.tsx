@@ -1,8 +1,7 @@
 import Button from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
-import SectionMessage from '@atlaskit/section-message';
-import { ArrowRightIcon } from '../../ui/icons';
+import { AddIcon, ArrowRightIcon } from '../../ui/icons';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -71,47 +70,39 @@ export function LeadSources() {
       <div className="stack">
         <ErrorNotice error={error} />
         {sources.length > 0 && !hasAssignmentRules && (
-          <SectionMessage appearance="information">
-            <p>{c.noAssignment}</p>
-            <p>
-              <Link to="/app/settings/lead-assignment">{c.setUpAssignment}</Link>
-            </p>
-          </SectionMessage>
+          <p className="text-warning">
+            {`${c.noAssignment} `}
+            <Link to="/app/settings/lead-assignment">{c.setUpAssignment}</Link>
+          </p>
         )}
-        {groupOrder.map((group) => (
-          <Panel key={group} title={c.groups[group]}>
-            <ul className="source-kinds">
-              {kinds
-                .filter((k) => k.group === group)
-                .map((kind) => {
-                  const mine = sources.filter((s) => s.kind === kind.key);
-                  const canAdd = !(kind.single && mine.length);
-                  return (
-                    <li key={kind.key} className="source-kind">
-                      <div className="source-kind-head">
-                        <span className="source-kind-text">
-                          <span className="source-kind-name">{kind.label}</span>
-                          <span className="source-kind-body">{kind.api}</span>
-                        </span>
-                        {canAdd && (
-                          <Button onClick={() => (kind.single ? void add(kind) : setNaming({ kind, name: kind.label }))} isLoading={adding === kind.key}>
-                            {mine.length ? c.addAnother : c.add}
-                          </Button>
-                        )}
-                      </div>
-                      {mine.length > 0 && (
-                        <ul className="source-rows">
-                          {mine.map((s) => (
-                            <SourceRow key={s.id} source={s} />
-                          ))}
-                        </ul>
-                      )}
-                    </li>
-                  );
-                })}
+        {/* What the firm has comes first; what it could add is a list of names. Each source's own page explains it. */}
+        {sources.length > 0 && (
+          <Panel title={c.yours}>
+            <ul className="source-rows">
+              {sources.map((s) => (
+                <SourceRow key={s.id} source={s} />
+              ))}
             </ul>
           </Panel>
-        ))}
+        )}
+        <Panel title={c.addSource}>
+          {groupOrder.map((group) => {
+            const open = kinds.filter((k) => k.group === group && !(k.single && sources.some((s) => s.kind === k.key)));
+            if (!open.length) return null;
+            return (
+              <div key={group} className="source-kind">
+                <h3 className="source-kind-name">{c.groups[group]}</h3>
+                <span className="quick-actions">
+                  {open.map((kind) => (
+                    <Button key={kind.key} iconBefore={AddIcon} onClick={() => (kind.single ? void add(kind) : setNaming({ kind, name: kind.label }))} isLoading={adding === kind.key}>
+                      {kind.label}
+                    </Button>
+                  ))}
+                </span>
+              </div>
+            );
+          })}
+        </Panel>
         <AdLabels />
       </div>
       {naming && (

@@ -411,7 +411,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                   </SectionMessage>
                 )}
                 <Upcoming
-                  planned={kind === 'open'}
+                  planned={kind === 'open' && (editAny || Boolean(followAt))}
                   first={
                     kind === 'open' && (followAt || editAny) && (
                       <div className="follow-row">

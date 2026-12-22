@@ -165,7 +165,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
       // "Money owed to you": invoices, and what has fallen due by payment schedule but is not invoiced yet.
       out.owed = await moneyOwed(ctx.workspace.id);
     }
-    if (can('purchase.view')) {
+    // For whoever handles money: a site supervisor orders material but does not run what the firm owes.
+    if (can('purchase.view') && can('invoices.view')) {
       // What the organization owes its vendors, from the same figures as Purchase > Bills.
       out.payable = await payables(ctx.workspace.id);
     }
@@ -373,9 +374,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
     const newLeads = canLeads
       ? (
           await db
-            .select({ id: lead.id, name: lead.name, phone: lead.phone, source: lead.source, service: lead.service, city: lead.city, locality: lead.locality, budget: lead.budget, status: lead.status, ownerName: user.name, createdAt: lead.createdAt })
+            .select({ id: lead.id, name: lead.name, phone: lead.phone, source: lead.source, service: lead.service, city: lead.city, locality: lead.locality, budget: lead.budget, status: lead.status, ownerName: user.name, createdAt: lead.createdAt, stageName: pipelineStage.name })
             .from(lead)
             .leftJoin(user, eq(user.id, lead.ownerId))
+            // One in the pipeline says its stage, as the Leads list does.
+            .leftJoin(deal, and(eq(deal.leadId, lead.id), eq(lead.status, 'converted'), isNull(deal.archivedAt)))
+            .leftJoin(pipelineStage, eq(pipelineStage.id, deal.stageId))
             .where(base)
             .orderBy(desc(lead.createdAt))
             .limit(6)

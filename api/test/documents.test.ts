@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
+import { filePath } from '../src/routes/media.js';
 import { call, firmWithMember, freshApp, type Client } from './helpers.js';
 
 let app: FastifyInstance;
@@ -112,10 +113,10 @@ describe('documents', () => {
     // The team hears about it: a task for the uploader and lead activity.
     const tasks = (await call(app, owner, 'GET', '/api/tasks?view=open')).json().tasks.map((x: { title: string }) => x.title);
     // The approval task was created and closed when the uploader opened the document.
-    expect(tasks).not.toContain('Client approved Kitchen layout R2');
-    expect((await call(app, owner, 'GET', '/api/tasks?view=done')).json().tasks.map((x: { title: string }) => x.title)).toContain('Client approved Kitchen layout R2');
+    expect(tasks).not.toContain('Client approved Kitchen layout');
+    expect((await call(app, owner, 'GET', '/api/tasks?view=done')).json().tasks.map((x: { title: string }) => x.title)).toContain('Client approved Kitchen layout');
     // The change request was closed when R2 was sent.
-    expect(tasks).not.toContain('Client asked for changes: Kitchen layout R1');
+    expect(tasks).not.toContain('Revise Kitchen layout for the client');
     const leadDetail = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
     expect(JSON.stringify(leadDetail.activities)).toMatch(/approved \\"Kitchen layout\\" R2|approved \"Kitchen layout\" R2/);
   });

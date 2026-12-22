@@ -1414,7 +1414,7 @@ details.linked-line > summary {
 }
 
 /* A project on a phone: More stays at the edge of the tab row, and past Overview the header is just the name. */
-.rec-phone .hub-tabs > :last-child {
+.rec-phone .hub-tabs > [aria-haspopup]:last-child {
   position: sticky;
   inset-inline-end: 0;
   background-color: var(--app-page, var(--ds-surface-sunken));
@@ -1448,4 +1448,27 @@ details.linked-line > summary {
 
 .ptable th > .btn {
   padding-inline: 0;
+}
+
+/* The payment schedule fits a phone: long step names and what has come in wrap, and nothing runs off the edge. */
+@media (width < 48rem) {
+  .ptable th > .btn,
+  .ptable td .cell-sub,
+  .ptable td:has(> .pill) {
+    white-space: normal;
+  }
+
+  .ptable th > .btn {
+    block-size: auto;
+    text-align: start;
+  }
+
+  .ptable td > .pill {
+    white-space: nowrap;
+  }
+}
+
+/* Nothing shows past More at the edge. */
+.rec-phone .hub-tabs > :last-child {
+  box-shadow: var(--ds-space-300) 0 0 0 var(--app-page, var(--ds-surface-sunken));
 }

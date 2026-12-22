@@ -57,6 +57,7 @@ import { labels } from './labels';
 import { ApiError } from './lib/api';
 import { SessionProvider } from './session/SessionProvider';
 import { RouterLink } from './shell/RouterLink';
+import { watchMissingPictures } from './lib/missing-picture';
 import { brandTheme } from './theme/brand';
 import { storedColorMode } from './theme/color-mode';
 
@@ -139,6 +140,7 @@ window.addEventListener(
 );
 
 // No <StrictMode>: in development its double mount leaves Atlassian modal portals empty.
+watchMissingPictures();
 createRoot(document.getElementById('root')!).render(
     <AppProvider defaultColorMode={storedColorMode()} defaultTheme={brandTheme} routerLinkComponent={RouterLink}>
       <PersistQueryClientProvider

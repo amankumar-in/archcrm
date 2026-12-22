@@ -16,6 +16,7 @@ import { BackToSettings } from './SettingsHome';
 import { PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
+import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -36,17 +37,18 @@ const t = labels.fields;
 export function FieldsSettings() {
   const [params, setParams] = useSearchParams();
   const own = useCustomObjects().data?.objects ?? [];
-  const objects: FieldObject[] = [...fieldObjects, ...own.map((o) => o.key)];
+  const objects: FieldObject[] = [...fieldObjects.filter((o) => o !== 'deal'), ...own.map((o) => o.key)];
   const asked = params.get('object') ?? '';
   const object = (objects.includes(asked as FieldObject) || isCustomObject(asked) ? asked : 'lead') as FieldObject;
   const all = useAllFields();
   const queryClient = useQueryClient();
   const [confirm, confirmUi] = useConfirm();
   const [editing, setEditing] = useState<CustomField | 'new' | null>(null);
-  const fields = (all.data?.fields ?? []).filter((f) => f.object === object);
+  const under = (f: CustomField) => (f.object === 'deal' ? 'lead' : f.object);
+  const fields = (all.data?.fields ?? []).filter((f) => under(f) === object);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['custom-fields'] });
   const move = async (f: CustomField, by: number) => {
-    const ids = fields.map((x) => x.id);
+    const ids = fields.filter((x) => x.object === f.object).map((x) => x.id);
     const i = ids.indexOf(f.id);
     const j = i + by;
     if (j < 0 || j >= ids.length) return;
@@ -57,6 +59,7 @@ export function FieldsSettings() {
   const columns: Array<Column<CustomField>> = [
     { key: 'label', label: t.colLabel, fixed: true, render: (f) => <span className="cell-main">{f.label}</span>, value: (f) => f.label, filter: 'text' },
     { key: 'type', label: t.colType, render: (f) => (f.type === 'link' && f.linkObject ? t.linkTo(objectName(f.linkObject as FieldObject, own)) : t.types[f.type]), value: (f) => t.types[f.type], filter: fieldTypes.map((k) => ({ value: t.types[k], label: t.types[k] })) },
+    ...(object === 'lead' ? [{ key: 'when', label: t.whenLabel, value: (f: CustomField) => t.when[f.object as 'lead'], render: (f: CustomField) => t.when[f.object as 'lead'] }] : []),
     { key: 'group', label: t.colGroup, render: (f) => f.groupName, value: (f) => f.groupName },
     { key: 'rules', label: t.colRules, render: (f) => <span className="quick-actions">{f.required && <Lozenge appearance="moved">{t.required}</Lozenge>}{(f.showOnCreate || f.required) && <Lozenge>{t.onCreate}</Lozenge>}</span> },
     { key: 'key', label: t.colKey, hidden: true, render: (f) => <code>{f.key}</code>, value: (f) => f.key },
@@ -70,7 +73,7 @@ export function FieldsSettings() {
       />
       <Tabs
         label={t.objectsLabel}
-        tabs={objects.map((k) => ({ key: k, label: objectName(k, own), count: (all.data?.fields ?? []).filter((f) => f.object === k).length }))}
+        tabs={objects.map((k) => ({ key: k, label: objectName(k, own), count: (all.data?.fields ?? []).filter((f) => under(f) === k).length }))}
         value={object}
         onChange={(k) => setParams({ object: k }, { replace: true })}
       />
@@ -108,8 +111,9 @@ export function FieldsSettings() {
 }
 
 /** Create or edit one field in the shared create panel (HubSpot's Create property). */
-function FieldPanel({ object, field, groups, onClose, onSaved }: { object: FieldObject; field: CustomField | null; groups: string[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: FieldObject; field: CustomField | null; groups: string[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const own = useCustomObjects().data?.objects ?? [];
+  const [object, setObject] = useState<FieldObject>((field?.object as FieldObject | undefined) ?? tab);
   const [label, setLabel] = useState(field?.label ?? '');
   const [type, setType] = useState<FieldType>(field?.type ?? 'text');
   const [options, setOptions] = useState<Array<{ key?: string; label: string }>>(field?.options ?? [{ label: '' }, { label: '' }]);
@@ -118,7 +122,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
   const [required, setRequired] = useState(field?.required ?? false);
   const [showOnCreate, setShowOnCreate] = useState(field?.showOnCreate ?? false);
   const [linkObject, setLinkObject] = useState(field?.linkObject ?? 'contact');
-  const targets = [...linkTargets, ...own.map((o) => o.key)].map((k) => ({ value: k as string, label: objectName(k as FieldObject, own) }));
+  const targets = [...linkTargets.filter((k) => k !== 'deal' || linkObject === 'deal'), ...own.map((o) => o.key)].map((k) => ({ value: k as string, label: objectName(k as FieldObject, own) }));
   const [formula, setFormula] = useState(field?.formula ?? '');
   const [formulaFormat, setFormulaFormat] = useState<'number' | 'currency'>(field?.formulaFormat ?? 'number');
   const [hiddenFrom, setHiddenFrom] = useState<string[]>(field?.hiddenFromRoles ?? []);
@@ -177,6 +181,12 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
             <Textfield id="cf-label" value={label} autoFocus isInvalid={Boolean(error && !label.trim())} onChange={(e) => setLabel(e.currentTarget.value)} />
             <HelperMessage>{t.labelHelp}</HelperMessage>
           </div>
+          {tab === 'lead' && !field && (
+            <div className="field">
+              <span className="field-legend">{t.whenLabel}</span>
+              <Picks label={t.whenLabel} value={object as 'lead' | 'deal'} options={(['lead', 'deal'] as const).map((k) => ({ key: k, label: t.when[k] }))} onChange={setObject} />
+            </div>
+          )}
           <div className="field">
             <Label htmlFor="cf-type">{t.type}</Label>
             <Select classNamePrefix="modal-select" inputId="cf-type" options={fieldTypes.map((k) => ({ value: k, label: t.types[k] }))} value={{ value: type, label: t.types[type] }} onChange={(o) => o && setType(o.value)} />

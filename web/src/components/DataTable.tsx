@@ -270,7 +270,11 @@ export function DataTable<R>({
   // The open view tab is kept with the filters, so after a reload the tab and the rows agree.
   const [openedFromLink] = useState(() => Boolean(new URLSearchParams(window.location.search).get('dt')));
   const [viewId, setViewIdRaw] = useState<string | null>(() => {
-    if (new URLSearchParams(window.location.search).get('dt')) return null;
+    // A link to exactly what a ready-made list shows opens that list, so its tab says where you are.
+    if (new URLSearchParams(window.location.search).get('dt')) {
+      const same = builtIn.find((v) => encode({ ...EMPTY, ...v.state }) === encode(state));
+      return same ? `builtin:${same.key}` : null;
+    }
     const kept = localStorage.getItem(`${storeKey}.view`);
     if (kept !== null) return kept || null;
     return !localStorage.getItem(storeKey) && defaultView ? `builtin:${defaultView}` : null;
@@ -462,7 +466,7 @@ export function DataTable<R>({
   const other = instead?.(groupedRows) ?? null;
   // A list that can be read at a glance keeps quiet: no All tab, Filter, Columns, count or pages until there is
   // something to narrow. Anything the person has already set on it brings the tools back.
-  const short = rows.length <= 8 && !search && !saved.length && !state.filters.length && !state.cols;
+  const short = rows.length <= 12 && !search && !saved.length && !state.filters.length && !state.cols;
   const quickCond = (key: string) => state.filters.find((f) => f.col === key && (f.op === 'in' || f.op === 'lastDays'));
   const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && (f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined)))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);

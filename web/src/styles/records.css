@@ -1457,6 +1457,7 @@ dl.qdoc-totals dd {
 }
 
 .modal-select__control.modal-select__control {
+  flex-wrap: nowrap;
   justify-content: flex-start;
   min-block-size: var(--app-control-height-small);
   padding: 0;
@@ -1474,6 +1475,7 @@ dl.qdoc-totals dd {
 
 .modal-select__value-container.modal-select__value-container {
   flex: 0 1 auto;
+  min-inline-size: 0;
   padding-inline: 0;
 }
 

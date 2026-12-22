@@ -427,7 +427,11 @@ function DoneButton({ task, onDone }: { task: BoardTask; onDone: (x: BoardTask) 
   );
 }
 
-const recordName = (x: BoardTask) => x.projectName ?? x.dealName ?? x.leadName;
+/** The record a task is for, unless its name already says it ("Call Rohan Bhide"). */
+const recordName = (x: BoardTask) => {
+  const name = x.projectName ?? x.dealName ?? x.leadName;
+  return name && x.title.includes(name) ? null : name;
+};
 
 /** The phone list, under the same due date headings as the table. */
 function PhoneList({ data, byPerson, showRecord, onOpen, onDone }: { data: BoardData; byPerson: boolean; showRecord: boolean; onOpen: (id: string) => void; onDone: (x: BoardTask) => Promise<void> }) {
@@ -466,7 +470,7 @@ function PhoneList({ data, byPerson, showRecord, onOpen, onDone }: { data: Board
                     <button type="button" className="mw-open" onClick={() => onOpen(x.id)}>
                       <span className={x.status === 'done' ? 'tbl-title is-done' : 'tbl-title'}>{x.title}</span>
                       <span className="mw-sub">
-                        {(x.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}
+                        {(x.kind ?? 'task') !== 'task' && x.kind !== 'followup' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}
                         {x.dueAt && <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{formatDue(x.dueAt)}</span>}
                         {showRecord && recordName(x) && <span>{recordName(x)}</span>}
                         {(x.priority === 'urgent' || x.priority === 'high') && <span className="strong">{t.priorities[x.priority]}</span>}
@@ -939,7 +943,7 @@ function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: Bo
 function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; overlay?: boolean }) {
   const late = isOverdueTask(task);
   const cardLabels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
-  const record = task.projectName ?? task.dealName ?? task.leadName;
+  const record = recordName(task);
   const recordKind = task.projectName ? b.linkKinds.project : task.dealName ? b.linkKinds.deal : b.linkKinds.lead;
   return (
     <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}${task.flagged ? ' is-flagged' : ''}`}>
@@ -961,7 +965,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       {((task.kind ?? 'task') !== 'task' || cardLabels.length > 0 || task.location || record) && (
         <div className="tcard-labels">
           {/* A snag or RFI says so, the same badge everywhere it appears. */}
-          {(task.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${task.kind}`}>{b.workKinds[task.kind!]}</span>}
+          {(task.kind ?? 'task') !== 'task' && task.kind !== 'followup' && <span className={`twork-kind k-${task.kind}`}>{b.workKinds[task.kind!]}</span>}
           {cardLabels.map((l) => (
             <span key={l.id} className={`tlabel tlabel-${l.color}`}>
               {l.name}
@@ -984,7 +988,7 @@ function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; o
       <div className="tcard-body">
         <div className="tcard-rows">
           <div className="tcard-foot">
-            <span className="tcard-key">{workKey(task)}</span>
+            {task.kind !== 'followup' && <span className="tcard-key">{workKey(task)}</span>}
             {task.priority !== 'normal' && (
               <span className="tprio-icon" title={t.priorities[task.priority]}>
                 <PriorityIcon priority={task.priority} label={t.priorities[task.priority] ?? task.priority} />
@@ -1086,8 +1090,8 @@ function TaskTable({ data, onOpen, onDone, mine, byPerson, toolbar, search }: { 
                   <span>
                     <span className={x.status === 'done' ? 'cell-main is-done' : 'cell-main'}>{x.title}</span>
                     <span className="cell-sub tb-sub">
-                      {(x.kind ?? 'task') !== 'task' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}
-                      <span>{workKey(x)}</span>
+                      {(x.kind ?? 'task') !== 'task' && x.kind !== 'followup' && <span className={`twork-kind k-${x.kind}`}>{b.workKinds[x.kind!]}</span>}
+                      {x.kind !== 'followup' && <span>{workKey(x)}</span>}
                       {x.location && <span>{x.location}</span>}
                       {tags.map((l) => <span key={l.id} className={`tlabel tlabel-${l.color}`}>{l.name}</span>)}
                       {x.blocked && <span className="tcard-blocked" title={b.blockedTip}>{b.blocked}</span>}

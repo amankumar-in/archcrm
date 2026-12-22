@@ -158,7 +158,7 @@ describe('project tools', () => {
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/tasks/from-quote`)).json().created).toBe(0);
     const tasks = (await call(app, owner, 'GET', `/api/tasks?projectId=${projectId}&assigned=all`)).json();
     const titles = (tasks.tasks ?? tasks.items ?? []).map((x: { title: string }) => x.title);
-    expect(titles).toEqual(expect.arrayContaining(['Carpentry: Rao villa', 'False ceiling: Rao villa']));
+    expect(titles).toEqual(expect.arrayContaining(['Carpentry work', 'False ceiling work']));
   });
 
   it('sets up a project started without a template from its accepted quotation, once', async () => {

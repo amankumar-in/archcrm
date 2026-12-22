@@ -281,7 +281,7 @@ function PortalWarranty({ base, warranty, onSent }: { base: string; warranty: No
   };
   return (
     <section className="portal-card" aria-labelledby="pp-warranty">
-      <h2 id="pp-warranty" className="portal-h2">{w.portalTitle}</h2>
+      <h2 id="pp-warranty" className="portal-h2">{warranty.covers.length > 0 ? w.portalTitleCovered : w.portalTitle}</h2>
       {warranty.covers.length > 0 && (
         <ul className="tool-list">
           {warranty.covers.map((c) => (

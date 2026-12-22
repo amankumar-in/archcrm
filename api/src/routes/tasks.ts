@@ -314,6 +314,8 @@ export async function taskRoutes(app: FastifyInstance) {
         assignedName: user.name,
         leadId: task.leadId,
         leadName: lead.name,
+        // The planned follow-up of a lead in the pipeline: ticking it asks how the call went.
+        call: sql<boolean>`${task.title} like 'Follow up with %' or ${task.title} = 'Call ' || coalesce((select l.name from deal d join lead l on l.id = d.lead_id where d.id = "task"."deal_id"), (select d.name from deal d where d.id = "task"."deal_id"))`,
         dealId: task.dealId,
         dealName: deal.name,
         visitId: task.visitId,

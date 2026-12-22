@@ -1,4 +1,4 @@
-import { DndContext, DragOverlay, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Initials } from '../../components/Initials';
@@ -17,6 +17,13 @@ const SeveralOwners = createContext(false);
 /** On touch and mouse alike, a press that does not travel opens the lead. */
 const DRAG = { activationConstraint: { distance: 4 } };
 
+/** Under the pointer, with Booked, Not now and Lost first: they stay on top of the stages that scroll past behind them. */
+const underPointer: CollisionDetection = (args) => {
+  const hits = pointerWithin(args);
+  const end = hits.find((h) => h.data?.droppableContainer?.data?.current?.end);
+  return end ? [end] : hits.length ? hits : rectIntersection(args);
+};
+
 /**
  * The whole path as one board: New, Attempting contact, Contacted, then the pipeline's stages. Dropping a card on a stage
  * puts the lead there, on either side of where the pipeline starts. How a lead ends is a column of three at the right:
@@ -30,7 +37,7 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
   const fields = useCardFields(pipeline.id);
   const won = pipeline.stages.find((s): s is Stage => s.kind === 'won');
   const columns: Array<{ key: string; name: string; to: MoveTo; stage?: Stage }> = [...path.early.map((e) => ({ key: e.key as string, name: e.name, to: e.key as MoveTo })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo, stage: s }))];
-  const ends: Array<{ key: 'won' | 'not_now' | 'lost'; name: string; to: MoveTo }> = [...(won ? [{ key: 'won' as const, name: won.name, to: won as MoveTo }] : []), { key: 'not_now', name: t.notNow, to: 'not_now' }, { key: 'lost', name: t.lost, to: 'lost' }];
+  const ends: Array<{ key: 'won' | 'not_now' | 'lost'; name: string; to: MoveTo }> = [...(won ? [{ key: 'won' as const, name: won.name, to: won as MoveTo }] : []), ...(path.early.length ? [{ key: 'not_now' as const, name: t.notNow, to: 'not_now' as const }] : []), { key: 'lost', name: t.lost, to: 'lost' }];
   const shown = rows.filter((x) => x.kind === 'open' && (x.pipelineId === null || x.pipelineId === pipeline.id));
   const stageOf = (x: PathRow) => moved[x.id] ?? x.stage;
   const active = shown.find((x) => x.id === activeId);
@@ -54,10 +61,12 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
       <DndContext
         accessibility={{ announcements: dragAnnouncements((id) => shown.find((x) => x.id === id)?.name ?? '', (id) => [...columns, ...ends].find((c) => c.key === id)?.name ?? ''), screenReaderInstructions: { draggable: labels.drag.instructions } }}
         sensors={sensors}
+        collisionDetection={underPointer}
         onDragStart={(e) => setActiveId(String(e.active.id))}
         onDragEnd={(e) => void drop(e)}
         onDragCancel={() => setActiveId(null)}
       >
+        <div className="lead-path">
         <div className="dboard lead-board">
           {columns.map((c) => {
             const list = shown.filter((x) => stageOf(x) === c.key);
@@ -76,6 +85,7 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
               </Column>
             );
           })}
+        </div>
           <div className="lead-ends">
             {ends.map((c) => (
               <End key={c.key} id={c.key} name={c.name} n={ended[c.key]} blocked={Boolean(active && !mayMove(active, c.to))} onOpen={() => onOpenList(c.key)} />
@@ -99,7 +109,7 @@ function Column({ id, name, empty, blocked, children }: { id: string; name: stri
 }
 
 function End({ id, name, n, blocked, onOpen }: { id: string; name: string; n: number; blocked: boolean; onOpen: () => void }) {
-  const { setNodeRef, isOver } = useDroppable({ id, disabled: blocked });
+  const { setNodeRef, isOver } = useDroppable({ id, disabled: blocked, data: { end: true } });
   return (
     <button ref={setNodeRef} type="button" className={`lead-end is-${id}${isOver ? ' is-over' : ''}${blocked ? ' is-blocked' : ''}`} onClick={onOpen}>
       <span className="dcol-name">{name}</span>
@@ -111,7 +121,7 @@ function End({ id, name, n, blocked, onOpen }: { id: string; name: string; n: nu
 function Card({ lead, stage, hidden, disabled }: { lead: PathRow; stage?: Stage; hidden: boolean; disabled: boolean }) {
   const { setNodeRef, listeners, attributes } = useDraggable({ id: lead.id, disabled });
   return (
-    <div ref={setNodeRef} {...listeners} {...attributes} className={hidden ? 'dcard-slot is-dragging' : 'dcard-slot'}>
+    <div ref={setNodeRef} {...(disabled ? {} : { ...listeners, ...attributes })} className={hidden ? 'dcard-slot is-dragging' : 'dcard-slot'}>
       <Link to={lead.to} className="dcard" draggable={false}>
         <CardBody lead={lead} stage={stage} />
       </Link>

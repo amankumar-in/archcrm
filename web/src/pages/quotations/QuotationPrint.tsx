@@ -206,10 +206,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           {q.siteAddress && <p>{`${t.siteAddress}: ${oneLineAddress(q.siteAddress)}`}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
-          <p className="print-title">
-            {`${t.subject}: `}
-            <span className="print-strong">{q.title}</span>
-          </p>
+          {q.title && q.title !== t.printTitle && (
+            <p className="print-title">
+              {`${t.subject}: `}
+              <span className="print-strong">{q.title}</span>
+            </p>
+          )}
         </section>
         {q.scope && (
           <section className="print-terms">

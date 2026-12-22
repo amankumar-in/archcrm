@@ -28,6 +28,31 @@
   align-items: start;
 }
 
+.cmp-filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-150);
+}
+
+.cmp-filter {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ds-space-100);
+  inline-size: min(100%, 26rem);
+}
+
+.cmp-filter > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.cmp-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-150);
+}
+
 .cmp-picked,
 .cmp-choice,
 .cmp-person {

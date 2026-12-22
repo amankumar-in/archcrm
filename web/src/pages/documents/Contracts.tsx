@@ -141,6 +141,7 @@ export function ContractModal({ projectId, dealId, leadId, onClose }: { projectI
                     cacheOptions
                     defaultOptions
                     placeholder={t.recordHint}
+                    noOptionsMessage={() => t.noRecord}
                     loadOptions={async (q: string) => {
                       const [p, l] = await Promise.all([
                         api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects').catch(() => ({ projects: [] })),

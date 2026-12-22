@@ -431,7 +431,7 @@ export async function leadRoutes(app: FastifyInstance) {
         continue;
       }
       if (!phone && !email) {
-        results.errors.push({ row: i + 2, message: 'Phone number or e-mail is missing or not valid.' });
+        results.errors.push({ row: i + 2, message: 'Phone number or email is missing or not valid.' });
         continue;
       }
       const key = phone ?? email!;

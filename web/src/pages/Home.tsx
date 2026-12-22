@@ -31,7 +31,7 @@ interface Overview {
 interface Dashboard {
   pipelineStages: Array<{ id: string; name: string; kind: string; count: number; value: number }> | null;
   otherPipelines: Array<{ id: string; name: string; count: number; value: number }>;
-  newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; ownerName: string | null; createdAt: string }> | null;
+  newLeads: Array<{ id: string; name: string; phone: string | null; source: string; service: string | null; city: string | null; locality: string | null; budget: string | null; status: string; stageName: string | null; ownerName: string | null; createdAt: string }> | null;
   leadsByWeek: Array<{ week: string; count: number }> | null;
   leadsBySource: Array<{ source: string; count: number }> | null;
 }
@@ -91,7 +91,7 @@ export function Home() {
             <span className="t-num">{inrShort(owed.invoiced)}</span> <span className="t-detail">{h.owed.invoiced}</span>
           </p>
           <p className={owed.overdue > 0 ? 't-detail t-late' : 't-detail t-good'}>{owed.overdue > 0 ? h.owed.overdue(inrShort(owed.overdue), owed.overdueCount) : h.owed.noneOverdue}</p>
-          {owed.notInvoiced > 0 && <p className="t-detail home-gap">{h.owed.notInvoiced(inrShort(owed.notInvoiced), owed.notInvoicedProjects)}</p>}
+          {owed.notInvoiced > 0 && <p className="t-detail home-gap">{h.owed.dueNotBilled(inrShort(owed.notInvoiced))}</p>}
         </>
       ) : (
         <p className="t-detail home-gap">{h.owed.nothing}</p>
@@ -117,7 +117,7 @@ export function Home() {
             <span className="t-detail">{h.owed.clientsOwe}</span>
             <span className="t-num">{inrShort(owed.invoiced)}</span>
             <span className={owed.overdue > 0 ? 't-detail t-late' : 't-detail'}>{owed.overdue > 0 ? h.owed.overdue(inrShort(owed.overdue), owed.overdueCount) : h.owed.invoiced}</span>
-            {owed.notInvoiced > 0 && <span className="t-detail">{h.owed.plusSchedule(inrShort(owed.notInvoiced))}</span>}
+            {owed.notInvoiced > 0 && <span className="t-detail">{h.owed.dueNotBilled(inrShort(owed.notInvoiced))}</span>}
           </Link>
         )}
         {o?.payable && (
@@ -150,7 +150,9 @@ export function Home() {
     { col: 'when', op: 'before' as const, value: until },
     { col: 'status', op: 'in' as const, value: [...Object.entries(labels.visits.status).filter(([k]) => k !== 'cancelled').map(([, v]) => v), labels.visits.overdue].join('|') },
   ];
-  const numbersCard = o && moved.length > 0 && on('metrics') && (
+  // Someone with nothing in a card's figures is not shown a card of noughts; the owner always sees the firm's.
+  const nothing = (empty: boolean) => !isOwner && empty;
+  const numbersCard = o && moved.length > 0 && !nothing(moved.every((m) => !m.cur && !m.prev)) && on('metrics') && (
     <section className="card" aria-labelledby="home-numbers">
       <div className="hstack">
         <h2 className="card-title fill" id="home-numbers">{h.n.title}</h2>
@@ -205,7 +207,7 @@ export function Home() {
       </Link>
     </li>
   );
-  const pipelineCard = pipelineStages && on('pipeline') && (
+  const pipelineCard = pipelineStages && !nothing([...pipelineStages, ...(otherPipelines ?? [])].every((st) => !st.count)) && on('pipeline') && (
     <section className="card" aria-labelledby="home-pipeline">
       <div className="hstack">
         <h2 className="card-title fill" id="home-pipeline">{h.p.title}</h2>
@@ -228,7 +230,7 @@ export function Home() {
   );
 
   /* ---- How the business is doing (owners) ---- */
-  const weeksCard = leadsByWeek && on('charts') && (
+  const weeksCard = leadsByWeek && !nothing(leadsByWeek.every((w) => !w.count)) && on('charts') && (
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.chartWeeks}</h2>
@@ -245,7 +247,7 @@ export function Home() {
       />
     </section>
   );
-  const sourcesCard = leadsBySource && on('charts') && (
+  const sourcesCard = leadsBySource && !nothing(!leadsBySource.length) && on('charts') && (
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.chartSources}</h2>
@@ -287,7 +289,7 @@ export function Home() {
 
   const wants = (l: NonNullable<Dashboard['newLeads']>[number]) => l.service ?? '';
   const leadsShown = (newLeads ?? []).slice(0, isMobile ? 3 : 6);
-  const leadsCard = newLeads && on('newLeads') && (
+  const leadsCard = newLeads && !nothing(!newLeads.length) && on('newLeads') && (
     <section className="card">
       <div className="hstack">
         <h2 className="card-title fill">{h.newLeads}</h2>
@@ -303,7 +305,7 @@ export function Home() {
                 <Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link>
                 <span className="item-detail">{[l.source, l.city].filter(Boolean).join(' · ')}</span>
               </span>
-              <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge>
+              <Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{l.stageName ?? labelOf(options?.statuses, l.status)}</Lozenge>
             </li>
           ))}
         </ul>
@@ -323,7 +325,7 @@ export function Home() {
                 <td><Link to={`/app/leads/${l.id}`} className="lk">{l.name}</Link></td>
                 <td>{l.source}</td>
                 <td>{wants(l)}</td>
-                <td><Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{labelOf(options?.statuses, l.status)}</Lozenge></td>
+                <td><Lozenge appearance={statusAppearance[l.status] ?? 'default'}>{l.stageName ?? labelOf(options?.statuses, l.status)}</Lozenge></td>
               </tr>
             ))}
           </tbody>

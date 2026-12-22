@@ -634,7 +634,7 @@ export async function documentRoutes(app: FastifyInstance) {
       await db.insert(task).values({
         workspaceId: doc.workspaceId,
         documentId: doc.id,
-        title: body.decision === 'approved' ? `Client approved ${doc.title} R${revision}` : `Client asked for changes: ${doc.title} R${revision}`,
+        title: (body.decision === 'approved' ? `Client approved ${doc.title}` : `Revise ${doc.title} for the client`).slice(0, 200),
         notes: body.note,
         // A change request is due by tomorrow; an approval is for information, with no due time.
         dueAt: body.decision === 'approved' ? null : new Date(now().getTime() + DAY_MS),
@@ -687,7 +687,8 @@ async function logActivity(workspaceId: string, doc: Doc, body: string, userId: 
 
 /** Close the open "client asked for changes" tasks of a document once the designer or client has moved on. */
 async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
-  const prefix = kind === 'changes' ? 'Client asked for changes:%' : 'Client approved %';
+  // Change requests made before were titled "Client asked for changes: …".
+  const titled = kind === 'changes' ? or(sql`${task.title} like 'Revise %'`, sql`${task.title} like 'Client asked for changes:%'`) : sql`${task.title} like 'Client approved %'`;
   const [doc] = await db.select({ workspaceId: document.workspaceId }).from(document).where(eq(document.id, documentId));
-  if (doc) await completeTasks(doc.workspaceId, null, and(eq(task.documentId, documentId), sql`${task.title} like ${prefix}`)!);
+  if (doc) await completeTasks(doc.workspaceId, null, and(eq(task.documentId, documentId), titled)!);
 }

@@ -156,15 +156,6 @@
   text-align: center;
 }
 
-.today-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100) var(--ds-space-150);
-  padding-block: var(--ds-space-125, 0.625rem) var(--ds-space-050);
-  border-block-start: var(--ds-border-width) solid var(--ds-border);
-}
-
 .today-days {
   display: flex;
   gap: var(--ds-space-050);

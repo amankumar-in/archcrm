@@ -366,7 +366,7 @@ export async function ingestLead(
 
     if (source.paused && !opts.isTest) return finish({ outcome: 'paused', message: 'Not saved: this lead source is paused.' });
     if (!phone && !email) {
-      return finish({ outcome: 'rejected', message: 'Not saved: no valid phone number or e-mail. Make one of them a required question on the form.' });
+      return finish({ outcome: 'rejected', message: 'Not saved: no valid phone number or email. Make one of them a required question on the form.' });
     }
 
     const sourceLabel = kind?.label ?? labelOf(leadOptions.sources, leadSourceKey);

@@ -116,7 +116,7 @@ export function InvoiceList() {
                   <DropdownItem description={t.newWhat.tax} onClick={() => setNewKind('tax')}>{t.tax}</DropdownItem>
                   <DropdownItem description={t.newWhat.retainer} onClick={() => setNewKind('retainer')}>{t.retainer}</DropdownItem>
                   <DropdownItem description={t.newWhat.proforma} onClick={() => setNewKind('proforma')}>{t.proforma}</DropdownItem>
-                  <DropdownItem description={t.newWhat.recurring} onClick={() => navigate('/app/invoices/recurring/new')}>{t.newRecurring}</DropdownItem>
+                  <DropdownItem description={t.newWhat.recurring} onClick={() => navigate('/app/invoices/recurring/new')}>{t.recurringOne}</DropdownItem>
                 </DropdownItemGroup>
               </DropdownMenu>
             )}

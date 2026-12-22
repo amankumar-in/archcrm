@@ -1,21 +1,22 @@
 import { Picks } from '../../ui/Picks';
 import { WhenField } from '../../components/WhenField';
-import Button from '../../ui/Button';
+import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { MultiSelectField, SelectField, TextField } from '../../components/fields';
+import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
+import { CrossIcon } from '../../ui/icons';
 import { API_URL } from '../../config';
 import { labels } from '../../labels';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { useAudienceCount, useCampaignOptions, type Audience, type Campaign, type Param } from '../../lib/campaigns';
 import { formatPhone, fromLocalInput, statusChoices, toLocalInput, useLeadOptions, useMembers } from '../../lib/leads';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { LeftOutList, MessagePreview } from './CampaignParts';
 
@@ -60,10 +61,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
   const [error, setError] = useState<unknown>(null);
   const [confirming, setConfirming] = useState(false);
   // A phone starts with one choice; the rest open on request, or when a saved campaign already uses them.
-  const isMobile = useIsMobile();
-  const [moreFilters, setMoreFilters] = useState(false);
-  const filtered = [audience.statuses, audience.sources, audience.services, audience.cities, audience.owners, audience.tagIds].some((x) => x?.length) || Boolean(audience.addedFrom || audience.addedTo);
-  const showFilters = !isMobile || moreFilters || filtered;
+  const [added, setAdded] = useState<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => () => { if (picture) URL.revokeObjectURL(picture.url); }, [picture]);
 
@@ -138,12 +136,29 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
     }
   };
 
+  const filters: Array<{ key: string; name: string; used: boolean; clear: Partial<Audience>; control: ReactNode }> = [
+    ...(audience.who === 'contacts' ? [] : [
+      { key: 'statuses', name: t.leadStatus, used: Boolean(audience.statuses?.length), clear: { statuses: [] }, control: <MultiSelectField id="cmp-status" label={t.leadStatus} placeholder={t.any} options={statusChoices(lead)} value={audience.statuses ?? []} onChange={(statuses) => set({ statuses })} /> },
+      { key: 'sources', name: t.leadSource, used: Boolean(audience.sources?.length), clear: { sources: [] }, control: <MultiSelectField id="cmp-source" label={t.leadSource} placeholder={t.any} options={lead?.sources ?? []} value={audience.sources ?? []} onChange={(sources) => set({ sources })} /> },
+      { key: 'services', name: t.leadService, used: Boolean(audience.services?.length), clear: { services: [] }, control: <MultiSelectField id="cmp-service" label={t.leadService} placeholder={t.any} options={lead?.services ?? []} value={audience.services ?? []} onChange={(services) => set({ services })} /> },
+    ]),
+    ...(audience.who === 'leads' ? [] : [
+      { key: 'tags', name: t.contactTag, used: Boolean(audience.tagIds?.length), clear: { tagIds: [] }, control: <MultiSelectField id="cmp-tag" label={t.contactTag} placeholder={t.any} options={(options.data?.tags ?? []).map((x) => ({ key: x.id, label: x.name }))} value={audience.tagIds ?? []} onChange={(tagIds) => set({ tagIds })} /> },
+    ]),
+    { key: 'cities', name: t.city, used: Boolean(audience.cities?.length), clear: { cities: [] }, control: <MultiSelectField id="cmp-city" label={t.city} placeholder={t.any} options={(options.data?.cities ?? []).map((x) => ({ key: x, label: x }))} value={audience.cities ?? []} onChange={(cities) => set({ cities })} /> },
+    { key: 'owners', name: t.owner, used: Boolean(audience.owners?.length), clear: { owners: [] }, control: <MultiSelectField id="cmp-owner" label={t.owner} placeholder={t.any} options={[{ key: 'unassigned', label: labels.leads.unassigned }, ...members.map((m) => ({ key: m.userId, label: m.name }))]} value={audience.owners ?? []} onChange={(owners) => set({ owners })} /> },
+    { key: 'added', name: t.dateAdded, used: Boolean(audience.addedFrom || audience.addedTo), clear: { addedFrom: null, addedTo: null }, control: (
+      <div className="cmp-dates">
+        <TextField id="cmp-from" type="date" label={t.addedFrom} value={audience.addedFrom ?? ''} onChange={(v) => set({ addedFrom: v || null })} />
+        <TextField id="cmp-to" type="date" label={t.addedTo} value={audience.addedTo ?? ''} onChange={(v) => set({ addedTo: v || null })} />
+      </div>
+    ) },
+  ];
   if (options.isPending) return <Loading />;
   const sample = count.data?.sample[0];
   const people = count.data?.count ?? 0;
   const image = picture?.url ?? (savedPicture && id ? `${API_URL}/api/campaigns/${id}/image?ws=${activeWorkspace.get() ?? ''}&v=${encodeURIComponent(savedPicture)}` : null);
   const missing = !template ? t.need.template : !ready ? t.need.blanks : template.image && !image ? t.need.picture : later && !at ? t.need.time : !people ? t.need.people : null;
-  const pickOptions = (list?: Array<{ key: string; label: string }>) => list ?? [];
 
   return (
     <>
@@ -171,26 +186,19 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
                 </Button>
               </div>
             ) : (
-              <div className="cmp-fields">
+              <div className="cmp-filters">
                 <SelectField id="cmp-who" label={t.who} options={Object.entries(t.whoOptions).map(([key, label]) => ({ key, label }))} value={audience.who} onChange={(who) => set({ who: (who as Audience['who']) ?? 'leads' })} />
-                {showFilters && (
-                  <>
-                {audience.who !== 'contacts' && <MultiSelectField id="cmp-status" label={t.leadStatus} placeholder={t.any} options={statusChoices(lead)} value={audience.statuses ?? []} onChange={(statuses) => set({ statuses })} />}
-                {audience.who !== 'contacts' && <MultiSelectField id="cmp-source" label={t.leadSource} placeholder={t.any} options={pickOptions(lead?.sources)} value={audience.sources ?? []} onChange={(sources) => set({ sources })} />}
-                {audience.who !== 'contacts' && <MultiSelectField id="cmp-service" label={t.leadService} placeholder={t.any} options={pickOptions(lead?.services)} value={audience.services ?? []} onChange={(services) => set({ services })} />}
-                {audience.who !== 'leads' && <MultiSelectField id="cmp-tag" label={t.contactTag} placeholder={t.any} options={(options.data?.tags ?? []).map((x) => ({ key: x.id, label: x.name }))} value={audience.tagIds ?? []} onChange={(tagIds) => set({ tagIds })} />}
-                <MultiSelectField id="cmp-city" label={t.city} placeholder={t.any} options={(options.data?.cities ?? []).map((x) => ({ key: x, label: x }))} value={audience.cities ?? []} onChange={(cities) => set({ cities })} />
-                <MultiSelectField id="cmp-owner" label={t.owner} placeholder={t.any} options={[{ key: 'unassigned', label: labels.leads.unassigned }, ...members.map((m) => ({ key: m.userId, label: m.name }))]} value={audience.owners ?? []} onChange={(owners) => set({ owners })} />
-                <TextField id="cmp-from" type="date" label={t.addedFrom} value={audience.addedFrom ?? ''} onChange={(v) => set({ addedFrom: v || null })} />
-                <TextField id="cmp-to" type="date" label={t.addedTo} value={audience.addedTo ?? ''} onChange={(v) => set({ addedTo: v || null })} />
-                  </>
+                {/* Only the filters someone asked for, one line each. */}
+                {filters.filter((f) => f.used || added.includes(f.key)).map((f) => (
+                  <div key={f.key} className="cmp-filter">
+                    {f.control}
+                    <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeFilter(f.name)} onClick={() => { setAdded(added.filter((k) => k !== f.key)); set(f.clear); }} />
+                  </div>
+                ))}
+                {filters.some((f) => !f.used && !added.includes(f.key)) && (
+                  <TextSelect label={t.addFilter} value="" onChange={(k) => k && setAdded([...added, k])} options={[{ key: '', label: t.addFilter }, ...filters.filter((f) => !f.used && !added.includes(f.key)).map((f) => ({ key: f.key, label: f.name }))]} />
                 )}
               </div>
-            )}
-            {!picked && !showFilters && (
-              <Button onClick={() => setMoreFilters(true)}>
-                {t.narrow}
-              </Button>
             )}
             <SelectField id="cmp-recent" label={t.skipRecent} options={Object.entries(t.skipOptions).map(([key, label]) => ({ key, label }))} value={String(audience.skipRecentDays ?? 0)} onChange={(v) => set({ skipRecentDays: Number(v) || null })} />
             <Checkbox isChecked={Boolean(audience.agreedOnly)} onChange={(e) => set({ agreedOnly: e.currentTarget.checked })} label={t.agreedOnly} />

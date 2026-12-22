@@ -136,23 +136,21 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
           <ErrorNotice error={error} />
           {!q && !startOnly && <MoneyField id="b-value" label={key} required value={v.value} onChange={(value) => setV({ ...v, value })} />}
           {contract > 0 && (
-            <dl className="details book-sum">
+            <dl className="details">
               {q && (
-                <div>
+                <>
                   <dt>{b.quotation}</dt>
                   <dd>{quoteNumber(q.number, q.version)}</dd>
-                </div>
+                </>
               )}
               {startOnly && !q && (
-                <div>
+                <>
                   <dt>{b.leadValue(basis)}</dt>
                   <dd>{inrFull(leadValue)}</dd>
-                </div>
+                </>
               )}
-              <div>
-                <dt>{b.contract}</dt>
-                <dd className="strong">{inrFull(contract)}</dd>
-              </div>
+              <dt>{b.contract}</dt>
+              <dd className="strong">{inrFull(contract)}</dd>
             </dl>
           )}
           {!startOnly && (

@@ -267,7 +267,9 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
       const k = `task:${x.id}`;
       const due = x.dueAt ? new Date(x.dueAt).getTime() : null;
       const href = workHref(x) ?? `?task=${x.id}`;
-      const on = x.projectName ?? x.dealName ?? x.leadName ?? '';
+      const record = x.projectName ?? x.dealName ?? x.leadName;
+      // A name that already says the record is not followed by it again.
+      const on = record && !x.title.includes(record) ? record : '';
       // A task about a drawing or document shows the page; other tasks the tick box.
       const Icon = x.documentId ? FileIcon : TaskIcon;
       // Snags and RFIs are closed on their project.
@@ -301,7 +303,7 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
     { key: 'week', name: t.week, list: coming, max: 0 },
     { key: 'noDue', name: t.noDue, list: undated, max: 0 },
   ];
-  const hidden = groups.map((g) => ({ name: g.name, n: Math.max(0, g.list.length - g.max) })).filter((g) => g.n);
+  const hidden = groups.some((g) => g.list.length > g.max);
   const pending = (show.attention && lists.isPending) || (show.meetings && cal.isPending) || (show.tasks && can('tasks.view') && board.isPending) || (show.meetings && can('site_visits.view') && visits.isPending);
   const heading = isToday ? t.title : weekdayFmt.format(day);
 
@@ -358,18 +360,12 @@ export function TodayCard({ show }: { show: { attention: boolean; meetings: bool
               </Fragment>
             );
           })}
-          {hidden.length > 0 && (
+          {hidden && (
             <button type="button" className="lk today-more" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? t.less : t.more(hidden.map((g) => `${g.n} ${g.name.toLowerCase()}`))}
+              {all ? t.less : t.showAll(rows.length)}
             </button>
           )}
         </>
-      )}
-
-      {show.tasks && can('tasks.view') && (
-        <div className="today-foot">
-          <Link className="lk" to="/app/tasks">{t.openWork}</Link>
-        </div>
       )}
 
       {/* A task opens over Home, so closing it brings you back here. */}

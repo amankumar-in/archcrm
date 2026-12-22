@@ -58,7 +58,7 @@ export function SignUp() {
       {!pendingInvite && <p className="auth-trial">{a.trialNote}</p>}
       <ErrorNotice error={error} />
       {!token && <GoogleButton next="/setup" />}
-      <Form<{ name: string; email: string; password: string; phone?: string } & FirmValues>
+      <Form<{ name: string; email: string; password: string } & FirmValues>
         noValidate
         onSubmit={async (values) => {
           setError(null);
@@ -77,7 +77,7 @@ export function SignUp() {
               const accepted = await api<{ workspaceId: string }>(`/api/invitations/by-token/${encodeURIComponent(token)}/accept`, { method: 'POST' });
               activeWorkspace.set(accepted.workspaceId);
             } else {
-              const created = await api<{ workspace: { id: string } }>('/api/workspaces', { method: 'POST', json: { ...toWorkspaceBody(values), phone: values.phone?.trim() || null } });
+              const created = await api<{ workspace: { id: string } }>('/api/workspaces', { method: 'POST', json: toWorkspaceBody(values) });
               activeWorkspace.set(created.workspace.id);
             }
           } catch (e) {
@@ -105,10 +105,6 @@ export function SignUp() {
               )}
             </Field>
             {!pendingInvite && <FirmFields />}
-            {!pendingInvite && (
-              <Field name="phone" label={`${a.mobile} (${labels.common.optional})`} defaultValue=""
-                component={({ fieldProps }) => <Textfield {...fieldProps} type="tel" inputMode="tel" autoComplete="tel" />} />
-            )}
             <p className="auth-fine">
               {a.termsConsent} <Link to="/terms">{a.terms}</Link> {a.and} <Link to="/privacy">{a.privacy}</Link>.
             </p>

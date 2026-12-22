@@ -174,7 +174,7 @@ export function ContactRecord() {
     // A lead in the pipeline is one row, with its pipeline stage and value.
     const dl = d.deals.find((y) => y.leadId === l.id);
     const kind = dl?.kind ?? (l.status === 'unqualified' ? 'lost' : l.status === 'not_now' ? 'not_now' : 'open');
-    return { key: l.id, to: `/app/leads/${l.id}`, title: dl && dl.name !== x.name ? dl.name : l.name !== x.name ? l.name : `${labels.leadTop.leadWord} ${leadNumber(l.number)}`, detail: [leadNumber(l.number), labels.leadTop.added(formatDate(l.createdAt))], amount: rupees(dl?.value ?? null), status: dl?.stage ?? labelOf(leadOptions?.statuses, l.status), tone: kind === 'won' ? 'success' : kind === 'open' ? 'inprogress' : 'default' };
+    return { key: l.id, to: `/app/leads/${l.id}`, title: dl && dl.name !== x.name ? dl.name : l.name !== x.name ? l.name : `${labels.leadTop.leadWord} ${leadNumber(l.number)}`, detail: [(dl?.name ?? l.name) !== x.name && leadNumber(l.number), labels.leadTop.added(formatDate(l.createdAt))], amount: rupees(dl?.value ?? null), status: dl?.stage ?? labelOf(leadOptions?.statuses, l.status), tone: kind === 'won' ? 'success' : kind === 'open' ? 'inprogress' : 'default' };
   };
   // One with no lead behind it keeps its own number.
   const dealRow = (dl: Detail['deals'][number]): RowData => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, title: dl.name, detail: [dealNumber(dl.number)], amount: rupees(dl.value), status: dl.stage, tone: dl.kind === 'won' ? 'success' : dl.kind === 'lost' ? 'default' : 'inprogress' });

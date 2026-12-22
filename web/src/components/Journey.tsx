@@ -22,10 +22,13 @@ export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'v
   const t = labels.journey;
   // A record on its own (an invoice or a quotation for a walk-in) has no job to show.
   if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;
+  // A step that was skipped (a quotation with no site visit) is left out, not shown as a gap between two done ones.
+  const reached = steps.reduce((last, s, i) => (s.state === 'todo' ? last : i), -1);
+  const shown = steps.filter((s, i) => s.state !== 'todo' || i > reached);
   return (
     <nav className="card journey" aria-label={t.label}>
       <ol className="jsteps">
-        {steps.map((s) => {
+        {shown.map((s) => {
           const cls = `jstep${s.state === 'done' ? ' is-done' : s.state === 'now' ? ' is-now' : ''}`;
           const body = (
             <>

@@ -53,7 +53,7 @@ describe('booking a deal starts its project', () => {
     expect(p.payments).toHaveLength(1);
     expect(p.payments[0]).toMatchObject({ amount: 70800, mode: 'upi', reference: 'UTR1' });
     const tasks = (await call(app, owner, 'GET', `/api/tasks?projectId=${projectId}&assigned=all`)).json();
-    expect(tasks.tasks[0].title).toBe('Carpentry: Kavya Iyer');
+    expect(tasks.tasks[0].title).toBe('Carpentry work');
     // Due by the end of the day, so it is not overdue that morning.
     expect(tasks.tasks[0].dueAt).toMatch(/T18:29:00/);
     const inv = (await call(app, owner, 'GET', '/api/invoices')).json().invoices.filter((i: { projectId: string }) => i.projectId === projectId);

@@ -696,7 +696,7 @@ function DocumentView({ data }: { data: Detail }) {
     }
   };
   const missing = Boolean(rev?.missing);
-  const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend ? 'send' : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
+  const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend ? (data.clientPhone ? 'send' : 'link') : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
   const remind = async () => {
     const win = window.open('', '_blank');
     try {
@@ -751,6 +751,7 @@ function DocumentView({ data }: { data: Detail }) {
             {can('documents.edit') && !missing && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
             {/* One main action, by where the document stands: send it, chase the answer, or take the file. */}
             {main === 'upload' && <Button appearance="primary" onClick={() => setRevising(true)}>{t.uploadAgain}</Button>}
+            {main === 'link' && <Button appearance="primary" onClick={() => setEditing(true)}>{t.linkClient}</Button>}
             {main === 'send' && <Button appearance="primary" onClick={() => void sendOnWhatsApp()}>{t.requestApproval}</Button>}
             {main === 'remind' && <Button appearance="primary" onClick={() => void remind()}>{t.remind}</Button>}
             {main === 'download' && rev && <LinkButton appearance="primary" href={fileUrl(doc.id, rev.revision, true)}>{t.download}</LinkButton>}

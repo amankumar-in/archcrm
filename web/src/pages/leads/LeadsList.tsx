@@ -203,15 +203,15 @@ function LeadsTable() {
                 <LeadsBoard rows={list} path={path.data!} pipeline={pipeline} ended={ended} mayMove={mover.mayMove} onMove={mover.move} onOpenList={(kind) => navigate(listLink('/app/leads', { filters: [state(kind === 'won' ? 'won' : kind)] }))} />
               ) : null
             }
-            empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={l.emptyBody} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
+            empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             defaultView="open"
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
               { key: 'mine', label: p.lists.mine, state: { filters: [state('open'), { col: 'owner', op: 'in', value: user?.name ?? '' }] } },
-              { key: 'new', label: p.lists.new, state: { filters: [{ col: 'status', op: 'in', value: labelOf(options?.statuses, 'new') }] } },
+              ...(path.data.early.length ? [{ key: 'new', label: p.lists.new, state: { filters: [{ col: 'status', op: 'in' as const, value: labelOf(options?.statuses, 'new') }] } }] : []),
               { key: 'overdue', label: p.lists.overdue, state: { filters: [{ col: 'followState', op: 'in', value: t.follow.overdue! }] } },
               { key: 'booked', label: p.states.won, state: { filters: [state('won')] } },
-              { key: 'not_now', label: p.notNow, state: { filters: [state('not_now')] } },
+              ...(path.data.early.length ? [{ key: 'not_now', label: p.notNow, state: { filters: [state('not_now')] } }] : []),
               { key: 'lost', label: p.lost, state: { filters: [state('lost')] } },
             ]}
             quick={['owner', 'status', 'followState', 'source', 'created', 'priority', ...(pipelines.length > 1 ? ['pipeline'] : [])]}

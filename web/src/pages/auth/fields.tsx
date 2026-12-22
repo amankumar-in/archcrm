@@ -5,7 +5,6 @@ import Field from '@atlaskit/form/field';
 import { EyeOpenIcon as EyeIcon } from '../../ui/icons';
 import { EyeOpenStrikethroughIcon as EyeOffIcon } from '../../ui/icons';
 import { useState } from 'react';
-import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
@@ -24,42 +23,19 @@ export function useFirmTypes() {
 
 const required = (message: string) => (value?: string) => (value && value.trim() ? undefined : message);
 
-/** Firm name, type and city: used when signing up and when creating another firm. */
-export function FirmFields({ defaults }: { defaults?: { name?: string; firmType?: string; city?: string | null } }) {
-  const firmTypes = useFirmTypes().data?.firmTypes ?? [];
-  const options = firmTypes.map((f) => ({ label: f.label, value: f.key }));
+/** The one thing needed to start: the organization's name. Its type, city and phone are in Organization details. */
+export function FirmFields({ defaults }: { defaults?: { name?: string } }) {
   return (
-    <>
-      <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your organization name.')}
-        component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="organization" />} />
-      <Field<{ label: string; value: string } | null>
-        name="firmType"
-        label={a.firmType}
-        isRequired
-        defaultValue={options.find((o) => o.value === defaults?.firmType) ?? null}
-        validate={(value) => (value ? undefined : 'Choose the type of firm.')}
-      >
-        {({ fieldProps: { id, ...rest } }) => (
-          <Select inputId={id} {...rest} options={options} placeholder="Choose one" menuPlacement="auto" />
-        )}
-      </Field>
-      <Field name="city" label={`${a.city} (${labels.common.optional})`} defaultValue={defaults?.city ?? ''}
-        component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="address-level2" />} />
-    </>
+    <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your organization name.')}
+      component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="organization" />} />
   );
 }
 
 export interface FirmValues {
   firmName: string;
-  firmType: { value: string } | null;
-  city: string;
 }
 
-export const toWorkspaceBody = (v: FirmValues) => ({
-  name: v.firmName.trim(),
-  firmType: v.firmType?.value ?? 'other',
-  city: v.city?.trim() || null,
-});
+export const toWorkspaceBody = (v: FirmValues) => ({ name: v.firmName.trim(), firmType: 'interior_design' as const });
 
 /** A password box with a show or hide button, as HubSpot's and Salesforce's sign-in forms have. */
 export function PasswordInput(props: React.ComponentProps<typeof Textfield>) {

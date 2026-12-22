@@ -1883,17 +1883,24 @@
   opacity: 0.45;
 }
 
-/* The ways a lead ends stay in reach while the stages scroll past. */
+/* The stages scroll; the ways a lead ends stand still beside them, always in reach of a card. */
+.lead-path {
+  display: flex;
+  gap: var(--ds-space-100);
+  align-items: stretch;
+}
+
+.lead-path > .lead-board {
+  flex: 1;
+  min-inline-size: 0;
+}
+
 .lead-ends {
-  position: sticky;
-  z-index: 1;
-  inset-inline-end: 0;
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--ds-space-100);
   inline-size: 6.5rem;
-  box-shadow: calc(-1 * var(--ds-space-100)) 0 0 var(--ds-elevation-surface);
 }
 
 .lead-end {
@@ -1906,7 +1913,7 @@
   padding: var(--ds-space-100) var(--ds-space-150);
   border: 0;
   border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface-sunken);
+  background-color: var(--ds-background-neutral-subtle-hovered);
   color: var(--ds-text);
   text-align: start;
   cursor: pointer;

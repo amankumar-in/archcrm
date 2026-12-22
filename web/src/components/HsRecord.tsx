@@ -4,7 +4,7 @@ import { ChevronDownIcon } from '../ui/icons';
 import { ChevronLeftIcon } from '../ui/icons';
 import { ChevronRightIcon } from '../ui/icons';
 import { useSyncExternalStore } from 'react';
-import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -128,13 +128,13 @@ export function HsRecord({
               );
             }}
           >
-            <DropdownItemRadioGroup id={`more-${t.key}`}>
+            <DropdownItemGroup>
               {t.items.map((x) => (
-                <DropdownItemRadio key={x.key} id={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
+                <DropdownItem key={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
                   {x.count ? `${x.label} (${x.count})` : x.label}
-                </DropdownItemRadio>
+                </DropdownItem>
               ))}
-            </DropdownItemRadioGroup>
+            </DropdownItemGroup>
           </DropdownMenu>
         ) : (
           <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className="tab" onClick={() => onTab(t.key)}>

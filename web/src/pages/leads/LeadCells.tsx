@@ -38,7 +38,7 @@ export function NextStep({ lead: x, short = false }: { lead: PathRow; short?: bo
   if (st === 'closed') return x.backOn ? <span className="t-detail">{t.callBackOn(formatDate(x.backOn))}</span> : null;
   if (st === 'none') return <span className="t-due">{t.nothingPlanned}</span>;
   const what = x.nextKind ? t.nextKinds[x.nextKind] : '';
-  const when = !short ? `, ${formatDateTime(x.nextAt!)}` : st === 'today' ? ` ${labels.phone.today.toLowerCase()}` : ` ${formatDate(x.nextAt!)}`;
+  const when = !short ? ` ${formatDateTime(x.nextAt!).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}` : st === 'today' ? ` ${labels.phone.today.toLowerCase()}` : ` ${formatDate(x.nextAt!)}`;
   return <span className={st === 'overdue' ? 't-late' : st === 'today' ? 't-due' : 't-detail'}>{`${what}${when}`}</span>;
 }
 

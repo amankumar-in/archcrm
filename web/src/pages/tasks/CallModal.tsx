@@ -15,13 +15,13 @@ import { Picks } from '../../ui/Picks';
 const r = labels.leadRecord;
 
 /** A call that was promised: a lead's next follow-up, or the follow-up task of one in the pipeline. */
-export const isCall = (x: Pick<BoardTask, 'kind' | 'dealId' | 'title'>) => x.kind === 'followup' || (Boolean(x.dealId) && /^follow up with /i.test(x.title));
+export const isCall = (x: Pick<BoardTask, 'kind' | 'dealId' | 'call'>) => x.kind === 'followup' || Boolean(x.dealId && x.call);
 
 /**
  * Ticking a call asks how it went, then when to ring next. The answer is logged on the lead, and the line in Tasks
  * moves to the new day, or goes if there is none.
  */
-export function CallModal({ task, onClose }: { task: Pick<BoardTask, 'id' | 'kind' | 'title' | 'leadId' | 'dealId'>; onClose: () => void }) {
+export function CallModal({ task, onClose }: { task: Pick<BoardTask, 'id' | 'kind' | 'title' | 'leadId' | 'dealId' | 'call'>; onClose: () => void }) {
   const queryClient = useQueryClient();
   const options = useLeadOptions().data;
   const [outcome, setOutcome] = useState<string | null>(null);

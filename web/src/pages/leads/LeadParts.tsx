@@ -130,7 +130,7 @@ const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 
 /** A move taken back within a few minutes (Undo) left nothing to read about: both lines go. */
 function withoutUndone(rows: LeadActivity[]) {
-  const move = (a: LeadActivity) => /^Moved from (.+) to (.+)$/.exec(a.body);
+  const move = (a: LeadActivity) => /^Moved from (.+?) to (.+?)(?: \(.*\)| until .*)?$/.exec(a.body);
   const gone = new Set<string>();
   const moves = rows.filter(move).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   for (let i = 1; i < moves.length; i += 1) {

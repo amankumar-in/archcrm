@@ -180,7 +180,8 @@ export async function leadPathRoutes(app: FastifyInstance) {
     });
     return {
       leads: rows,
-      early: EARLY.map((key) => ({ key, name: labelOf(leadOptions.statuses, key) })),
+      // Someone who sees only the pipeline is not shown stages they can never see a lead in.
+      early: (seeLeads ? EARLY : []).map((key) => ({ key, name: labelOf(leadOptions.statuses, key) })),
       pipelines,
     };
   });

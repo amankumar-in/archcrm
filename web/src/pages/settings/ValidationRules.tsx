@@ -15,6 +15,7 @@ import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
 import { FieldTests } from '../../components/FieldTests';
 import { TextField } from '../../components/fields';
+import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -53,7 +54,7 @@ function useSentence(fields: TestField[]) {
 export function ValidationRules() {
   const [params, setParams] = useSearchParams();
   const own = useCustomObjects().data?.objects ?? [];
-  const objects = [...fieldObjects, ...own.map((o) => o.key)] as FieldObject[];
+  const objects = [...fieldObjects.filter((o) => o !== 'deal'), ...own.map((o) => o.key)] as FieldObject[];
   const object = (objects.find((o) => o === params.get('object')) ?? 'lead') as FieldObject;
   const nameOf = (k: FieldObject) => own.find((o) => o.key === k)?.label ?? labels.fields.objects[k as 'lead'];
   const queryClient = useQueryClient();
@@ -62,11 +63,16 @@ export function ValidationRules() {
   const [confirm, confirmUi] = useConfirm();
   const fields = useTestFields(object);
   const sentence = useSentence(fields);
+  const dealFields = useTestFields('deal');
+  const dealSentence = useSentence(dealFields);
+  const under = (r: Rule) => (r.object === 'deal' ? 'lead' : r.object);
+  const saidBy = (r: Rule) => (r.object === 'deal' ? dealSentence(r) : sentence(r));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['validation-rules'] });
   const add = <Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>;
   const columns: Array<Column<Rule>> = [
     { key: 'name', label: t.name, fixed: true, render: (r) => <span className="cell-main">{r.name}</span>, value: (r) => r.name, filter: 'text' },
-    { key: 'tests', label: t.stopsWhen, render: (r) => sentence(r), value: sentence },
+    { key: 'tests', label: t.stopsWhen, render: saidBy, value: saidBy },
+    ...(object === 'lead' ? [{ key: 'when', label: labels.fields.whenLabel, value: (r: Rule) => labels.fields.when[r.object as 'lead'], render: (r: Rule) => labels.fields.when[r.object as 'lead'] }] : []),
     { key: 'message', label: t.message, render: (r) => r.message, value: (r) => r.message },
     {
       key: 'on',
@@ -90,14 +96,14 @@ export function ValidationRules() {
     <>
       <BackToSettings />
       <PageHeader title={t.title} actions={add} />
-      <Tabs label={labels.fields.objectsLabel} tabs={objects.map((k) => ({ key: k, label: nameOf(k), count: (q.data?.rules ?? []).filter((r) => r.object === k).length }))} value={object} onChange={(k) => setParams({ object: k }, { replace: true })} />
+      <Tabs label={labels.fields.objectsLabel} tabs={objects.map((k) => ({ key: k, label: nameOf(k), count: (q.data?.rules ?? []).filter((r) => under(r) === k).length }))} value={object} onChange={(k) => setParams({ object: k }, { replace: true })} />
       <ErrorNotice error={q.error} />
       {q.isPending ? (
         <Loading />
       ) : (
         <DataTable
           id={`validation-${object.replace(/_/g, '-')}`}
-          rows={(q.data?.rules ?? []).filter((r) => r.object === object)}
+          rows={(q.data?.rules ?? []).filter((r) => under(r) === object)}
           columns={columns}
           rowKey={(r) => r.id}
           onRowClick={setEditing}
@@ -119,12 +125,14 @@ export function ValidationRules() {
         />
       )}
       {confirmUi}
-      {editing && <RulePanel object={object} noun={nameOf(object)} rule={editing === 'new' ? null : editing} fields={fields} onClose={() => setEditing(null)} onSaved={refresh} />}
+      {editing && <RulePanel object={object} noun={nameOf(object)} rule={editing === 'new' ? null : editing} fields={fields} dealFields={dealFields} onClose={() => setEditing(null)} onSaved={refresh} />}
     </>
   );
 }
 
-function RulePanel({ object, noun, rule, fields, onClose, onSaved }: { object: FieldObject; noun: string; rule: Rule | null; fields: TestField[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+function RulePanel({ object: tab, noun, rule, fields: leadFields, dealFields, onClose, onSaved }: { object: FieldObject; noun: string; rule: Rule | null; fields: TestField[]; dealFields: TestField[]; onClose: () => void; onSaved: () => Promise<unknown> }) {
+  const [object, setObject] = useState<FieldObject>(rule?.object ?? tab);
+  const fields = object === 'deal' ? dealFields : leadFields;
   const [name, setName] = useState(rule?.name ?? '');
   const [match, setMatch] = useState<Rule['match']>(rule?.match ?? 'all');
   const [tests, setTests] = useState<FieldTest[]>(rule?.tests ?? []);
@@ -156,6 +164,12 @@ function RulePanel({ object, noun, rule, fields, onClose, onSaved }: { object: F
           }}
         >
           <TextField id="vr-name" label={t.name} required value={name} onChange={setName} hint={t.nameHint} />
+          {tab === 'lead' && !rule && (
+            <div className="field">
+              <span className="field-legend">{labels.fields.whenLabel}</span>
+              <Picks label={labels.fields.whenLabel} value={object as 'lead' | 'deal'} options={(['lead', 'deal'] as const).map((k) => ({ key: k, label: labels.fields.when[k] }))} onChange={(k) => { setObject(k); setTests([]); }} />
+            </div>
+          )}
           <fieldset className="field">
             <legend className="field-legend">{t.stopWhen(noun.toLowerCase())}</legend>
             <div className="stack-sm">

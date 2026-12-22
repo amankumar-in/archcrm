@@ -829,7 +829,8 @@ export async function dealRoutes(app: FastifyInstance) {
       }
       const lostTo = body.lostTo ?? current.lostTo;
       const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
-      const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';
+      const paid = body.advanceAmount ?? current.advanceAmount;
+      const booking = to.kind === 'won' && paid ? `, advance ${inr(paid)}` : '';
       changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}${booking}` });
       if (to.kind === 'lost' && lostComment) changes.push({ ...base, type: 'note', body: lostComment });
     }

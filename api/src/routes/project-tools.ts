@@ -301,8 +301,11 @@ export async function tasksFromQuote(p: typeof project.$inferSelect, userId: str
     let n = max?.n ?? 0;
     let position = Number(pos?.m ?? 0);
     for (const [head, ls] of groups) {
-      const title = `${head}: ${p.name}`;
-      if (titles.has(title)) continue;
+      // Named as someone would say it; the project stands beside it, so it is not in the name. "Other" says what it is.
+      const first = ls[0]!.i.description;
+      const title = (head === 'Other' ? (ls.length > 1 ? `${first} and ${ls.length - 1} more` : first) : `${head} work`).slice(0, 200);
+      // Ones made before were named "Carpentry: <project>".
+      if (titles.has(title) || titles.has(`${head}: ${p.name}`)) continue;
       const stage = stages.find((st) => words[head]?.test(st.name));
       const rooms = [...new Set(ls.map((l) => l.i.section).filter(Boolean))];
       const [made] = await tx.insert(task).values({

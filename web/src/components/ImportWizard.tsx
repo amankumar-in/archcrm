@@ -76,7 +76,8 @@ const EXAMPLE: Record<ImportObject, string> = {
 export function ImportWizard({ object: initial, options, onClose }: { object: ImportObject; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const [step, setStep] = useState(0);
+  // Opened from a list, what is being imported is already known: start at the file. Back still reaches the type.
+  const [step, setStep] = useState(1);
   const [object, setObject] = useState<ImportObject>(initial);
   const [mode, setMode] = useState<Mode>('create_update');
   const [table, setTable] = useState<string[][] | null>(null);
@@ -317,7 +318,7 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
             {mode !== 'create' && (
               <SelectField id="imp-rule" label={t.mergeRule} hint={t.mergeRuleHint} value={rule} options={(['complete', 'crm', 'file'] as const).map((k) => ({ key: k, label: t.rules[k] }))} onChange={(v) => setRule((v as MergeRule) ?? 'complete')} />
             )}
-            <Checkbox isChecked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} label={t.consent(t.objects[object])} />
+            <Checkbox isRequired isChecked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} label={t.consent(t.objects[object])} />
           </section>
         )}
 

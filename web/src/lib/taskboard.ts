@@ -16,6 +16,8 @@ export interface BoardTask {
   id: string;
   /** Tasks, and snags and RFIs from projects shown as the same kind of work. */
   kind?: 'task' | 'snag' | 'rfi' | 'claim' | 'followup';
+  /** The planned follow-up of a lead in the pipeline. */
+  call?: boolean | null;
   /** A call to a lead (kind 'followup'). */
   phone?: string | null;
   number: number | null;
