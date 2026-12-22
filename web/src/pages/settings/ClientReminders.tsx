@@ -29,7 +29,7 @@ export function ClientReminders({ templates }: { templates: WaTemplate[] }) {
         <p className="muted">{t.body}</p>
         <ErrorNotice error={error} />
         <Checkbox label={t.on} isChecked={v.on} onChange={(e) => setV({ ...v, on: e.currentTarget.checked })} />
-        <SelectField id="cr-channel" label={t.channel} options={Object.entries(t.channels).map(([key, label]) => ({ key, label }))} value={v.channel} onChange={(c) => setV({ ...v, channel: (c as Settings['channel']) ?? 'whatsapp' })} />
+        <SelectField id="cr-channel" label={t.channel} options={Object.entries(t.channels).filter(([key]) => key !== 'sms' || q.data.smsReady).map(([key, label]) => ({ key, label }))} value={v.channel === 'sms' && !q.data.smsReady ? null : v.channel} onChange={(c) => setV({ ...v, channel: (c as Settings['channel']) ?? 'whatsapp' })} />
         {v.channel === 'whatsapp' && !q.data.whatsappConnected && <p className="text-warning">{t.needsWhatsApp}</p>}
         {v.channel === 'sms' && !q.data.smsReady && <p className="text-warning">{t.needsSms}</p>}
         <fieldset className="field">

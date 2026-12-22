@@ -18,7 +18,7 @@ describe('client reminders by WhatsApp and SMS', () => {
   it('needs a template for WhatsApp, then texts the client once per visit and lead time, and logs it on the lead', async () => {
     const { owner } = await firmWithMember(app, 'sales');
     expect((await call(app, owner, 'PUT', '/api/client-reminders', { on: true, channel: 'whatsapp', hours: [24] })).statusCode).toBe(400);
-    Object.assign(env, { TWILIO_ACCOUNT_SID: 'AC1', TWILIO_API_KEY_SID: 'SK1', TWILIO_API_KEY_SECRET: 's', TWILIO_FROM: '+15005550006' });
+    Object.assign(env, { SMS_ON: '1', TWILIO_ACCOUNT_SID: 'AC1', TWILIO_API_KEY_SID: 'SK1', TWILIO_API_KEY_SECRET: 's', TWILIO_FROM: '+15005550006' });
     const texts: Array<{ To: string; Body: string }> = [];
     const real = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string | URL, init?: RequestInit) => {
@@ -53,7 +53,7 @@ describe('client reminders by WhatsApp and SMS', () => {
       expect(v.id).toBeTruthy();
     } finally {
       vi.unstubAllGlobals();
-      Object.assign(env, { TWILIO_ACCOUNT_SID: undefined, TWILIO_API_KEY_SID: undefined, TWILIO_API_KEY_SECRET: undefined, TWILIO_FROM: undefined });
+      Object.assign(env, { SMS_ON: '0', TWILIO_ACCOUNT_SID: undefined, TWILIO_API_KEY_SID: undefined, TWILIO_API_KEY_SECRET: undefined, TWILIO_FROM: undefined });
     }
   });
 });

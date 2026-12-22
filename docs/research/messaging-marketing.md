@@ -19,7 +19,7 @@
 | Google Ads API: REST search, versions, access levels | Read | Rules in section 7 |
 | Twilio: India SMS guidelines, error 21901, Messages resource | Read | Rules in section 7 |
 
-> **Scope, Aman, 22 December 2026.** Built: WhatsApp campaigns, Instagram and Facebook messages. Being built: SMS with India's DLT rules. Backlog, not to be built now: festive offers, drips, landing page templates per service, own domains and A/B versions, ad spend import. E-mail newsletters are out of the product.
+> **Scope, Aman, 22 December 2026.** Built: WhatsApp campaigns, Instagram and Facebook messages. Backlog, not to be built now: SMS with India's DLT rules (texts are switched off with `SMS_ON`, because ArchCRM's Twilio account would pay for every firm; started work is on the branch `sms-dlt-backlog`), festive offers, drips, landing page templates per service, own domains and A/B versions, ad spend import. E-mail newsletters are out of the product.
 
 ## 2. WhatsApp campaigns (Wati, Gallabox)
 

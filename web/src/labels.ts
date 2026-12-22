@@ -1380,7 +1380,7 @@ const en = {
     templateHint: 'WhatsApp only allows approved templates for reminders. Its blanks are filled in order: the client’s first name, Site visit or Meeting, the date and time, and your organization’s name.',
     noTemplates: 'There are no approved templates yet. Create a utility template in WhatsApp Manager, then choose it here.',
     needsWhatsApp: 'Connect your WhatsApp number above first.',
-    needsSms: 'SMS is not set up for ArchCRM yet, so use WhatsApp.',
+    needsSms: 'Reminders by SMS are switched off, so clients are not getting any. Choose WhatsApp to start them again.',
     save: 'Save reminders',
     saved: 'Client reminders saved',
     optOut: 'Don’t remind the client',
