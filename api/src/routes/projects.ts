@@ -548,6 +548,16 @@ export async function projectRoutes(app: FastifyInstance) {
         return c?.cover ? `/api/projects/${p.id}/photos/${c.cover}` : null;
       })(),
       lead: assocLead ?? null,
+      // The quotation the client accepted, so the project links back to its contract.
+      quote: await (async () => {
+        const [row] = await db
+          .select({ id: quotation.id, number: quotation.number, version: quotation.version })
+          .from(quotation)
+          .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.status, 'accepted'), p.dealId ? or(eq(quotation.projectId, p.id), eq(quotation.dealId, p.dealId)) : eq(quotation.projectId, p.id)))
+          .orderBy(desc(quotation.decidedAt))
+          .limit(1);
+        return row ? { id: row.id, label: `${ctx.workspace.quotePrefix ?? 'Q'}-${String(row.number).padStart(4, '0')}${row.version > 1 ? ` v${row.version}` : ''}` } : null;
+      })(),
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,

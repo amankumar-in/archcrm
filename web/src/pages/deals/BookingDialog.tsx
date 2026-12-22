@@ -55,10 +55,13 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
   });
   const q = quote ?? accepted.data ?? null;
   const has = existing.data?.projects[0] ?? null;
-  const [v, setV] = useState({ value: deal?.value ? String(deal.value) : '', advance: null as string | null, receivedOn: today(), mode: 'upi', reference: '', book: onDeal, project: can('projects.create'), startDate: today(), jobType: '' });
+  const [v, setV] = useState({ value: deal?.value ? String(deal.value) : '', advance: null as string | null, got: null as 'yes' | 'other' | 'no' | null, receivedOn: today(), mode: 'upi', reference: '', book: onDeal, project: can('projects.create'), startDate: today(), jobType: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const advance = v.advance ?? (deal?.advanceAmount ? String(deal.advanceAmount) : firstPayment(q));
+  // The advance the payment schedule asks for. It is offered, never assumed: money is recorded only when the person says it came in.
+  const expected = deal?.advanceAmount ? String(deal.advanceAmount) : firstPayment(q);
+  const advance = v.got === 'no' ? '0' : v.got === 'yes' ? expected : (v.advance ?? '');
+  const received = v.got !== 'no' && num(advance) > 0;
   // A deal that is not being booked has no project to start.
   const starts = can('projects.create') && v.project && !has && (startOnly || !onDeal || v.book);
   const start = { startDate: v.startDate, mode: v.mode, reference: v.reference || null, ...(v.jobType ? { jobType: v.jobType, withStages: v.jobType !== 'custom' } : {}) };
@@ -74,7 +77,7 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
         // A quotation made on a lead: the lead becomes a deal first, so the booking shows on the board, the contact and the dashboard.
         let id = dealId;
         if (!id && quote?.leadId && v.book) id = (await api<{ dealId: string }>(`/api/quotations/${quote.id}/link-deal`, { method: 'POST' })).dealId;
-        if (quote && accept) await api(`/api/quotations/${quote.id}/status`, { method: 'POST', json: { status: 'accepted', updateDealValue: true } });
+        if (quote && accept) await api(`/api/quotations/${quote.id}/status`, { method: 'POST', json: { status: 'accepted', updateDealValue: true, advanceReceived: Math.round(num(advance)) > 0 } });
         const amount = Math.round(num(advance));
         if (id && v.book) {
           const d = await api<{ deal: { value: number | null }; pipeline: { stages: Array<{ id: string; kind: string }> } }>(`/api/deals/${id}`);
@@ -98,6 +101,7 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
       }
       await queryClient.invalidateQueries();
       onClose();
+      if (!startOnly) toast(quote && accept ? b.doneAccepted(quoteNumber(quote.number, quote.version)) : b.doneBooked, { description: [starts && projectId ? b.doneProject : null, Math.round(num(advance)) > 0 ? b.doneAdvance(inr2(Math.round(num(advance)))) : starts || quote ? b.doneNoAdvance : null].filter(Boolean).join(' ') });
       if (projectId && (starts || startOnly)) navigate(`/app/projects/${projectId}`);
     } catch (e) {
       setError(e as Error);
@@ -107,14 +111,43 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
   };
 
   const money = (
-    <div className="form-grid form-grid-pair">
+    <>
       {deal && <MoneyField id="b-value" label={labels.deals.value} required value={v.value} onChange={(value) => setV({ ...v, value })} />}
-      <MoneyField id="bk-adv" label={t.advance} required={Boolean(deal)} value={advance} onChange={(x) => setV({ ...v, advance: x })} />
-      <TextField id="bk-on" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-      <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).filter(([k]) => k !== 'online').map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
-      <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-    </div>
+      <div className="field">
+        <span className="field-label" id="bk-got">{b.advanceAsk}</span>
+        <div className="lchips" role="group" aria-labelledby="bk-got">
+          {num(expected) > 0 && (
+            <button type="button" className="lchip" aria-pressed={v.got === 'yes'} onClick={() => setV({ ...v, got: 'yes' })}>
+              {b.gotYes(inr2(num(expected)))}
+            </button>
+          )}
+          <button type="button" className="lchip" aria-pressed={v.got === 'other'} onClick={() => setV({ ...v, got: 'other' })}>
+            {num(expected) > 0 ? b.gotOther : b.gotSome}
+          </button>
+          <button type="button" className="lchip" aria-pressed={v.got === 'no'} onClick={() => setV({ ...v, got: 'no' })}>
+            {b.gotNo}
+          </button>
+        </div>
+      </div>
+      {(v.got === 'yes' || v.got === 'other') && (
+        <div className="form-grid form-grid-pair">
+          {v.got === 'other' && <MoneyField id="bk-adv" label={t.advance} required value={v.advance ?? ''} onChange={(x) => setV({ ...v, advance: x })} />}
+          <TextField id="bk-on" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+          <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).filter(([k]) => k !== 'online').map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+          <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
+        </div>
+      )}
+    </>
   );
+  // What pressing the button does, in order, so nothing made here is a surprise found later.
+  const invoiced = workspace?.gstin && can('invoices.create') && can('invoices.edit');
+  const steps = startOnly
+    ? []
+    : [
+        quote && accept ? b.stepAccept(quoteNumber(quote.number, quote.version), onDeal && v.book) : onDeal && v.book ? b.stepBook : null,
+        starts ? (q ? b.stepProject(quoteNumber(q.number, q.version)) : b.stepProjectPlain) : null,
+        v.got === null ? null : received ? (starts && invoiced ? b.stepAdvanceInvoice(inr2(Math.round(num(advance)))) : b.stepAdvance(inr2(Math.round(num(advance))))) : quote && Number(quote.retainerPercent) > 0 ? b.stepRetainer(inr2(Math.round((quote.total * Number(quote.retainerPercent)) / 100))) : b.stepNoMoney,
+      ].filter((x): x is string => Boolean(x));
   return (
     <ModalDialog onClose={onClose}>
       <ModalHeader>
@@ -122,7 +155,7 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
       </ModalHeader>
       <ModalBody>
         <div className="form">
-          {quote && <p>{t.bookBody(inr2(quote.total))}</p>}
+          {quote && <p>{b.agreed(inr2(quote.total))}</p>}
           <ErrorNotice error={error} />
           {!startOnly && money}
           {quote && onDeal && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
@@ -141,19 +174,29 @@ export function BookingDialog({ deal, quote, accept = false, startOnly = false, 
                       <TextField id="bk-start" label={t.projectStart} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} />
                       <SelectField id="bk-type" label={labels.projects.jobType} options={[{ key: '', label: labels.projects.jobTypeAuto }, ...Object.entries(labels.projects.jobTypes).map(([key, label]) => ({ key, label }))]} value={v.jobType} onChange={(x) => setV({ ...v, jobType: x ?? '' })} />
                     </div>
-                    <p className="muted">{q ? b.fromQuote(quoteNumber(q.number, q.version)) : b.noQuote}</p>
+                    {startOnly && <p className="muted">{q ? b.fromQuote(quoteNumber(q.number, q.version)) : b.noQuote}</p>}
                     {/* It is a numbered tax document, so the person knows before pressing the button. */}
-                    {(num(advance) > 0 || (startOnly && Boolean(deal?.advanceAmount))) && workspace?.gstin && can('invoices.create') && can('invoices.edit') && <p className="muted">{b.advanceInvoice}</p>}
+                    {startOnly && Boolean(deal?.advanceAmount) && invoiced && <p className="muted">{b.advanceInvoice}</p>}
                   </>
                 )}
               </>
             )
           )}
+          {steps.length > 0 && (
+            <div className="card card-next book-steps">
+              <p className="item-title">{b.whenPressed}</p>
+              <ol>
+                {steps.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ol>
+            </div>
+          )}
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={busy} isDisabled={existing.isLoading || accepted.isLoading || (Boolean(deal) && !startOnly && (!num(v.value) || advance === ''))} onClick={() => void run()}>
+        <Button appearance="primary" isLoading={busy} isDisabled={existing.isLoading || accepted.isLoading || (!startOnly && (v.got === null || (v.got === 'other' && !num(advance)))) || (Boolean(deal) && !startOnly && !num(v.value))} onClick={() => void run()}>
           {startOnly ? labels.projects.start : starts ? t.book : deal ? labels.deals.markBooked : t.bookOnly}
         </Button>
       </ModalFooter>

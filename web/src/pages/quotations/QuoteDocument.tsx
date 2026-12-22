@@ -11,7 +11,7 @@ import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
+import { AddIcon, ChevronDownIcon, ChevronLeftIcon, CrossIcon, ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
 import { DragHandleVerticalIcon as DragIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
@@ -20,11 +20,10 @@ import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
-import Lozenge from '../../components/Lozenge';
-import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
+import { ErrorNotice, Loading, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
-import { api, ApiError } from '../../lib/api';
+import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
@@ -37,8 +36,14 @@ import { BrandPicker, CompareTiers, SaveTemplateDialog, TierPicker } from './Quo
 import { AiDraftNote } from './AiDraft';
 import { EmailQuoteModal, evalMaths, marginText, QuoteActivity, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
+import { Journey } from '../../components/Journey';
+import { useIsMobile } from '../../shell/use-is-mobile';
+import { API_URL } from '../../config';
+import { QuoteSheet } from './QuotationPrint';
+import { SendQuote } from './SendQuote';
 
 const t = labels.quotes;
+const e = labels.quoteEdit;
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 const nowMs = () => Date.now();
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
@@ -104,6 +109,24 @@ const keepSelection = (e: { currentTarget: HTMLInputElement; preventDefault: () 
   }
 };
 const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
+
+interface Step {
+  key: string;
+  label: string;
+  share: string;
+}
+/** "50% booking advance" a line becomes a step with its share; a line without a percentage keeps its words. */
+function parsePlan(text: string): Step[] {
+  return text
+    .split('\n')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const m = /^(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line);
+      const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+      return m ? { key: key(), share: m[1]!, label: cap(m[2]!) } : { key: key(), share: '', label: cap(line) };
+    });
+}
 
 /** Lines with their section (the heading above them), as the API stores them. */
 function withSections(lines: Line[]) {
@@ -273,7 +296,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
-  const [billingOpen, setBillingOpen] = useState(Boolean(q.clientGstin || q.clientAddress));
+  const [billingOpen, setBillingOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [kitchenOpen, setKitchenOpen] = useState(false);
   const [wardrobeOpen, setWardrobeOpen] = useState(false);
@@ -282,6 +305,13 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [sending, setSending] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const phone = useIsMobile();
+  const [sendOpen, setSendOpen] = useState(false);
+  const [preview, setPreview] = useState<QuoteDetail | null>(null);
+  // The payment schedule is the quotation's payment terms, one step a line ("50% booking advance"). Its first step is
+  // the booking advance, so the share is typed once and the retainer invoice, the print and the project agree.
+  const [plan, setPlan] = useState<Step[]>(() => parsePlan(q.paymentTerms ?? ''));
+  const [planFocus, setPlanFocus] = useState<string | null>(null);
   const items = withSections(lines);
   const opts = { discountType: h.discountType, discountValue: num(h.discountValue), adjustment: num(h.adjustment), shipping: { amount: num(h.shipping), gstRate: num(h.shippingGstRate) } };
   const totals = quoteTotals(items.map(toNums), data.firm.state, h.placeOfSupply || null, opts);
@@ -297,6 +327,18 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     setH((x) => ({ ...x, ...patch }));
     touch();
   };
+  const writePlan = (next: Step[]) => {
+    setPlan(next);
+    change({ paymentTerms: next.filter((r) => r.label.trim() || num(r.share)).map((r) => (num(r.share) ? `${num(r.share)}% ${r.label.trim()}`.trim() : r.label.trim())).join('\n'), retainerPercent: next[0] && num(next[0].share) ? String(num(next[0].share)) : '' });
+  };
+  const setStep = (k: string, patch: Partial<Step>) => writePlan(plan.map((r) => (r.key === k ? { ...r, ...patch } : r)));
+  const addStep = () => {
+    const left = Math.max(0, 100 - plan.reduce((n, r) => n + num(r.share), 0));
+    const step: Step = { key: key(), label: '', share: left ? String(left) : '' };
+    setPlanFocus(step.key);
+    writePlan([...plan, step]);
+  };
+  const planSum = Math.round(plan.reduce((n, r) => n + num(r.share), 0) * 100) / 100;
   const setLine = (k: string, patch: Partial<Item> | Partial<Heading>) => {
     setLines((ls) => ls.map((l) => (l.key === k ? ({ ...l, ...patch } as Line) : l)));
     touch();
@@ -450,7 +492,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     reverseCharge: h.reverseCharge,
     shipping: num(h.shipping),
     shippingGstRate: num(h.shippingGstRate),
-    retainerPercent: num(h.retainerPercent) || null,
+    // The first step of the payment schedule is the booking advance, whether or not the schedule was touched here.
+    retainerPercent: (plan[0] && num(plan[0].share)) || null,
     contactId: h.contactId || null,
     placeOfSupply: h.placeOfSupply || null,
     quoteDate: h.quoteDate,
@@ -469,14 +512,14 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
   });
 
-  const save = async (strict: boolean) => {
+  const save = async (strict: boolean, quiet = !strict) => {
     setState({ kind: 'saving' });
     if (strict) {
       setErrors({});
       setError(null);
     }
     try {
-      await api(`/api/quotations/${q.id}`, { method: 'PUT', json: payload(strict), quiet: !strict });
+      await api(`/api/quotations/${q.id}`, { method: 'PUT', json: payload(strict), quiet });
       setState({ kind: 'saved', at: nowMs() });
       await queryClient.invalidateQueries({ queryKey: ['quotations'] });
       return true;
@@ -524,7 +567,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     }
     try {
       const res = await api<{ pendingApproval?: boolean }>(`/api/quotations/${q.id}/status`, { method: 'POST', json: { status: 'sent' } });
-      if (res.pendingApproval) toast(labels.quoteX.heldForApproval);
+      toast(res.pendingApproval ? labels.quoteX.heldForApproval : e.sentToast(quoteNumber(q.number, q.version)));
+      setSendOpen(false);
       await onReload();
     } catch (e) {
       setError(e as Error);
@@ -533,10 +577,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     }
   };
   /** WhatsApp or copy link: saves, sends (the API marks a shared draft as sent) and opens the share. */
-  const share = async (how: 'whatsapp' | 'copy') => {
-    // Sharing sends the quotation and locks it (a change then needs a new version), so ask first.
-    if (!(await zeroCheck())) return;
-    if (!(await askConfirm({ title: t.shareSendTitle, body: t.shareSendBody, action: how === 'whatsapp' ? t.shareSendWhatsApp : t.shareSendCopy }))) return;
+  const share = async (how: 'whatsapp' | 'copy', message = '') => {
+    // The send window has already shown the message and said that sending locks this version.
     const win = how === 'whatsapp' ? window.open('', '_blank') : null;
     try {
       if (!(await save(true))) {
@@ -546,14 +588,15 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       const res = await api<{ token: string; phone: string | null }>(`/api/quotations/${q.id}/share`, { method: 'POST' });
       const url = `${window.location.origin}/q/${res.token}`;
       if (how === 'whatsapp') {
-        const text = t.shareText(data.firm.legalName || data.firm.name, quoteNumber(q.number, q.version), inr2(totals.total), url);
+        const text = `${message.trim()} ${url}`.trim();
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
         else window.open(target, '_blank', 'noopener');
       } else {
         await navigator.clipboard.writeText(url);
-        toast(t.linkCopied);
+        toast(e.copiedToast(quoteNumber(q.number, q.version)));
       }
+      setSendOpen(false);
       await onReload();
     } catch (e) {
       win?.close();
@@ -562,6 +605,19 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         toast(labels.quoteX.heldForApproval);
         await onReload();
       } else setError(e as Error);
+    }
+  };
+  /** Saves first, so the window shows what is on the page; a missing rate or quantity is asked about before anything can go. */
+  const openSend = async () => {
+    if (!(await zeroCheck())) return;
+    if (await save(true, true)) setSendOpen(true);
+  };
+  const openPreview = async () => {
+    if (!(await save(true, true))) return;
+    try {
+      setPreview(await api<QuoteDetail>(`/api/quotations/${q.id}`));
+    } catch (err) {
+      setError(err as Error);
     }
   };
   const clone = async () => {
@@ -625,115 +681,143 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   // Never empty, so the line keeps its height and nothing below it moves.
   const statusText = state.kind === 'saving' ? t.saving : state.kind === 'saved' && state.at ? t.savedAt(formatTime(new Date(state.at))) : state.kind === 'failed' ? t.notSaved : q.updatedAt ? t.savedAt(formatTime(new Date(q.updatedAt))) : '\u00a0';
 
+  const firstLine = (text: string) => text.split('\n').map((x) => x.trim()).filter(Boolean);
+  const more = (
+    <DropdownMenu<HTMLButtonElement>
+      placement="bottom-end"
+      shouldRenderToParent
+      trigger={({ triggerRef, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreIcon} label={t.moreActions} />}
+    >
+      <DropdownItemGroup>
+        {phone && <DropdownItem onClick={() => void openPreview()}>{e.preview}</DropdownItem>}
+        {phone && <DropdownItem href={`/app/quotations/${q.id}/print`}>{t.print}</DropdownItem>}
+        {can('quotations.create') && <DropdownItem onClick={() => void clone()}>{t.clone}</DropdownItem>}
+        {can('quotations.create') && <DropdownItem onClick={() => setSaveTplOpen(true)}>{t.saveAsTemplate}</DropdownItem>}
+        {can('quotations.delete') && (
+          <DropdownItem
+            onClick={async () => {
+              if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft, danger: true }))) return;
+              await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
+              await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+              navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
+            }}
+          >
+            {t.deleteDraft}
+          </DropdownItem>
+        )}
+      </DropdownItemGroup>
+    </DropdownMenu>
+  );
+  const oneLine = (x: string) => x.split('\n').map((y) => y.trim()).filter(Boolean).join(', ');
+  const addressParts = [h.clientAddress.trim() && e.billTo(oneLine(h.clientAddress)), h.siteAddress.trim() && e.siteAt(oneLine(h.siteAddress)), h.clientGstin && `${t.clientGstin} ${h.clientGstin}`].filter(Boolean);
+  const notesLines = firstLine(h.notes);
+  const termsLines = firstLine(h.terms);
+
   return (
     <>
-      <PageHeader
-        crumbs={[{ label: labels.sections.sales }, { label: t.title, to: '/app/quotations' }]}
-        title={
-          <span className="title-with-tag">
-            {quoteNumber(q.number, q.version)}
-            <Lozenge appearance="default">{t.status.draft}</Lozenge>
-          </span>
-        }
-        description={<span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>}
-        actions={
-          <span className="quick-actions">
-            {can('quotations.edit') && <Button onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>}
-            {can('quotations.edit') && catalogue && <Button onClick={() => setKitchenOpen(true)}>{labels.kitchen.open}</Button>}
-            {can('quotations.edit') && catalogue && <Button onClick={() => setWardrobeOpen(true)}>{labels.wardrobe.open}</Button>}
-            <Button onClick={() => void share('whatsapp')}>{t.share}</Button>
-            <Button appearance="subtle" onClick={() => void share('copy')}>{t.copyLink}</Button>
-            <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>
-            <DropdownMenu<HTMLButtonElement>
-              placement="bottom-end"
-              shouldRenderToParent
-              trigger={({ triggerRef, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreIcon} label={t.moreActions} />}
-            >
-              <DropdownItemGroup>
-                {can('quotations.create') && <DropdownItem onClick={() => void clone()}>{t.clone}</DropdownItem>}
-                {can('quotations.create') && <DropdownItem onClick={() => setSaveTplOpen(true)}>{t.saveAsTemplate}</DropdownItem>}
-                {can('quotations.delete') && (
-                  <DropdownItem
-                    onClick={async () => {
-                      if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft, danger: true }))) return;
-                      await api(`/api/quotations/${q.id}`, { method: 'DELETE' });
-                      await queryClient.invalidateQueries({ queryKey: ['quotations'] });
-                      navigate(q.dealId ? `/app/pipeline/${q.dealId}` : '/app/quotations', { replace: true });
-                    }}
-                  >
-                    {t.deleteDraft}
-                  </DropdownItem>
-                )}
-              </DropdownItemGroup>
-            </DropdownMenu>
-          </span>
-        }
-      />
-      {missing.length > 0 && can('settings.workspace') && (
-        <SectionMessage appearance="warning">
-          <p>
-            {`${t.firmIncomplete(missing.join(' and '))} `}
-            <Link to="/app/settings/firm">{t.firmIncompleteLink}</Link>
-          </p>
-        </SectionMessage>
-      )}
-      <ErrorNotice error={error} />
-      <AiDraftNote quotationId={q.id} />
-
-      <article className="qdoc" aria-label={quoteNumber(q.number, q.version)}>
-        {/* Customer and quotation details */}
-        <section className="qdoc-head">
-          <div className="qdoc-customer">
-            <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
-            {h.contactId && <span className="muted qdoc-linked">{t.contactPicked(h.clientName)}</span>}
-            <span className="qdoc-links">
-              {q.dealId && <Link to={`/app/pipeline/${q.dealId}`}>{t.linkDeal}</Link>}
-              {q.projectId && <Link to={`/app/projects/${q.projectId}`}>{t.linkProject}</Link>}
-              {h.contactId && <Link to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+      <div className="rec qedit">
+        <div className="rec-back">
+          <Link className="lk rec-back-link" to="/app/quotations">
+            <ChevronLeftIcon label="" size="small" color="currentColor" />
+            {e.back}
+          </Link>
+        </div>
+        <header className="rec-head qedit-head">
+          <div className="rec-id qedit-id">
+            <h1 className="hs-name">{quoteNumber(q.number, q.version)}</h1>
+            <span className="hs-tags">
+              <span className="pill">{t.status.draft}</span>
+              <span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>
             </span>
-            <button type="button" className="link-button qdoc-billing-toggle" aria-expanded={billingOpen} onClick={() => setBillingOpen(!billingOpen)}>
-              {t.billing}
-            </button>
-            {billingOpen && (
-              <div className="qdoc-billing">
-                <div className="form-grid form-grid-pair">
-                  <TextField id="qd-phone" label={t.clientPhone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
-                  <TextField id="qd-email" label={t.clientEmail} type="email" inputMode="email" value={h.clientEmail} onChange={(clientEmail) => change({ clientEmail })} error={errors.clientEmail} />
-                </div>
-                <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
-                <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
-                <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} hint={t.siteAddressHint} />
-              </div>
-            )}
+            <span className="hs-sub">{e.forLine(h.clientName.trim(), h.title.trim())}</span>
           </div>
-          <div className="qdoc-meta">
+          <div className="rec-acts">
+            {!phone && <Button onClick={() => void openPreview()}>{e.preview}</Button>}
+            {!phone && <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>}
+            <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
+            <Button appearance="primary" isLoading={sending} onClick={() => void openSend()}>{e.send}</Button>
+            {more}
+          </div>
+        </header>
+        <Journey from="quotation" id={q.id} here="quotation" />
+        {missing.length > 0 && can('settings.workspace') && (
+          <SectionMessage appearance="warning">
+            <p>
+              {`${t.firmIncomplete(missing.join(' and '))} `}
+              <Link to="/app/settings/firm">{t.firmIncompleteLink}</Link>
+            </p>
+          </SectionMessage>
+        )}
+        <ErrorNotice error={error} />
+        <AiDraftNote quotationId={q.id} />
+
+        <div className="qedit-cols" aria-label={quoteNumber(q.number, q.version)}>
+          <div className="qedit-main">
+            <section className="card qedit-client">
+              <header className="hstack">
+                <h2 className="card-title fill">{e.client}</h2>
+                {h.contactId && <span className="t-detail">{t.contactPicked(h.clientName)}</span>}
+                {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+              </header>
+              <div className="qedit-client-row">
+                <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
+                <TextField id="qd-phone" label={e.phone} type="tel" inputMode="tel" value={h.clientPhone} onChange={(clientPhone) => change({ clientPhone })} error={errors.clientPhone} />
+                <TextField id="qd-email" label={e.email} type="email" inputMode="email" value={h.clientEmail} onChange={(clientEmail) => change({ clientEmail })} error={errors.clientEmail} />
+              </div>
+              <div className="folds">
+                <details className="fold" open={billingOpen} onToggle={(ev) => setBillingOpen(ev.currentTarget.open)}>
+                  <summary>
+                    <span className="fold-title">{e.address}</span>
+                    <span className="fill">{addressParts.length ? addressParts.join(' · ') : e.addressEmpty}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <div className="qedit-address">
+                    <TextAreaField id="qd-addr" label={t.billingAddress} value={h.clientAddress} onChange={(clientAddress) => change({ clientAddress })} />
+                    <TextAreaField id="qd-site" label={t.siteAddress} value={h.siteAddress} onChange={(siteAddress) => change({ siteAddress })} hint={t.siteAddressHint} />
+                    <TextField id="qd-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => change({ clientGstin })} error={errors.clientGstin} />
+                  </div>
+                </details>
+              </div>
+            </section>
+            <section className="card qedit-subject">
+              <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
+              <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} hint={t.scopeHint} />
+            </section>
+          </div>
+          <aside className="card qedit-details">
+            <h2 className="card-title">{e.details}</h2>
             <div className="field">
               <span className="field-label">{t.quoteNo}</span>
               <span className="qdoc-number">{quoteNumber(q.number, q.version)}</span>
             </div>
-            <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
             <TextField id="qd-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
-            <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
             <PersonField id="qd-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
             <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} />
-          </div>
-          <div className="qdoc-subject">
-            <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
-            <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} hint={t.scopeHint} />
-          </div>
-        </section>
+            <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
+            <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
+            <p className="t-detail qedit-note">{e.posHint}</p>
+          </aside>
+        </div>
 
         {/* Item table */}
-        <section className="qdoc-items" aria-labelledby="qd-items-title">
+        <section className="card qdoc-items" aria-labelledby="qd-items-title">
           <header className="qdoc-items-head">
-            <h2 id="qd-items-title" className="qdoc-h2">{t.itemTable}</h2>
-            {catalogue && (hasMaterials || h.tierId) && catalogue.tiers.length > 0 && (
-              <div className="qdoc-tier">
-                <TierPicker tiers={catalogue.tiers.filter((x) => x.active || x.id === h.tierId)} value={h.tierId} onChange={switchTier} rates={catalogue.rates} workTypeId={h.workTypeId} />
-              </div>
+            <h2 id="qd-items-title" className="card-title fill">{e.items}</h2>
+            {can('quotations.edit') && (
+              <span className="qedit-faster">
+                <span className="t-detail">{e.faster}</span>
+                <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
+                {catalogue && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
+                {catalogue && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
+              </span>
             )}
           </header>
+          {catalogue && (hasMaterials || h.tierId) && catalogue.tiers.length > 0 && (
+            <div className="qdoc-tier">
+              <TierPicker tiers={catalogue.tiers.filter((x) => x.active || x.id === h.tierId)} value={h.tierId} onChange={switchTier} rates={catalogue.rates} workTypeId={h.workTypeId} />
+            </div>
+          )}
           <div className="qt" role="table" aria-labelledby="qd-items-title">
             <div className="qt-head" role="row">
               <span role="columnheader">{t.itemDetails}</span>
@@ -887,7 +971,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         { label: l.showSize || l.lengthFt ? t.hideSize : t.addSize, onClick: () => setLine(l.key, l.showSize || l.lengthFt ? { showSize: false, lengthFt: '', widthFt: '' } : { showSize: true }) },
                         { label: l.optional ? t.makeRequired : t.makeOptional, onClick: () => setLine(l.key, { optional: !l.optional }) },
                         { label: `${l.clientQty ? '✓ ' : ''}${labels.quoteX.clientQty}`, onClick: () => setLine(l.key, { clientQty: !l.clientQty }) },
-                        ...(can('quotations.create') && l.description.trim() && !l.libraryItemId ? [{ label: t.saveToLibrary, onClick: () => void saveToCatalogue(l) }] : []),
+                        ...(can('quotations.create') && l.description.trim() && !l.libraryItemId ? [{ label: e.saveToCatalogue, onClick: () => void saveToCatalogue(l) }] : []),
                       ]}
                     />
                   </span>
@@ -896,132 +980,236 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             )}
           </div>
           <div className="qt-add">
-            <Button onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
-            <Button onClick={addHeading}>{t.addHeading}</Button>
-            <Button onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>{t.addAreaRow}</Button>
+            <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
+            <Button iconBefore={AddIcon} onClick={addHeading}>
+              {t.addHeading}
+              <span className="qt-add-hint">{e.addHeadingHint}</span>
+            </Button>
+            <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>
+              {t.addAreaRow}
+              <span className="qt-add-hint">{e.addAreaHint}</span>
+            </Button>
           </div>
         </section>
 
-        {/* Notes and totals */}
-        <section className="qdoc-foot">
-          <div className="qdoc-notes">
-            <TextAreaField id="qd-notes" label={t.notes} value={h.notes} onChange={(notes) => change({ notes })} />
-            <TextAreaField id="qd-pay" label={t.paymentTerms} value={h.paymentTerms} onChange={(paymentTerms) => change({ paymentTerms })} />
-            <TextAreaField id="qd-terms" label={t.terms} value={h.terms} onChange={(terms) => change({ terms })} />
+        <div className="qedit-cols">
+          <div className="qedit-main">
+            <section className="card qplan" aria-labelledby="qd-plan-title">
+              <h2 id="qd-plan-title" className="card-title">{e.plan}</h2>
+              <p className="t-detail qplan-hint">{e.planHint}</p>
+              <div className="qplan-table" role="table" aria-labelledby="qd-plan-title">
+                <div className="qplan-head" role="row">
+                  <span role="columnheader">{e.step}</span>
+                  <span role="columnheader">{e.share}</span>
+                  <span role="columnheader" className="num">{e.amount}</span>
+                  <span role="columnheader" />
+                </div>
+                {plan.map((r, i) => (
+                  <div key={r.key} className="qplan-row" role="row">
+                    <span role="cell">
+                      <Textfield aria-label={e.step} placeholder={e.stepPlaceholder} value={r.label} autoFocus={planFocus === r.key} onChange={(ev) => setStep(r.key, { label: ev.currentTarget.value })} />
+                    </span>
+                    <span role="cell">
+                      <Textfield aria-label={e.share} inputMode="decimal" value={r.share} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => setStep(r.key, { share: ev.currentTarget.value })} elemAfterInput={<span className="field-affix field-affix-after">%</span>} />
+                    </span>
+                    <span role="cell" className="num qplan-amount">{num(r.share) > 0 ? inr2(Math.round((totals.total * num(r.share)) / 100)) : ''}</span>
+                    <span role="cell">
+                      <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={`${e.removeStep} ${i + 1}`} onClick={() => writePlan(plan.filter((x) => x.key !== r.key))} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="hstack qplan-foot">
+                <button type="button" className="lk" onClick={addStep}>{`+ ${e.addStep}`}</button>
+                {planSum > 0 && <span className={planSum === 100 ? 't-detail' : 't-detail text-warning'}>{planSum === 100 ? e.addsUp(planSum) : e.addsUpShort(planSum)}</span>}
+              </div>
+            </section>
+
+            <section className="card qedit-folds">
+              <div className="folds">
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{t.notes}</span>
+                    <span className="fill">{notesLines.length ? notesLines[0] : e.notesEmpty}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <TextAreaField id="qd-notes" label={t.notes} value={h.notes} onChange={(notes) => change({ notes })} />
+                </details>
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{t.terms}</span>
+                    <span className="fill">{termsLines.length ? e.lines(termsLines.length, termsLines[0]!) : e.termsEmpty}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <TextAreaField id="qd-terms" label={t.terms} value={h.terms} onChange={(terms) => change({ terms })} />
+                </details>
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{e.designs}</span>
+                    <span className="fill">{e.designsHint}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
+                </details>
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{e.files}</span>
+                    <span className="fill">{e.filesHint}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
+                </details>
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{e.comments}</span>
+                    <span className="fill">{e.commentsHint}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <QuoteActivity id={q.id} />
+                </details>
+                <details className="fold">
+                  <summary>
+                    <span className="fold-title">{e.tax}</span>
+                    <span className="fill">{h.reverseCharge ? e.taxOn : e.taxOff}</span>
+                    <ChevronDownIcon label="" size="small" color="currentColor" />
+                  </summary>
+                  <Checkbox label={labels.quoteX.reverseCharge} isChecked={h.reverseCharge} onChange={(ev) => change({ reverseCharge: ev.currentTarget.checked })} />
+                </details>
+              </div>
+            </section>
           </div>
-          <dl className="qdoc-totals" aria-live="polite">
-            <dt>{t.subtotal}</dt>
-            <dd>{inr2(totals.subtotal)}</dd>
-            {totals.discountTotal - totals.docDiscount > 0 && (
-              <>
-                <dt>{t.lineDiscounts}</dt>
-                <dd>{`− ${inr2(totals.discountTotal - totals.docDiscount)}`}</dd>
-              </>
-            )}
-            <dt>
-              <span className="qdoc-discount">
-                {t.quoteDiscount}
-                <span className="qdoc-discount-input">
-                  <Textfield
-                    isCompact
-                    aria-label={t.quoteDiscount}
-                    inputMode="decimal"
-                    value={h.discountValue}
-                    placeholder="0"
-                    onFocus={selectAll}
-                    onMouseUp={keepSelection}
-                    onChange={(e) => change({ discountValue: e.currentTarget.value })}
-                    elemAfterInput={
-                      <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={h.discountType} onChange={(e) => change({ discountType: e.currentTarget.value as 'percent' | 'amount' })}>
-                        <option value="percent">{labels.quoteX.discountPct}</option>
-                        <option value="amount">{labels.quoteX.discountRs}</option>
-                      </select>
-                    }
-                  />
-                </span>
-              </span>
-            </dt>
-            <dd>{totals.docDiscount ? `− ${inr2(totals.docDiscount)}` : inr2(0)}</dd>
-            {totals.taxable !== totals.subtotal && (
-              <>
-                <dt>{t.taxable}</dt>
-                <dd>{inr2(totals.taxable)}</dd>
-              </>
-            )}
-            {totals.taxBreakup
-              .filter((b) => b.rate > 0)
-              .map((b) =>
-                totals.interState ? (
-                  <Pair key={b.rate} label={`${t.igstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.igst)} />
-                ) : (
-                  <Pair key={b.rate} label={`${t.cgstAt(b.rate)} + ${t.sgstAt(b.rate)} ${labels.common.on} ${inr2(b.taxable)}`} value={inr2(b.cgst + b.sgst)} />
-                ),
+
+          <aside className="card qtot" aria-live="polite">
+            <h2 className="card-title">{e.total}</h2>
+            <dl className="qtot-list">
+              <dt>{t.subtotal}</dt>
+              <dd>{inr2(totals.subtotal)}</dd>
+              {totals.discountTotal - totals.docDiscount > 0 && (
+                <>
+                  <dt>{t.lineDiscounts}</dt>
+                  <dd>{`− ${inr2(totals.discountTotal - totals.docDiscount)}`}</dd>
+                </>
               )}
-            <dt>
-              <span className="qdoc-discount">
-                {labels.quoteX.transport}
-                <span className="qdoc-discount-input">
-                  <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ shipping: e.currentTarget.value })} />
-                </span>
-                {num(h.shipping) > 0 && (
-                  <span className="qdoc-discount-input">
-                    <SelectField id="qd-ship-gst" label={labels.quoteX.transportGst} options={gstOptions} value={h.shippingGstRate} onChange={(v) => change({ shippingGstRate: v ?? '18' })} />
-                  </span>
+              <dt>
+                {e.discount}
+                {totals.docDiscount > 0 && <span className="qtot-sub">{`− ${inr2(totals.docDiscount)}`}</span>}
+              </dt>
+              <dd>
+                <Textfield
+                  aria-label={t.quoteDiscount}
+                  inputMode="decimal"
+                  value={h.discountValue}
+                  placeholder="0"
+                  onFocus={selectAll}
+                  onMouseUp={keepSelection}
+                  onChange={(ev) => change({ discountValue: ev.currentTarget.value })}
+                  elemAfterInput={
+                    <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={h.discountType} onChange={(ev) => change({ discountType: ev.currentTarget.value as 'percent' | 'amount' })}>
+                      <option value="percent">{labels.quoteX.discountPct}</option>
+                      <option value="amount">{labels.quoteX.discountRs}</option>
+                    </select>
+                  }
+                />
+              </dd>
+              {totals.taxable !== totals.subtotal && (
+                <>
+                  <dt>{t.taxable}</dt>
+                  <dd>{inr2(totals.taxable)}</dd>
+                </>
+              )}
+              {totals.taxBreakup
+                .filter((b) => b.rate > 0)
+                .flatMap((b) =>
+                  totals.interState
+                    ? [<Pair key={`i${b.rate}`} label={t.igstAt(b.rate)} value={inr2(b.igst)} />]
+                    : [<Pair key={`c${b.rate}`} label={t.cgstAt(b.rate)} value={inr2(b.cgst)} />, <Pair key={`s${b.rate}`} label={t.sgstAt(b.rate)} value={inr2(b.sgst)} />],
                 )}
-              </span>
-            </dt>
-            <dd>{inr2(totals.shipping)}</dd>
-            <dt>
-              <span className="qdoc-discount">
+              <dt>{e.transport}</dt>
+              <dd>
+                <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => change({ shipping: ev.currentTarget.value })} />
+              </dd>
+              {num(h.shipping) > 0 && (
+                <>
+                  <dt>{labels.quoteX.transportGst}</dt>
+                  <dd>
+                    <SelectField id="qd-ship-gst" label={labels.quoteX.transportGst} options={gstOptions} value={h.shippingGstRate} onChange={(v) => change({ shippingGstRate: v ?? '18' })} />
+                  </dd>
+                </>
+              )}
+              <dt>
                 {t.adjustment}
-                <span className="qdoc-discount-input">
-                  <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
-                </span>
-              </span>
-            </dt>
-            <dd>{inrSigned(totals.adjustment)}</dd>
-            <dt>{t.roundOff}</dt>
-            <dd>{inrSigned(totals.roundOff)}</dd>
-            <dt className="qdoc-grand">{`${t.total} (₹)`}</dt>
-            <dd className="qdoc-grand">{inr2(totals.total)}</dd>
-          </dl>
-          <div className="qdoc-extras">
-            <TextField id="qd-retainer" label={labels.quoteX.retainer} inputMode="decimal" value={h.retainerPercent} onChange={(retainerPercent) => change({ retainerPercent })} hint={num(h.retainerPercent) > 0 ? `${labels.quoteX.retainerHint} ${inr2(Math.round((totals.total * num(h.retainerPercent)) / 100))}` : labels.quoteX.retainerHint} />
-            <Checkbox label={labels.quoteX.reverseCharge} isChecked={h.reverseCharge} onChange={(e) => change({ reverseCharge: e.currentTarget.checked })} />
-          </div>
-        </section>
-      </article>
+                <span className="qtot-sub">{e.adjustmentHint}</span>
+              </dt>
+              <dd>
+                <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(ev) => change({ adjustment: ev.currentTarget.value })} />
+              </dd>
+              <dt>{t.roundOff}</dt>
+              <dd>{inrSigned(totals.roundOff)}</dd>
+              <dt className="qtot-grand">{t.total}</dt>
+              <dd className="qtot-grand">{inr2(totals.total)}</dd>
+            </dl>
+            <p className="t-detail qedit-note">{e.totalHint}</p>
+          </aside>
+        </div>
+        {catalogue && h.tierId && hasMaterials && (
+          <CompareTiers
+            catalogue={catalogue}
+            rows={items.filter(isFilled).map((r) => ({ ...toNums(r), material: r.material, libraryItemId: r.libraryItemId, description: r.description, section: r.section }))}
+            currentTier={h.tierId}
+            workTypeId={h.workTypeId}
+            firmState={data.firm.state}
+            placeOfSupply={h.placeOfSupply || null}
+            onUse={switchTier}
+          />
+        )}
 
-      {catalogue && h.tierId && hasMaterials && (
-        <CompareTiers
-          catalogue={catalogue}
-          rows={items.filter(isFilled).map((r) => ({ ...toNums(r), material: r.material, libraryItemId: r.libraryItemId, description: r.description, section: r.section }))}
-          currentTier={h.tierId}
-          workTypeId={h.workTypeId}
-          firmState={data.firm.state}
-          placeOfSupply={h.placeOfSupply || null}
-          onUse={switchTier}
-        />
-      )}
-
-      <VersionsPanel data={data} />
-      <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
-      <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
-      <QuoteActivity id={q.id} />
-      <div className="form-actions form-actions-sticky">
-        <Button appearance="primary" isLoading={sending} onClick={() => void markSent()}>{t.saveAndSend}</Button>
-        <Button
-          onClick={async () => {
-            if (!(await zeroCheck())) return;
-            if (await save(true)) setEmailing(true);
-          }}
-        >
-          {labels.quoteX.email}
-        </Button>
-        <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
-        <span className="muted">{statusText}</span>
+        <VersionsPanel data={data} />
       </div>
 
+      {sendOpen && (
+        <SendQuote
+          number={quoteNumber(q.number, q.version)}
+          client={h.clientName.trim()}
+          phone={h.clientPhone}
+          email={h.clientEmail}
+          total={inr2(totals.total)}
+          validUntil={h.validUntil}
+          firm={data.firm.legalName || data.firm.name}
+          onClose={() => setSendOpen(false)}
+          onWhatsApp={(message) => void share('whatsapp', message)}
+          onCopy={() => void share('copy')}
+          onEmail={() => {
+            setSendOpen(false);
+            setEmailing(true);
+          }}
+          onMarkSent={() => void markSent()}
+        />
+      )}
+      {preview && (
+        <ModalDialog onClose={() => setPreview(null)} width="x-large">
+          <ModalHeader hasCloseButton>
+            <ModalTitle>{e.previewTitle(quoteNumber(q.number, q.version))}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <p className="t-detail">{e.previewHint}</p>
+            <div className="qedit-preview">
+              <QuoteSheet data={preview} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
+            </div>
+          </ModalBody>
+          <ModalFooter>
+            <Button onClick={() => setPreview(null)}>{labels.common.close}</Button>
+            <Button
+              appearance="primary"
+              onClick={() => {
+                setPreview(null);
+                void openSend();
+              }}
+            >
+              {e.send}
+            </Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
       {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={h.clientEmail || null} clientName={h.clientName || q.clientName} onClose={() => setEmailing(false)} onDone={onReload} />}
       {kitchenOpen && catalogue && (
         <KitchenPlanner

@@ -410,22 +410,6 @@
   list-style: none;
 }
 
-.quote-history-item {
-  display: flex;
-  flex-direction: column;
-  padding-inline-start: var(--ds-space-150);
-  border-inline-start: var(--ds-border-width-selected) solid var(--ds-border-brand);
-}
-
-.quote-history-label {
-  font-weight: var(--ds-font-weight-semibold);
-}
-
-.quote-history-when {
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
 .print-decided {
   color: var(--ds-text-success);
   font-weight: var(--ds-font-weight-semibold);
@@ -785,74 +769,6 @@
   color: var(--ds-text-danger);
 }
 
-.qdoc {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-300);
-  padding: var(--ds-space-200);
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-surface);
-}
-
-@media (width >= 64rem) {
-  .qdoc {
-    padding: var(--ds-space-300);
-  }
-}
-
-.qdoc-head {
-  display: grid;
-  gap: var(--ds-space-200);
-}
-
-@media (width >= 64rem) {
-  .qdoc-head {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
-    align-items: start;
-  }
-
-  .qdoc-subject {
-    grid-column: 1 / -1;
-  }
-}
-
-.qdoc-customer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-075);
-}
-
-.qdoc-linked {
-  font: var(--ds-font-body-small);
-}
-
-.qdoc-billing-toggle {
-  align-self: flex-start;
-  font: var(--ds-font-body-small);
-}
-
-.qdoc-billing {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  padding: var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-background-neutral-subtle-hovered);
-}
-
-.qdoc-meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ds-space-150);
-}
-
-@media (width >= 80rem) {
-  .qdoc-meta {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 .qdoc-number {
   display: flex;
   align-items: center;
@@ -872,11 +788,6 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--ds-space-150);
-}
-
-.qdoc-h2 {
-  margin: 0;
-  font: var(--ds-font-heading-small);
 }
 
 .qdoc-tier {
@@ -988,11 +899,9 @@
 
 @media (width >= 64rem) {
   .qt {
-    --qt-columns: minmax(18rem, 1fr) 5.5rem 7rem 7.5rem 7rem 5.75rem 7.5rem var(--ds-space-400);
+    --qt-columns: minmax(13rem, 1fr) 5rem 6.5rem 7rem 7rem 5.5rem 7.5rem var(--ds-space-400);
 
     gap: 0;
-    border: var(--ds-border-width) solid var(--ds-border);
-    border-radius: var(--ds-radius-medium);
   }
 
   .qt-head,
@@ -1004,15 +913,18 @@
   }
 
   .qt-head {
-    padding: var(--ds-space-100) var(--ds-space-150);
+    padding: var(--ds-space-100) 0;
     border-block-end: var(--ds-border-width) solid var(--ds-border);
-    background: var(--ds-background-neutral-subtle-hovered);
     color: var(--ds-text-subtle);
-    font: var(--ds-font-body-small);
+    font: var(--app-font-detail);
     font-weight: var(--ds-font-weight-semibold);
   }
 
-  /* Headings sit over the start of their fields; only the amount, which is text, lines up at the end. */
+  /* Headings sit over the start of their fields; the item heading clears the drag handle; the amount, which is text, lines up at the end. */
+  .qt-head > :first-child {
+    padding-inline-start: calc(var(--ds-space-300) + var(--ds-space-050));
+  }
+
   .qt-head .num {
     text-align: start;
   }
@@ -1022,15 +934,10 @@
   }
 
   .qt-row {
-    padding: var(--ds-space-100) var(--ds-space-150);
+    padding: var(--ds-space-125, 0.625rem) 0;
     border: 0;
     border-block-end: var(--ds-border-width) solid var(--ds-border);
     border-radius: 0;
-  }
-
-  .qt-row:hover,
-  .qt-row:focus-within {
-    background: var(--ds-background-neutral-subtle-hovered);
   }
 
   .qt-details,
@@ -1044,14 +951,21 @@
     display: none;
   }
 
-  .qt-amount {
+  .qt-amount,
+  .qt-actions {
+    display: flex;
     align-items: flex-end;
-    min-block-size: var(--ds-space-400);
+    justify-content: center;
+    min-block-size: var(--app-control-height);
+  }
+
+  .qt-actions {
+    align-items: center;
   }
 
   .qt-heading {
-    border-radius: 0;
-    border-block-end: var(--ds-border-width) solid var(--ds-border);
+    border-radius: var(--ds-radius-medium);
+    margin-block-start: var(--ds-space-100);
   }
 }
 
@@ -1114,23 +1028,6 @@
 }
 
 /* Notes and totals */
-.qdoc-foot {
-  display: grid;
-  gap: var(--ds-space-300);
-}
-
-@media (width >= 64rem) {
-  .qdoc-foot {
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.qdoc-notes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-}
 
 .qdoc-totals {
   display: grid;
@@ -1211,31 +1108,6 @@
   text-decoration: line-through;
 }
 
-.qdoc-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-150);
-  font: var(--ds-font-body-small);
-}
-
-.qdoc-discount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
-
-.qdoc-discount-input {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  max-inline-size: 15rem;
-}
-
-.qdoc-discount-input .seg {
-  flex: none;
-}
-
 /* Phones: the heading name takes the full width, totals wrap under it, and the sticky save bar never covers the last row. */
 @media (width < 64rem) {
   .qt-heading {
@@ -1247,9 +1119,6 @@
     grid-row: 2;
   }
 
-  .qdoc {
-    margin-block-end: var(--ds-space-1000);
-  }
 }
 
 .signature-pad {
@@ -1308,17 +1177,6 @@
 }
 
 /* Under the totals: booking advance on acceptance, reverse charge. */
-.qdoc-extras {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--ds-space-200);
-  margin-block-start: var(--ds-space-200);
-}
-
-.qdoc-extras .field {
-  min-inline-size: 14rem;
-}
 
 /* Pictures on a quotation: a compact strip of renders and site photos above the document. */
 .quote-visuals {
@@ -1404,4 +1262,331 @@
 .quote-compare-totals td.num {
   text-align: end;
   white-space: nowrap;
+}
+
+/* ---------- The quotation as a page you type into: header that stays in view, client and details, the item table
+   across the page, then the payment schedule beside the live total. ---------- */
+.qedit-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  margin-block: calc(-1 * var(--ds-space-075));
+  padding-block: var(--ds-space-075);
+  background: var(--app-bg);
+}
+
+.qedit-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-025) var(--ds-space-125, 0.625rem);
+}
+
+.qedit-id > .hs-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.qedit-id > .hs-sub {
+  flex-basis: 100%;
+}
+
+.qedit-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--app-aside-width);
+  align-items: start;
+  gap: var(--ds-space-200);
+}
+
+.qedit-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-175, 0.875rem);
+  min-inline-size: 0;
+}
+
+.qedit-client,
+.qedit-subject,
+.qedit-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+.qedit-client-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-space-150);
+}
+
+.qedit-client > .folds {
+  border-block-start: 0;
+}
+
+.qedit-address {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-150);
+}
+
+/* Details read as a list: the name of each on the left, its field on the right. */
+.qedit-details > .field,
+.qedit-details .branch-field {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.qedit-details > .field > label,
+.qedit-details > .field > .field-label {
+  margin: 0;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.qedit-details > .field > .field-error,
+.qedit-details > .field > .field-hint {
+  grid-column: 2;
+}
+
+.qedit-subject .field,
+.qedit-subject .field > * {
+  max-inline-size: none;
+}
+
+@media (width >= 64rem) {
+  .qt-sub,
+  .qt-details > .qt-note,
+  .qt-details > .qt-walls,
+  .qt-details > textarea,
+  .qt-details > [data-ds--text-field--container] {
+    margin-inline-start: calc(var(--ds-space-300) + var(--ds-space-050));
+  }
+}
+
+.qedit-note {
+  margin: 0;
+}
+
+.qedit-faster {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.qt-add-hint {
+  margin-inline-start: var(--ds-space-075);
+  color: var(--ds-text-subtle);
+  font-weight: var(--ds-font-weight-regular);
+}
+
+/* Payment schedule */
+.qplan-hint {
+  margin: 0 0 var(--ds-space-100);
+  max-inline-size: 40rem;
+}
+
+.qplan-head,
+.qplan-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 8rem var(--ds-space-400);
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.qplan-head {
+  padding-block: var(--ds-space-075);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.qplan-head .num,
+.qplan-amount {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.qplan-row {
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.qplan-foot {
+  margin-block-start: var(--ds-space-125, 0.625rem);
+}
+
+.qedit-folds {
+  padding-block: var(--ds-space-050);
+}
+
+.qedit-folds > .folds {
+  border-block-start: 0;
+}
+
+/* The live total: figures at the right edge, the three you can type in as fields of one width. */
+.qtot-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem) 0;
+  margin: var(--ds-space-100) 0 var(--ds-space-125, 0.625rem);
+  padding: 0;
+}
+
+.qtot-list dt {
+  padding-inline-end: var(--ds-space-200);
+}
+
+.qtot-list dd {
+  margin: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.qtot-list dd > [data-ds--text-field--container],
+.qtot-list dd > .field {
+  inline-size: 7.5rem;
+  margin-inline-start: auto;
+}
+
+.qtot-list dd > .field > label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.qtot-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.qtot-list .qtot-grand {
+  padding-block-start: var(--ds-space-125, 0.625rem);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.qedit-preview {
+  margin-block-start: var(--ds-space-100);
+  overflow: auto;
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+}
+
+/* The send window: the message, then one row for each way it can go. */
+.send-sum {
+  margin: 0;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.send-ways {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.send-way {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+  inline-size: 100%;
+  min-block-size: 3.25rem;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background: var(--ds-surface);
+  color: var(--ds-text-subtle);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.send-way:hover,
+.send-way:focus-visible {
+  border-color: var(--ds-border-brand);
+  background: var(--ds-background-selected);
+}
+
+@media (width < 64rem) {
+  .qedit-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 48rem) {
+  .qedit-client-row,
+  .qedit-address {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .qedit-head .rec-acts {
+    inline-size: 100%;
+  }
+
+  .qedit-head .rec-acts > .btn-primary {
+    flex: 1;
+  }
+
+  .qplan-head,
+  .qplan-row {
+    grid-template-columns: minmax(0, 1fr) 4.75rem var(--ds-space-400);
+  }
+
+  .qplan-head > :nth-child(3) {
+    display: none;
+  }
+
+  .qplan-amount {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    text-align: start;
+    color: var(--ds-text-subtle);
+  }
+
+  .qedit .fold > summary > .fill {
+    visibility: hidden;
+  }
+
+  .qedit-client > header > .t-detail,
+  .qt-add-hint {
+    display: none;
+  }
+}
+
+.qedit .fold > summary > .fill {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sent quotation: the document is the page's working column, so it sits in the card without a second frame. */
+.rec-body .print-sheet-embedded {
+  min-inline-size: 0;
+  overflow-x: auto;
+  inline-size: 100%;
+  margin: 0;
+  padding: var(--ds-space-150) var(--ds-space-100);
+  border: 0;
+}
+
+.side-folds {
+  border-block-start: 0;
+}
+
+.rec-side .quote-history > .item {
+  padding-inline: 0;
 }

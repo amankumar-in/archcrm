@@ -65,6 +65,7 @@ export interface ProjectDetail {
     name: string;
     dealId: string | null;
     leadId: string | null;
+    contactId?: string | null;
     clientName: string;
     clientPhone: string | null;
     siteAddress: string | null;
@@ -90,6 +91,7 @@ export interface ProjectDetail {
   coverUrl?: string | null;
   deal?: { id: string; number: number; name: string; stage: string | null; value: number | null } | null;
   lead?: { id: string; number: number; name: string } | null;
+  quote?: { id: string; label: string } | null;
   received: number | null;
   /** Every money figure for the project from the server's one source (GET /api/figures uses the same). */
   figures: ProjectFigures | null;

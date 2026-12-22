@@ -726,8 +726,8 @@ export async function quotationRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.edit');
     const q = await loadQuote(ctx, request.params.id);
-    const { status, updateDealValue } = z
-      .object({ status: z.enum(['sent', 'accepted', 'rejected', 'draft']), updateDealValue: z.boolean().default(false) })
+    const { status, updateDealValue, advanceReceived } = z
+      .object({ status: z.enum(['sent', 'accepted', 'rejected', 'draft']), updateDealValue: z.boolean().default(false), advanceReceived: z.boolean().default(false) })
       .parse(request.body);
     const allowed: Record<string, string[]> = { draft: ['sent'], approved: ['sent', 'draft'], pending_approval: ['draft'], sent: ['accepted', 'rejected', 'draft'], accepted: ['sent'], rejected: ['sent'], superseded: [] };
     if (!allowed[q.status]?.includes(status)) throw badRequest(`A ${q.status} quotation cannot be marked ${status}.`);
@@ -738,7 +738,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const held = await holdForApproval(ctx, q);
       if (held) return { quotation: held, pendingApproval: true };
     }
-    const updated = await applyStatus(ctx.workspace, ctx.user.id, q, status, updateDealValue);
+    const updated = await applyStatus(ctx.workspace, ctx.user.id, q, status, updateDealValue, undefined, advanceReceived);
     return { quotation: updated };
   });
 
@@ -756,7 +756,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), approvedAt: null, approvedBy: null, submittedBy: null, invoicedAt: null, createdBy: ctx.user.id })
+        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', viewedAt: null, signedName: null, signature: null, signedAt: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), approvedAt: null, approvedBy: null, submittedBy: null, invoicedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       // Older drafts and sent versions are superseded; accepted or rejected stay as they were.
@@ -870,7 +870,7 @@ export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect
 }
 
 /** Records a status change and its effects on the deal, other versions and notifications. Used by the team and by the client's link. */
-export async function applyStatus(w: Workspace, actorId: string | null, q: typeof quotation.$inferSelect, status: 'sent' | 'accepted' | 'rejected' | 'draft', updateDealValue: boolean, by?: string) {
+export async function applyStatus(w: Workspace, actorId: string | null, q: typeof quotation.$inferSelect, status: 'sent' | 'accepted' | 'rejected' | 'draft', updateDealValue: boolean, by?: string, advanceReceived = false) {
     const [updated] = await db
       .update(quotation)
       .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
@@ -878,7 +878,7 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
       .returning();
     if (status === 'sent') await logPurchase(w.id, 'quotation', q.id, by ? 'Sent to the client' : 'Marked as sent', actorId);
     if (status === 'rejected') await logPurchase(w.id, 'quotation', q.id, `Declined${by ? ` (${by})` : ''}`, actorId);
-    if (status === 'accepted') await afterAccepted(w, updated!, actorId);
+    if (status === 'accepted') await afterAccepted(w, updated!, actorId, advanceReceived);
     if (status === 'accepted' || status === 'rejected') {
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
       await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });

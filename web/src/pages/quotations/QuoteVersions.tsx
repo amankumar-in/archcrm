@@ -16,10 +16,15 @@ const t = labels.quotes;
 const c = labels.quoteCompare;
 
 /** Every version of the quotation, and what changed between any two of them. */
-export function VersionsPanel({ data }: { data: QuoteDetail }) {
+export function VersionsPanel({ data, always = false }: { data: QuoteDetail; always?: boolean }) {
   const [open, setOpen] = useState(false);
   const { quotation: q, versions } = data;
-  if (versions.length < 2) return null;
+  if (versions.length < 2)
+    return always ? (
+      <Panel title={t.versions}>
+        <p className="t-detail">{labels.quoteSent.onlyVersion}</p>
+      </Panel>
+    ) : null;
   return (
     <Panel title={t.versions}>
       <ul className="followups">

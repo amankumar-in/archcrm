@@ -1,5 +1,7 @@
 import { RecordBranch } from '../../components/Branch';
-import { Initials } from '../../components/Initials';
+import { Journey } from '../../components/Journey';
+import { SendQuote } from './SendQuote';
+import { ArrowRightIcon, CheckMarkIcon, ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -14,7 +16,6 @@ import { MoreActions } from '../../components/Record';
 import { EmailQuoteModal, QuoteActivity, QuoteApprovalBanner, QuoteFiles } from './QuoteExtras';
 import { QuoteVisuals } from './QuoteVisuals';
 import { useIsMobile } from '../../shell/use-is-mobile';
-import { MenuButton } from '../../components/MenuButton';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
@@ -22,7 +23,7 @@ import { VersionsPanel } from './QuoteVersions';
 import { BookingDialog } from '../deals/BookingDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
-import { formatDate } from '../../lib/leads';
+import { formatDate, formatDateTime } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals } from '../../lib/quote-math';
 import {
   displayStatus,
@@ -41,7 +42,7 @@ import {
   type QuoteItem,
 } from '../../lib/quotations';
 import { toast } from '../../components/Toast';
-import { TierPicker, CompareTiers, BrandPicker, CataloguePicker, QuoteHistory, WhatsNext, SaveTemplateDialog } from './QuoteParts';
+import { TierPicker, CompareTiers, BrandPicker, CataloguePicker, QuoteHistory, SaveTemplateDialog } from './QuoteParts';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -152,6 +153,7 @@ function Editor({ data }: { data: QuoteDetail }) {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [booking, setBooking] = useState<'accept' | 'start' | null>(null);
   const [emailing, setEmailing] = useState(false);
+  const [sendAgain, setSendAgain] = useState(false);
   const [savedToLibrary, setSavedToLibrary] = useState<Record<string, boolean>>({});
   const isMobile = useIsMobile();
 
@@ -315,17 +317,38 @@ function Editor({ data }: { data: QuoteDetail }) {
     }
   };
   const shown = displayStatus(q);
+  const s2 = labels.quoteSent;
+  const ago = (iso: string) => formatDateTime(iso);
+  /** A new version replaces this one with a draft, so it asks first. */
+  const askRevise = async () => {
+    if (q.status === 'accepted') return setConfirm('revise');
+    if (await askConfirm({ title: s2.reviseTitle(quoteNumber(q.number, q.version)), body: s2.reviseBody, action: t.newVersion })) await revise();
+  };
+  const nextText =
+    shown === 'viewed' && q.viewedAt
+      ? s2.nextViewed(ago(q.viewedAt))
+      : shown === 'expired'
+        ? t.nextExpired
+        : shown === 'accepted' || shown === 'invoiced'
+          ? q.projectId
+            ? s2.nextProject
+            : t.nextAccepted
+          : shown === 'sent'
+            ? s2.nextSent(q.sentAt ? ago(q.sentAt) : '')
+            : shown === 'rejected'
+              ? s2.nextDeclined
+              : null;
 
   const shareLink = async () => {
     const res = await api<{ token: string; phone: string | null }>(`/api/quotations/${q.id}/share`, { method: 'POST' });
     return { url: `${window.location.origin}/q/${res.token}`, phone: res.phone };
   };
-  const shareOnWhatsApp = async () => {
+  const shareOnWhatsApp = async (message: string) => {
     // Open the window first so phone browsers don't block it as a pop-up.
     const win = window.open('', '_blank');
     try {
       const { url, phone } = await shareLink();
-      const text = t.shareText(data.firm.legalName || data.firm.name, quoteNumber(q.number, q.version), inr2(q.total), url);
+      const text = `${message.trim()} ${url}`.trim();
       const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
       if (win) win.location.href = target;
       else window.open(target, '_blank', 'noopener');
@@ -378,14 +401,11 @@ function Editor({ data }: { data: QuoteDetail }) {
         back={{ to: '/app/quotations', label: t.title }}
         highlight={
           <>
-            <span className="hs-avatar">
-              <Initials name={q.clientName || h.title || t.title} title={false} />
+            <h1 className="hs-name">{h.title || t.title}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{t.status[shown] ?? t.status2[shown]}</Lozenge>
             </span>
-            <h1 className="hs-name"><span className="title-with-tag">
-            {h.title || t.title}
-            <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{t.status[shown] ?? t.status2[shown]}</Lozenge>
-          </span></h1>
-            <span className="hs-line">{[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total)].filter(Boolean).join(' · ')}</span>
+            <span className="hs-sub">{[quoteNumber(q.number, q.version), q.clientName, inr2(editable ? totals.total : q.total), q.validUntil && q.status === 'sent' ? s2.validUntil(formatDate(q.validUntil)) : null].filter(Boolean).join(' · ')}</span>
           </>
         }
         buttons={[]}
@@ -402,6 +422,7 @@ function Editor({ data }: { data: QuoteDetail }) {
             }
           };
           const canInvoice = (q.status === 'accepted' || q.status === 'sent') && can('invoices.create');
+          const reviseItem = q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && { label: t.newVersion, onClick: () => void askRevise() };
           const primary =
             q.status === 'draft' && can('quotations.edit') ? (
               <Button appearance="primary" onClick={() => setConfirm('sent')}>{t.markSent}</Button>
@@ -411,34 +432,21 @@ function Editor({ data }: { data: QuoteDetail }) {
               ) : can('projects.create') ? (
                 <Button appearance="primary" onClick={() => setBooking('start')}>{t.startProjectBtn}</Button>
               ) : null
-            ) : q.status === 'sent' && canInvoice ? (
-              <Button appearance="primary" onClick={() => void toInvoice()}>{labels.quoteX.toInvoice}</Button>
+            ) : q.status === 'sent' && can('quotations.edit') ? (
+              <Button appearance="primary" iconBefore={CheckMarkIcon} onClick={() => setBooking('accept')}>{t.markAccepted}</Button>
             ) : null;
-          const reviseItem = q.status !== 'draft' && q.status !== 'superseded' && can('quotations.create') && { label: t.newVersion, onClick: () => (q.status === 'accepted' ? setConfirm('revise') : void revise()) };
           return (
-            <span className="quick-actions">
-              {!isMobile && reviseItem && <Button onClick={reviseItem.onClick}>{t.newVersion}</Button>}
-              {!isMobile && sent && (
-                <MenuButton
-                  label={labels.quoteX.send}
-                  items={[
-                    can('quotations.edit') && { label: labels.quoteX.email, onClick: () => setEmailing(true) },
-                    { label: t.share, onClick: () => void shareOnWhatsApp() },
-                    { label: t.copyLink, onClick: () => void copyLink() },
-                  ]}
-                />
-              )}
+            <>
+              {!isMobile && sent && q.status !== 'superseded' && <Button onClick={() => setSendAgain(true)}>{s2.sendAgain}</Button>}
               {!isMobile && <LinkButton href={`/app/quotations/${q.id}/print`}>{t.print}</LinkButton>}
               {primary}
               <MoreActions
                 label={labels.quoteX.more}
                 items={[
-                  isMobile && reviseItem,
-                  isMobile && sent && can('quotations.edit') && { label: labels.quoteX.email, onClick: () => setEmailing(true) },
-                  isMobile && sent && { label: t.share, onClick: () => void shareOnWhatsApp() },
+                  isMobile && sent && q.status !== 'superseded' && { label: s2.sendAgain, onClick: () => setSendAgain(true) },
                   isMobile && { label: t.print, onClick: () => navigate(`/app/quotations/${q.id}/print`) },
-                  isMobile && sent && { label: t.copyLink, onClick: () => void copyLink() },
-                  q.status === 'accepted' && canInvoice && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
+                  reviseItem,
+                  canInvoice && { label: labels.quoteX.toInvoice, onClick: () => void toInvoice() },
                   can('quotations.create') && { label: t.clone, onClick: () => void clone() },
                   can('quotations.create') && { label: t.saveAsTemplate, onClick: () => setTemplateOpen(true) },
                   can('quotations.edit') &&
@@ -452,10 +460,92 @@ function Editor({ data }: { data: QuoteDetail }) {
                     },
                 ]}
               />
-            </span>
+            </>
           );
         })()}
-        about={null}
+        strip={<Journey from="quotation" id={q.id} here="quotation" />}
+        lead={
+          !editable && q.status !== 'pending_approval' && q.status !== 'approved' && nextText ? (
+            <section className={`card whats-next ${shown === 'expired' ? 'card-warn' : 'card-next'}`}>
+              <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
+              <span className="item-main">
+                <span className="item-title">{labels.next.title}</span>
+                <span className="item-detail">{nextText}</span>
+              </span>
+              <span className="item-acts">
+                {q.status === 'sent' && can('quotations.edit') && <Button onClick={() => setConfirm('rejected')}>{s2.declined}</Button>}
+                {q.status === 'sent' && can('quotations.create') && <Button onClick={() => void askRevise()}>{t.newVersion}</Button>}
+              </span>
+            </section>
+          ) : null
+        }
+        about={
+          editable ? null : (
+            <>
+              <section className="card side-card">
+                <h2 className="card-title">{t.summary}</h2>
+                <dl className="side-kv">
+                  <dt>{t.colClient}</dt>
+                  <dd>{q.contactId ? <Link className="lk" to={`/app/contacts/${q.contactId}`}>{q.clientName}</Link> : q.clientName}</dd>
+                  {q.workTypeName && (
+                    <>
+                      <dt>{t.workType}</dt>
+                      <dd>{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</dd>
+                    </>
+                  )}
+                  {q.area ? (
+                    <>
+                      <dt>{t.areaBasis[q.areaBasis ?? 'built_up']}</dt>
+                      <dd>{`${Number(q.area).toLocaleString('en-IN')} sq ft`}</dd>
+                    </>
+                  ) : null}
+                  {q.referenceNumber && (
+                    <>
+                      <dt>{t.reference}</dt>
+                      <dd>{q.referenceNumber}</dd>
+                    </>
+                  )}
+                  {q.salespersonName && (
+                    <>
+                      <dt>{t.salesperson}</dt>
+                      <dd>{q.salespersonName}</dd>
+                    </>
+                  )}
+                  <RecordBranch kind="quotation" id={q.id} value={q.branchId} canEdit={false} />
+                  <dt>{t.quoteDate}</dt>
+                  <dd>{formatDate(q.quoteDate)}</dd>
+                  <dt>{t.validUntil}</dt>
+                  <dd>{q.validUntil ? formatDate(q.validUntil) : '—'}</dd>
+                  <dt>{t.colAmount}</dt>
+                  <dd className="strong">{inr2(q.total)}</dd>
+                </dl>
+              </section>
+              <VersionsPanel data={data} always />
+              <QuoteHistory q={q} />
+              <QuoteActivity id={q.id} />
+              <section className="card side-card">
+                <div className="folds side-folds">
+                  <details className="fold">
+                    <summary>
+                      <span className="fold-title">{labels.quoteEdit.files}</span>
+                      <span className="fill" />
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
+                  </details>
+                  <details className="fold">
+                    <summary>
+                      <span className="fold-title">{labels.quoteEdit.designs}</span>
+                      <span className="fill" />
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
+                  </details>
+                </div>
+              </section>
+            </>
+          )
+        }
         tabs={[]}
         active=""
         onTab={() => undefined}
@@ -471,7 +561,6 @@ function Editor({ data }: { data: QuoteDetail }) {
       )}
       <ErrorNotice error={error} />
       <QuoteApprovalBanner id={q.id} status={q.status} canApprove={data.canApprove} onChange={refresh} />
-      {!editable && q.status !== 'pending_approval' && q.status !== 'approved' && <WhatsNext q={q} shown={shown} />}
 
       {editable ? (
         <>
@@ -719,65 +808,7 @@ function Editor({ data }: { data: QuoteDetail }) {
           <VersionsPanel data={data} />
         </>
       ) : (
-        <>
-            <div className="stack">
-              <QuoteVisuals quoteId={q.id} canEdit={can('quotations.edit')} />
-              <QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
-            </div>
-          
-            <>
-              <QuoteFiles id={q.id} canEdit={can('quotations.edit')} />
-              <QuoteActivity id={q.id} />
-              {q.status === 'sent' && can('quotations.edit') && (
-                <Panel title={t.decisionTitle} className="quote-decision">
-                  <p className="muted">{t.decisionBody}</p>
-                  <div className="quick-actions">
-                    <Button appearance="primary" onClick={() => setBooking('accept')}>{t.markAccepted}</Button>
-                    <Button appearance="subtle" onClick={() => setConfirm('rejected')}>{t.markRejected}</Button>
-                  </div>
-                </Panel>
-              )}
-              <Panel title={t.summary}>
-                <dl className="details">
-                  <dt>{t.colClient}</dt>
-                  <dd>{q.clientName}</dd>
-                  {q.workTypeName && (
-                    <>
-                      <dt>{t.workType}</dt>
-                      <dd>{[q.workTypeName, q.tierName].filter(Boolean).join(' · ')}</dd>
-                    </>
-                  )}
-                  {q.area ? (
-                    <>
-                      <dt>{t.areaBasis[q.areaBasis ?? 'built_up']}</dt>
-                      <dd>{`${Number(q.area).toLocaleString('en-IN')} sq ft`}</dd>
-                    </>
-                  ) : null}
-                  {q.referenceNumber && (
-                    <>
-                      <dt>{t.reference}</dt>
-                      <dd>{q.referenceNumber}</dd>
-                    </>
-                  )}
-                  {q.salespersonName && (
-                    <>
-                      <dt>{t.salesperson}</dt>
-                      <dd>{q.salespersonName}</dd>
-                    </>
-                  )}
-                  <RecordBranch kind="quotation" id={q.id} value={q.branchId} canEdit={false} />
-                  <dt>{t.quoteDate}</dt>
-                  <dd>{formatDate(q.quoteDate)}</dd>
-                  <dt>{t.validUntil}</dt>
-                  <dd>{q.validUntil ? formatDate(q.validUntil) : '—'}</dd>
-                  <dt>{t.colAmount}</dt>
-                  <dd className="strong">{inr2(q.total)}</dd>
-                </dl>
-              </Panel>
-              <VersionsPanel data={data} />
-              <QuoteHistory q={q} />
-            </>
-        </>
+        <QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
       )}
           </div>
         }
@@ -812,6 +843,31 @@ function Editor({ data }: { data: QuoteDetail }) {
       )}
       {booking && <BookingDialog quote={q} accept={booking === 'accept'} onClose={() => setBooking(null)} />}
       {emailing && <EmailQuoteModal id={q.id} number={quoteNumber(q.number, q.version)} clientEmail={q.clientEmail ?? null} clientName={q.clientName} onClose={() => setEmailing(false)} onDone={refresh} />}
+      {sendAgain && (
+        <SendQuote
+          again
+          number={quoteNumber(q.number, q.version)}
+          client={q.clientName}
+          phone={q.clientPhone ?? ''}
+          email={q.clientEmail ?? ''}
+          total={inr2(q.total)}
+          validUntil={q.validUntil ?? ''}
+          firm={data.firm.legalName || data.firm.name}
+          onClose={() => setSendAgain(false)}
+          onWhatsApp={(message) => {
+            setSendAgain(false);
+            void shareOnWhatsApp(message);
+          }}
+          onCopy={() => {
+            setSendAgain(false);
+            void copyLink();
+          }}
+          onEmail={() => {
+            setSendAgain(false);
+            setEmailing(true);
+          }}
+        />
+      )}
       {confirmDialog}
     </>
   );

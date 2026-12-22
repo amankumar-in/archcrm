@@ -749,3 +749,156 @@ details.linked-line > summary {
   color: var(--ds-text-subtle);
   font: var(--app-font-detail);
 }
+
+/* What a booking will do, as numbered lines before the button. */
+.book-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.book-steps > p {
+  margin: 0;
+}
+
+.book-steps > ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding-inline-start: var(--ds-space-250);
+}
+
+.book-steps > ol > li {
+  margin: 0;
+}
+
+/* ---------- A hub record (a project): section tabs across the page, figures, then the work ---------- */
+.hub-tabs {
+  flex-wrap: wrap;
+  gap: var(--ds-space-025);
+}
+
+.chips-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips-scroll > .chip {
+  flex: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile:hover {
+  border-color: var(--ds-border-brand);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tile-sub {
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.tile-sub.text-danger,
+.tile-sub.text-success,
+.tile-sub.text-warning {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.proj-schedule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+}
+
+.lk-plain {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.lk-plain:hover {
+  color: var(--ds-link);
+}
+
+.side-text {
+  margin: var(--ds-space-050) 0 0;
+}
+
+.side-links {
+  margin: 0;
+}
+
+.journey-step > button.jstep {
+  align-self: flex-start;
+}
+
+.proj-schedule .ptable th[scope="row"] {
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+
+.hub-tabs > .tab {
+  padding-inline: var(--ds-space-125, 0.625rem);
+}
+
+.proj-schedule .ptable th[scope="row"],
+.proj-schedule .ptable td {
+  vertical-align: middle;
+}
+
+/* Stages of a job. On a phone eight names do not fit, so the bars stay and one line names the stage you are on. */
+.stage-strip-now,
+.ptable .sched-dates {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .stage-strip .jstep > span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .stage-strip .jstep {
+    min-block-size: var(--ds-space-300);
+  }
+
+  .stage-strip-now {
+    display: block;
+    margin: 0;
+    font: var(--app-font-detail);
+    font-weight: var(--ds-font-weight-semibold);
+  }
+
+  .ptable .sched-dates {
+    display: table-cell;
+    color: var(--ds-text-subtle);
+    font: var(--app-font-detail);
+  }
+
+  .proj-schedule .ptable .wide-only {
+    display: none;
+  }
+
+  .proj-schedule .ptable .pill {
+    white-space: nowrap;
+  }
+}

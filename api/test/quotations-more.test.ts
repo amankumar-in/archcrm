@@ -90,6 +90,29 @@ describe('quotation preferences, approvals and acceptance', () => {
     expect((await app.inject({ method: 'GET', url: `/api/public/quotations/${share.token}` })).statusCode).toBe(404);
   });
 
+  it('raises no retainer invoice when the advance is already received, and a new version starts unseen', async () => {
+    const make = async (name: string) => {
+      const q = (await call(app, owner, 'POST', '/api/quotations', { clientName: name })).json().quotation;
+      await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'Kitchen', quoteDate: today, clientName: name, placeOfSupply: 'MH', retainerPercent: 50, items: [{ section: '', description: 'Kitchen', unit: 'nos', quantity: 1, rate: 100000, gstRate: 18 }] });
+      await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' });
+      return q.id as string;
+    };
+    const retainers = async (id: string) => (await pool.query(`select 1 from invoice where quotation_id = $1 and kind = 'retainer'`, [id])).rowCount;
+    // Advance in hand: it is recorded on the booking, so one advance is not two invoices.
+    const paid = await make('Advance Paid');
+    expect((await call(app, owner, 'POST', `/api/quotations/${paid}/status`, { status: 'accepted', advanceReceived: true })).statusCode).toBe(200);
+    expect(await retainers(paid)).toBe(0);
+    // Not received: the retainer invoice asks the client for it.
+    const due = await make('Advance Due');
+    await call(app, owner, 'POST', `/api/quotations/${due}/status`, { status: 'accepted' });
+    expect(await retainers(due)).toBe(1);
+    // A version made from one the client opened and signed is not shown as opened or signed.
+    const seen = await make('Seen Client');
+    await pool.query(`update quotation set viewed_at = now(), signed_name = 'Seen Client', signed_at = now() where id = $1`, [seen]);
+    const v2 = (await call(app, owner, 'POST', `/api/quotations/${seen}/revise`)).json().quotation;
+    expect(v2).toMatchObject({ version: 2, status: 'draft', viewedAt: null, signedName: null, signedAt: null });
+  });
+
   it('takes up to 5 files on a quote', async () => {
     const q = (await call(app, owner, 'POST', '/api/quotations', { clientName: 'Files Test' })).json().quotation;
     const boundary = '----q';

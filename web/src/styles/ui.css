@@ -778,6 +778,10 @@ a.item-title:hover {
   list-style: none;
 }
 
+.jsteps > li {
+  margin: 0;
+}
+
 .jstep {
   flex: 1;
   min-inline-size: 0;

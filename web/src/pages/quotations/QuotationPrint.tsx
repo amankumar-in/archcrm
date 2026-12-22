@@ -162,6 +162,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const template = firm.quoteTemplate ?? 'standard';
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
   const rooms = sectionTotals(items);
+  // A quotation with no section headings is one plain list: no "Other items" heading and no section total.
+  const sectioned = rooms.some((r) => r.section);
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
   const roomName = (section: string) => section || t.unsectioned;
@@ -251,9 +253,11 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           <tbody>
             {rooms.map((room) => (
               <Fragment key={room.section || '_'}>
-                <tr className="print-section">
-                  <td colSpan={8}>{roomName(room.section)}</td>
-                </tr>
+                {sectioned && (
+                  <tr className="print-section">
+                    <td colSpan={8}>{roomName(room.section)}</td>
+                  </tr>
+                )}
                 {items
                   .filter((i) => i.section === room.section)
                   .map((i) => (
@@ -273,10 +277,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                       <td className={i.optional && i.selected === false ? 'num print-struck print-cell-amount' : 'num print-cell-amount'}>{inr2(lineAmount(i))}</td>
                     </tr>
                   ))}
-                <tr className="print-subtotal">
-                  <td colSpan={7}>{`${t.roomTotal}: ${roomName(room.section)}`}</td>
-                  <td className="num">{inr2(room.amount)}</td>
-                </tr>
+                {sectioned && (
+                  <tr className="print-subtotal">
+                    <td colSpan={7}>{`${t.sectionTotal}: ${roomName(room.section)}`}</td>
+                    <td className="num">{inr2(room.amount)}</td>
+                  </tr>
+                )}
               </Fragment>
             ))}
           </tbody>

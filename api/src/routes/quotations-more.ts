@@ -87,10 +87,14 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
   return inv;
 }
 
-/** After the client (or the team) accepts: the retainer invoice for the agreed advance, and the automatic invoice. */
-export async function afterAccepted(w: Workspace, q: Quote, userId: string | null) {
+/**
+ * After the client (or the team) accepts: the retainer invoice for the agreed advance, and the automatic invoice.
+ * When the advance is already in hand it is recorded on the booking, and the project's first invoice is settled by it,
+ * so no retainer invoice is raised: one advance must never show as two invoices, one of them unpaid.
+ */
+export async function afterAccepted(w: Workspace, q: Quote, userId: string | null, advanceReceived = false) {
   await logPurchase(w.id, 'quotation', q.id, `Accepted${q.signedName ? ` by ${q.signedName}` : ''} for ${rupees(q.total)}`, userId);
-  if (q.retainerPercent && Number(q.retainerPercent) > 0) {
+  if (!advanceReceived && q.retainerPercent && Number(q.retainerPercent) > 0) {
     const amount = Math.round((q.total * Number(q.retainerPercent)) / 100);
     const [ret] = await db
       .insert(invoice)

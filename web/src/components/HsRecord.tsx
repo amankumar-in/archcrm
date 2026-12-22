@@ -47,6 +47,7 @@ export function HsRecord({
   right,
   strip,
   lead,
+  hub = false,
 }: {
   back: { to: string; label: string };
   highlight: ReactNode;
@@ -65,6 +66,11 @@ export function HsRecord({
   strip?: ReactNode;
   /** What comes first in the wide column, above the tabs: the thing you came to do. */
   lead?: ReactNode;
+  /**
+   * A record that is a hub of many sections (a project): the section tabs run across the page under the header, and a
+   * section takes the full width unless it brings a side column.
+   */
+  hub?: boolean;
 }) {
   const isMobile = useIsMobile();
   const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
@@ -90,7 +96,7 @@ export function HsRecord({
     </div>
   );
   const tabRow = (
-    <div className="tabs tabs-line rec-tabs" role="tablist" aria-label={h.sections}>
+    <div className={hub ? 'tabs tabs-line hub-tabs' : 'tabs tabs-line rec-tabs'} role="tablist" aria-label={h.sections}>
       {tabs.map((t) =>
         t.items ? (
           <DropdownMenu<HTMLButtonElement>
@@ -128,12 +134,14 @@ export function HsRecord({
   if (isMobile) {
     // One column: who it is, what you can do, where the job stands, then one wrapped row of sections.
     const first = allTabs[0];
-    const chips: Array<{ key: string; label: string; count?: number }> = [
-      { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
-      { key: '~about', label: h.phoneTabs.about },
-      { key: '~related', label: h.phoneTabs.associations },
-      ...allTabs.slice(1),
-    ];
+    const chips: Array<{ key: string; label: string; count?: number }> = hub
+      ? allTabs
+      : [
+          { key: first?.key ?? 'activity', label: first?.label ?? h.phoneTabs.activity },
+          { key: '~about', label: h.phoneTabs.about },
+          { key: '~related', label: h.phoneTabs.associations },
+          ...allTabs.slice(1),
+        ];
     const shown = phoneTab === 'about' ? '~about' : phoneTab === 'associations' ? '~related' : active;
     return (
       <div className="rec rec-phone">
@@ -161,7 +169,7 @@ export function HsRecord({
           </>
         ) : (
           <>
-        <div className="chips" role="tablist" aria-label={h.sections}>
+        <div className={hub ? 'chips chips-scroll' : 'chips'} role="tablist" aria-label={h.sections}>
           {chips.map((c) => (
             <button
               key={c.key}
@@ -187,6 +195,12 @@ export function HsRecord({
             <section className="card rec-card">
               <div className="rec-body">{main}</div>
             </section>
+            {hub && (about || right) && (
+              <div className="rec-side">
+                {about}
+                {right}
+              </div>
+            )}
           </>
         )}
         {phoneTab === 'associations' && <div className="rec-side">{right}</div>}
@@ -213,11 +227,13 @@ export function HsRecord({
         {acts}
       </header>
       {strip}
+      {hub && tabRow}
+      {hub && lead}
       <div className="rec-cols">
         <div className="rec-main">
-          {lead}
+          {!hub && lead}
           <section className="card rec-card">
-            {tabs.length > 1 && tabRow}
+            {!hub && tabs.length > 1 && tabRow}
             <div className="rec-body">{main}</div>
           </section>
         </div>

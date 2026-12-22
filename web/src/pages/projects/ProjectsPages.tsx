@@ -20,12 +20,10 @@ import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { RecordTasks } from '../tasks/TaskParts';
 import { Initials } from '../../components/Initials';
-import { EditIcon } from '../../ui/icons';
-import { ImageIcon } from '../../ui/icons';
-import { TaskIcon } from '../../ui/icons';
-import { LocationIcon } from '../../ui/icons';
-import { PhoneIcon } from '../../ui/icons';
-import { CommentIcon } from '../../ui/icons';
+import { CameraIcon, EditIcon, PhoneIcon } from '../../ui/icons';
+import { Journey } from '../../components/Journey';
+import { BookVisit } from '../visits/BookVisit';
+import { ProjectTiles } from './ProjectHub';
 import {
   isLate,
   photoUrl,
@@ -55,7 +53,7 @@ import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { DataTable } from '../../components/DataTable';
-import { MoreActions, PathBar } from '../../components/Record';
+import { MoreActions } from '../../components/Record';
 
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -313,6 +311,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [reportFor, setReportFor] = useState<Report | 'new' | 'other' | null>(null);
   const [stageFor, setStageFor] = useState<Stage | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [bookingVisit, setBookingVisit] = useState(false);
+  const pv = labels.projectView;
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
   type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'site' | 'visits' | 'reports' | 'quotes' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'purchase' | 'materials' | 'labour' | 'money' | 'documents' | 'team' | 'activity';
   const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'site', 'visits', 'reports', 'quotes', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'purchase', 'materials', 'labour', 'money', 'documents', 'team', 'activity'];
@@ -338,13 +338,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     await queryClient.invalidateQueries({ queryKey: ['project'] });
     await queryClient.invalidateQueries({ queryKey: ['projects'] });
   };
-  const setStageStatus = async (s: Stage, status: Stage['status']) => {
+  // One press starts or finishes a stage and says so, with Undo: nothing else changes that cannot be put back.
+  const setStageStatus = async (s: Stage, status: Stage['status'], undo = true) => {
     try {
       await api(`/api/projects/${p.id}/stages/${s.id}`, {
         method: 'PATCH',
+        quiet: true,
         json: { name: s.name, status, plannedStart: s.plannedStart, plannedEnd: s.plannedEnd },
       });
       await refresh();
+      if (undo && status !== 'not_started') toast(status === 'done' ? pv.done(s.name) : pv.started(s.name), { actions: [{ label: labels.home.t.undo, run: () => void setStageStatus(s, s.status, false) }] });
     } catch (e) {
       setError(e as Error);
     }
@@ -381,19 +384,36 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             <h1 className="hs-name">{p.name}</h1>
             <span className="hs-tags">
               <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
+              {(p.status === 'in_progress' || p.status === 'planning') && data.stages.length > 0 && <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : 'success'}>{data.lateStages > 0 || data.overdue ? pv.late : pv.onTime}</Lozenge>}
             </span>
-            <span className="hs-sub">{[projectNumber(p.number), p.clientName, t.progress(data.progress)].filter(Boolean).join(' · ')}</span>
-            {p.siteAddress && <span className="hs-line muted">{p.siteAddress.split('\n')[0]}</span>}
+            <span className="hs-sub">
+              {[projectNumber(p.number), p.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')}
+              {p.clientPhone && (
+                <>
+                  {' · '}
+                  <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a>
+                </>
+              )}
+              {[p.managerName ? pv.manager(p.managerName) : null, p.supervisorName ? pv.supervisor(p.supervisorName) : null, p.startDate && p.targetDate ? pv.dates(formatDate(p.startDate), formatDate(p.targetDate)) : null].filter(Boolean).map((x) => ` · ${x}`).join('')}
+              {can('projects.edit') && (
+                <>
+                  {' · '}
+                  <Link className="lk" to={`/app/projects/${p.id}/edit`}>{labels.common.edit}</Link>
+                </>
+              )}
+            </span>
           </>
         }
-        buttons={[
-          ...(can('projects.edit') ? [{ key: 'report', label: todaysReport ? t.editReport : t.addReport, icon: EditIcon, onClick: () => setReportFor(todaysReport ?? 'new') }] : []),
-          { key: 'photos', label: labels.hub.tabs.photos, icon: ImageIcon, onClick: () => setTab('photos') },
-          ...(can('tasks.view') ? [{ key: 'task', label: labels.hub.tabs.board, icon: TaskIcon, onClick: () => setTab('board') }] : []),
-          ...(can('site_visits.create') ? [{ key: 'visit', label: labels.recordActions.visit!, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?projectId=${p.id}`) }] : []),
-          { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: p.clientPhone ? `tel:${p.clientPhone}` : undefined, disabled: !p.clientPhone },
-          { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, href: p.clientPhone ? whatsappUrl(p.clientPhone) : undefined, external: true, disabled: !p.clientPhone },
-        ]}
+        hub
+        strip={<Journey from="project" id={p.id} here="project" />}
+        buttons={[]}
+        primary={
+          <>
+            {can('projects.edit') && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
+            <LinkButton iconBefore={PhoneIcon} href={p.clientPhone ? `tel:${p.clientPhone}` : '#'} isDisabled={!p.clientPhone}>{labels.leads.call}</LinkButton>
+            <LinkButton href={p.clientPhone ? whatsappUrl(p.clientPhone) : '#'} target="_blank" isDisabled={!p.clientPhone}>{labels.leads.whatsapp}</LinkButton>
+          </>
+        }
         more={
               <MoreActions
                 label={labels.invoices.more}
@@ -438,76 +458,13 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
+                  can('site_visits.create') && { label: labels.recordActions.visit!, onClick: () => setBookingVisit(true) },
                   can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
                   can('projects.delete') && { label: labels.common.delete, onClick: () => setConfirmDelete(true) },
                 ]}
               />
         }
-        about={
-          <>
-            <LayoutCards
-              object="project"
-              action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
-              standard={{
-                client: (
-                  <>
-                    <dt>{t.client}</dt>
-                    <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
-                  </>
-                ),
-                siteAddress: p.siteAddress && (
-                  <>
-                    <dt>{t.siteAddress}</dt>
-                    <dd className="prewrap-inline">
-                      {p.siteAddress} <MapsLink address={p.siteAddress} />
-                    </dd>
-                  </>
-                ),
-                map: (
-                  <>
-                    <dt>{labels.map.title}</dt>
-                    <dd><MapPlace kind="project" id={p.id} address={p.siteAddress} /></dd>
-                  </>
-                ),
-                manager: (
-                  <>
-                    <dt>{t.manager}</dt>
-                    <dd>{p.managerName ?? '—'}</dd>
-                  </>
-                ),
-                supervisor: (
-                  <>
-                    <dt>{t.supervisor}</dt>
-                    <dd>{p.supervisorName ?? '—'}</dd>
-                  </>
-                ),
-                startDate: p.startDate && (
-                  <>
-                    <dt>{t.startDate}</dt>
-                    <dd>{formatFullDate(p.startDate)}</dd>
-                  </>
-                ),
-                targetDate: p.targetDate && (
-                  <>
-                    <dt>{t.targetDate}</dt>
-                    <dd>{formatFullDate(p.targetDate)}</dd>
-                  </>
-                ),
-                contractValue: p.contractValue && (
-                  <>
-                    <dt>{t.contractValue}</dt>
-                    <dd>{inr(p.contractValue)}</dd>
-                  </>
-                ),
-              }}
-              extra={<RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />}
-              custom={p.custom}
-              endpoint={`/api/projects/${p.id}`}
-              canEdit={can('projects.edit')}
-              queryKey={['project', p.id]}
-            />
-          </>
-        }
+        about={null}
         tabs={(() => {
         const allTabs: Array<{ key: Tab; label: string; count?: number }> = [
           { key: 'overview', label: labels.hub.tabs.overview },
@@ -532,34 +489,44 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           { key: 'activity', label: labels.hub.tabs.activity },
         ];
           // Six main tabs; the project's other tools sit under More, so the tab row stays one line.
-          const mainKeys: Tab[] = ['overview', 'board', 'schedule', 'reports', 'photos', 'money'];
+          const mainKeys: Tab[] = ['overview', 'schedule', 'board', 'reports', 'photos', 'visits', 'money', 'purchase', 'documents', 'changes'];
+          allTabs.sort((x, y) => (mainKeys.indexOf(x.key) + 1 || 99) - (mainKeys.indexOf(y.key) + 1 || 99));
           const extra = allTabs.filter((x) => !mainKeys.includes(x.key));
           return [...allTabs.filter((x) => mainKeys.includes(x.key)), { key: 'more', label: labels.hub.moreTabs, count: extra.reduce((n, x) => n + (x.count ?? 0), 0) || undefined, items: extra.map((x) => ({ key: x.key, label: x.label, count: x.count })) }];
         })()}
         active={tab}
         onTab={(k: string) => setTab(k as Tab)}
+        lead={
+          tab === 'overview' ? (
+            <>
+              {data.stages.length > 0 && (
+                <nav className="card journey stage-strip" aria-label={t.stages}>
+                  <ol className="jsteps">
+                    {data.stages.map((st) => (
+                      <li key={st.id} className="journey-step">
+                        <button type="button" className={`jstep${st.status === 'done' ? ' is-done' : isLate(st, data.today) ? ' is-late' : st.status === 'in_progress' ? ' is-now' : ''}`} onClick={() => (can('projects.edit') ? setStageFor(st) : setTab('schedule'))}>
+                          <span>{st.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                  {(() => {
+                    const now = data.stages.find((x) => x.status === 'in_progress') ?? data.stages.find((x) => x.status !== 'done');
+                    return now ? <p className="stage-strip-now">{pv.stageNow(data.stages.indexOf(now) + 1, data.stages.length, now.name)}</p> : null;
+                  })()}
+                </nav>
+              )}
+              <ProjectTiles data={data} tools={tools} base={base} />
+            </>
+          ) : null
+        }
         main={
           <div className="stack">
-      {data.stages.length > 0 && (
-        <div className="project-path">
-        <PathBar
-          label={t.stages}
-          onOpen={() => setTab('schedule')}
-          steps={data.stages.map((s) => ({ key: s.id, label: s.name }))}
-          current={(data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done') ?? data.stages[data.stages.length - 1]!).id}
-        />
-        </div>
-      )}
       <ErrorNotice error={error} />
-      {(data.lateStages > 0 || data.overdue) && (
-        <SectionMessage appearance="warning">
-          <p>{[data.lateStages > 0 ? t.late(data.lateStages) : null, data.overdue ? t.overdue : null].filter(Boolean).join(' · ')}</p>
-        </SectionMessage>
-      )}
             {tab === 'board' ? <TaskBoardPage projectId={p.id} embedded /> : (
               <>
           <>
-            {tab === 'overview' && <Overview data={data} tools={tools} base={base} />}
+            {tab === 'overview' && <Overview data={data} tools={tools} base={base} onStart={(st) => void setStageStatus(st, 'in_progress')} onDone={(st) => void setStageStatus(st, 'done')} onStage={(st) => setStageFor(st)} />}
             {tab === 'photos' && <ProjectGallery projectId={p.id} canEdit={can('projects.edit')} />}
             {tab === 'site' && <Site data={data} />}
             {tab === 'materials' && <MaterialsTab projectId={p.id} projectName={p.name} />}
@@ -828,37 +795,112 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </div>
         }
         right={
+          tab !== 'overview' ? (confirmDelete ? <></> : null) : (
           <>
-          <>
-            {(data.deal || data.lead) && (
-              <HsCard title={labels.hub.associated}>
-                <ul className="assoc-list">
-                  {data.deal && (
-                    <li className="assoc-item">
-                      <span className="mw-kind k-deal">{labels.tasks.board.groupKinds.deal}</span>
-                      <span className="assoc-main">
-                        <Link to={`/app/pipeline/${data.deal.id}`} className="strong">{data.deal.name}</Link>
-                        <span className="muted">{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage, data.deal.value ? labels.hub.dealValue(inr(data.deal.value), Boolean(workspace?.dealValueIncludesGst)) : null].filter(Boolean).join(' · ')}</span>
-                      </span>
-                    </li>
-                  )}
-                  {data.lead && (
-                    <li className="assoc-item">
-                      <span className="mw-kind k-lead">{labels.tasks.board.groupKinds.lead}</span>
-                      <span className="assoc-main">
-                        <Link to={`/app/leads/${data.lead.id}`} className="strong">{data.lead.name}</Link>
-                        <span className="muted">{`L-${String(data.lead.number).padStart(4, '0')}`}</span>
-                      </span>
-                    </li>
-                  )}
-                </ul>
-              </HsCard>
-            )}
+            <section className="card side-card">
+              <header className="hstack">
+                <h2 className="card-title fill">{labels.hub.lastReport}</h2>
+                <Link className="lk" to={`${base}/reports`}>{pv.allReports(data.reports.length)}</Link>
+              </header>
+              {data.reports[0] ? (
+                <>
+                  <span className="t-detail">{formatDate(data.reports[0].reportDate)}</span>
+                  <p className="prewrap-inline side-text">{data.reports[0].workDone}</p>
+                </>
+              ) : (
+                <p className="t-detail side-text">{labels.hub.noReport}</p>
+              )}
+            </section>
             {can('tasks.view') && (
               <HsCard title={labels.hub.tabs.board} action={<HsAdd label={labels.hub.openBoard} onClick={() => setTab('board')} />}>
                 <RecordTasks projectId={p.id} />
               </HsCard>
             )}
+            <section className="card side-card">
+              <dl className="side-kv side-links">
+                <dt>{t.client}</dt>
+                <dd>{p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName}</Link> : p.clientName}</dd>
+                {data.deal && (
+                  <>
+                    <dt>{labels.tasks.board.groupKinds.deal}</dt>
+                    <dd><Link className="lk" to={`/app/pipeline/${data.deal.id}`}>{[`D-${String(data.deal.number).padStart(4, '0')}`, data.deal.stage].filter(Boolean).join(' · ')}</Link></dd>
+                  </>
+                )}
+                {data.quote && (
+                  <>
+                    <dt>{labels.journey.steps.quotation}</dt>
+                    <dd><Link className="lk" to={`/app/quotations/${data.quote.id}`}>{data.quote.label}</Link></dd>
+                  </>
+                )}
+                {data.lead && (
+                  <>
+                    <dt>{labels.tasks.board.groupKinds.lead}</dt>
+                    <dd><Link className="lk" to={`/app/leads/${data.lead.id}`}>{`L-${String(data.lead.number).padStart(4, '0')}`}</Link></dd>
+                  </>
+                )}
+              </dl>
+            </section>
+            <LayoutCards
+              object="project"
+              action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
+              standard={{
+                client: (
+                  <>
+                    <dt>{t.client}</dt>
+                    <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
+                  </>
+                ),
+                siteAddress: p.siteAddress && (
+                  <>
+                    <dt>{t.siteAddress}</dt>
+                    <dd className="prewrap-inline">
+                      {p.siteAddress} <MapsLink address={p.siteAddress} />
+                    </dd>
+                  </>
+                ),
+                map: (
+                  <>
+                    <dt>{labels.map.title}</dt>
+                    <dd><MapPlace kind="project" id={p.id} address={p.siteAddress} /></dd>
+                  </>
+                ),
+                manager: (
+                  <>
+                    <dt>{t.manager}</dt>
+                    <dd>{p.managerName ?? '—'}</dd>
+                  </>
+                ),
+                supervisor: (
+                  <>
+                    <dt>{t.supervisor}</dt>
+                    <dd>{p.supervisorName ?? '—'}</dd>
+                  </>
+                ),
+                startDate: p.startDate && (
+                  <>
+                    <dt>{t.startDate}</dt>
+                    <dd>{formatFullDate(p.startDate)}</dd>
+                  </>
+                ),
+                targetDate: p.targetDate && (
+                  <>
+                    <dt>{t.targetDate}</dt>
+                    <dd>{formatFullDate(p.targetDate)}</dd>
+                  </>
+                ),
+                contractValue: p.contractValue && (
+                  <>
+                    <dt>{t.contractValue}</dt>
+                    <dd>{inr(p.contractValue)}</dd>
+                  </>
+                ),
+              }}
+              extra={<RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />}
+              custom={p.custom}
+              endpoint={`/api/projects/${p.id}`}
+              canEdit={can('projects.edit')}
+              queryKey={['project', p.id]}
+            />
             {can('projects.delete') && confirmDelete && (
               <div className="danger-row">
                 {(
@@ -882,9 +924,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             )}
             <RelatedCustomRecords kind="project" id={p.id} label={p.name} />
           </>
-          </>
+          )
         }
       />
+      {bookingVisit && <BookVisit target={{ projectId: p.id, name: p.clientName, ref: projectNumber(p.number), phone: p.clientPhone }} onClose={() => setBookingVisit(false)} />}
       {reportFor && <ReportModal data={data} report={reportFor === 'new' || reportFor === 'other' ? null : reportFor} otherDay={reportFor === 'other'} onClose={() => setReportFor(null)} />}
       {confirmDone && (
         <ModalDialog onClose={() => setConfirmDone(null)} width="small">

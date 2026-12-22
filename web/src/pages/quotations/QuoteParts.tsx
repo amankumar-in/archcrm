@@ -14,6 +14,7 @@ import { brandsFor, inr0, inr2, pickForTier, rateFor, type Catalogue, type Libra
 import { units } from '../../lib/quote-math';
 import { labels } from '../../labels';
 
+import { ArrowRightIcon, CheckMarkIcon, ClockIcon, CrossIcon } from '../../ui/icons';
 const t = labels.quotes;
 const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 
@@ -179,20 +180,26 @@ export function WhatsNext({ q, shown, actions }: { q: Quotation; shown: string; 
 }
 
 export function QuoteHistory({ q }: { q: Quotation & { createdAt?: string } }) {
-  const events = [
-    q.createdAt ? { at: q.createdAt, label: t.histCreated } : null,
-    q.sentAt ? { at: q.sentAt, label: t.histSent } : null,
-    q.viewedAt ? { at: q.viewedAt, label: t.histViewed } : null,
-    q.decidedAt && (q.status === 'accepted' || q.status === 'rejected') ? { at: q.decidedAt, label: t.histDecided(q.status) } : null,
-  ].filter((e): e is { at: string; label: string } => Boolean(e));
+  const sent = q.status !== 'draft' && q.status !== 'pending_approval' && q.status !== 'approved';
+  const events: Array<{ at: string | null; label: string; tone: string }> = [];
+  if (q.createdAt) events.push({ at: q.createdAt, label: t.histCreated, tone: 'ok' });
+  if (q.sentAt) events.push({ at: q.sentAt, label: t.histSent, tone: 'info' });
+  if (q.viewedAt) events.push({ at: q.viewedAt, label: t.histViewed, tone: 'info' });
+  else if (sent && q.status === 'sent') events.push({ at: null, label: t.histViewed, tone: 'wait' });
+  if (q.decidedAt && (q.status === 'accepted' || q.status === 'rejected')) events.push({ at: q.decidedAt, label: t.histDecided(q.status), tone: q.status === 'accepted' ? 'ok' : 'bad' });
   if (!events.length) return null;
   return (
     <Panel title={t.history}>
       <ol className="quote-history">
         {events.map((e) => (
-          <li key={e.label} className="quote-history-item">
-            <span className="quote-history-label">{e.label}</span>
-            <span className="quote-history-when">{ago(e.at)}</span>
+          <li key={e.label} className="item item-one">
+            <span className={`ic ${e.tone === 'ok' ? 'ic-done' : e.tone === 'bad' ? 'ic-late' : ''}`} aria-hidden="true">
+              {e.tone === 'ok' ? <CheckMarkIcon label="" /> : e.tone === 'bad' ? <CrossIcon label="" /> : e.tone === 'wait' ? <ClockIcon label="" /> : <ArrowRightIcon label="" />}
+            </span>
+            <span className="item-main">
+              <span className="item-title">{e.label}</span>
+              <span className="item-sub">{e.at ? ago(e.at) : labels.quoteSent.notOpened}</span>
+            </span>
           </li>
         ))}
       </ol>

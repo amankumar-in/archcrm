@@ -16,7 +16,7 @@ import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/leads';
-import type { ProjectDetail } from '../../lib/projects';
+import { isLate, type ProjectDetail, type Stage } from '../../lib/projects';
 import { displayStatus, inr0, inr2, quoteNumber, roomArea, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
@@ -25,21 +25,6 @@ import { useVisitOptions } from '../../lib/visits';
 
 const t = labels.hub;
 
-function Kpi({ label, value, tone, to }: { label: string; value: string; tone?: 'success' | 'warning' | 'danger'; to?: string }) {
-  const body = (
-    <>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value">{value}</span>
-    </>
-  );
-  return to ? (
-    <Link to={to} className={`kpi kpi-link${tone ? ` kpi-${tone}` : ''}`}>
-      {body}
-    </Link>
-  ) : (
-    <div className={`kpi${tone ? ` kpi-${tone}` : ''}`}>{body}</div>
-  );
-}
 
 interface Closeout {
   openStages: number;
@@ -129,17 +114,56 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
   );
 }
 
-export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
-  const p = data.project;
+/** The four things asked of a project every day: is it on time, what has come in, what has gone out, what is open. */
+export function ProjectTiles({ data, tools, base }: { data: ProjectDetail; tools?: Tools; base: string }) {
+  const pv = labels.projectView;
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
-  const next = current ? data.stages[data.stages.indexOf(current) + 1] : undefined;
   const openSnags = tools?.punch.filter((x) => x.status !== 'closed').length ?? 0;
   const openRfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
+  const f = data.figures;
+  const contract = f?.contract ?? tools?.changeSummary?.revisedContract ?? data.project.contractValue;
+  const received = f?.received ?? data.received ?? 0;
+  const balance = contract !== null && contract !== undefined ? contract - received : null;
+  return (
+    <div className="g4 proj-tiles">
+      <Link to={`${base}/schedule`} className="card tile">
+        <span className="t-detail">{pv.progress}</span>
+        <span className="t-num">{`${data.progress}%`}</span>
+        <span className={data.lateStages > 0 ? 'tile-sub text-danger' : 'tile-sub text-success'}>
+          {data.lateStages > 0 ? pv.lateStages(data.lateStages) : !current ? (data.stages.length ? pv.allDone : pv.nothingLatePlain) : current.plannedEnd ? pv.nothingLate(current.name, formatDate(current.plannedEnd)) : pv.nothingLatePlain}
+        </span>
+      </Link>
+      {data.canSeeMoney && (
+        <Link to={`${base}/money`} className="card tile">
+          <span className="t-detail">{pv.received}</span>
+          <span className="t-num">{inr0(received)}</span>
+          {contract ? <span className="tile-sub">{pv.contract(inr0(contract))}</span> : null}
+          {balance !== null && balance !== 0 && <span className={balance < 0 ? 'tile-sub text-warning' : 'tile-sub'}>{balance < 0 ? pv.overpaid(inr0(-balance)) : pv.toCollect(inr0(balance))}</span>}
+        </Link>
+      )}
+      {data.canSeeMoney && f && (
+        <Link to={`${base}/purchase`} className="card tile">
+          <span className="t-detail">{pv.spent}</span>
+          <span className="t-num">{inr0(f.purchases)}</span>
+          <span className="tile-sub">{pv.spentSub(f.purchaseOrders)}</span>
+        </Link>
+      )}
+      <Link to={`${base}/punch`} className="card tile">
+        <span className="t-detail">{pv.openItems}</span>
+        <span className="t-num">{openSnags + openRfis}</span>
+        <span className="tile-sub">{pv.openSub(openSnags, openRfis)}</span>
+      </Link>
+    </div>
+  );
+}
+
+export function Overview({ data, tools, base, onStart, onDone, onStage }: { data: ProjectDetail; tools?: Tools; base: string; onStart: (s: Stage) => void; onDone: (s: Stage) => void; onStage: (s: Stage) => void }) {
+  const pv = labels.projectView;
+  const { can } = useSession();
+  const p = data.project;
+  const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   const pendingChanges = tools?.changeOrders.filter((c) => c.status === 'sent').length ?? 0;
   const openSelections = tools?.selections.filter((s) => s.status === 'open').length ?? 0;
-  const contract = tools?.changeSummary?.revisedContract ?? p.contractValue;
-  const balance = contract !== null && data.received !== null ? contract - data.received : null;
-  const lastReport = data.reports[0];
   const closeout = useQuery({ queryKey: ['project-closeout', p.id], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
   const [completing, setCompleting] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -168,14 +192,6 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           }}
         />
       )}
-      <div className="kpi-strip">
-        <Kpi label={t.progress} value={`${data.progress}%`} to={`${base}/schedule`} />
-        <Kpi label={t.currentStage} value={current?.name ?? (data.stages.length ? t.allDone : t.noStages)} to={`${base}/schedule`} />
-        {data.canSeeMoney && contract !== null && <Kpi label={t.contract} value={inr0(contract)} to={`${base}/money`} />}
-        {data.canSeeMoney && balance !== null && <Kpi label={t.balance} value={inr0(balance)} tone={balance > 0 ? 'warning' : 'success'} to={`${base}/money`} />}
-        <Kpi label={t.openSnags} value={String(openSnags)} tone={openSnags ? 'warning' : undefined} to={`${base}/punch`} />
-        <Kpi label={t.openRfis} value={String(openRfis)} tone={openRfis ? 'warning' : undefined} to={`${base}/rfis`} />
-      </div>
       {(pendingChanges > 0 || openSelections > 0 || data.lateStages > 0) && (
         <Panel title={t.needsAttention}>
           <ul className="tool-list">
@@ -200,46 +216,56 @@ export function Overview({ data, tools, base }: { data: ProjectDetail; tools?: T
           </ul>
         </Panel>
       )}
-      <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
-      <div className="hub-grid">
-        <Panel title={t.schedule}>
-          {/* A compact table (stage, dates, status), not a list with each date at the far edge of the card. */}
-          <table className="schedule-table">
-            <thead>
-              <tr>
-                <th scope="col">{t.stageCol}</th>
-                <th scope="col">{t.startCol}</th>
-                <th scope="col">{t.endCol}</th>
-                <th scope="col">{t.statusCol}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.stages.map((s) => (
-                <tr key={s.id} className={`portal-stage-${s.status}`}>
+      <section className="proj-schedule">
+        <header className="hstack">
+          <h2 className="card-title fill">{t.schedule}</h2>
+          <Link className="lk" to={`${base}/schedule`}>{pv.openTimeline}</Link>
+        </header>
+        <table className="ptable">
+          <thead>
+            <tr>
+              <th scope="col">{t.stageCol}</th>
+              <th scope="col" className="wide-only">{t.startCol}</th>
+              <th scope="col" className="wide-only">{t.endCol}</th>
+              <th scope="col" className="sched-dates">{pv.datesCol}</th>
+              <th scope="col">{t.statusCol}</th>
+              <th scope="col" aria-label={labels.projectView.actions} />
+            </tr>
+          </thead>
+          <tbody>
+            {data.stages.map((s) => {
+              const late = isLate(s, data.today);
+              // One button, on the row whose turn it is: the stage in progress can be finished, the next one started.
+              const turn = can('projects.edit') && (s.status === 'in_progress' || (s.status === 'not_started' && s.id === current?.id) || (s.status === 'not_started' && data.stages[data.stages.indexOf(s) - 1]?.status === 'in_progress'));
+              return (
+                <tr key={s.id}>
                   <th scope="row">
-                    <span className="portal-stage-dot" aria-hidden="true" /> {s.name}
+                    {can('projects.edit') ? (
+                      <button type="button" className="lk-plain" onClick={() => onStage(s)}>{s.name}</button>
+                    ) : (
+                      s.name
+                    )}
                   </th>
-                  <td>{s.plannedStart ? formatDate(s.plannedStart) : '—'}</td>
-                  <td>{s.plannedEnd ? formatDate(s.plannedEnd) : '—'}</td>
-                  <td>{labels.projects.stageStatus[s.status] ?? s.status}</td>
+                  <td className="wide-only">{s.plannedStart ? formatDate(s.plannedStart) : '—'}</td>
+                  <td className="wide-only">{s.plannedEnd ? formatDate(s.plannedEnd) : '—'}</td>
+                  <td className="sched-dates">{s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : '—'}</td>
+                  <td>
+                    <span className={`pill ${s.status === 'done' ? 'pill-done' : late ? 'pill-late' : s.status === 'in_progress' ? 'pill-now' : ''}`}>{late ? labels.projects.lateBadge : (labels.projects.stageStatus[s.status] ?? s.status)}</span>
+                  </td>
+                  <td className="num">
+                    {turn && (
+                      <Button spacing="compact" onClick={() => (s.status === 'in_progress' ? onDone(s) : onStart(s))}>
+                        {s.status === 'in_progress' ? pv.markDone : pv.start}
+                      </Button>
+                    )}
+                  </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {next && <p className="muted">{t.nextUp(next.name)}</p>}
-        </Panel>
-        <Panel title={t.lastReport} actions={<LinkButton spacing="compact" href={`${base}/reports`}>{t.allReports}</LinkButton>}>
-          {lastReport ? (
-            <div className="stack-sm">
-              <span className="strong">{formatDate(lastReport.reportDate)}</span>
-              <p className="prewrap-inline">{lastReport.workDone}</p>
-              {lastReport.manpower.length > 0 && <p className="muted">{lastReport.manpower.map((m) => `${m.trade} × ${m.count}`).join(', ')}</p>}
-            </div>
-          ) : (
-            <p className="muted">{t.noReport}</p>
-          )}
-        </Panel>
-      </div>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+      <SummaryCard record={{ projectId: p.id }} version={`${data.reports.length}-${data.reports[0]?.id ?? ''}`} />
     </div>
   );
 }
