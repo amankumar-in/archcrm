@@ -49,7 +49,7 @@ async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
       unread: sql<number>`(select count(*)::int from lead_activity a where a.lead_id = ${L} and a.type = 'whatsapp' and a.outcome = 'received' and a.created_at > coalesce((select r.read_at from inbox_read r where r.user_id = ${uid} and r.record_kind = 'lead' and r.record_id = ${L}), 'epoch'))`,
     })
     .from(lead)
-    .where(and(leadBase(ctx), sql`exists (select 1 from lead_activity a where a.lead_id = ${L} and a.type = 'whatsapp')`));
+    .where(and(leadBase(ctx), sql`exists (select 1 from lead_activity a where a.lead_id = ${L} and a.type = 'whatsapp' and a.outcome is distinct from 'campaign')`));
   const contacts = await db
     .select({
       id: contact.id,
@@ -64,7 +64,7 @@ async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
       unread: sql<number>`(select count(*)::int from contact_activity a where a.contact_id = ${C} and a.type = 'whatsapp' and a.outcome = 'received' and a.created_at > coalesce((select r.read_at from inbox_read r where r.user_id = ${uid} and r.record_kind = 'contact' and r.record_id = ${C}), 'epoch'))`,
     })
     .from(contact)
-    .where(and(contactBase(ctx), sql`exists (select 1 from contact_activity a where a.contact_id = ${C} and a.type = 'whatsapp')`));
+    .where(and(contactBase(ctx), sql`exists (select 1 from contact_activity a where a.contact_id = ${C} and a.type = 'whatsapp' and a.outcome is distinct from 'campaign')`));
   const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
   return [
     ...leads.map((r) => ({ kind: 'lead' as const, ...r, lastAt: iso(r.lastAt)!, lastReceivedAt: iso(r.lastReceivedAt), lastIn: Boolean(r.lastIn), unread: Number(r.unread) })),

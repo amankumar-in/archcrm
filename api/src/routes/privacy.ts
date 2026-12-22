@@ -15,7 +15,7 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
   'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
-  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view',
+  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice',
 ];
 const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url']);
 const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
@@ -56,6 +56,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       site_visits: await q(sql`select * from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`),
       quotations: await q(sql`select id, number, version, title, status, client_name, client_phone, client_email, total, created_at from quotation where contact_id = ${c.id}`),
       invoices: await q(sql`select id, number, kind, status, client_name, client_gstin, total, invoice_date from invoice where contact_id = ${c.id}`),
+      campaigns: await q(sql`select c.name as campaign, r.address, r.status, r.sent_at, r.delivered_at, r.read_at, r.replied_at from campaign_recipient r join campaign c on c.id = r.campaign_id where r.contact_id = ${c.id} or r.lead_id in (select id from lead where contact_id = ${c.id})`),
       projects: await q(sql`select id, number, name, client_name, client_phone, site_address, status from project where contact_id = ${c.id}`),
     };
     reply.header('content-disposition', `attachment; filename="personal-data-${c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json"`);
@@ -71,6 +72,8 @@ export async function privacyRoutes(app: FastifyInstance) {
     if (b.confirmName.trim().toLowerCase() !== c.name.trim().toLowerCase()) throw badRequest('Type the person’s name exactly to confirm.');
     const label = `Erased person C-${String(c.number).padStart(4, '0')}`;
     await db.transaction(async (tx) => {
+      // Which campaigns they got stays countable without saying who they were. An opt-out is kept: it stops anyone messaging them again.
+      await tx.execute(sql`update campaign_recipient set name = ${label}, address = 'erased-' || id, params = '{}' where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact set name = ${label}, phone = null, alt_phone = null, email = null, address = null, notes = null, company = null, custom = '{}'::jsonb where id = ${c.id}`);
       await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
       await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);

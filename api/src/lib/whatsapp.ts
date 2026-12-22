@@ -2,12 +2,13 @@
 // tech provider): connect, send a text inside the 24-hour customer service window, send an approved template outside it,
 // and log the client's replies on their lead or contact.
 import { randomInt, randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount, type LeadAd } from '../db/schema/index.js';
+import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount, workspace, type LeadAd } from '../db/schema/index.js';
 import { filePath } from '../routes/media.js';
+import { campaignReply, campaignStatuses, type WaStatusEvent } from './campaigns.js';
 import { now } from './clock.js';
 import { keepAd, labelled } from './ads.js';
 import { matchService, pickOwner } from './capture.js';
@@ -15,6 +16,7 @@ import { notify } from './notify.js';
 import { linkLeadContact } from './spine.js';
 import { env } from '../env.js';
 import { badRequest, HttpError } from './errors.js';
+import { choiceIn, setMarketingChoice } from './marketing-choice.js';
 import { metaFetch } from './meta.js';
 import { normalizePhone } from './phone.js';
 import { decrypt, encrypt } from './secrets.js';
@@ -34,9 +36,10 @@ async function call<T>(url: string, token: string | null, init: RequestInit = {}
   if (!res.ok || !body || body.error) {
     const e = body?.error;
     // 131047: more than 24 hours since the client last wrote; 131026: the number is not on WhatsApp.
-    if (e?.code === 131047) throw badRequest('It is more than 24 hours since this client last wrote to you on WhatsApp. WhatsApp allows only an approved template message now.');
-    if (e?.code === 131026) throw badRequest('This number is not on WhatsApp.');
-    throw new HttpError(502, 'whatsapp_failed', `WhatsApp: ${e?.error_user_msg ?? e?.message ?? res.status}`);
+    const tagged = (err: HttpError) => Object.assign(err, { graphCode: e?.code });
+    if (e?.code === 131047) throw tagged(badRequest('It is more than 24 hours since this client last wrote to you on WhatsApp. WhatsApp allows only an approved template message now.'));
+    if (e?.code === 131026) throw tagged(badRequest('This number is not on WhatsApp.'));
+    throw tagged(new HttpError(502, 'whatsapp_failed', `WhatsApp: ${e?.error_user_msg ?? e?.message ?? res.status}`));
   }
   return body;
 }
@@ -95,33 +98,120 @@ export async function sendWhatsAppText(workspaceId: string, phone: string, text:
 export interface WaTemplate { name: string; language: string; category: string; body: string; params: number }
 
 export async function listTemplates(workspaceId: string): Promise<WaTemplate[]> {
+  return (await approvedTemplates(workspaceId)).map((t) => {
+    const body = bodyOf(t);
+    return { name: t.name, language: t.language, category: t.category, body, params: blanks(body) };
+  });
+}
+
+interface RawTemplate { name: string; language: string; status: string; category: string; components: Array<{ type: string; format?: string; text?: string; buttons?: Array<{ type: string; text?: string; url?: string }> }> }
+const bodyOf = (t: RawTemplate) => t.components.find((c) => c.type === 'BODY')?.text ?? '';
+const blanks = (text: string) => new Set(text.match(/\{\{\d+\}\}/g) ?? []).size;
+
+async function approvedTemplates(workspaceId: string): Promise<RawTemplate[]> {
   const acc = await waAccount(workspaceId);
   if (!acc) return [];
-  const res = await call<{ data: Array<{ name: string; language: string; status: string; category: string; components: Array<{ type: string; text?: string }> }> }>(
-    graph(`${acc.wabaId}/message_templates?fields=name,language,status,category,components&limit=100`),
-    decrypt(acc.tokenEnc),
-  );
-  return res.data
-    .filter((t) => t.status === 'APPROVED')
+  const token = decrypt(acc.tokenEnc);
+  const all: RawTemplate[] = [];
+  let after: string | undefined;
+  for (let i = 0; i < 20; i++) {
+    const res: { data: RawTemplate[]; paging?: { cursors?: { after?: string }; next?: string } } = await call(graph(`${acc.wabaId}/message_templates?fields=name,language,status,category,components&limit=100${after ? `&after=${encodeURIComponent(after)}` : ''}`), token);
+    all.push(...res.data);
+    after = res.paging?.next ? res.paging.cursors?.after : undefined;
+    if (!after) break;
+  }
+  return all.filter((t) => t.status === 'APPROVED');
+}
+
+export interface CampaignTemplate extends WaTemplate {
+  /** The template starts with a picture, which the sender adds. */
+  image: boolean;
+  headerText: string | null;
+  footer: string | null;
+  buttons: string[];
+  /** Has a part ArchCRM can't fill in yet, so it can't be sent as a campaign. */
+  unsupported: boolean;
+}
+
+/** Approved templates with everything a campaign's preview shows. */
+export async function campaignTemplates(workspaceId: string): Promise<CampaignTemplate[]> {
+  return (await approvedTemplates(workspaceId))
+    .filter((t) => t.category !== 'AUTHENTICATION')
     .map((t) => {
-      const body = t.components.find((c) => c.type === 'BODY')?.text ?? '';
-      return { name: t.name, language: t.language, category: t.category, body, params: new Set(body.match(/\{\{\d+\}\}/g) ?? []).size };
+      const body = bodyOf(t);
+      const header = t.components.find((c) => c.type === 'HEADER');
+      const buttons = t.components.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
+      const known = new Set(['HEADER', 'BODY', 'FOOTER', 'BUTTONS']);
+      const named = /\{\{\s*[a-z_]\w*\s*\}\}/i.test(body);
+      const headerOk = !header || header.format === 'IMAGE' || (header.format === 'TEXT' && !header.text?.includes('{{'));
+      const buttonsOk = buttons.every((b) => ['QUICK_REPLY', 'URL', 'PHONE_NUMBER'].includes(b.type) && !b.url?.includes('{{'));
+      return {
+        name: t.name,
+        language: t.language,
+        category: t.category,
+        body,
+        params: blanks(body),
+        image: header?.format === 'IMAGE',
+        headerText: header?.format === 'TEXT' ? (header.text ?? null) : null,
+        footer: t.components.find((c) => c.type === 'FOOTER')?.text ?? null,
+        buttons: buttons.flatMap((b) => (b.text ? [b.text] : [])),
+        unsupported: named || !headerOk || !buttonsOk || t.components.some((c) => !known.has(c.type)),
+      };
     });
 }
 
 export async function sendWhatsAppTemplate(workspaceId: string, phone: string, tpl: { name: string; language: string; params: string[] }) {
   const acc = await waAccount(workspaceId);
   if (!acc) throw badRequest('Connect your WhatsApp number in Settings first.');
-  await call(graph(`${acc.phoneNumberId}/messages`), decrypt(acc.tokenEnc), {
+  await sendTemplateMessage(acc, phone, tpl);
+}
+
+/** Sends one approved template and returns WhatsApp's message id. ref comes back with every delivery report. */
+export async function sendTemplateMessage(acc: typeof whatsappAccount.$inferSelect, phone: string, tpl: { name: string; language: string; params: string[]; imageId?: string | null; ref?: string }): Promise<string | null> {
+  const res = await call<{ messages?: Array<{ id?: string }> }>(graph(`${acc.phoneNumberId}/messages`), decrypt(acc.tokenEnc), {
     method: 'POST',
     body: JSON.stringify({
       messaging_product: 'whatsapp',
       to: to(phone),
       type: 'template',
-      template: { name: tpl.name, language: { code: tpl.language }, components: tpl.params.length ? [{ type: 'body', parameters: tpl.params.map((text) => ({ type: 'text', text })) }] : [] },
+      ...(tpl.ref ? { biz_opaque_callback_data: tpl.ref } : {}),
+      template: {
+        name: tpl.name,
+        language: { code: tpl.language },
+        components: [
+          ...(tpl.imageId ? [{ type: 'header', parameters: [{ type: 'image', image: { id: tpl.imageId } }] }] : []),
+          ...(tpl.params.length ? [{ type: 'body', parameters: tpl.params.map((text) => ({ type: 'text', text })) }] : []),
+        ],
+      },
     }),
   });
+  return res.messages?.[0]?.id ?? null;
 }
+
+/** Hands WhatsApp a picture kept in ArchCRM and returns the id to send it with. */
+export async function uploadWhatsAppImage(acc: typeof whatsappAccount.$inferSelect, key: string): Promise<string> {
+  const type = key.endsWith('.png') ? 'image/png' : 'image/jpeg';
+  const form = new FormData();
+  form.set('messaging_product', 'whatsapp');
+  form.set('type', type);
+  form.set('file', new Blob([await readFile(filePath(key))], { type }), path.basename(key));
+  return (await call<{ id: string }>(graph(`${acc.phoneNumberId}/media`), decrypt(acc.tokenEnc), { method: 'POST', body: form })).id;
+}
+
+const limits = new Map<string, { limit: number; at: number }>();
+/** How many people this firm may start a conversation with in 24 hours. Asked again every ten minutes; the lowest limit when WhatsApp doesn't say. */
+export async function waDailyLimit(acc: typeof whatsappAccount.$inferSelect): Promise<number> {
+  const known = limits.get(acc.phoneNumberId);
+  if (known && Date.now() - known.at < 10 * 60_000) return known.limit;
+  const tier = await call<{ whatsapp_business_manager_messaging_limit?: string }>(graph(`${acc.phoneNumberId}?fields=whatsapp_business_manager_messaging_limit`), decrypt(acc.tokenEnc)).then((r) => r.whatsapp_business_manager_messaging_limit ?? '', () => null);
+  if (tier === null) return known?.limit ?? 250;
+  const m = /^TIER_(\d+)(K?)$/.exec(tier);
+  const limit = tier === 'TIER_UNLIMITED' ? 1_000_000_000 : m ? Number(m[1]) * (m[2] ? 1000 : 1) : 250;
+  limits.set(acc.phoneNumberId, { limit, at: Date.now() });
+  return limit;
+}
+/** For tests. */
+export const forgetWaLimits = () => limits.clear();
 
 /** The filled-in text of a template, for the activity log. */
 export const fillTemplate = (body: string, params: string[]) => body.replace(/\{\{(\d+)\}\}/g, (_m, i) => params[Number(i) - 1] ?? '');
@@ -135,6 +225,7 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
   const messages = Array.isArray(value.messages) ? (value.messages as WaInbound[]) : [];
   log?.info({ phoneNumberId, known: Boolean(acc), messages: messages.length, statuses: Array.isArray(value.statuses) ? value.statuses.length : 0 }, 'WhatsApp webhook');
   if (!acc) return 0;
+  if (Array.isArray(value.statuses)) await campaignStatuses(acc.workspaceId, value.statuses as WaStatusEvent[]);
   const names = new Map((Array.isArray(value.contacts) ? (value.contacts as Array<{ wa_id?: string; profile?: { name?: string } }>) : []).map((c) => [c.wa_id ?? '', c.profile?.name ?? '']));
   let logged = 0;
   for (const m of messages) {
@@ -165,14 +256,35 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
       await notify([target.ownerId], { workspaceId: acc.workspaceId, actorId: null, kind: 'whatsapp', action: 'replied on WhatsApp', recordType: target.kind, recordLabel: target.name ?? phone, link: `/app/inbox?c=${target.kind}:${target.id}`, snippet: body.slice(0, 200) }).catch(() => undefined);
     }
     logged++;
+    await campaignReply(acc.workspaceId, phone, m.context?.id);
+    // "STOP" ends offers to this number and nothing else; the answer says so and how to undo it.
+    const choice = choiceIn(m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? '');
+    if (choice && (await setMarketingChoice({ workspaceId: acc.workspaceId, channel: 'whatsapp', address: phone, optedOut: choice === 'stop', source: 'reply' })) && choice === 'stop') {
+      const [firm] = await db.select({ name: workspace.name }).from(workspace).where(eq(workspace.id, acc.workspaceId));
+      await sendWhatsAppText(acc.workspaceId, phone, `You will not get any more offers from ${firm?.name ?? 'us'} on WhatsApp. Reply START if you change your mind.`).catch((err) => log?.warn({ err }, 'Opt-out confirmation not sent'));
+    }
   }
   return logged;
+}
+
+/** WhatsApp's own "stop marketing messages" switch, set by the person in their app. */
+export async function receiveWhatsAppChoices(value: Record<string, unknown>) {
+  const phoneNumberId = String((value.metadata as { phone_number_id?: string } | undefined)?.phone_number_id ?? '');
+  const [acc] = phoneNumberId ? await db.select().from(whatsappAccount).where(eq(whatsappAccount.phoneNumberId, phoneNumberId)) : [];
+  if (!acc || !Array.isArray(value.user_preferences)) return;
+  for (const p of value.user_preferences as Array<{ wa_id?: string; category?: string; value?: string }>) {
+    const phone = p.wa_id ? normalizePhone(`+${p.wa_id}`) : null;
+    if (!phone || p.category !== 'marketing_messages' || (p.value !== 'stop' && p.value !== 'resume')) continue;
+    await setMarketingChoice({ workspaceId: acc.workspaceId, channel: 'whatsapp', address: phone, optedOut: p.value === 'stop', source: 'provider' });
+  }
 }
 
 interface WaMedia { id?: string; mime_type?: string; caption?: string; filename?: string }
 interface WaInbound {
   from?: string;
   type?: string;
+  /** The message this one answers. */
+  context?: { id?: string };
   text?: { body?: string };
   button?: { text?: string };
   interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };

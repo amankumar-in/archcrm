@@ -3,7 +3,7 @@ import { visiblePeople } from '../lib/record-access.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactActivity, deal, document, invoice, lead, leadActivity, project, expense, purchaseOrder, quotation, siteVisit, task, user } from '../db/schema/index.js';
+import { campaign, contact, contactActivity, deal, document, invoice, lead, leadActivity, project, expense, purchaseOrder, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { requireMember, type WorkspaceContext } from '../lib/context.js';
 import type { Permission } from '../access/permissions.js';
 
@@ -12,7 +12,7 @@ import type { Permission } from '../access/permissions.js';
  * its total and its first rows, narrowed by type, last updated and "mine". Numbers (L-0012, Q-0003, PO-0007, T-41)
  * and phone numbers match as well as names. A user who sees only their own records finds only those.
  */
-export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'expenses', 'tasks', 'work', 'visits', 'documents', 'notes'] as const;
+export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'expenses', 'tasks', 'work', 'visits', 'documents', 'campaigns', 'notes'] as const;
 type SearchType = (typeof searchTypes)[number];
 
 const permissionOf: Record<SearchType, Permission> = {
@@ -28,6 +28,7 @@ const permissionOf: Record<SearchType, Permission> = {
   work: 'projects.view',
   visits: 'site_visits.view',
   documents: 'documents.view',
+  campaigns: 'campaigns.view',
   notes: 'leads.view',
 };
 
@@ -176,6 +177,14 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
         db.select({ n: sql<number>`count(*)::int` }).from(task).where(where),
       ]);
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `${r.number ? `T-${r.number} · ` : ''}${r.title}`, sub: [r.status === 'done' ? 'Done' : null, r.owner].filter(Boolean).join(' · '), to: `/app/tasks?task=${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+    }
+    case 'campaigns': {
+      const where = and(eq(campaign.workspaceId, ws), mine(campaign.createdBy), recent(campaign.updatedAt), ilike(campaign.name, like));
+      const [rows, [c]] = await Promise.all([
+        db.select({ id: campaign.id, name: campaign.name, status: campaign.status, updatedAt: campaign.updatedAt, owner: ownerName(campaign.createdBy) }).from(campaign).where(where).orderBy(desc(campaign.updatedAt)).limit(o.limit),
+        db.select({ n: sql<number>`count(*)::int` }).from(campaign).where(where),
+      ]);
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: r.status[0]!.toUpperCase() + r.status.slice(1), to: `/app/campaigns/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'work': {
       // Snags, RFIs and warranty claims, on their projects: S-3, RFI-2 and W-1 match the number.

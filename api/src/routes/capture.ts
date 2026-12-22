@@ -12,7 +12,7 @@ import { createReadStream } from 'node:fs';
 import { leadSource, metaPage, projectPhoto, workspace } from '../db/schema/index.js';
 import { filePath } from './media.js';
 import { env } from '../env.js';
-import { receiveWhatsApp } from '../lib/whatsapp.js';
+import { receiveWhatsApp, receiveWhatsAppChoices } from '../lib/whatsapp.js';
 import { firstPhone, ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
 import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
@@ -195,6 +195,9 @@ export async function captureRoutes(app: FastifyInstance) {
     // Clients' replies to an organization's WhatsApp number.
     for (const c of all.filter((x) => x.field === 'messages')) {
       await receiveWhatsApp(asRecord(c.value), request.log).catch((err) => request.log.error({ err }, 'WhatsApp message failed'));
+    }
+    for (const c of all.filter((x) => x.field === 'user_preferences')) {
+      await receiveWhatsAppChoices(asRecord(c.value)).catch((err) => request.log.error({ err }, 'WhatsApp marketing choice failed'));
     }
     const changes = all.filter((c) => c.field === 'leadgen').map((c) => asRecord(c.value));
     // Answer Meta at once; reading each lead from the Graph API happens after.

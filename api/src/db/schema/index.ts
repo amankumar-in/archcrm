@@ -23,6 +23,7 @@ export * from './fields.js';
 export * from './teams.js';
 export * from './automation.js';
 export * from './messages.js';
+export * from './campaigns.js';
 export * from './site-ops.js';
 export * from './marketing.js';
 export * from './developer.js';

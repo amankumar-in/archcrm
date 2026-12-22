@@ -39,6 +39,8 @@ export const defaultRoles: RoleTemplate[] = [
     permissions: [
       ...noDelete('leads'),
       ...noDelete('contacts'),
+      // Sending to many people at once is the owner's or an admin's call; sales sees what went out and who answered.
+      ...viewOnly('campaigns'),
       ...noDelete('deals'),
       ...all('site_visits'),
       ...noDelete('quotations'),
