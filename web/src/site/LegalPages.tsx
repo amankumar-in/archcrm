@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { company, site } from './content';
 import { PageHeader } from './sections';
 
-const updated = '19 December 2026';
+const updated = '22 December 2026';
 const operator = company.legalName ?? 'ArchCRM';
 
 function Contact() {
@@ -47,6 +47,16 @@ export function PrivacyPage() {
             Only with service providers who help us run ArchCRM, such as hosting, email and payment providers, under contracts that limit how they can use it, or when the law requires us to. Your firm’s records are visible only to the people your firm invites, according to the roles your firm sets.
           </p>
 
+          <h2 id="meta-data">Data from Facebook, Instagram and WhatsApp</h2>
+          <p>A firm can connect its own Meta accounts to ArchCRM. When it does, we receive and use only what that firm’s features need:</p>
+          <ul>
+            <li><strong>Facebook and Instagram lead ads:</strong> the name and ID of the Pages the firm chooses, and the leads people submit on those Pages’ lead forms (such as name, phone, email and the answers to the form). They appear as leads in that firm’s ArchCRM.</li>
+            <li><strong>WhatsApp:</strong> the details of the WhatsApp Business number the firm connects, the messages its team sends from ArchCRM, and the messages its clients send to that number, which appear on the client’s record.</li>
+          </ul>
+          <p>
+            We use this data only to provide these features to the firm that connected the account. We do not sell it, use it for advertising, or share it with other firms. Access tokens are stored encrypted. A firm can disconnect its Page or number at any time in Settings, after which we receive nothing more from it; removing ArchCRM from your Facebook settings has the same effect.
+          </p>
+
           <h2>How long we keep it</h2>
           <p>
             Account and firm data is kept while your firm’s account is active. If your firm closes its account, we delete or anonymise its records within 90 days, except what we must keep by law, such as invoices. Demo requests we do not follow up are deleted after 12 months.
@@ -55,6 +65,11 @@ export function PrivacyPage() {
           <h2>Your rights</h2>
           <p>
             You can ask us to show, correct or delete the personal data we hold about you, and withdraw consent you have given. If your data was entered by a firm that uses ArchCRM, please contact that firm first; we will help them respond. Write to <Contact /> and we will reply within 30 days.
+          </p>
+
+          <h2 id="delete-data">Deleting your data</h2>
+          <p>
+            To have us delete personal data we hold about you, including data we received from Facebook, Instagram or WhatsApp, email <Contact /> with the subject “Delete my data” and the phone number or email the data is linked to. We will delete it within 30 days and confirm by email. If a firm entered your details, we will ask that firm to remove them as well. A firm’s owner can also delete any lead, client or message from ArchCRM directly.
           </p>
 
           <h2>Security</h2>
