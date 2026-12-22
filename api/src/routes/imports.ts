@@ -141,7 +141,7 @@ export async function importRoutes(app: FastifyInstance) {
         continue;
       }
       if (!r.phone && !r.email) {
-        result.errors.push({ row, message: 'Phone number or e-mail is missing or not valid.' });
+        result.errors.push({ row, message: 'Phone number or email is missing or not valid.' });
         continue;
       }
       const key = r.phone ?? r.email!;

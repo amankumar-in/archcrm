@@ -150,23 +150,6 @@
   display: block;
 }
 
-/* The record's own status as steps you press. */
-.status-path {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100) var(--ds-space-150);
-  padding: var(--ds-space-100) var(--ds-space-200);
-}
-
-.status-path-label {
-  font-weight: var(--ds-font-weight-bold);
-}
-
-.status-path .chip:disabled {
-  cursor: default;
-}
-
 /* The next follow-up. */
 
 /* The next follow-up, first among what is planned. */
@@ -272,29 +255,6 @@
 
 .linked {
   padding-block: var(--ds-space-050);
-}
-
-.linked-line > summary {
-  list-style: none;
-  cursor: pointer;
-}
-
-.linked-line > summary::-webkit-details-marker {
-  display: none;
-}
-
-.linked-line + .linked-line,
-.linked-line + .linked-line > summary {
-  border-block-start: var(--ds-border-width) solid var(--ds-border);
-}
-
-.linked > .linked-line:first-child,
-details.linked-line > summary {
-  border-block-start: 0;
-}
-
-.linked-body {
-  padding-block-end: var(--ds-space-125, 0.625rem);
 }
 
 /* ---------- Older record pieces, brought into the same look ---------- */
@@ -449,10 +409,6 @@ details.linked-line > summary {
     font-weight: var(--ds-font-weight-semibold);
   }
 
-  .status-path {
-    padding: var(--ds-space-125, 0.625rem) var(--ds-space-175, 0.875rem);
-  }
-
 }
 
 @media (width < 48rem) {
@@ -487,14 +443,6 @@ details.linked-line > summary {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-150);
-}
-
-.cv-value {
-  max-inline-size: 20rem;
-}
-
-.cv-follow {
-  margin: 0;
 }
 
 /* Older "panel" boxes on record pages are the same card as everything else. */
@@ -1151,27 +1099,6 @@ details.linked-line > summary {
     flex-basis: 100%;
     font: var(--app-font-detail);
   }
-
-
-  .status-path .status-path-label,
-  .status-path > .t-detail {
-    display: none;
-  }
-
-  .status-path .chips {
-    flex-wrap: nowrap;
-  }
-
-  .status-path {
-    flex-wrap: nowrap;
-    padding: var(--ds-space-075) var(--ds-space-100);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .status-path .chip {
-    flex: none;
-  }
 }
 
 /* What has happened: an icon, the words, and a quiet line with when and by whom. */
@@ -1227,10 +1154,6 @@ details.linked-line > summary {
 
 .log-swap {
   margin-inline-end: auto;
-}
-
-.details-add {
-  grid-column: 1 / -1;
 }
 
 @media (width < 48rem) {
@@ -1417,7 +1340,7 @@ details.linked-line > summary {
 .rec-phone .hub-tabs > [aria-haspopup]:last-child {
   position: sticky;
   inset-inline-end: 0;
-  background-color: var(--app-page, var(--ds-surface-sunken));
+  background-color: var(--app-bg);
   padding-inline-start: var(--ds-space-100);
 }
 
@@ -1470,5 +1393,5 @@ details.linked-line > summary {
 
 /* Nothing shows past More at the edge. */
 .rec-phone .hub-tabs > :last-child {
-  box-shadow: var(--ds-space-300) 0 0 0 var(--app-page, var(--ds-surface-sunken));
+  box-shadow: var(--ds-space-300) 0 0 0 var(--app-bg);
 }

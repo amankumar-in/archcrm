@@ -519,7 +519,7 @@ function MoneyRows({ answer, canEdit, onSave, reason }: { answer: DealAnswer; ca
           <Row label={d.figDue}>{inr(Math.round(fig.due))}</Row>
         </>
       )}
-      {booked && <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row>}
+      {Boolean(deal.advanceAmount) && <Row label={d.advance}>{[inr(deal.advanceAmount!), deal.bookedOn ? formatDate(deal.bookedOn) : null].filter(Boolean).join(', ')}</Row>}
       {answer.lead && deal.name !== answer.lead.name && <Row label={p.projectName}>{deal.name}</Row>}
       {deal.lostReason && <Row label={p.reason}>{reason}</Row>}
       <Row label={p.wentWith}>{deal.lostTo}</Row>

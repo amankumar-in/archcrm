@@ -249,7 +249,8 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
 
   const done = data.checklist.filter((i) => i.done).length;
   const [feed, setFeed] = useState<'all' | 'comments' | 'history'>('all');
-  const statusNow = board.statuses.find((x) => x.id === task.statusId);
+  // A task the app wrote with no column of its own stands in the first one of its state, as on the board.
+  const statusNow = board.statuses.find((x) => x.id === task.statusId) ?? board.statuses.find((x) => x.category === (task.status === 'done' ? 'done' : 'todo'));
   const isDone = statusNow?.category === 'done';
   const watching = Boolean(user?.id && task.watchers.includes(user.id));
   const toggleDone = () => {
@@ -316,7 +317,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
     <>
       <dl className="details tp-dl">
         <dt>{b.status}</dt>
-        <dd>{pick(b.status, statusOptions, task.statusId ?? '', (v) => void patch({ statusId: v }))}</dd>
+        <dd>{pick(b.status, statusOptions, statusNow?.id ?? '', (v) => void patch({ statusId: v }))}</dd>
         <dt>{b.assignee}</dt>
         <dd>
           <PersonSelect inline label={b.assignee} clearable disabled={!editable} value={task.assignedTo} onChange={(v) => void patch({ assignedTo: v })} />
@@ -332,7 +333,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         <dd>{pick(b.priority, prioOptions, task.priority, (v) => void patch({ priority: v }))}</dd>
         {links.length > 0 && (
           <>
-            <dt>{b.project}</dt>
+            <dt>{task.projectId ? b.project : b.linkRecord}</dt>
             <dd>
               {links.map((x) => (
                 <Link key={x.to} to={x.to}>{x.name}</Link>

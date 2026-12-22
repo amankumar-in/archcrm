@@ -639,7 +639,7 @@
 .dt .bulkbar {
   position: absolute;
   z-index: 3;
-  inset: var(--ds-space-100) var(--ds-space-150);
+  inset: 0;
   flex-wrap: nowrap;
   align-items: center;
   margin: 0;

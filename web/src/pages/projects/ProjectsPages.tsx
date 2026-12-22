@@ -745,7 +745,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>{!dueNow.length && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" aria-label={t.editSchedule} onClick={() => setScheduling(true)}>{labels.common.edit}</Button>{!dueNow.length && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
                     {!p.contractValue && <p className="muted">{t.noContract}</p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">

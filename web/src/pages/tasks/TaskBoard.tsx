@@ -1104,7 +1104,7 @@ function TaskTable({ data, onOpen, onDone, mine, byPerson, toolbar, search }: { 
           { key: 'due', label: b.due, value: (x) => x.dueAt, filter: 'date', render: (x) => (x.dueAt ? <span className={isOverdueTask(x) ? 'text-danger' : undefined}>{formatDue(x.dueAt)}</span> : null) },
           {
             key: 'project',
-            label: b.project,
+            label: b.linkRecord,
             value: (x) => recordName(x),
             render: (x) => {
               const l = linked(x);

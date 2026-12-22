@@ -152,7 +152,8 @@ export function Home() {
   ];
   // Someone with nothing in a card's figures is not shown a card of noughts; the owner always sees the firm's.
   const nothing = (empty: boolean) => !isOwner && empty;
-  const numbersCard = o && moved.length > 0 && !nothing(moved.every((m) => !m.cur && !m.prev)) && on('metrics') && (
+  // Visits alone are no one's figures: they are in Today's schedule and on Site visits.
+  const numbersCard = o && moved.length > 0 && !nothing((!o.leads && !o.quotes && !o.booked) || moved.every((m) => !m.cur && !m.prev)) && on('metrics') && (
     <section className="card" aria-labelledby="home-numbers">
       <div className="hstack">
         <h2 className="card-title fill" id="home-numbers">{h.n.title}</h2>
@@ -162,13 +163,13 @@ export function Home() {
         {o.leads && (
           <Link to={listLink('/app/leads', { filters: [{ col: 'created', op: 'after', value: since }] })} className="home-num">
             <span className="t-num">{o.leads.added}</span>
-            <span className="t-detail">{h.n.leads}</span>
+            <span className="t-detail">{h.n.leads(o.leads.added)}</span>
           </Link>
         )}
         {o.visits && (
           <Link to={listLink('/app/site-visits?range=all', { filters: visitFilters })} className="home-num">
             <span className="t-num">{o.visits.count}</span>
-            <span className="t-detail">{h.n.visits}</span>
+            <span className="t-detail">{h.n.visits(o.visits.count)}</span>
           </Link>
         )}
         {o.quotes && (

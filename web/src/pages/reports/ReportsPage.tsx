@@ -168,6 +168,8 @@ export function ReportsPage() {
   };
 
   const groups = ['sales', 'team', 'money'];
+  // A phone has room for the counts and their share; the step-to-step rate is in the export.
+  const shownColumns = (data?.columns ?? []).filter((c) => !(isMobile && !customId && key === 'funnel' && c.key === 'fromPrevious'));
   return (
     <>
       <PageHeader
@@ -275,7 +277,7 @@ export function ReportsPage() {
                     <table className="dtable">
                       <thead>
                         <tr>
-                          {data.columns.map((c) => (
+                          {shownColumns.map((c) => (
                             <th key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r' : undefined}>
                               {c.label ?? named(t.col, c.key)}
                             </th>
@@ -285,7 +287,7 @@ export function ReportsPage() {
                       <tbody>
                         {data.rows.map((r, i) => (
                           <tr key={i}>
-                            {data.columns.map((c, ci) => {
+                            {shownColumns.map((c, ci) => {
                               const text = c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format, true);
                               return (
                                 <td key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r num' : undefined}>
