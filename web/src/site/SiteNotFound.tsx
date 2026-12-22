@@ -1,3 +1,4 @@
+import { SITE_HOST } from '../config';
 import { useEffect } from 'react';
 import { Link, useLocation } from 'react-router';
 import { modules, site } from './content';
@@ -6,7 +7,7 @@ import { usePageMeta } from './meta';
 /** The public 404: its own tab title, noindex, and the places a visitor most likely wanted. */
 export function SiteNotFound() {
   const { pathname } = useLocation();
-  usePageMeta('Page not found', 'This page does not exist on archcrm.valy.in.', pathname);
+  usePageMeta('Page not found', `This page does not exist on ${SITE_HOST}.`, pathname);
   useEffect(() => {
     const tag = document.createElement('meta');
     tag.name = 'robots';

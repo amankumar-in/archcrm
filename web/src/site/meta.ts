@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
+import { SITE_URL } from '../config';
 
-const ORIGIN = 'https://archcrm.valy.in';
+const ORIGIN = SITE_URL;
 
 function setMeta(selector: string, attr: 'name' | 'property', key: string, value: string) {
   let el = document.head.querySelector<HTMLMetaElement>(selector);

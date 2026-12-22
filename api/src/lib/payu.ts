@@ -50,7 +50,8 @@ export function payuForm(acct: PayuAccount, r: PayuRequest): { action: string; f
     amount: r.amount.toFixed(2),
     productinfo: r.productinfo.replace(/\|/g, ' ').slice(0, 100),
     firstname: r.firstname.replace(/\|/g, ' ').slice(0, 60) || 'Customer',
-    email: r.email || 'noreply@valy.in',
+    // PayU needs an e-mail; without the client's, the platform's sender address (from settings).
+    email: r.email || (/<([^>]+)>/.exec(env.MAIL_FROM ?? '')?.[1] ?? env.MAIL_FROM ?? 'noreply@example.com'),
     udf1: r.udf1 ?? '',
     udf2: r.udf2 ?? '',
     udf3: r.udf3 ?? '',

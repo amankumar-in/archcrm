@@ -1,10 +1,31 @@
 import compiled from '@compiled/vite-plugin';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+/** robots.txt and sitemap.xml name the site's address from VITE_SITE_URL, so a new domain is a settings change. */
+function siteUrlFiles(siteUrl: string): Plugin {
+  return {
+    name: 'archcrm-site-url',
+    closeBundle() {
+      for (const f of ['dist/robots.txt', 'dist/sitemap.xml']) {
+        try {
+          writeFileSync(f, readFileSync(f, 'utf8').replaceAll('__SITE_URL__', siteUrl));
+        } catch {
+          // Not built (dev server).
+        }
+      }
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const siteUrl = (loadEnv(mode, process.cwd(), 'VITE_').VITE_SITE_URL ?? 'http://localhost:5173').replace(/\/$/, '');
+  process.env.VITE_SITE_URL = siteUrl;
+  return {
   plugins: [
+    siteUrlFiles(siteUrl),
     // Atlassian components ship atomic CSS (*.compiled.css). This plugin sorts it so
     // responsive (media query) rules win over base rules, in dev and in the build.
     compiled({ importReact: false, sortOnlyCompiledCss: true }),
@@ -78,4 +99,5 @@ export default defineConfig({
     // In development the API runs on :3000 and is reached through this proxy, so cookies stay same-origin.
     proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:3000' },
   },
+};
 });

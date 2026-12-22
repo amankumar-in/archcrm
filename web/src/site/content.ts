@@ -1,3 +1,4 @@
+import { SITE_URL } from '../config';
 // Public website copy, media and pricing. Plain language for Indian design firms.
 // Only modules that work today are described as features; everything else is on the roadmap.
 
@@ -269,8 +270,8 @@ export const organizationJsonLd = () =>
     '@context': 'https://schema.org',
     '@type': 'Organization',
     name: company.legalName ?? site.name,
-    url: 'https://archcrm.valy.in/',
-    logo: 'https://archcrm.valy.in/icon-192.png',
+    url: `${SITE_URL}/`,
+    logo: `${SITE_URL}/icon-192.png`,
     contactPoint: [
       {
         '@type': 'ContactPoint',
