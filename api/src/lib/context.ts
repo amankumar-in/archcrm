@@ -70,7 +70,7 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
       : new HttpError(403, 'no_workspace', 'Create or join a workspace to continue.');
   }
   // A firm paused by ArchCRM can't be opened until it is reinstated.
-  if (row.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This firm’s ArchCRM account is paused. Contact ArchCRM support to restore it.');
+  if (row.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This organization’s ArchCRM account is paused. Contact ArchCRM support to restore it.');
   // An ended trial or a long-unpaid subscription leaves the firm read-only (when billing is enforced): records stay
   // visible and exportable, and Plan and billing still works so the firm can pay.
   if (request.method !== 'GET' && !request.url.startsWith('/api/billing') && standing(row.workspace).blocked) {
@@ -116,8 +116,8 @@ async function keyContext(request: FastifyRequest, token: string): Promise<Works
   const [key] = await db.select().from(apiKey).where(and(eq(apiKey.hash, sha256(token)), isNull(apiKey.revokedAt)));
   if (!key) throw new HttpError(401, 'bad_key', 'This API key is not valid or was revoked.');
   const ctx = await memberContext(key.userId, key.workspaceId);
-  if (!ctx) throw new HttpError(401, 'bad_key', 'The person who made this API key is no longer active in the firm.');
-  if (ctx.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This firm’s ArchCRM account is paused.');
+  if (!ctx) throw new HttpError(401, 'bad_key', 'The person who made this API key is no longer active in the organization.');
+  if (ctx.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This organization’s ArchCRM account is paused.');
   if (key.access === 'read' && request.method !== 'GET') throw forbidden('This API key can only read. Make a key with write access to change records.');
   if (/^\/api\/(api-keys|members|roles|account|billing|platform|privacy)/.test(request.url)) throw forbidden('API keys cannot manage keys, people, billing or privacy.');
   if (request.method !== 'GET' && standing(ctx.workspace).blocked) throw new HttpError(402, 'billing', 'Your ArchCRM trial or subscription has ended.');

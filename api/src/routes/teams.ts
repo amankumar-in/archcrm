@@ -16,7 +16,7 @@ const body = z.object({
 async function assertMembers(ctx: WorkspaceContext, ids: string[]) {
   if (!ids.length) return;
   const rows = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), inArray(membership.userId, ids)));
-  if (rows.length !== new Set(ids).size) throw badRequest('Choose people in your firm.');
+  if (rows.length !== new Set(ids).size) throw badRequest('Choose people in your organization.');
 }
 
 /** Settings > Teams (HubSpot teams): name, lead and members; "team" record access sees the team's records. */

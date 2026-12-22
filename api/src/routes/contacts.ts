@@ -476,7 +476,7 @@ export async function contactRoutes(app: FastifyInstance) {
     const changes = Object.fromEntries(Object.entries(body).filter(([k]) => k in raw));
     if (changes.ownerId) {
       const ok = (await db.execute(sql`select 1 from membership where workspace_id = ${ctx.workspace.id} and user_id = ${changes.ownerId} and status = 'active'`)).rows.length;
-      if (!ok) throw badRequest('The owner must be an active user in your firm.');
+      if (!ok) throw badRequest('The owner must be an active user in your organization.');
     }
     const [updated] = await db.update(contact).set(changes).where(eq(contact.id, current.id)).returning();
     await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: 'contact', recordId: current.id, before: current, after: updated as Record<string, unknown>, fields: CONTACT_HISTORY_FIELDS.filter((f) => f in changes), userId: ctx.user.id });
@@ -490,7 +490,7 @@ export async function contactRoutes(app: FastifyInstance) {
     // Contacts are archived, not deleted: no one drops out of the firm's database. The owner can delete for good.
     const permanent = (request.query as { permanent?: string }).permanent === '1';
     if (permanent) {
-      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a contact for good. Archive it instead.');
+      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the organization owner can delete a contact for good. Archive it instead.');
       await db.delete(contact).where(eq(contact.id, current.id));
     } else {
       await db.update(contact).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(eq(contact.id, current.id));

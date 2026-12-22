@@ -478,7 +478,7 @@ export async function leadSourceRoutes(app: FastifyInstance) {
         .select({ userId: membership.userId })
         .from(membership)
         .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.status, 'active'), inArray(membership.userId, ids)));
-      if (members.length !== ids.length) throw badRequest('Every person in a rule must be an active user in your firm.');
+      if (members.length !== ids.length) throw badRequest('Every person in a rule must be an active user in your organization.');
     }
     const existing = await db.select().from(leadAssignmentRule).where(eq(leadAssignmentRule.workspaceId, ctx.workspace.id));
     await db.transaction(async (tx) => {

@@ -21,7 +21,7 @@ const inviteUrl = (token: string) => `${window.location.origin}/invite/${token}`
 
 function ShareWhatsApp({ token }: { token: string }) {
   const { workspace } = useSession();
-  const text = s.inviteMessage(workspace?.name ?? 'our firm', inviteUrl(token));
+  const text = s.inviteMessage(workspace?.name ?? 'our organization', inviteUrl(token));
   return (
     <LinkButton href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank">
       {s.shareWhatsApp}

@@ -99,7 +99,7 @@ export async function bookingRoutes(app: FastifyInstance) {
     // Booking links for someone else are for people who manage the firm's calendar settings.
     const hostId = b.hostId && b.hostId !== ctx.user.id ? (ctx.permissions.has('settings.workspace') ? b.hostId : ctx.user.id) : ctx.user.id;
     const [m] = await db.select({ id: membership.id }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, hostId), eq(membership.status, 'active')));
-    if (!m) throw badRequest('Choose someone in the firm.');
+    if (!m) throw badRequest('Choose someone in the organization.');
     const values = { ...b, hostId, location: b.location ?? null, intro: b.intro ?? null };
     if (id) {
       const [row] = await db.update(bookingPage).set(values).where(and(eq(bookingPage.id, id), eq(bookingPage.workspaceId, ctx.workspace.id))).returning();

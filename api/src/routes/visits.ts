@@ -56,7 +56,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest('Assign the visit to an active user in your firm.');
+  if (!m) throw badRequest('Assign the visit to an active user in your organization.');
 }
 
 export async function loadVisit(ctx: WorkspaceContext, id: string) {

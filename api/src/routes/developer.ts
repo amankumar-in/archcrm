@@ -103,7 +103,7 @@ export async function developerRoutes(app: FastifyInstance) {
     assertCan(ctx, 'settings.workspace');
     const b = z.object({ url: publicUrl, events: z.array(z.enum(webhookEvents)).min(1, 'Choose at least one event.').max(webhookEvents.length) }).parse(request.body);
     const count = (await db.select({ id: webhookSubscription.id }).from(webhookSubscription).where(eq(webhookSubscription.workspaceId, ctx.workspace.id))).length;
-    if (count >= 50) throw badRequest('A firm can have up to 50 webhooks.');
+    if (count >= 50) throw badRequest('An organization can have up to 50 webhooks.');
     const secret = randomBytes(24).toString('hex');
     const [row] = await db.insert(webhookSubscription).values({ workspaceId: ctx.workspace.id, url: b.url, events: b.events, secret, createdBy: ctx.user.id }).returning();
     const { secret: _s, ...rest } = row!;

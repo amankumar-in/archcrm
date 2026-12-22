@@ -124,7 +124,7 @@ async function checkRefs(ctx: WorkspaceContext, refs: { workTypeId?: string | nu
   }
   if (refs.salespersonId) {
     const [r] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.userId, refs.salespersonId), eq(membership.workspaceId, ctx.workspace.id)));
-    if (!r) throw badRequest('The salesperson is not in your firm.');
+    if (!r) throw badRequest('The salesperson is not in your organization.');
   }
 }
 
@@ -651,7 +651,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     await checkRefs(ctx, header);
     const rates = firmGstRates(ctx.workspace);
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
-    if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your firm uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Firm settings.`);
+    if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your organization uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Organization settings.`);
     await db.update(quotation).set(header).where(eq(quotation.id, q.id));
     const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null, quoteOpts(header));
     return { totals };
@@ -666,7 +666,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       .parse(request.body);
     const allowed: Record<string, string[]> = { draft: ['sent'], approved: ['sent', 'draft'], pending_approval: ['draft'], sent: ['accepted', 'rejected', 'draft'], accepted: ['sent'], rejected: ['sent'], superseded: [] };
     if (!allowed[q.status]?.includes(status)) throw badRequest(`A ${q.status} quotation cannot be marked ${status}.`);
-    if (q.status === 'accepted' && !ctx.workspace.quoteEditAccepted) throw badRequest('Accepted quotations are locked. Revise it as a new version, or allow editing accepted quotes in Firm settings.');
+    if (q.status === 'accepted' && !ctx.workspace.quoteEditAccepted) throw badRequest('Accepted quotations are locked. Revise it as a new version, or allow editing accepted quotes in Organization settings.');
     if (status === 'sent') {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sending the quotation.');

@@ -178,9 +178,9 @@ const eventFields = z
 async function checkEvent(ctx: WorkspaceContext, body: z.infer<typeof eventFields>) {
   const members = await activeMemberIds(ctx);
   const ownerId = body.ownerId || ctx.user.id;
-  if (!members.has(ownerId)) throw badRequest('Choose an organiser who is an active user in your firm.');
+  if (!members.has(ownerId)) throw badRequest('Choose an organiser who is an active user in your organization.');
   const attendees = [...new Set(body.attendees)].filter((id) => id !== ownerId);
-  if (attendees.some((id) => !members.has(id))) throw badRequest('Everyone invited must be an active user in your firm.');
+  if (attendees.some((id) => !members.has(id))) throw badRequest('Everyone invited must be an active user in your organization.');
   if (body.guestContacts.length) {
     const found = await db.select({ id: contact.id }).from(contact).where(and(inArray(contact.id, body.guestContacts), eq(contact.workspaceId, ctx.workspace.id)));
     if (found.length !== new Set(body.guestContacts).size) throw badRequest('A guest from Contacts was not found.');

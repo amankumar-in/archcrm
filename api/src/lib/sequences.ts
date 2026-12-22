@@ -70,7 +70,7 @@ export async function runEnrollment(e: typeof sequenceEnrollment.$inferSelect, l
     return;
   }
   const [sender] = e.senderId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, e.senderId)) : [];
-  const vars = { name: l.name, first_name: l.name.split(/\s+/)[0], firm: w.name, me: sender?.name, my_phone: w.phone };
+  const vars = { name: l.name, first_name: l.name.split(/\s+/)[0], firm: w.name, organization: w.name, me: sender?.name, my_phone: w.phone };
   const text = await templateText(w.id, step);
   const body = fillTemplate(text.body, vars);
   const subject = fillTemplate(text.subject ?? w.name, vars) || w.name;

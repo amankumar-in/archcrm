@@ -53,7 +53,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest('The owner must be an active user in your firm.');
+  if (!m) throw badRequest('The owner must be an active user in your organization.');
 }
 
 async function loadDeal(ctx: WorkspaceContext, id: string) {
@@ -409,7 +409,7 @@ export async function dealRoutes(app: FastifyInstance) {
     const all = await loadPipelines(ctx.workspace.id);
     const current = all.find((p) => p.id === request.params.id);
     if (!current) throw notFound('Pipeline');
-    if (all.length === 1) throw badRequest('A firm needs at least one pipeline.');
+    if (all.length === 1) throw badRequest('An organization needs at least one pipeline.');
     const [used] = await db.select({ c: count() }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(eq(pipelineStage.pipelineId, current.id));
     if ((used?.c ?? 0) > 0) throw badRequest(`Move its ${used!.c} deal${used!.c === 1 ? '' : 's'} to another pipeline before deleting it.`);
     await db.transaction(async (tx) => {
@@ -601,7 +601,7 @@ export async function dealRoutes(app: FastifyInstance) {
         patch.revisitOn = null;
       }
       const reasonKey = body.lostReason ?? current.lostReason;
-      if (to.kind === 'lost' && !(await reasonsFor(ctx.workspace.id, 'lost')).some((r) => r.key === reasonKey)) throw badRequest('Choose one of your firm’s reasons.');
+      if (to.kind === 'lost' && !(await reasonsFor(ctx.workspace.id, 'lost')).some((r) => r.key === reasonKey)) throw badRequest('Choose one of your organization’s reasons.');
       const lostTo = body.lostTo ?? current.lostTo;
       const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
       const booking = to.kind === 'won' ? `, advance ${inr(body.advanceAmount ?? current.advanceAmount ?? null)}` : '';

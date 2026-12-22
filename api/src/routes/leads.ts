@@ -159,7 +159,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest('The owner must be an active user in your firm.');
+  if (!m) throw badRequest('The owner must be an active user in your organization.');
 }
 
 async function assertContact(ctx: WorkspaceContext, contactId: string) {
@@ -571,7 +571,7 @@ export async function leadRoutes(app: FastifyInstance) {
       throw new HttpError(400, 'invalid_input', 'Choose why the lead is unqualified.');
     }
     if (status === 'unqualified' && body.unqualifiedReason && !(await reasonsFor(ctx.workspace.id, 'unqualified')).some((r) => r.key === body.unqualifiedReason)) {
-      throw badRequest('Choose one of your firm’s reasons.');
+      throw badRequest('Choose one of your organization’s reasons.');
     }
     if (status !== 'unqualified') body.unqualifiedReason = null;
     // Not now needs a day to get back in touch; the lead reopens then with a Call back task.
@@ -638,7 +638,7 @@ export async function leadRoutes(app: FastifyInstance) {
     // Archive by default. Deleting for good is for the firm's owner only, and keeps the contact.
     const permanent = (request.query as { permanent?: string }).permanent === '1';
     if (permanent) {
-      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the firm owner can delete a lead for good. Archive it instead.');
+      if (ctx.role.key !== OWNER_ROLE_KEY) throw new HttpError(403, 'forbidden', 'Only the organization owner can delete a lead for good. Archive it instead.');
       await db.delete(lead).where(eq(lead.id, current.id));
     } else {
       await db.update(lead).set({ archivedAt: now(), archivedBy: ctx.user.id }).where(eq(lead.id, current.id));

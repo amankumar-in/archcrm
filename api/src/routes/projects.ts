@@ -199,7 +199,7 @@ async function assertMember(ctx: WorkspaceContext, userId: string | null | undef
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest(`Choose an active user in your firm as the ${what}.`);
+  if (!m) throw badRequest(`Choose an active user in your organization as the ${what}.`);
 }
 
 const text = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);

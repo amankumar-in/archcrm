@@ -1047,3 +1047,50 @@ html[data-color-mode="dark"] [data-selected="true"]:has(> a[aria-current="page"]
   color: var(--ds-text-subtlest);
   font: var(--ds-font-body-small);
 }
+
+/* The organization at the top of the sidebar: logo, name and its menu. */
+.org-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  margin-block-end: var(--ds-space-100);
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: transparent;
+  color: var(--ds-text);
+  font: var(--ds-font-heading-xsmall);
+  text-align: start;
+  cursor: pointer;
+}
+
+.org-trigger:hover {
+  background: var(--ds-background-neutral-subtle-hovered);
+}
+
+.org-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--ds-space-400);
+  block-size: var(--ds-space-400);
+  overflow: hidden;
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-neutral);
+}
+
+.org-logo img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.org-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

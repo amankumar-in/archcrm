@@ -622,7 +622,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const room = Math.round((Number(orig.total) - settled) * 100) / 100;
       if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
     }
-    if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your firm’s GSTIN in Settings before issuing a tax invoice with GST.');
+    if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your organization’s GSTIN in Settings before issuing a tax invoice with GST.');
     if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
     // Approvals: an invoice above the firm's limit goes to an owner before it gets a number (Zoho's Submit for Approval).
     const limit = ctx.workspace.invoiceApprovalLimit;

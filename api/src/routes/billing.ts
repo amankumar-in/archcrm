@@ -66,7 +66,7 @@ export async function billingRoutes(app: FastifyInstance) {
     assertCan(ctx, 'settings.workspace');
     const b = z.object({ plan: z.enum(paid), cycle: z.enum(['monthly', 'yearly']), seats: z.number().int().min(1).max(1000), coupon: z.string().max(40).nullish() }).parse(request.body);
     const used = await seatsUsed(ctx.workspace.id);
-    if (b.seats < used) throw badRequest(`Your firm has ${used} active people. Choose at least ${used} seats, or deactivate someone first.`);
+    if (b.seats < used) throw badRequest(`Your organization has ${used} active people. Choose at least ${used} seats, or deactivate someone first.`);
     try {
       return await startSubscription(ctx.workspace, b);
     } catch (e) {

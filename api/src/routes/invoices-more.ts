@@ -719,7 +719,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.view');
     const { ids } = z.object({ ids: z.string().min(1) }).parse(request.query);
     const list = ids.split(',').filter((x) => z.uuid().safeParse(x).success).slice(0, 100);
-    if (!ctx.workspace.gstin) throw badRequest('Add your firm’s GSTIN in Settings first.');
+    if (!ctx.workspace.gstin) throw badRequest('Add your organization’s GSTIN in Settings first.');
     const out = [];
     for (const id of list) {
       const inv = await loadInvoice(ctx, id);

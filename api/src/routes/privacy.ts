@@ -25,7 +25,7 @@ export async function privacyRoutes(app: FastifyInstance) {
   app.get('/api/privacy/export', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'data.export');
-    if (ctx.role.recordAccess !== 'all') throw forbidden('Only people who can see every record can export the whole firm.');
+    if (ctx.role.recordAccess !== 'all') throw forbidden('Only people who can see every record can export the whole organization.');
     const out: Record<string, unknown> = { firm: { id: ctx.workspace.id, name: ctx.workspace.name, exportedAt: new Date().toISOString() } };
     for (const t of firmTables) {
       const hasWs = ((await db.execute(sql`select 1 from information_schema.columns where table_name = ${t} and column_name = 'workspace_id'`)).rows.length) > 0;
@@ -65,7 +65,7 @@ export async function privacyRoutes(app: FastifyInstance) {
   /** Erase a person's personal data (an erasure request). Owners only, and the name must be typed to confirm. */
   app.post<{ Params: { id: string } }>('/api/privacy/contacts/:id/erase', async (request) => {
     const ctx = await requireMember(request);
-    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only the firm’s owner can erase a person’s data.');
+    if (ctx.role.key !== OWNER_ROLE_KEY) throw forbidden('Only the organization’s owner can erase a person’s data.');
     const c = await loadContact(ctx.workspace.id, request.params.id);
     const b = z.object({ confirmName: z.string() }).parse(request.body);
     if (b.confirmName.trim().toLowerCase() !== c.name.trim().toLowerCase()) throw badRequest('Type the person’s name exactly to confirm.');

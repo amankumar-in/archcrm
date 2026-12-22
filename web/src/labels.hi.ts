@@ -109,7 +109,7 @@ export const hi: Translation = {
     setupProgress: (done: number, total: number) => `ArchCRM सेटअप: ${total} में से ${done} पूरे`,
     hideSetup: 'सूची छिपाएँ',
     setup: {
-      firm: { name: 'फ़र्म की जानकारी', about: 'कोटेशन और इनवॉइस के लिए GSTIN, पता, लोगो और बैंक की जानकारी।', action: 'जानकारी जोड़ें' },
+      firm: { name: 'संगठन की जानकारी', about: 'कोटेशन और इनवॉइस के लिए GSTIN, पता, लोगो और बैंक की जानकारी।', action: 'जानकारी जोड़ें' },
       team: { name: 'टीम को बुलाएँ', about: 'डिज़ाइनर, सेल्स और साइट सुपरवाइज़र जोड़ें और उनके रोल चुनें।', action: 'बुलाएँ' },
       source: { name: 'लीड का स्रोत जोड़ें', about: 'वेबसाइट फ़ॉर्म, Meta लीड ऐड, IndiaMART, पोर्टल ई-मेल, या Excel से।', action: 'जोड़ें' },
       rates: { name: 'अपने रेट और ब्रांड देखें', about: 'कोटेशन के लिए आइटम, टियर और ब्रांड की आपकी सूची।', action: 'सूची खोलें' },

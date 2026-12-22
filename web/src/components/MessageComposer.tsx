@@ -32,7 +32,7 @@ export function MessageComposer({
 }) {
   const { user, workspace } = useSession();
   const templates = (useMessageTemplates().data?.templates ?? []).filter((x) => x.channel === channel);
-  const vars = { name: to.name, first_name: to.name.split(/\s+/)[0], firm: workspace?.name, me: user?.name, my_phone: workspace?.phone };
+  const vars = { name: to.name, first_name: to.name.split(/\s+/)[0], firm: workspace?.name, organization: workspace?.name, me: user?.name, my_phone: workspace?.phone };
   const [pick, setPick] = useState<string | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');

@@ -40,7 +40,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
     .select({ id: membership.id })
     .from(membership)
     .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, userId), eq(membership.status, 'active')));
-  if (!m) throw badRequest('Assign the task to an active user in your firm.');
+  if (!m) throw badRequest('Assign the task to an active user in your organization.');
 }
 
 async function assertLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; visitId?: string | null; contactId?: string | null }) {

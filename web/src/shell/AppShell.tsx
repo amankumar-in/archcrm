@@ -25,6 +25,7 @@ import { useSession } from '../session/SessionProvider';
 import { MobileTabBar } from './MobileTabBar';
 import { Reminders } from './Reminders';
 import { navSections, settingsItem, type NavItem } from './nav';
+import { OrgMenu } from './OrgMenu';
 import ComponentIcon from '@atlaskit/icon/core/component';
 import { useCustomObjects } from '../lib/custom-objects';
 import { ProfileMenu } from './ProfileMenu';
@@ -130,6 +131,7 @@ export function AppShell() {
         onExpand={({ screen }) => screen === 'desktop' && localStorage.setItem(SIDE_NAV_KEY, 'false')}
       >
         <SideNavBody>
+          <OrgMenu />
           <MenuList>
             {sections.map((section) =>
               section.title ? (

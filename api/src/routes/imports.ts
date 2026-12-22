@@ -119,7 +119,7 @@ export async function importRoutes(app: FastifyInstance) {
       .parse(request.body);
     const ownerId = body.ownerId || ctx.user.id;
     const [m] = await db.select({ id: membership.id }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ownerId), eq(membership.status, 'active')));
-    if (!m) throw badRequest('The owner must be an active user in your firm.');
+    if (!m) throw badRequest('The owner must be an active user in your organization.');
     const fields = IMPORT_FIELDS[obj];
     const keep = new Set(body.dontOverwrite);
     const label = body.name?.trim() || 'a spreadsheet';

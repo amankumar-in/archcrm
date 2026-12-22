@@ -42,7 +42,7 @@ export function ProfileMenu() {
         </div>
       </DropdownItemGroup>
       {workspaces.length > 1 && (
-        <DropdownItemRadioGroup id="workspace" title="Firm" hasSeparator>
+        <DropdownItemRadioGroup id="workspace" title={labels.org.switchTitle} hasSeparator>
           {workspaces.map((w) => (
             <DropdownItemRadio
               key={w.id}

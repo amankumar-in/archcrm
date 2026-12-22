@@ -110,7 +110,7 @@ async function nextNumber(table: typeof changeOrder | typeof punchItem | typeof 
 async function assertUser(ctx: WorkspaceContext, id: string | null | undefined) {
   if (!id) return;
   const [r] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.userId, id), eq(membership.workspaceId, ctx.workspace.id)));
-  if (!r) throw badRequest('Choose someone in your firm.');
+  if (!r) throw badRequest('Choose someone in your organization.');
 }
 
 /** Approved change orders with GST, which add to the contract value (contract values include GST). */
@@ -1151,7 +1151,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const body = z.object({ optionId: z.uuid(), name: z.string().trim().min(1, 'Enter your name.').max(120) }).parse(request.body);
     const [sel] = await db.select().from(projectSelection).where(and(eq(projectSelection.id, uuidOr404(request.params.selId, 'Selection')), eq(projectSelection.projectId, p.id)));
     if (!sel) throw notFound('Selection');
-    if (sel.status === 'approved') throw badRequest('This choice is already approved by the firm.');
+    if (sel.status === 'approved') throw badRequest('This choice is already approved by the organization.');
     const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, body.optionId), eq(projectSelectionOption.selectionId, sel.id)));
     if (!o) throw badRequest('That option is not part of this choice.');
     await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)` }).where(eq(projectSelection.id, sel.id));
