@@ -19,7 +19,7 @@ import { RecordTabs } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { useFields, fieldObjects, fieldTypes, isCustomObject, useAllFields, type CustomField, type FieldObject, type FieldType } from '../../lib/fields';
-import { useCustomObjects, type CustomObject } from '../../lib/custom-objects';
+import { linkTargets, useCustomObjects, type CustomObject } from '../../lib/custom-objects';
 
 /** A record kind's name: built-in, or the firm's own object's label. */
 const objectName = (k: FieldObject, own: CustomObject[]) => (isCustomObject(k) ? (own.find((o) => o.key === k)?.label ?? k) : t.objects[k]);
@@ -55,7 +55,7 @@ export function FieldsSettings() {
   };
   const columns: Array<Column<CustomField>> = [
     { key: 'label', label: t.colLabel, fixed: true, render: (f) => <span className="cell-main">{f.label}</span>, value: (f) => f.label, filter: 'text' },
-    { key: 'type', label: t.colType, render: (f) => t.types[f.type], value: (f) => t.types[f.type], filter: fieldTypes.map((k) => ({ value: t.types[k], label: t.types[k] })) },
+    { key: 'type', label: t.colType, render: (f) => (f.type === 'link' && f.linkObject ? t.linkTo(objectName(f.linkObject as FieldObject, own)) : t.types[f.type]), value: (f) => t.types[f.type], filter: fieldTypes.map((k) => ({ value: t.types[k], label: t.types[k] })) },
     { key: 'group', label: t.colGroup, render: (f) => f.groupName, value: (f) => f.groupName },
     { key: 'rules', label: t.colRules, render: (f) => <span className="quick-actions">{f.required && <Lozenge appearance="moved">{t.required}</Lozenge>}{(f.showOnCreate || f.required) && <Lozenge>{t.onCreate}</Lozenge>}</span> },
     { key: 'key', label: t.colKey, hidden: true, render: (f) => <code>{f.key}</code>, value: (f) => f.key },
@@ -117,6 +117,8 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
   const [description, setDescription] = useState(field?.description ?? '');
   const [required, setRequired] = useState(field?.required ?? false);
   const [showOnCreate, setShowOnCreate] = useState(field?.showOnCreate ?? false);
+  const [linkObject, setLinkObject] = useState(field?.linkObject ?? 'contact');
+  const targets = [...linkTargets, ...own.map((o) => o.key)].map((k) => ({ value: k as string, label: objectName(k as FieldObject, own) }));
   const [formula, setFormula] = useState(field?.formula ?? '');
   const [formulaFormat, setFormulaFormat] = useState<'number' | 'currency'>(field?.formulaFormat ?? 'number');
   const [hiddenFrom, setHiddenFrom] = useState<string[]>(field?.hiddenFromRoles ?? []);
@@ -143,6 +145,7 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
         showOnCreate: type === 'formula' ? false : showOnCreate,
         formula: type === 'formula' ? formula : null,
         formulaFormat: type === 'formula' ? formulaFormat : null,
+        linkObject: type === 'link' ? linkObject : null,
         dependsOn: type === 'select' ? dependsOn : null,
         hiddenFromRoles: hiddenFrom,
       };
@@ -190,6 +193,13 @@ function FieldPanel({ object, field, groups, onClose, onSaved }: { object: Field
               ))}
               <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setOptions([...options, { label: '' }])}>{t.addOption}</Button>
             </fieldset>
+          )}
+          {type === 'link' && (
+            <div className="field">
+              <Label htmlFor="cf-link">{t.linkObject}</Label>
+              <Select inputId="cf-link" options={targets} value={targets.find((x) => x.value === linkObject) ?? null} onChange={(o) => o && setLinkObject(o.value)} />
+              <HelperMessage>{t.linkObjectHelp}</HelperMessage>
+            </div>
           )}
           {type === 'formula' && (
             <>

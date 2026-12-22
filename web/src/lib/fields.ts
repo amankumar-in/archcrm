@@ -1,11 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Column, FilterKind } from '../components/DataTable';
+import { createElement } from 'react';
+import { FieldValue } from '../components/FieldValues';
 import { api } from './api';
 import { formatDate } from './leads';
 
 /** A firm's own field on a kind of record (HubSpot's custom properties). */
 export type FieldObject = 'lead' | 'contact' | 'deal' | 'project' | 'task' | 'site_visit' | `x_${string}`;
-export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user' | 'formula';
+export type FieldType = 'text' | 'long_text' | 'number' | 'currency' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'phone' | 'email' | 'url' | 'user' | 'formula' | 'link' | 'file' | 'location';
+/** A link field's value: the record and its name. */
+export type FieldLink = { id: string; label: string };
+export type FieldFile = { id: string; name: string; type: string; size: number };
+export type FieldPlace = { address?: string; lat?: number; lng?: number; mapsUrl?: string };
 export interface CustomField {
   id: string;
   object: FieldObject;
@@ -21,6 +27,8 @@ export interface CustomField {
   archivedAt: string | null;
   /** This select's choices that fit each choice of another select field. */
   dependsOn?: { field: string; map: Record<string, string[]> } | null;
+  /** What a link field points to: lead, contact, deal, project or the firm's own object. */
+  linkObject?: string | null;
   formula?: string | null;
   formulaFormat?: 'number' | 'currency' | null;
   /** Roles (by key) that don't see this field. */
@@ -28,7 +36,7 @@ export interface CustomField {
 }
 export const fieldObjects: FieldObject[] = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'];
 export const isCustomObject = (o: string): o is `x_${string}` => o.startsWith('x_');
-export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'formula'];
+export const fieldTypes: FieldType[] = ['text', 'long_text', 'number', 'currency', 'date', 'select', 'multi_select', 'checkbox', 'phone', 'email', 'url', 'user', 'link', 'file', 'location', 'formula'];
 
 /** Every live custom field of the firm, cached once for the whole app. */
 export function useAllFields() {
@@ -38,6 +46,9 @@ export function useFields(object: FieldObject) {
   const q = useAllFields();
   return (q.data?.fields ?? []).filter((f) => f.object === object);
 }
+
+export const filesOf = (v: unknown) => (Array.isArray(v) ? (v as FieldFile[]) : []);
+export const placeOf = (v: unknown) => (v && typeof v === 'object' ? (v as FieldPlace) : null);
 
 const empty = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
@@ -61,6 +72,14 @@ export function showValue(f: CustomField, v: unknown, people: Array<{ userId: st
       return v ? 'Yes' : 'No';
     case 'user':
       return people.find((p) => p.userId === v)?.name ?? '';
+    case 'link':
+      return (v as FieldLink).label ?? '';
+    case 'file':
+      return filesOf(v).map((x) => x.name).join(', ');
+    case 'location': {
+      const p = placeOf(v);
+      return p?.address ?? (p?.lat != null ? `${p.lat}, ${p.lng}` : (p?.mapsUrl ?? ''));
+    }
     default:
       return String(v);
   }
@@ -76,7 +95,7 @@ export function fieldColumns<R extends { custom?: Record<string, unknown> | null
       label: f.label,
       hidden: true,
       align: f.type === 'number' || f.type === 'currency' ? ('end' as const) : undefined,
-      render: (r: R) => showValue(f, r.custom?.[f.key], people) || '—',
+      render: (r: R) => (empty(r.custom?.[f.key]) ? '—' : createElement(FieldValue, { field: f, value: r.custom?.[f.key], people })),
       value: (r: R) => {
         const v = r.custom?.[f.key];
         if (empty(v)) return null;

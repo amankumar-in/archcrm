@@ -11,7 +11,7 @@ export async function setupRoutes(app: FastifyInstance) {
     assertCan(ctx, 'settings.workspace');
     return {
       firmType: ctx.workspace.firmType,
-      templates: Object.entries(setupTemplates).map(([key, t]) => ({ key, name: t.name, about: t.about, counts: { pipelines: t.file.pipelines.length, fields: t.file.fields.length, checklists: t.file.checklists.length, messages: t.file.messages.length, sequences: t.file.sequences.length } })),
+      templates: Object.entries(setupTemplates).map(([key, t]) => ({ key, name: t.name, about: t.about, counts: { pipelines: (t.file.pipelines ?? []).length, fields: (t.file.fields ?? []).length, checklists: (t.file.checklists ?? []).length, messages: (t.file.messages ?? []).length, sequences: (t.file.sequences ?? []).length } })),
     };
   });
 

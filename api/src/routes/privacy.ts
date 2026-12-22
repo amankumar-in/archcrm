@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -5,6 +6,8 @@ import { db } from '../db/client.js';
 import { contact } from '../db/schema/index.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
+import { relink } from '../lib/field-links.js';
+import { filePath } from './media.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 
 /**
@@ -15,9 +18,9 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
   'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
-  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'record_summary',
+  'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'record_summary',
 ];
-const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url']);
+const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url', 'file_key']);
 const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
 
 export async function privacyRoutes(app: FastifyInstance) {
@@ -73,6 +76,10 @@ export async function privacyRoutes(app: FastifyInstance) {
     const c = await loadContact(ctx.workspace.id, request.params.id);
     const b = z.object({ confirmName: z.string() }).parse(request.body);
     if (b.confirmName.trim().toLowerCase() !== c.name.trim().toLowerCase()) throw badRequest('Type the person’s name exactly to confirm.');
+    const files = (await db.execute(sql`select f.id, f.file_key from custom_file f join custom_field d on d.id = f.field_id where f.workspace_id = ${ctx.workspace.id} and (
+      exists (select 1 from contact x where x.id = ${c.id} and d.object = 'contact' and (x.custom -> d.key)::text like '%' || f.id || '%')
+      or exists (select 1 from lead x where x.contact_id = ${c.id} and d.object = 'lead' and (x.custom -> d.key)::text like '%' || f.id || '%'))`)).rows as Array<{ id: string; file_key: string }>;
+    const theirLeads = (await db.execute(sql`select id from lead where contact_id = ${c.id}`)).rows as Array<{ id: string }>;
     const label = `Erased person C-${String(c.number).padStart(4, '0')}`;
     await db.transaction(async (tx) => {
       // Which campaigns they got stays countable without saying who they were. An opt-out is kept: it stops anyone messaging them again.
@@ -80,6 +87,8 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx.execute(sql`delete from social_chat where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact set name = ${label}, phone = null, alt_phone = null, email = null, address = null, notes = null, company = null, custom = '{}'::jsonb where id = ${c.id}`);
       await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
+      await relink(tx, ctx.workspace.id, 'contact', c.id, { id: c.id, label });
+      for (const l of theirLeads) await relink(tx, ctx.workspace.id, 'lead', l.id, { id: l.id, label });
       await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact_activity set body = '[erased]' where contact_id = ${c.id}`);
       await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
@@ -88,6 +97,10 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx.execute(sql`update quotation set client_phone = null, client_email = null where contact_id = ${c.id}`);
       await tx.execute(sql`update project set client_phone = null where contact_id = ${c.id}`);
     });
+    for (const f of files) {
+      await db.execute(sql`delete from custom_file where id = ${f.id}`);
+      await rm(filePath(f.file_key), { force: true });
+    }
     return { contact: { id: c.id, name: label } };
   });
 }

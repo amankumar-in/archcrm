@@ -15,6 +15,7 @@ import { and, inArray, asc, count, desc, eq, gte, ilike, isNotNull, isNull, lt, 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
+import { assertRules } from '../lib/validation.js';
 import { db } from '../db/client.js';
 import { leadBase, openLead } from '../lib/counts.js';
 import { contact, deal, lead, project, leadActivity, membership, sequence, sequenceEnrollment, user } from '../db/schema/index.js';
@@ -376,6 +377,7 @@ export async function leadRoutes(app: FastifyInstance) {
       set = { nextFollowUpAt: body.value ? new Date(z.iso.datetime({ offset: true }).parse(body.value)) : null };
       note = 'Follow-up changed (bulk)';
     }
+    for (const x of allowed) await assertRules(ctx.workspace.id, 'lead', x, set, x.name);
     await db.update(lead).set(set).where(inArray(lead.id, ids));
     if (body.action === 'owner' && body.value) {
       for (const x of allowed) await notify([body.value], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: 'assigned you a lead', recordType: 'lead', recordLabel: leadLabel(x), link: `/app/leads/${x.id}` });

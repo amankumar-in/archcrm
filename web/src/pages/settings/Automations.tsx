@@ -15,14 +15,16 @@ import { DataTable, type Column } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { usePipelines } from '../../lib/deals';
+import { FieldTests, TestValue } from '../../components/FieldTests';
+import { useTestFields, type FieldTest } from '../../lib/field-tests';
 import { useAllFields } from '../../lib/fields';
-import { formatDateTime, timeAgo, useLeadOptions} from '../../lib/leads';
+import { formatDateTime, timeAgo} from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.automations;
 type Obj = 'lead' | 'deal' | 'contact' | 'project' | 'task';
 type Trigger = { type: 'created' } | { type: 'updated'; field?: string | null } | { type: 'stage_entered'; stageId: string };
-type Condition = { field: string; op: 'is' | 'is_not' | 'empty' | 'not_empty' | 'gt' | 'lt' | 'contains'; value?: string | number | null };
+type Condition = FieldTest;
 type Action =
   | { type: 'assign'; userIds: string[] }
   | { type: 'create_task'; title: string; dueInDays?: number | null; assignTo?: string | null; priority?: 'low' | 'medium' | 'high' | null }
@@ -52,14 +54,7 @@ interface Run {
 }
 
 const objects: Obj[] = ['lead', 'deal', 'contact', 'project', 'task'];
-/** Built-in fields an automation can test or set, per record (custom fields are added from Settings > Fields). */
-const builtIn: Record<Obj, string[]> = {
-  lead: ['source', 'status', 'priority', 'service', 'propertyType', 'budget', 'city', 'ownerId'],
-  deal: ['stageId', 'value', 'ownerId', 'expectedCloseDate'],
-  contact: ['type', 'city', 'ownerId'],
-  project: ['status', 'jobType', 'managerId'],
-  task: ['priority', 'status', 'assignedTo'],
-};
+/** Built-in fields an automation can set (custom fields are added from Settings > Fields). */
 const settable: Record<Obj, string[]> = { lead: ['status', 'priority'], deal: ['expectedCloseDate', 'value'], contact: ['type', 'city'], project: ['status'], task: ['priority', 'status'] };
 
 /** Settings > Automations (HubSpot workflows): each one, what starts it, how often it ran and whether it's on. */
@@ -115,7 +110,6 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [confirm, confirmUi] = useConfirm();
-  const options = useLeadOptions().data;
   const pipelines = usePipelines().data?.pipelines ?? [];
   const allFields = useAllFields().data?.fields ?? [];
   const [name, setName] = useState(initial?.name ?? '');
@@ -127,35 +121,10 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const customFor = allFields.filter((f) => f.object === object);
-  const fieldOptions = [...builtIn[object].map((k) => ({ value: k, label: t.fields[k] ?? k })), ...customFor.map((f) => ({ value: `custom.${f.key}`, label: f.label }))];
-  const setFieldOptions = [...settable[object].map((k) => ({ value: k, label: t.fields[k] ?? k })), ...customFor.map((f) => ({ value: `custom.${f.key}`, label: f.label }))];
+  const fieldOptions = useTestFields(object);
+  const notSettable = allFields.filter((f) => f.object === object && (f.type === 'file' || f.type === 'formula' || f.type === 'link')).map((f) => `custom.${f.key}`);
+  const setFieldOptions = fieldOptions.filter((f) => settable[object].includes(f.value) || (f.value.startsWith('custom.') && !notSettable.includes(f.value)));
   const stageOptions = pipelines.flatMap((p) => p.stages.map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${p.name}: ${s.name}` : s.name })));
-  /** Choices for a field's value, when the field has a fixed list. */
-  const choicesFor = (field: string): Array<{ value: string; label: string }> | null => {
-    if (field === 'stageId') return stageOptions;
-    if (object === 'lead' && options) {
-      const map: Record<string, Array<{ key: string; label: string }>> = { source: options.sources, status: options.statuses, priority: options.priorities, service: options.services, propertyType: options.propertyTypes, budget: options.budgets };
-      if (map[field]) return map[field]!.map((o) => ({ value: o.key, label: o.label }));
-    }
-    if (object === 'task' && field === 'priority') return ['urgent', 'high', 'normal', 'low'].map((k) => ({ value: k, label: t.priorities[k as 'urgent'] }));
-    if (object === 'task' && field === 'status') return [{ value: 'open', label: t.open }, { value: 'done', label: t.done }];
-    if (field.startsWith('custom.')) {
-      const f = customFor.find((x) => `custom.${x.key}` === field);
-      if (f && (f.type === 'select' || f.type === 'multi_select')) return f.options.map((o) => ({ value: o.key, label: o.label }));
-      if (f?.type === 'checkbox') return [{ value: 'true', label: t.yes }, { value: 'false', label: t.no }];
-    }
-    return null;
-  };
-  const valueInput = (field: string, value: unknown, onChange: (v: string | null) => void, label: string) => {
-    if (field === 'ownerId' || field === 'managerId' || field === 'assignedTo') return <PersonSelect label={label} value={value ? String(value) : null} onChange={onChange} placeholder={t.choose} />;
-    const choices = choicesFor(field);
-    return choices ? (
-      <Select aria-label={label} options={choices} value={choices.find((c) => c.value === String(value ?? '')) ?? null} onChange={(o) => onChange(o?.value ?? null)} placeholder={t.choose} />
-    ) : (
-      <Textfield aria-label={label} value={value == null ? '' : String(value)} onChange={(e) => onChange(e.currentTarget.value)} />
-    );
-  };
   const patchAction = (i: number, a: Partial<Action>) => setActions(actions.map((x, j) => (j === i ? ({ ...x, ...a } as Action) : x)));
 
   const save = async () => {
@@ -238,15 +207,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
         <section className="rcard auto-step">
           <h2 className="rcard-title">{t.onlyIf}</h2>
           {conditions.length === 0 && <p className="muted">{t.noConditions}</p>}
-          {conditions.map((c, i) => (
-            <div key={i} className="auto-row">
-              <Select aria-label={t.field} options={fieldOptions} value={fieldOptions.find((f) => f.value === c.field) ?? null} onChange={(o) => o && setConditions(conditions.map((x, j) => (j === i ? { ...x, field: o.value, value: null } : x)))} />
-              <Select aria-label={t.op} options={(['is', 'is_not', 'empty', 'not_empty', 'gt', 'lt', 'contains'] as const).map((k) => ({ value: k, label: t.ops[k] }))} value={{ value: c.op, label: t.ops[c.op] }} onChange={(o) => o && setConditions(conditions.map((x, j) => (j === i ? { ...x, op: o.value } : x)))} />
-              {c.op !== 'empty' && c.op !== 'not_empty' && valueInput(c.field, c.value, (v) => setConditions(conditions.map((x, j) => (j === i ? { ...x, value: v } : x))), t.value)}
-              <IconButton appearance="subtle" icon={DeleteIcon} label={t.removeCondition} onClick={() => setConditions(conditions.filter((_, j) => j !== i))} />
-            </div>
-          ))}
-          <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setConditions([...conditions, { field: fieldOptions[0]?.value ?? 'status', op: 'is', value: null }])}>{t.addCondition}</Button>
+          <FieldTests fields={fieldOptions} value={conditions} onChange={setConditions} />
         </section>
         <section className="rcard auto-step">
           <h2 className="rcard-title">{t.then}</h2>
@@ -276,7 +237,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               {a.type === 'update_field' && (
                 <div className="auto-row">
                   <Select aria-label={t.field} options={setFieldOptions} value={setFieldOptions.find((f) => f.value === a.field) ?? null} onChange={(o) => o && patchAction(i, { field: o.value, value: null })} />
-                  {valueInput(a.field, a.value, (v) => patchAction(i, { value: v === 'true' ? true : v === 'false' ? false : v }), t.value)}
+                  <TestValue field={setFieldOptions.find((f) => f.value === a.field)} value={a.value} label={t.value} onChange={(v) => patchAction(i, { value: v === 'true' ? true : v === 'false' ? false : v })} />
                 </div>
               )}
               {a.type === 'notify' && (

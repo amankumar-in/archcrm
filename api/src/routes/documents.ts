@@ -24,7 +24,7 @@ import { filePath } from './media.js';
 import { rateLimit } from './public.js';
 
 export const documentCategories = ['design_brief', 'moodboard', 'concept', 'drawing', '3d_view', 'render', 'agreement', 'quotation', 'invoice', 'site_photo', 'approval', 'purchase_order', 'other'] as const;
-const FILE_MAX = 100 * 1024 * 1024; // 100 MB: large PDF sets and 3D renders
+export const FILE_MAX = 100 * 1024 * 1024; // 100 MB: large PDF sets and 3D renders
 const MAX_CHECKS = 5;
 const DAY_MS = 86_400_000;
 
@@ -66,13 +66,13 @@ export async function loadDoc(ctx: WorkspaceContext, id: string) {
 }
 
 /** Store the uploaded file; returns the revision values. */
-async function storeFile(ctx: WorkspaceContext, file: NonNullable<Awaited<ReturnType<import('fastify').FastifyRequest['file']>>>) {
+export async function storeFile(ctx: WorkspaceContext, file: NonNullable<Awaited<ReturnType<import('fastify').FastifyRequest['file']>>>, folder = 'documents') {
   const ext = (path.extname(file.filename).slice(1) || '').toLowerCase();
   if (!allowedExt.has(ext)) {
     file.file.resume();
     throw badRequest('This file type is not supported. Use PDF, images, CAD (DWG, DXF, SKP, RVT), Office files, ZIP or video.');
   }
-  const key = path.join(ctx.workspace.id, 'documents', `${randomUUID()}.${ext}`);
+  const key = path.join(ctx.workspace.id, folder, `${randomUUID()}.${ext}`);
   const target = filePath(key);
   await mkdir(path.dirname(target), { recursive: true });
   await pipeline(file.file, createWriteStream(target));
@@ -94,7 +94,7 @@ async function sendDxf(reply: FastifyReply, rev: typeof documentRevision.$inferS
   return reply.send(createReadStream(copy));
 }
 
-function sendFile(reply: FastifyReply, rev: typeof documentRevision.$inferSelect, download: boolean) {
+export function sendFile(reply: FastifyReply, rev: Pick<typeof documentRevision.$inferSelect, 'fileName' | 'mimeType' | 'sizeBytes' | 'storageKey'>, download: boolean) {
   const safeName = rev.fileName.replace(/["\\\r\n]/g, '_');
   reply.header('Content-Type', rev.mimeType);
   reply.header('Content-Length', String(rev.sizeBytes));

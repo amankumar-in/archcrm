@@ -21,7 +21,8 @@ const types: FormQuestion['type'][] = ['text', 'long_text', 'number', 'date', 's
  * multi-step form, and show a question only when an earlier answer matches. Built-in contact fields stay on step 1.
  */
 export function QuestionsEditor({ value, onChange, stepTitles, onStepTitles, picklists }: { value: FormQuestion[]; onChange: (q: FormQuestion[]) => void; stepTitles: string[]; onStepTitles: (t: string[]) => void; picklists: Array<{ id: string; label: string; options: string[] }> }) {
-  const fields = useFields('lead');
+  // A visitor can't choose the firm's own records, people or files.
+  const fields = useFields('lead').filter((f) => !['link', 'file', 'user', 'formula'].includes(f.type));
   const patch = (i: number, p: Partial<FormQuestion>) => onChange(value.map((q, j) => (j === i ? { ...q, ...p } : q)));
   const move = (i: number, by: number) => {
     const j = i + by;

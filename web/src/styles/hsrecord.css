@@ -1276,3 +1276,90 @@
 .hs-step.is-off {
   color: var(--ds-text-disabled);
 }
+
+/* A field value that opens something, with Edit beside it. */
+.cf-open {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--ds-space-050);
+}
+
+.cf-files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-025);
+  overflow-wrap: anywhere;
+}
+
+.cf-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-file-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  overflow-wrap: anywhere;
+}
+
+/* One test: field and comparison side by side with Remove at the end, the value under them. */
+.test-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.test-row + .test-row {
+  padding-block-start: var(--ds-space-100);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.test-value {
+  grid-column: 1 / 3;
+}
+
+@media (max-width: 47.99rem) {
+  .test-row {
+    grid-template-columns: minmax(0, 1fr) 2rem;
+  }
+
+  .test-row > :nth-child(2) {
+    grid-area: 2 / 1;
+  }
+
+  .test-row > :nth-child(3) {
+    grid-area: 1 / 2;
+  }
+
+  .test-value {
+    grid-area: 3 / 1;
+  }
+}
+
+/* A field value people click to change, or Add when it is empty. */
+.cf-value {
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cf-value:hover {
+  text-decoration: underline;
+}
+
+.cf-value .muted {
+  color: var(--ds-link);
+}

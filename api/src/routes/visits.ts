@@ -1,3 +1,4 @@
+import { isGoogleMapsUrl } from '../lib/maps.js';
 import { among, peopleFor, sees } from '../lib/record-access.js';
 import { cleanAddress } from '../lib/address.js';
 import { resolveLinks } from '../lib/spine.js';
@@ -32,19 +33,6 @@ export const visitPurposes = [
 ] as const;
 const purposeKeys = visitPurposes.map((p) => p.key) as [string, ...string[]];
 const purposeLabel = (k: string) => visitPurposes.find((p) => p.key === k)?.label ?? k;
-
-function isGoogleMapsUrl(value: string) {
-  try {
-    const u = new URL(value);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    if (host === 'maps.app.goo.gl' || host === 'maps.google.com') return true;
-    if (host === 'goo.gl') return u.pathname.startsWith('/maps');
-    return /^(www\.)?google\.[a-z.]+$/.test(host) && u.pathname.startsWith('/maps');
-  } catch {
-    return false;
-  }
-}
 
 const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
 const istDateTime = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });

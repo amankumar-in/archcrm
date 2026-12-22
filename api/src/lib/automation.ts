@@ -1,7 +1,9 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { automation, automationRun, customField, type AutomationAction, type AutomationCondition, type AutomationObject } from '../db/schema/index.js';
+import { automation, automationRun, customField, type AutomationAction, type AutomationObject } from '../db/schema/index.js';
 import { now } from './clock.js';
+import { holds, valueOf } from './conditions.js';
+import { valueFor } from './custom-fields.js';
 import { notify } from './notify.js';
 
 /**
@@ -33,34 +35,6 @@ type Row = Record<string, unknown> & { id: string };
 
 const labelOf = (r: Row) => String(r.name ?? r.title ?? '');
 const fill = (text: string, r: Row) => text.replace(/\{\{\s*name\s*\}\}/g, labelOf(r));
-
-/** A field's value on a record: built-in by key, or a custom field as "custom.key". */
-function valueOf(r: Row, field: string): unknown {
-  if (field.startsWith('custom.')) return (r.custom as Record<string, unknown> | undefined)?.[field.slice(7)];
-  return r[field];
-}
-
-function holds(c: AutomationCondition, r: Row): boolean {
-  const v = valueOf(r, c.field);
-  const isEmpty = v == null || v === '' || (Array.isArray(v) && v.length === 0);
-  switch (c.op) {
-    case 'empty':
-      return isEmpty;
-    case 'not_empty':
-      return !isEmpty;
-    case 'is':
-      return Array.isArray(v) ? v.map(String).includes(String(c.value)) : String(v ?? '') === String(c.value ?? '');
-    case 'is_not':
-      return Array.isArray(v) ? !v.map(String).includes(String(c.value)) : String(v ?? '') !== String(c.value ?? '');
-    case 'gt':
-      return !isEmpty && Number(v) > Number(c.value);
-    case 'lt':
-      return !isEmpty && Number(v) < Number(c.value);
-    case 'contains':
-      return String(v ?? '').toLowerCase().includes(String(c.value ?? '').toLowerCase());
-  }
-  return false;
-}
 
 export interface AutomationEvent {
   workspaceId: string;
@@ -132,7 +106,9 @@ async function perform(automationId: string, cursor: number, e: AutomationEvent,
         const key = action.field.slice(7);
         const [f] = await db.select().from(customField).where(and(eq(customField.workspaceId, e.workspaceId), eq(customField.object, e.object), eq(customField.key, key)));
         if (!f) throw new Error(`no field ${key}`);
-        await db.execute(sql`update ${table} set custom = custom || ${JSON.stringify({ [key]: action.value })}::jsonb where id = ${id}`);
+        const empty = action.value === null || action.value === undefined || action.value === '';
+        const value = empty ? null : await valueFor(e.workspaceId, f, action.value);
+        await db.execute(empty ? sql`update ${table} set custom = custom - ${key}::text where id = ${id}` : sql`update ${table} set custom = custom || ${JSON.stringify({ [key]: value })}::jsonb where id = ${id}`);
         return `${f.label} set`;
       }
       const col = settableFields[e.object][action.field];

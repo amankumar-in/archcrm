@@ -1,9 +1,11 @@
 import { evaluate } from './formula.js';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { customField, customFieldObjects, customObject, membership, type FieldObjectKey } from '../db/schema/index.js';
+import { customField, customFieldObjects, customFile, customObject, membership, type FieldObjectKey } from '../db/schema/index.js';
 import { badRequest } from './errors.js';
+import { linkTarget } from './field-links.js';
+import { isGoogleMapsUrl, placeFrom, type Place } from './maps.js';
 
 export type FieldObject = FieldObjectKey;
 
@@ -75,7 +77,7 @@ export async function cleanCustom(workspaceId: string, object: FieldObject, inpu
 }
 const key = (f: Field) => f.key;
 
-async function valueFor(workspaceId: string, f: Field, raw: unknown): Promise<unknown> {
+export async function valueFor(workspaceId: string, f: Field, raw: unknown): Promise<unknown> {
   const bad = (what: string) => badRequest(`${f.label}: ${what}`);
   switch (f.type) {
     case 'text':
@@ -129,9 +131,39 @@ async function valueFor(workspaceId: string, f: Field, raw: unknown): Promise<un
       if (!m) throw bad('choose someone in your firm.');
       return s;
     }
+    case 'link': {
+      const id = typeof raw === 'object' ? String((raw as { id?: unknown }).id ?? '') : String(raw).trim();
+      const found = await linkTarget(workspaceId, f.linkObject ?? 'contact', z.uuid().safeParse(id).success ? { id } : { name: id });
+      if (found === 'many') throw bad(`more than one record is called ${id}.`);
+      if (!found) throw bad('that record does not exist.');
+      return found;
+    }
+    case 'file': {
+      const ids = [...new Set((Array.isArray(raw) ? raw : [raw]).map((x) => String((x as { id?: unknown } | null)?.id ?? x)))];
+      if (ids.length > FILES_PER_FIELD) throw bad(`add up to ${FILES_PER_FIELD} files.`);
+      const files = ids.every((x) => z.uuid().safeParse(x).success) ? await db.select().from(customFile).where(and(eq(customFile.workspaceId, workspaceId), eq(customFile.fieldId, f.id), inArray(customFile.id, ids))) : [];
+      if (files.length !== ids.length) throw bad('that file is no longer here. Add it again.');
+      return ids.map((x) => files.find((y) => y.id === x)!).map((x) => ({ id: x.id, name: x.fileName, type: x.fileType, size: x.size }));
+    }
+    case 'location': {
+      if (typeof raw !== 'object') {
+        const s = String(raw).trim();
+        if (s.length > 2000) throw bad('too long.');
+        return placeFrom(s);
+      }
+      const p = placeBody.safeParse(raw);
+      if (!p.success || !(p.data.address || p.data.mapsUrl || p.data.lat != null)) throw bad('enter an address or a Google Maps link.');
+      return p.data;
+    }
   }
   return raw;
 }
+
+export const FILES_PER_FIELD = 10;
+const placeBody: z.ZodType<Place> = z
+  .object({ address: z.string().trim().min(1).max(500), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), mapsUrl: z.string().max(2000).refine(isGoogleMapsUrl) })
+  .partial()
+  .refine((p) => (p.lat == null) === (p.lng == null));
 
 /** A key from a label: "Kitchen shape" → "kitchen_shape". */
 export const keyFromLabel = (label: string) =>

@@ -1,4 +1,4 @@
-import type { SetupFile } from '../lib/setup.js';
+import type { SetupTemplate } from '../lib/setup.js';
 
 /**
  * Industry setups (HubSpot's and Zoho's industry templates): a ready set of pipeline, fields, site checklist and
@@ -7,7 +7,7 @@ import type { SetupFile } from '../lib/setup.js';
  */
 const sel = (labels: string[]) => labels.map((label) => ({ key: label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''), label }));
 
-export const setupTemplates: Record<string, { name: string; about: string; file: SetupFile }> = {
+export const setupTemplates: Record<string, { name: string; about: string; file: SetupTemplate }> = {
   architecture: {
     name: 'Architecture practice',
     about: 'A pipeline from enquiry to appointment, plot and approval fields on leads and projects, a plot survey checklist and a fee proposal message.',

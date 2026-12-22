@@ -37,4 +37,7 @@ export function useCustomObjects() {
 }
 
 /** Where a record's link goes in the app. */
+export const linkTargets = ['lead', 'contact', 'deal', 'project'] as const;
+/** The page of any kind of record a link field can point to, ready for its id. */
+export const recordPath = (object: string) => (object in linkPath ? linkPath[object as keyof typeof linkPath] : `/app/x/${object}/`);
 export const linkPath = { project: '/app/projects/', contact: '/app/contacts/', deal: '/app/pipeline/', lead: '/app/leads/' } as const;

@@ -18,9 +18,11 @@ import { reasonRoutes } from './routes/reasons.js';
 import { importRoutes } from './routes/imports.js';
 import { recordRoutes } from './routes/records.js';
 import { contactRoutes } from './routes/contacts.js';
+import { customFileRoutes } from './routes/custom-files.js';
+import { validationHooks, validationRuleRoutes } from './routes/validation-rules.js';
 import { searchRoutes } from './routes/search.js';
 import { figureRoutes } from './routes/figures.js';
-import { customFieldRoutes, fieldAccessHooks } from './routes/custom-fields.js';
+import { customFieldRoutes, fieldAccessHooks, linkNameHooks } from './routes/custom-fields.js';
 import { teamRoutes } from './routes/teams.js';
 import { branchRoutes } from './routes/branches.js';
 import { checklistRoutes } from './routes/checklists.js';
@@ -179,6 +181,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(settingsRoutes);
   automationHooks(app);
   fieldAccessHooks(app);
+  validationHooks(app);
+  linkNameHooks(app);
   auditHooks(app);
   // Last, so the answer it keeps is the one the person was sent.
   sentChangeHooks(app);
@@ -194,6 +198,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(searchRoutes);
   await app.register(figureRoutes);
   await app.register(customFieldRoutes);
+  await app.register(customFileRoutes);
+  await app.register(validationRuleRoutes);
   await app.register(teamRoutes);
   await app.register(branchRoutes);
   await app.register(checklistRoutes);

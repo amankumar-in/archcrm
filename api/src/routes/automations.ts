@@ -5,11 +5,12 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { automation, automationRun } from '../db/schema/index.js';
+import { automation, automationRun, testOps } from '../db/schema/index.js';
 import { runAutomations } from '../lib/automation.js';
 import { assertFeature } from '../lib/features.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
+import { rowOf } from '../lib/validation.js';
 
 const objects = ['lead', 'deal', 'contact', 'project', 'task'] as const;
 const action = z.discriminatedUnion('type', [
@@ -24,7 +25,7 @@ const body = z.object({
   name: z.string().trim().min(1, 'Name the automation.').max(120),
   object: z.enum(objects),
   trigger: z.discriminatedUnion('type', [z.object({ type: z.literal('created') }), z.object({ type: z.literal('updated'), field: z.string().max(90).nullish() }), z.object({ type: z.literal('stage_entered'), stageId: z.uuid('Choose the stage.') })]),
-  conditions: z.array(z.object({ field: z.string().min(1).max(90), op: z.enum(['is', 'is_not', 'empty', 'not_empty', 'gt', 'lt', 'contains']), value: z.union([z.string().max(500), z.number()]).nullish() })).max(20).default([]),
+  conditions: z.array(z.object({ field: z.string().min(1).max(90), op: z.enum(testOps), value: z.union([z.string().max(500), z.number()]).nullish() })).max(20).default([]),
   actions: z.array(action).min(1, 'Add at least one action.').max(20),
   enabled: z.boolean().default(true),
 });
@@ -121,13 +122,6 @@ export function automationHooks(app: FastifyInstance) {
       if (m && ((req.method === 'POST' && !m[1]) || ((req.method === 'PATCH' || path.endsWith('/approval')) && m[1]))) return { object, table, id: m[1] ?? null };
     }
     return null;
-  };
-  const rowOf = async (table: string, id: string) => {
-    const r = await db.execute(sql`select * from ${sql.raw(`"${table}"`)} where id = ${id}`);
-    const x = (r.rows as Array<Record<string, unknown>>)[0];
-    if (!x) return null;
-    // snake_case → camelCase, so conditions name fields as the app does.
-    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()), v])) as Record<string, unknown> & { id: string; workspaceId: string };
   };
   app.addHook('preHandler', async (request) => {
     const m = match(request);

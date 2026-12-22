@@ -4,10 +4,11 @@ import { now } from '../../lib/clock.js';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
+import type { FieldTest } from './fields.js';
 
 export type AutomationObject = 'lead' | 'deal' | 'contact' | 'project' | 'task';
 export type AutomationTrigger = { type: 'created' } | { type: 'updated'; field?: string | null } | { type: 'stage_entered'; stageId: string };
-export type AutomationCondition = { field: string; op: 'is' | 'is_not' | 'empty' | 'not_empty' | 'gt' | 'lt' | 'contains'; value?: string | number | null };
+export type AutomationCondition = FieldTest;
 export type AutomationAction =
   | { type: 'assign'; userIds: string[] }
   | { type: 'create_task'; title: string; dueInDays?: number | null; assignTo?: 'owner' | string | null; priority?: 'low' | 'medium' | 'high' | null }

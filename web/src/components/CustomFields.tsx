@@ -1,5 +1,8 @@
-import Button from '@atlaskit/button/new';
+import Button, { IconButton } from '@atlaskit/button/new';
+import EditIcon from '@atlaskit/icon/core/edit';
+import { FieldValue, FileField, LocationField, opens } from './FieldValues';
 import { PersonSelect } from './People';
+import { RecordPicker, type PickedRecord } from './RecordPicker';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DatePicker } from '@atlaskit/datetime-picker';
 import { ErrorMessage, Label } from '@atlaskit/form';
@@ -17,6 +20,7 @@ import { HsCard } from './HsRecord';
 import { toast } from './Toast';
 
 const t = labels.fields;
+const hasValue = (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
 
 /** One input for one custom field, by its type (HubSpot's field types). */
 export function FieldInput({ field: f, value, onChange, id, invalid, parentValue }: { field: CustomField; value: unknown; onChange: (v: unknown) => void; id: string; invalid?: boolean; parentValue?: unknown }) {
@@ -63,6 +67,12 @@ export function FieldInput({ field: f, value, onChange, id, invalid, parentValue
       return (
         <PersonSelect id={id} clearable invalid={invalid} value={value ? String(value) : null} onChange={onChange} placeholder={t.choose} />
       );
+    case 'link':
+      return <RecordPicker object={f.linkObject ?? 'contact'} id={id} value={(value as PickedRecord | null) ?? null} invalid={invalid} onChange={onChange} placeholder={t.findRecord} />;
+    case 'file':
+      return <FileField field={f} id={id} value={value} onChange={onChange} />;
+    case 'location':
+      return <LocationField id={id} value={value} invalid={invalid} onChange={onChange} />;
     default:
       return <Textfield id={id} type={f.type === 'email' ? 'email' : f.type === 'phone' ? 'tel' : 'text'} value={String(value ?? '')} isInvalid={invalid} onChange={(e) => onChange(e.currentTarget.value)} />;
   }
@@ -112,6 +122,11 @@ export function CustomFieldsCard({ object, custom, endpoint, canEdit, queryKey }
   const base = useId();
   if (!fields.length) return null;
   const groups = [...new Set(fields.map((f) => f.groupName))];
+  const edit = (f: CustomField) => {
+    setError(null);
+    setDraft(custom?.[f.key] ?? (f.type === 'multi_select' ? [] : null));
+    setEditing(f.key);
+  };
   const save = async (f: CustomField, v: unknown) => {
     setSaving(true);
     setError(null);
@@ -152,16 +167,17 @@ export function CustomFieldsCard({ object, custom, endpoint, canEdit, queryKey }
                           <Button spacing="compact" appearance="subtle" onClick={() => setEditing(null)}>{labels.common.cancel}</Button>
                         </span>
                       </form>
+                    ) : opens(f) && hasValue(custom?.[f.key]) ? (
+                      <span className="cf-open">
+                        <FieldValue field={f} value={custom?.[f.key]} people={members} />
+                        {canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={t.editField(f.label)} onClick={() => edit(f)} />}
+                      </span>
                     ) : canEdit && f.type !== 'formula' ? (
                       <button
                         type="button"
                         className="cf-value"
                         aria-label={t.editField(f.label)}
-                        onClick={() => {
-                          setError(null);
-                          setDraft(custom?.[f.key] ?? (f.type === 'multi_select' ? [] : null));
-                          setEditing(f.key);
-                        }}
+                        onClick={() => edit(f)}
                       >
                         {showValue(f, custom?.[f.key], members) || <span className="muted">{t.noValue}</span>}
                       </button>

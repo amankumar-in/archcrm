@@ -433,7 +433,8 @@ async function formQuestions(workspaceId: string, raw: unknown) {
   return list
     .map((q) => {
       const f = q.source === 'custom' ? fields.find((x) => x.key === q.key) : null;
-      if (q.source === 'custom' && !f) return null;
+      // A visitor can't choose the firm's records, people or files.
+      if (q.source === 'custom' && (!f || ['link', 'file', 'user', 'formula'].includes(f.type))) return null;
       const type = f ? (f.type === 'select' || f.type === 'multi_select' ? 'select' : f.type === 'checkbox' ? 'checkbox' : f.type === 'number' || f.type === 'currency' ? 'number' : f.type === 'date' ? 'date' : f.type === 'long_text' ? 'long_text' : 'text') : String(q.type ?? 'text');
       return {
         id: String(q.id),

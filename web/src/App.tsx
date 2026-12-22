@@ -100,6 +100,7 @@ const AdConversions = lazy(() => import('./pages/settings/AdConversions').then((
 const SequencesSettings = lazy(() => import('./pages/settings/SequencesSettings').then((m) => ({ default: m.SequencesSettings })));
 const MessageTemplatesSettings = lazy(() => import('./pages/settings/MessageTemplates').then((m) => ({ default: m.MessageTemplatesSettings })));
 const ChecklistsSettings = lazy(() => import('./pages/settings/ChecklistsSettings').then((m) => ({ default: m.ChecklistsSettings })));
+const ValidationRules = lazy(() => import('./pages/settings/ValidationRules').then((m) => ({ default: m.ValidationRules })));
 const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then((m) => ({ default: m.FieldsSettings })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
@@ -352,6 +353,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/messages', element: <RequirePermission permission="settings.workspace"><MessageTemplatesSettings /></RequirePermission> },
               { path: '/app/settings/checklists', element: <RequirePermission permission="settings.workspace"><ChecklistsSettings /></RequirePermission> },
               { path: '/app/settings/teams', element: <Navigate to="/app/settings/users?tab=teams" replace /> },
+              { path: '/app/settings/validation', element: <RequirePermission permission="settings.workspace">{withSuspense(<ValidationRules />)}</RequirePermission> },
               { path: '/app/settings/fields', element: <RequirePermission permission="settings.workspace"><FieldsSettings /></RequirePermission> },
               { path: '/app/settings/lead-sources', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSources />)}</RequirePermission> },
               { path: '/app/settings/lead-sources/:id', element: <RequirePermission permission="settings.workspace">{withSuspense(<LeadSourceDetailPage />)}</RequirePermission> },

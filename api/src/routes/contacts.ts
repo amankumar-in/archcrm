@@ -9,6 +9,7 @@ import { sendFromOrgNumber } from './whatsapp.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
+import { relink } from '../lib/field-links.js';
 import { db } from '../db/client.js';
 import { contactBase } from '../lib/counts.js';
 import { vendorProfile, contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
@@ -172,6 +173,7 @@ async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contac
         mergedNumbers: [...new Set([...keep.mergedNumbers, other.number, ...other.mergedNumbers])],
       })
       .where(eq(contact.id, keep.id));
+    await relink(tx, ctx.workspace.id, 'contact', other.id, { id: keep.id, label: pick('name') });
     await tx.update(contact).set({ archivedAt: now(), notes: `Merged into ${contactNumber(keep.number)} ${keep.name}` }).where(eq(contact.id, other.id));
     const [x, y] = [keep, other].sort((p, q) => (p.id < q.id ? -1 : 1)) as [Contact, Contact];
     await tx.insert(duplicateDecision).values({ workspaceId: ctx.workspace.id, kind: 'merged', aId: x.id, bId: y.id, keptId: keep.id, aLabel: `${contactNumber(x.number)} ${x.name}`, bLabel: `${contactNumber(y.number)} ${y.name}`, decidedBy: ctx.user.id });

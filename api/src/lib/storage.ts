@@ -19,6 +19,7 @@ export async function storageUsed(workspaceId: string) {
       + coalesce((select sum(size_bytes) from site_media where workspace_id = ${workspaceId}), 0)
       + coalesce((select sum(size_bytes) from project_photo where workspace_id = ${workspaceId}), 0)
       + coalesce((select sum(a.size_bytes) from task_attachment a join task t on t.id = a.task_id where t.workspace_id = ${workspaceId}), 0)
+      + coalesce((select sum(size) from custom_file where workspace_id = ${workspaceId}), 0)
       + coalesce((select sum(size) from money_file where workspace_id = ${workspaceId}), 0)
       + coalesce((select sum(receipt_size) from expense where workspace_id = ${workspaceId} and receipt_key is not null), 0)
       -- A vendor's bill, once recorded, is the same file as the bill's attachment: count each file once.

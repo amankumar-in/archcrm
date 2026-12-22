@@ -19,6 +19,7 @@ export function useSettingsPages() {
         { to: '/app/settings/users', label: s.users, show: true },
         { to: '/app/settings/roles', label: s.roles, show: can('settings.roles') || can('settings.users') },
         { to: '/app/settings/fields', label: labels.fields.title, show: can('settings.workspace') && has('customFields') },
+        { to: '/app/settings/validation', label: labels.validation.title, show: can('settings.workspace') && has('customFields') },
         { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') && has('automations') },
         { to: '/app/settings/portal', label: labels.portal.settingsTitle, show: can('settings.workspace') },
         { to: '/app/settings/contracts', label: labels.contracts.settingsTitle, show: can('settings.workspace') },

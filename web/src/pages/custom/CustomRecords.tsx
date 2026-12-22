@@ -1,6 +1,5 @@
 import Button from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
-import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -11,17 +10,17 @@ import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { MoreActions } from '../../components/Record';
+import { RecordPicker } from '../../components/RecordPicker';
 import { TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { linkPath, useCustomObjects, type CustomObject, type CustomRecord } from '../../lib/custom-objects';
-import { fieldColumns, useFields } from '../../lib/fields';
+import { fieldColumns, useAllFields, useFields, type FieldObject } from '../../lib/fields';
 import { formatDate, useMembers } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
 const t = labels.customObjects;
 type Kind = CustomObject['links'][number];
-const searchType: Record<Kind, string> = { project: 'projects', contact: 'contacts', deal: 'deals', lead: 'leads' };
 const nameOf = (r: CustomRecord, k: Kind) => ({ project: r.projectName, contact: r.contactName, deal: r.dealName, lead: r.leadName })[k];
 const idOf = (r: CustomRecord, k: Kind) => ({ project: r.projectId, contact: r.contactId, deal: r.dealId, lead: r.leadId })[k];
 const canEdit = (can: (p: string) => boolean) => can('contacts.edit') || can('projects.edit');
@@ -76,23 +75,7 @@ function LinkPicker({ kind, value, onChange }: { kind: Kind; value: { id: string
   return (
     <div className="field">
       <label htmlFor={id} className="field-legend">{t.linkNames[kind]}</label>
-      <AsyncSelect
-        inputId={id}
-        cacheOptions
-        defaultOptions
-        isClearable
-        placeholder={t.choose(t.linkNames[kind] ?? kind)}
-        loadOptions={async (s: string) => {
-          if (!s.trim()) return [];
-          const res = await api<{ groups: Array<{ type: string; hits: Array<{ id: string; title: string; sub: string }> }> }>(`/api/search?types=${searchType[kind]}&q=${encodeURIComponent(s)}`);
-          return (res.groups[0]?.hits ?? []).map((h) => ({ value: h.id, label: h.sub ? `${h.title} · ${h.sub}` : h.title }));
-        }}
-        value={value ? { value: value.id, label: value.label } : null}
-        onChange={(o) => onChange(o ? { id: (o as { value: string }).value, label: (o as { label: string }).label } : null)}
-        menuPosition="fixed"
-        menuPortalTarget={document.body}
-        classNamePrefix="modal-select"
-      />
+      <RecordPicker object={kind} id={id} value={value} onChange={onChange} placeholder={t.choose(t.linkNames[kind] ?? kind)} />
     </div>
   );
 }
@@ -215,9 +198,34 @@ export function CustomRecordPage() {
             {fields.length === 0 ? <Panel title={t.details}><p className="muted">{t.addFieldsHint}</p></Panel> : <CustomFieldsCard object={o.key} custom={r.custom} endpoint={`/api/custom-records/${r.id}`} canEdit={canEdit(can)} queryKey={queryKey} />}
           </div>
         }
-        right={null}
+        right={<LinkedRecords object={o.key} id={r.id} />}
       />
       {confirmUi}
+    </>
+  );
+}
+
+/** Records whose link field points to this one, a card for each field (Salesforce's related lists). */
+function LinkedRecords({ object, id }: { object: string; id: string }) {
+  const fields = useAllFields().data?.fields ?? [];
+  const q = useQuery({ queryKey: ['linked-records', object, id], enabled: fields.some((f) => f.type === 'link' && f.linkObject === object), queryFn: () => api<{ linked: Array<{ field: { id: string; label: string; object: FieldObject }; total: number; records: Array<{ id: string; title: string; to: string }> }> }>(`/api/custom-fields/linked/${object}/${id}`) });
+  const own = useCustomObjects().data?.objects ?? [];
+  return (
+    <>
+      {(q.data?.linked ?? []).map(({ field, total, records }) => (
+        <HsCard key={field.id} title={t.linkedFrom(own.find((o) => o.key === field.object)?.labelPlural ?? t.objectsPlural[field.object] ?? field.object, field.label)} count={total}>
+          <ul className="tool-list">
+            {records.map((r) => (
+              <li key={r.id} className="tool-row">
+                <span className="tool-main">
+                  <Link to={r.to} className="strong">{r.title}</Link>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {total > records.length && <p className="muted">{t.linkedMore(total - records.length)}</p>}
+        </HsCard>
+      ))}
     </>
   );
 }
@@ -230,9 +238,9 @@ export function RelatedCustomRecords({ kind, id, label }: { kind: Kind; id: stri
   const navigate = useNavigate();
   const [adding, setAdding] = useState<CustomObject | null>(null);
   const q = useQuery({ queryKey: ['custom-related', kind, id], enabled: linked.length > 0, queryFn: () => api<{ related: Array<{ object: CustomObject; records: CustomRecord[] }> }>(`/api/custom-objects/related/${kind}/${id}`) });
-  if (!linked.length) return null;
   return (
     <>
+      <LinkedRecords object={kind} id={id} />
       {(q.data?.related ?? []).map(({ object, records }) => (
         <HsCard key={object.id} title={object.labelPlural} count={records.length} empty={t.noRecords(object.labelPlural)} action={canEdit(can) ? <HsAdd label={object.label} onClick={() => setAdding(object)} /> : undefined}>
           {records.length > 0 && (
