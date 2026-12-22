@@ -651,7 +651,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                     <dl className="details quote-totals">
                       <Pair label={t.subtotal} value={inr2(totals.subtotal)} />
                       {totals.discountTotal > 0 && <Pair label={t.discountTotal} value={`− ${inr2(totals.discountTotal)}`} />}
-                      <Pair label={t.taxable} value={inr2(totals.taxable)} />
+                      {totals.taxable !== totals.subtotal && <Pair label={t.taxable} value={inr2(totals.taxable)} />}
                       {totals.taxBreakup
                         .filter((b) => b.rate > 0)
                         .map((b) =>

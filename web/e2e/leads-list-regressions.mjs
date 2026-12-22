@@ -42,6 +42,13 @@ await p.locator('.dt-view', { hasText: 'Overdue follow-ups' }).click();
 await p.waitForTimeout(800);
 if ((await p.locator('tbody tr').count()) === 0) check('an empty view has a heading and Clear all', (await p.getByText('Nothing in this view').count()) === 1 && (await p.locator('.dt-empty').getByRole('button', { name: 'Clear all' }).count()) === 1);
 
+// Click-through review [22]: a list opened from a link with filters doesn't keep them for the sidebar link.
+await p.goto(`${APP}/app/leads?dt=${encodeURIComponent(JSON.stringify({ filters: [{ col: 'city', op: 'contains', value: 'zzz-drill-down' }] }))}`);
+await p.waitForTimeout(1500);
+await p.goto(`${APP}/app/leads`);
+await p.locator('.dt-view.is-active').waitFor({ timeout: 20000 });
+check('filters from a drill-down link do not stick to the main list', !(await p.evaluate(() => Object.entries(localStorage).some(([k, v]) => k.startsWith('archcrm.table.leads') && v.includes('zzz-drill-down')))));
+
 // Lead record [17]: the stage bar is named, the WhatsApp number says so, the lead score is out of 100.
 await p.goto(`${APP}/app/leads`);
 await p.locator('.dt-view', { hasText: /^All leads$/ }).click();

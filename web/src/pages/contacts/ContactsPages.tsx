@@ -83,7 +83,7 @@ export function ContactsList() {
           <h1 className="ph-title">{c.title}</h1>
           <span className="muted">{list.data ? c.count(rows.length) : ''}</span>
         </div>
-      ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} description={list.data ? c.count(rows.length) : undefined} actions={
+      ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
             {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}

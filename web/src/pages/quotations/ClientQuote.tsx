@@ -199,8 +199,13 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                   <dd>{`− ${inr2(totals.discountTotal)}`}</dd>
                 </>
               )}
-              <dt>{t.taxable}</dt>
-              <dd>{inr2(totals.taxable)}</dd>
+              {/* Zoho Books: no Taxable value row when it is the same as the subtotal. */}
+              {totals.taxable !== totals.subtotal && (
+                <>
+                  <dt>{t.taxable}</dt>
+                  <dd>{inr2(totals.taxable)}</dd>
+                </>
+              )}
               {totals.taxBreakup
                 .filter((b) => b.rate > 0)
                 .map((b) => (

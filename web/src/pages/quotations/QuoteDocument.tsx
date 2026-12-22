@@ -918,8 +918,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               </span>
             </dt>
             <dd>{totals.docDiscount ? `− ${inr2(totals.docDiscount)}` : inr2(0)}</dd>
-            <dt>{t.taxable}</dt>
-            <dd>{inr2(totals.taxable)}</dd>
+            {totals.taxable !== totals.subtotal && (
+              <>
+                <dt>{t.taxable}</dt>
+                <dd>{inr2(totals.taxable)}</dd>
+              </>
+            )}
             {totals.taxBreakup
               .filter((b) => b.rate > 0)
               .map((b) =>

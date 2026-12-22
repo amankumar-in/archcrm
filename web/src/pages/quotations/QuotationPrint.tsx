@@ -347,10 +347,12 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                   <td className="num">{`− ${inr2(totals.discountTotal)}`}</td>
                 </tr>
               )}
-              <tr>
-                <td>{t.taxable}</td>
-                <td className="num">{inr2(totals.taxable)}</td>
-              </tr>
+              {totals.taxable !== totals.subtotal && (
+                <tr>
+                  <td>{t.taxable}</td>
+                  <td className="num">{inr2(totals.taxable)}</td>
+                </tr>
+              )}
               {totals.interState ? (
                 <tr>
                   <td>{t.igst}</td>

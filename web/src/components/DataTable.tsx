@@ -237,6 +237,7 @@ export function DataTable<R>({
     }
   });
   // The open view tab is kept with the filters, so after a reload the tab and the rows agree.
+  const [openedFromLink] = useState(() => Boolean(new URLSearchParams(window.location.search).get('dt')));
   const [viewId, setViewIdRaw] = useState<string | null>(() => {
     if (new URLSearchParams(window.location.search).get('dt')) return null;
     const kept = localStorage.getItem(`${storeKey}.view`);
@@ -245,7 +246,7 @@ export function DataTable<R>({
   });
   const setViewId = (v: string | null) => {
     setViewIdRaw(v);
-    localStorage.setItem(`${storeKey}.view`, v ?? '');
+    if (!openedFromLink) localStorage.setItem(`${storeKey}.view`, v ?? '');
   };
   const [showFilters, setShowFilters] = useState(false);
   // Esc closes the All filters panel, as every side panel should.
@@ -268,7 +269,9 @@ export function DataTable<R>({
   const update = (patch: Partial<ViewState>) => {
     const next = { ...state, ...patch };
     setState(next);
-    localStorage.setItem(storeKey, JSON.stringify(next));
+    // A list opened from a link elsewhere (a project's quotations) keeps its filters for this visit only, so the
+    // sidebar link still opens the person's own view (HubSpot: drill-down filters don't stick to the main list).
+    if (!openedFromLink) localStorage.setItem(storeKey, JSON.stringify(next));
     setPage(1);
     setSelected(new Set());
     setAllMatching(false);
