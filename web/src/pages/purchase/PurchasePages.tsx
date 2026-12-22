@@ -9,7 +9,7 @@ import SectionMessage from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -350,6 +350,31 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     }
   };
 
+  // What each line last cost and the lowest rate any vendor charged (rate comparison), while the order is written.
+  const lookupItems = editable && data.seeCosts ? rows.filter((r) => r.description.trim().length >= 3).map((r) => ({ description: r.description, unit: r.unit })) : [];
+  const [lookupKey, setLookupKey] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setLookupKey(JSON.stringify(lookupItems)), 500);
+    return () => clearTimeout(id);
+  }, [JSON.stringify(lookupItems)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rateLook = useQuery({
+    queryKey: ['purchase-rates', 'lookup', o.id, lookupKey],
+    queryFn: () => api<{ items: Record<string, { best: { vendorName: string; rate: number; date: string }; last: { vendorName: string; rate: number; date: string }; vendors: number }> }>('/api/purchase/rates/lookup', { method: 'POST', quiet: true, json: { items: JSON.parse(lookupKey || '[]'), excludeOrderId: o.id } }),
+    enabled: Boolean(lookupKey) && lookupKey !== '[]',
+    staleTime: 60_000,
+  });
+  const rateHint = (r: Row) => {
+    const x = rateLook.data?.items[`${r.description.trim().toLowerCase().replace(/\s+/g, ' ')}|${r.unit}`];
+    if (!x) return null;
+    const rate = Number(r.rate);
+    const cheaper = rate > 0 && x.best.rate < rate - 0.005 && x.best.vendorName.toLowerCase() !== h.vendorName.trim().toLowerCase();
+    return cheaper ? (
+      <span className="item-note-warn">{labels.pay.rates.hintCheaper(inr2(x.best.rate), x.best.vendorName, formatDate(x.best.date))}</span>
+    ) : (
+      <span className="cell-sub">{labels.pay.rates.hintLast(inr2(x.last.rate), x.last.vendorName, formatDate(x.last.date))}</span>
+    );
+  };
+
   return (
     <>
       <HsRecord
@@ -516,6 +541,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                       newRow={(patch) => ({ key: `p${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', gstRate: '18', receivedQty: 0, ...patch })}
                       note={(r) => (
                         <>
+                          {editable && rateHint(r)}
                           {r.rateEstimated && (
                             <span className="item-note-warn">
                               {labels.pay.estimateLine}

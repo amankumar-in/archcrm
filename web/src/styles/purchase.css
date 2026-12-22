@@ -328,3 +328,28 @@ dl.qdoc-totals,
 dl.quote-totals {
   box-sizing: border-box;
 }
+
+/* Rate comparison: each vendor's rates for one material, cheapest first. */
+.rates-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--ds-font-body);
+}
+
+.rates-table th,
+.rates-table td {
+  padding: var(--ds-space-100);
+  border-bottom: var(--ds-border-width) solid var(--ds-border);
+  text-align: start;
+}
+
+.rates-table th {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.rates-table .num {
+  text-align: end;
+  white-space: nowrap;
+}

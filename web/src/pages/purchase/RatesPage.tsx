@@ -1,0 +1,116 @@
+import Button from '@atlaskit/button/new';
+import EmptyState from '@atlaskit/empty-state';
+import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import Select from '@atlaskit/select';
+import Textfield from '@atlaskit/textfield';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { ErrorNotice, Loading, PageHeader } from '../../components/common';
+import { DataTable } from '../../components/DataTable';
+import Lozenge from '../../components/Lozenge';
+import { api } from '../../lib/api';
+import { inr2 } from '../../lib/quotations';
+import { formatDate } from '../../lib/leads';
+import { labels } from '../../labels';
+import { PurchaseTabs } from './BillPages';
+
+const r = labels.pay.rates;
+
+export interface RateVendor { vendorId: string | null; vendorName: string; lastRate: number; lastDate: string; lastOrderId: string; lastOrderNumber: number | null; lowestRate: number; orders: number }
+interface RateItem { key: string; description: string; unit: string; orders: number; vendors: RateVendor[]; best: { vendorName: string; rate: number; date: string }; last: { vendorName: string; rate: number; date: string }; spread: number | null }
+
+/** Vendor rate comparison (Zoho Inventory's purchase history per item, a builder's rate register). */
+export function RatesPage() {
+  const [params, setParams] = useSearchParams();
+  const [search, setSearch] = useState(params.get('q') ?? '');
+  const days = params.get('days') ?? '365';
+  const q = params.get('q') ?? '';
+  const [open, setOpen] = useState<RateItem | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setParams((p) => { const n = new URLSearchParams(p); if (search.trim()) n.set('q', search.trim()); else n.delete('q'); return n; }, { replace: true }), 300);
+    return () => clearTimeout(id);
+  }, [search, setParams]);
+  const list = useQuery({ queryKey: ['purchase-rates', q, days], queryFn: () => api<{ items: RateItem[] }>(`/api/purchase/rates?days=${days}${q ? `&q=${encodeURIComponent(q)}` : ''}`), placeholderData: keepPreviousData });
+  const periods = Object.entries(r.periods).map(([value, label]) => ({ value, label }));
+  const items = list.data?.items ?? [];
+  return (
+    <>
+      <PageHeader crumbs={[{ label: labels.purchase.module, to: '/app/purchase' }]} title={r.title} description={r.intro} />
+      <PurchaseTabs active="rates" />
+      <ErrorNotice error={list.error} />
+      {list.isPending && !list.data ? (
+        <Loading />
+      ) : (
+        <div className="list-panel">
+          <DataTable
+            id="purchase-rates"
+            noun={r.count}
+            rows={items}
+            rowKey={(x) => x.key}
+            onRowClick={(x) => setOpen(x)}
+            exportName="vendor-rates"
+            empty={<EmptyState header={r.empty} description={r.emptyBody} />}
+            toolbar={
+              <>
+                <div className="toolbar-search">
+                  <Textfield isCompact aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
+                </div>
+                <div className="toolbar-select">
+                  <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', o?.value ?? '365'); return n; }, { replace: true })} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+                </div>
+              </>
+            }
+            columns={[
+              { key: 'item', label: r.item, fixed: true, value: (x) => x.description, render: (x) => <button type="button" className="link-button strong" onClick={() => setOpen(x)}>{x.description}</button> },
+              { key: 'unit', label: r.unit, value: (x) => x.unit, render: (x) => x.unit },
+              { key: 'vendors', label: r.vendors, align: 'end', value: (x) => x.vendors.length, filter: 'number', render: (x) => x.vendors.length },
+              { key: 'best', label: r.best, align: 'end', value: (x) => x.best.rate, filter: 'number', render: (x) => <span className="cell-stack"><span className="strong">{inr2(x.best.rate)}</span><span className="cell-sub">{x.best.vendorName}</span></span> },
+              { key: 'last', label: r.last, align: 'end', value: (x) => x.last.date, filter: 'date', render: (x) => <span className="cell-stack"><span>{inr2(x.last.rate)}</span><span className="cell-sub">{`${x.last.vendorName} · ${formatDate(x.last.date)}`}</span></span> },
+              { key: 'spread', label: r.spread, align: 'end', value: (x) => x.spread ?? -1, filter: 'number', render: (x) => (x.spread == null ? '—' : <span title={r.spreadTip} className={x.spread >= 10 ? 'text-warning strong' : undefined}>{`${x.spread}%`}</span>) },
+              { key: 'orders', label: r.orders, align: 'end', value: (x) => x.orders, filter: 'number', render: (x) => x.orders },
+            ]}
+          />
+        </div>
+      )}
+      {open && (
+        <ModalDialog onClose={() => setOpen(null)} width="large">
+          <ModalHeader>
+            <ModalTitle>{`${open.description} · ${open.unit}`}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <table className="rates-table">
+              <thead>
+                <tr>
+                  <th scope="col">{r.colVendor}</th>
+                  <th scope="col" className="num">{r.colLast}</th>
+                  <th scope="col">{r.colDate}</th>
+                  <th scope="col" className="num">{r.colLowest}</th>
+                  <th scope="col" className="num">{r.colOrders}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {open.vendors.map((v, i) => (
+                  <tr key={`${v.vendorId ?? v.vendorName}`}>
+                    <td>
+                      {v.vendorId ? <Link to={`/app/purchase/vendors/${v.vendorId}`}>{v.vendorName}</Link> : v.vendorName} {i === 0 && open.vendors.length > 1 && <Lozenge appearance="success">{r.lowest}</Lozenge>}
+                    </td>
+                    <td className="num">{r.perUnit(inr2(v.lastRate), open.unit)}</td>
+                    <td>
+                      <Link to={`/app/purchase/${v.lastOrderId}`}>{formatDate(v.lastDate)}</Link>
+                    </td>
+                    <td className="num">{inr2(v.lowestRate)}</td>
+                    <td className="num">{v.orders}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="primary" onClick={() => setOpen(null)}>{labels.common.close}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
+    </>
+  );
+}
