@@ -63,8 +63,11 @@ try {
   if (phone) {
     // Sections under More were not in the phone's menu, so they could not be opened.
     await p.getByText('Showing: Warranty').click();
-    await p.getByRole('menuitemradio', { name: /Snag list/ }).click();
+    await p.getByRole('dialog').getByRole('button', { name: /Snag list/ }).click();
     check('the phone menu opens a section kept under More', await seen(p.getByText('Showing: Snag list')));
+    await p.getByText('Showing: Snag list').click();
+    await shot(p, 'sections');
+    await p.keyboard.press('Escape');
     await p.goto(`${APP}/app/projects/${proj.id}/warranty`);
     await seen(p.getByText('Showing: Warranty'));
   }

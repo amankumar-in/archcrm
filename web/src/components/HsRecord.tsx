@@ -2,6 +2,7 @@ import { IconButton, LinkButton } from '@atlaskit/button/new';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import ChevronLeftIcon from '@atlaskit/icon/core/chevron-left';
 import ChevronRightIcon from '@atlaskit/icon/core/chevron-right';
+import { BottomSheet, SheetChoices } from './Phone';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { useState, type ComponentType, type ReactNode } from 'react';
@@ -62,6 +63,9 @@ export function HsRecord({
   const isMobile = useIsMobile();
   const [phoneTab, setPhoneTab] = useState<'activity' | 'associations' | 'about'>('activity');
   const [rightOpen, setRightOpen] = useState(true);
+  const [sections, setSections] = useState(false);
+  // The sections under More are listed directly on a phone: there is no second menu there.
+  const allTabs = tabs.flatMap((x): Array<{ key: string; label: string; count?: number }> => x.items ?? [x]);
   const roundRow = (
     <div className="hs-round-row" role="group" aria-label={h.actions}>
       {buttons.map((b) => {
@@ -147,25 +151,25 @@ export function HsRecord({
           <>
             {/* One tab level on a phone (design audit S14): the record's sections are a menu, not a second tab bar. */}
             {tabs.length > 1 && (
-              <DropdownMenu<HTMLButtonElement>
-                shouldRenderToParent
-                trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <button {...props} ref={triggerRef} type="button" className="hs-section-pick">
-                    {/* "Showing:" so the menu doesn't read as a second "Activity" right under the Activity tab. */}
-                    {h.showing(tabs.flatMap((x) => x.items ?? [x]).find((x) => x.key === active)?.label ?? '')}
-                    <ChevronDownIcon label="" size="small" color="currentColor" />
-                  </button>
-                )}
-              >
-                <DropdownItemRadioGroup id="hs-section" title={h.sections}>
-                  {/* The sections under More are listed here directly: there is no second menu on a phone. */}
-                  {tabs.flatMap((x) => x.items ?? [x]).map((x) => (
-                    <DropdownItemRadio key={x.key} id={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
-                      {x.count !== undefined ? `${x.label} (${x.count})` : x.label}
-                    </DropdownItemRadio>
-                  ))}
-                </DropdownItemRadioGroup>
-              </DropdownMenu>
+              <>
+                <button type="button" className="hs-section-pick" aria-haspopup="dialog" onClick={() => setSections(true)}>
+                  {/* "Showing:" so the menu doesn't read as a second "Activity" right under the Activity tab. */}
+                  {h.showing(allTabs.find((x) => x.key === active)?.label ?? '')}
+                  <ChevronDownIcon label="" size="small" color="currentColor" />
+                </button>
+                {/* A sheet, not a dropdown: a project has more sections than fit under the button. */}
+                <BottomSheet open={sections} title={h.sections} footer="none" onClose={() => setSections(false)}>
+                  <SheetChoices
+                    title=""
+                    options={allTabs.map((x) => ({ value: x.key, label: x.count !== undefined ? `${x.label} (${x.count})` : x.label }))}
+                    value={[active]}
+                    onChange={(v) => {
+                      setSections(false);
+                      if (v[0]) onTab(v[0]);
+                    }}
+                  />
+                </BottomSheet>
+              </>
             )}
             <div className="hs-main">{main}</div>
           </>
