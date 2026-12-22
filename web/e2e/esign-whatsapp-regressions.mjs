@@ -19,8 +19,9 @@ if (await connect.isVisible()) {
   const popup = ctx.waitForEvent('page', { timeout: 20000 }).catch(() => null);
   await connect.click();
   const w = await popup;
-  const url = w ? w.url() : '';
-  check('Connect WhatsApp opens Meta’s signup with ArchCRM’s configuration', /facebook\.com/.test(url) && /config_id=2048531729156761/.test(decodeURIComponent(url)), url.slice(0, 120));
+  await w?.waitForURL(/facebook\.com/, { timeout: 20000 }).catch(() => {});
+  const url = w ? decodeURIComponent(decodeURIComponent(w.url())) : '';
+  check('Connect WhatsApp opens Meta’s signup with ArchCRM’s configuration', /facebook\.com/.test(url) && /config_id=2048531729156761/.test(url), url.slice(0, 120));
   await w?.close();
 }
 
