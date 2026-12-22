@@ -1,6 +1,5 @@
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
-import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
 import Lozenge from '@atlaskit/lozenge';
 import { useQueryClient } from '@tanstack/react-query';
@@ -31,7 +30,7 @@ export function MessageTemplatesSettings() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <PageHeader title={t.title} actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>} />
       <ErrorNotice error={q.error} />
       <DataTable
         id="message-templates"

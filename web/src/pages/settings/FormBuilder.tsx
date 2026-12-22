@@ -70,7 +70,7 @@ export function QuestionsEditor({ value, onChange, stepTitles, onStepTitles, pic
         );
       })}
       <div>
-        <Button appearance="subtle" iconBefore={AddIcon} onClick={() => onChange([...value, { id: `q${Date.now().toString(36)}`, source: 'question', label: '', type: 'text', options: [], required: false, step: steps }])}>{t.add}</Button>
+        <Button iconBefore={AddIcon} onClick={() => onChange([...value, { id: `q${Date.now().toString(36)}`, source: 'question', label: '', type: 'text', options: [], required: false, step: steps }])}>{t.add}</Button>
       </div>
       {steps > 1 &&
         Array.from({ length: steps - 1 }, (_, k) => (

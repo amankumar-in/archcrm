@@ -40,7 +40,7 @@ export function DealApproval({ dealId, approval }: { dealId: string; approval: {
               <Button isLoading={busy === 'reject'} isDisabled={busy !== null} onClick={() => void answer('reject')}>{t.reject}</Button>
             </>
           )}
-          {approval.mine && <Button appearance="subtle" isLoading={busy === 'withdraw'} isDisabled={busy !== null} onClick={() => void answer('withdraw')}>{t.withdraw}</Button>}
+          {approval.mine && <Button isLoading={busy === 'withdraw'} isDisabled={busy !== null} onClick={() => void answer('withdraw')}>{t.withdraw}</Button>}
         </span>
       </div>
     </SectionMessage>

@@ -409,6 +409,12 @@
     font-weight: var(--ds-font-weight-semibold);
   }
 
+  /* A caption takes a second line rather than losing its end. */
+  .journey .jstep-sub {
+    overflow: visible;
+    white-space: normal;
+  }
+
 }
 
 @media (width < 48rem) {
@@ -509,7 +515,7 @@
   order: 8;
 }
 
-.rec-acts > .btn-icon.btn-subtle:last-child {
+.rec-acts > .btn-icon.btn-subtle[aria-haspopup] {
   order: 9;
 }
 
@@ -529,7 +535,7 @@
     grid-column: 2;
   }
 
-  .rec-acts > .btn-icon.btn-subtle:last-child {
+  .rec-acts > .btn-icon.btn-subtle[aria-haspopup] {
     order: 7;
   }
 }
@@ -656,7 +662,7 @@
   gap: var(--ds-space-125, 0.625rem);
 }
 
-.rec-acts > :last-child:not(.btn-primary) {
+.rec-acts > [aria-haspopup].btn-icon {
   order: 9;
 }
 

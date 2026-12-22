@@ -196,7 +196,7 @@ function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: 
             <TextField id="bv-name" label={b.newName} required autoFocus value={fresh.name} onChange={(name) => { markDirty(true); setFresh({ ...fresh, name }); }} error={errors.contactName} />
             <div className="bv-newphone">
               <TextField id="bv-phone" label={v.phone} type="tel" inputMode="tel" value={fresh.phone} onChange={(phone) => { markDirty(true); setFresh({ ...fresh, phone }); }} error={errors.contactPhone} />
-              <Button appearance="subtle" onClick={() => setFresh(null)}>{b.searchInstead}</Button>
+              <Button onClick={() => setFresh(null)}>{b.searchInstead}</Button>
             </div>
           </div>
         ) : (

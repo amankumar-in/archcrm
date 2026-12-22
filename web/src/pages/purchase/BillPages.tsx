@@ -206,7 +206,7 @@ export function PayablesAgeing() {
                       </td>
                     ))}
                     <td className="num strong">{inr0(r.total)}</td>
-                    <td className="num">{can('purchase.edit') && <Button appearance="subtle" spacing="compact" onClick={() => setPaying(r.vendorId)} aria-label={`${t.recordPayment}: ${r.vendorName}`}>{t.recordPayment}</Button>}</td>
+                    <td className="num">{can('purchase.edit') && <Button spacing="compact" onClick={() => setPaying(r.vendorId)} aria-label={`${t.recordPayment}: ${r.vendorName}`}>{t.recordPayment}</Button>}</td>
                   </tr>
                 ))}
                 <tr>
@@ -293,7 +293,7 @@ export function BillsList() {
             exportName="bills"
             toolbar={picker}
             bulk={can('purchase.edit') ? [{ label: t.bulkPay, run: (sel) => setPaying(sel.filter((b) => b.balance > 0)) }] : undefined}
-            rowActions={can('purchase.edit') ? (b) => b.balance > 0 && <Button appearance="subtle" spacing="compact" onClick={() => setOne(b)}>{t.recordPayment}</Button> : undefined}
+            rowActions={can('purchase.edit') ? (b) => b.balance > 0 && <Button spacing="compact" onClick={() => setOne(b)}>{t.recordPayment}</Button> : undefined}
             empty={empty}
             columns={[
               {

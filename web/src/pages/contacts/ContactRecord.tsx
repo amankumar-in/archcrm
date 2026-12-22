@@ -247,7 +247,7 @@ export function ContactRecord() {
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
           ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' })); } }] : []),
         ]}
-        primary={!supplier && can('leads.create') ? <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
+        primary={!supplier && can('leads.create') ? <Button appearance="primary" onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={
           <MoreActions
             label={labels.invoices.more}

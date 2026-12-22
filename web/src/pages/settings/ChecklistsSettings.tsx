@@ -39,7 +39,7 @@ export function ChecklistsSettings() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <PageHeader title={t.title} actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>} />
       <DataTable
         id="visit-checklists"
         rows={q.data?.checklists ?? []}
@@ -140,7 +140,7 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
               </div>
             ))}
             <div>
-              <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setItems([...items, { id: `i${Date.now().toString(36)}`, label: '', type: 'check', required: false }])}>{t.addItem}</Button>
+              <Button iconBefore={AddIcon} onClick={() => setItems([...items, { id: `i${Date.now().toString(36)}`, label: '', type: 'check', required: false }])}>{t.addItem}</Button>
             </div>
           </fieldset>
           {error && <ErrorMessage>{error}</ErrorMessage>}

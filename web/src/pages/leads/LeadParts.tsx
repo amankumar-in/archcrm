@@ -104,6 +104,7 @@ export function LogActivity({ followUpAt, url, options, onSaved, initialKind = n
       <ErrorNotice error={error} />
       {!readOnly && kind !== null && (
         <div className="log-form">
+          <Tabs label={r.noteOrCall} value={kind} onChange={(k) => setKind(k as LogKind)} tabs={[{ key: 'note', label: r.noteWord }, { key: 'call', label: l.call }]} />
           {kind === 'call' && (
             <div className="field" role="group" aria-label={r.howCall}>
               <span className="field-label">{r.howCall}</span>
@@ -113,7 +114,6 @@ export function LogActivity({ followUpAt, url, options, onSaved, initialKind = n
           <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
           {kind === 'call' && followUpAt !== undefined && <WhenField id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
           <div className="log-foot">
-            {kind === 'note' && <button type="button" className="lk log-swap" onClick={() => setKind('call')}>{r.wasCall}</button>}
             <Button appearance="subtle" onClick={() => setKind(null)}>{labels.common.cancel}</Button>
             <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>{r.logSave[kind]}</Button>
           </div>
@@ -219,7 +219,7 @@ export function SitePhotos({ photos, total }: { photos: LeadPhoto[]; total: numb
   const [open, setOpen] = useState(false);
   const shown = photos.slice(0, 6);
   return (
-    <RecordCard title={r.photos(total)} action={total > 0 ? <Button appearance="subtle" spacing="compact" onClick={() => setOpen(true)}>{r.viewAll}</Button> : undefined}>
+    <RecordCard title={r.photos(total)} action={total > 0 ? <Button spacing="compact" onClick={() => setOpen(true)}>{r.viewAll}</Button> : undefined}>
       {total === 0 ? (
         <p className="muted">{r.noPhotos}</p>
       ) : (

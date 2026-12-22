@@ -58,6 +58,8 @@ export interface BoardData {
   statuses: BoardStatus[];
   labels: BoardLabel[];
   tasks: BoardTask[];
+  /** Set inside one project, where a card does not repeat the project's name. */
+  oneProject?: boolean;
 }
 
 export interface TaskDetail {

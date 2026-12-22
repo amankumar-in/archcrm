@@ -181,7 +181,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
             {picked ? (
               <div className="cmp-picked">
                 <span>{audience.from ? (start?.about ?? t.fromCampaign(t.group[audience.from.group])) : t.pickedPeople(pickedCount)}</span>
-                <Button appearance="subtle" onClick={() => setAudience({ who: 'leads' })}>
+                <Button onClick={() => setAudience({ who: 'leads' })}>
                   {t.chooseOthers}
                 </Button>
               </div>

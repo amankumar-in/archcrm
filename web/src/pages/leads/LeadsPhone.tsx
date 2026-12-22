@@ -15,7 +15,7 @@ import { formatDate, formatPhone, labelOf, useLeadOptions, whatsappUrl } from '.
 import { usePeople } from '../../lib/people';
 import { useSession } from '../../session/SessionProvider';
 import Button, { LinkIconButton } from '../../ui/Button';
-import { AddIcon, EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
+import { EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
 import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
@@ -116,7 +116,7 @@ export function LeadsPhone() {
       <div className="hstack">
         <h1 className="page-title fill">{l.title}</h1>
         <Tabs label={p.view} value={board ? 'board' : 'list'} onChange={(v) => set({ view: v === 'board' ? 'board' : null })} tabs={[{ key: 'list', label: p.views.list }, { key: 'board', label: p.views.board }]} />
-        {(can('leads.create') || can('deals.create')) && <Button appearance="primary" iconBefore={AddIcon} onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
+        {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
       </div>
       <PhoneSearch value={search} onChange={setSearch} placeholder={t.search} filterCount={chips.length} onFilter={() => setSheet(true)}>
         {(icons) => (

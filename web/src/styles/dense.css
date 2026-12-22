@@ -169,6 +169,21 @@
   inline-size: 8.5rem;
 }
 
+@media (width < 48rem) {
+  /* The search icon sits at the end of the row on every list. */
+  .toolbar > .btn-icon[aria-label]:not([aria-haspopup]) {
+    order: 8;
+    margin-inline-start: auto;
+  }
+}
+
+/* On a phone the search opens on a line of its own, under the row it was pressed in. */
+.toolbar-search.is-open.is-open {
+  flex: 1 1 100%;
+  order: 9;
+  inline-size: 100%;
+}
+
 .toolbar-search.is-on input {
   background-color: var(--ds-background-selected);
 }

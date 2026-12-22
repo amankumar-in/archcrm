@@ -673,7 +673,7 @@ export function LeadSourceDetailPage() {
                 {c.sendTest}
               </Button>
             )}
-            <Button appearance="subtle" isLoading={busy === 'pause'} onClick={() => void act('pause', async () => void (await api(`/api/lead-sources/${source.id}`, { method: 'PATCH', json: { paused: !source.paused } })))}>
+            <Button isLoading={busy === 'pause'} onClick={() => void act('pause', async () => void (await api(`/api/lead-sources/${source.id}`, { method: 'PATCH', json: { paused: !source.paused } })))}>
               {source.paused ? c.resume : c.pause}
             </Button>
           </>
@@ -759,7 +759,7 @@ export function LeadSourceDetailPage() {
                 {labels.common.save}
               </Button>
               {kind.connect !== 'meta' && (
-                <Button appearance="subtle" onClick={() => setConfirm('rotate')}>
+                <Button onClick={() => setConfirm('rotate')}>
                   {c.newLink}
                 </Button>
               )}

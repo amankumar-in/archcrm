@@ -1,3 +1,4 @@
+import { ListSearch } from '../../components/ListSearch';
 import { DayPick } from '../../components/DayPick';
 import { Picks } from '../../ui/Picks';
 import { FilePick } from '../../components/FilePick';
@@ -88,9 +89,7 @@ export function PurchaseList() {
   const viewKeys = can('costs.view') ? ['open', 'draft', 'pending_approval', 'received', 'partly_billed', 'billed', 'cancelled', 'all'] : ['open', 'received', 'all'];
   const seg = <ViewPicker label={t.title} views={viewKeys.map((key) => ({ key, label: labels.pay.orderViews[key] ?? key }))} active={status} onChange={(k) => set('status', k === 'open' ? '' : k)} />;
   const searchBox = (
-    <div className="toolbar-search">
-      <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} isCompact />
-    </div>
+    <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
   );
   const empty = <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
   return (
@@ -152,7 +151,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
         { key: 'amount', label: t.colAmount, hidden: orders.every((o) => o.total === null), align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr0(o.total) : '') },
       ]}
-      rowActions={can('purchase.edit') ? (o) => awaited(o.status) && <LinkButton spacing="compact" appearance="subtle" href={`/app/purchase/${o.id}?receive=1`}>{t.receive}</LinkButton> : undefined}
+      rowActions={can('purchase.edit') ? (o) => awaited(o.status) && <LinkButton spacing="compact" href={`/app/purchase/${o.id}?receive=1`}>{t.receive}</LinkButton> : undefined}
     />
   );
 }
@@ -459,7 +458,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         <span className={rate > mine.rate + 0.005 ? 'item-note-warn' : 'cell-sub'}>
           {rate > mine.rate + 0.005 ? labels.rateCard.hintAbove(inr2(mine.rate)) : labels.rateCard.hintAgreed(inr2(mine.rate), mine.validTo ? formatDate(mine.validTo) : null)}
           {!same && (
-            <Button spacing="compact" appearance="subtle" onClick={() => setRow(r.key, { rate: String(mine.rate), gstRate: String(mine.gstRate), hsnSac: r.hsnSac || (mine.hsnSac ?? ''), rateEstimated: false })}>
+            <Button spacing="compact" onClick={() => setRow(r.key, { rate: String(mine.rate), gstRate: String(mine.gstRate), hsnSac: r.hsnSac || (mine.hsnSac ?? ''), rateEstimated: false })}>
               {labels.rateCard.useAgreed}
             </Button>
           )}
@@ -764,7 +763,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                             <span className="item-note-warn">
                               {labels.pay.estimateLine}
                               {editable && (
-                                <Button spacing="compact" appearance="subtle" onClick={() => setRow(r.key, { rateEstimated: false })}>
+                                <Button spacing="compact" onClick={() => setRow(r.key, { rateEstimated: false })}>
                                   {labels.pay.confirmRate}
                                 </Button>
                               )}
@@ -1310,7 +1309,7 @@ export function SharedPurchase() {
         )}
         {o.status !== 'cancelled' && !o.declinedAt && <Button appearance={o.acknowledgedAt ? 'primary' : 'default'} onClick={() => setUpdating(true)}>{pt.update}</Button>}
         {o.status !== 'cancelled' && <Button onClick={() => setSending(true)}>{labels.vendorBills.send}</Button>}
-        {o.status === 'sent' && !o.declinedAt && <Button appearance="subtle" onClick={() => setDeclining(true)}>{pt.decline}</Button>}
+        {o.status === 'sent' && !o.declinedAt && <Button onClick={() => setDeclining(true)}>{pt.decline}</Button>}
         <Button onClick={() => window.print()}>{t.print}</Button>
       </div>
       {o.declinedAt && (
@@ -1606,7 +1605,7 @@ function VendorBillsPanel({ orderId, onChange }: { orderId: string; onChange: ()
                 </>
               )}
               {x.billId && (
-                <Button spacing="compact" appearance="subtle" onClick={() => navigate(`/app/purchase/bills/${x.billId}`)}>
+                <Button spacing="compact" onClick={() => navigate(`/app/purchase/bills/${x.billId}`)}>
                   {vb.openBill}
                 </Button>
               )}

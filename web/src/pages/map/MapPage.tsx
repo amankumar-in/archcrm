@@ -1,8 +1,8 @@
+import { ListSearch } from '../../components/ListSearch';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { CrossIcon } from '../../ui/icons';
 import { TextSelect } from '../../components/TextSelect';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { GeoJSONSource, Marker } from 'maplibre-gl';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -251,9 +251,7 @@ export function MapPage() {
         {may.length > 1 && (
           <TextSelect label={t.show} options={[{ key: 'all', label: t.allRecords }, ...may.map((k) => ({ key: k, label: t.kinds[k] }))]} value={kinds.length === 1 ? kinds[0]! : 'all'} onChange={(k) => set({ kinds: k === 'all' ? null : k, at: null })} />
         )}
-        <div className="toolbar-search">
-          <Textfield isCompact aria-label={t.search} placeholder={t.search} value={text} onChange={(e) => setText(e.currentTarget.value)} />
-        </div>
+        <ListSearch aria-label={t.search} placeholder={t.search} value={text} onChange={(e) => setText(e.currentTarget.value)} />
         {seesOthers && (
           <div className="toolbar-select">
             <PersonSelect inline label={t.person} teams only={sees ?? undefined} clearable placeholder={t.everyone} value={person} onChange={(v) => set({ person: v, at: null })} />
@@ -266,10 +264,10 @@ export function MapPage() {
         {me ? (
           <>
             <TextSelect label={t.within} options={RADII.map((n) => ({ key: String(n), label: `${t.within} ${t.km(n)}` }))} value={String(km)} onChange={(x) => setKm(Number(x))} />
-            <Button appearance="subtle" onClick={() => setMe(null)}>{t.nearOff}</Button>
+            <Button onClick={() => setMe(null)}>{t.nearOff}</Button>
           </>
         ) : (
-          <Button appearance="subtle" isLoading={locating === 'busy'} onClick={() => void near()}>
+          <Button isLoading={locating === 'busy'} onClick={() => void near()}>
             {t.near}
           </Button>
         )}
@@ -395,7 +393,7 @@ function Card({ x, me, onChange }: { x: Placed; me: Point | null; onChange?: () 
         </LinkButton>
         {x.phone && <LinkButton href={`tel:${x.phone}`}>{labels.leads.call}</LinkButton>}
         {onChange && (
-          <Button appearance="subtle" onClick={onChange}>
+          <Button onClick={onChange}>
             {t.change}
           </Button>
         )}

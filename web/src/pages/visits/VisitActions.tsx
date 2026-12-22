@@ -165,8 +165,8 @@ export function VisitRowActions({ visit, menu }: { visit: VisitSummary & { late?
         />
       ) : openVisit ? (
         <>
-          <Button spacing="compact" appearance="subtle" onClick={() => setOpen('complete')}>{v.complete}</Button>
-          <Button spacing="compact" appearance="subtle" onClick={() => setOpen('reschedule')}>{v.reschedule}</Button>
+          <Button spacing="compact" onClick={() => setOpen('complete')}>{v.complete}</Button>
+          <Button spacing="compact" onClick={() => setOpen('reschedule')}>{v.reschedule}</Button>
           <MoreActions label={labels.invoices.more} items={[{ label: v.cancelVisit, onClick: () => void cancel() }]} />
         </>
       ) : null}

@@ -43,7 +43,6 @@ export function CustomObjectsSettings() {
               <span className="quick-actions">
                 <LinkButton href={`/app/settings/fields?object=${o.key}`}>{t.fields}</LinkButton>
                 <Button
-                  appearance="subtle"
                   onClick={async () => {
                     if (!(await confirm({ title: t.archiveTitle(o.labelPlural), body: t.archiveBody, action: t.archive, danger: true }))) return;
                     try {

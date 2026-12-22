@@ -105,7 +105,6 @@ export function DeveloperSettings() {
                     <span>
                       <Button
                         spacing="compact"
-                        appearance="subtle"
                         onClick={async () => {
                           if (!(await confirm({ title: t.revokeTitle(x.name), body: t.revokeBody, action: t.revoke, danger: true }))) return;
                           await run(async () => {

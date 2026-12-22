@@ -130,7 +130,7 @@ export function ClientProject() {
                 {co.status === 'sent' ? (
                   <span className="tool-actions">
                     <Button appearance="primary" onClick={() => setPending({ kind: 'approve', id: co.id, title: co.title })}>{t.portalApprove}</Button>
-                    <Button appearance="subtle" onClick={() => setPending({ kind: 'decline', id: co.id, title: co.title })}>{t.portalDecline}</Button>
+                    <Button onClick={() => setPending({ kind: 'decline', id: co.id, title: co.title })}>{t.portalDecline}</Button>
                   </span>
                 ) : (
                   <Lozenge appearance={co.status === 'approved' ? 'success' : 'removed'}>{t.coStatus[co.status]}</Lozenge>

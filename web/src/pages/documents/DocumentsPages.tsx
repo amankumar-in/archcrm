@@ -1,3 +1,5 @@
+import { MoreActions } from '../../components/Record';
+import { ListSearch } from '../../components/ListSearch';
 import { FilePick } from '../../components/FilePick';
 import { AddIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -22,7 +24,6 @@ import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -94,7 +95,7 @@ export function DocumentsPage() {
 
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <span className="quick-actions"><Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button><Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button></span>} />
+      <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <span className="quick-actions">{isMobile ? <MoreActions label={labels.invoices.more} items={[{ label: labels.contracts.create, onClick: () => setContracting(true) }]} /> : <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}<Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button></span>} />
       {docView === 'all' && view !== 'files' && view !== 'storage' && !params.get('q') && <FolderBar folderId={folderId} onOpen={(id) => set('folder', id)} />}
       <div className="list-panel">
         {isMobile && (
@@ -106,9 +107,7 @@ export function DocumentsPage() {
             set('q', search.trim());
           }}
         >
-          <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          </div>
+          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
           <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
         </form>
@@ -125,9 +124,7 @@ export function DocumentsPage() {
         ) : (
           <DocumentTable docs={docs} bin={view === 'bin'} onMove={setMoving} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
           {picker}
-          <div className="toolbar-search">
-            <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          </div>
+          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
           <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
           </>} />
@@ -188,7 +185,7 @@ function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string
             ))}
           </nav>
           <span className="quick-actions">
-            {here && can('documents.edit') && <Button spacing="compact" appearance="subtle" onClick={() => { setName(here.name); setNaming('rename'); }}>{f.rename}</Button>}
+            {here && can('documents.edit') && <Button spacing="compact" onClick={() => { setName(here.name); setNaming('rename'); }}>{f.rename}</Button>}
             {here && can('documents.delete') && <Button spacing="compact" appearance="subtle" onClick={() => setRemoving(true)}>{f.remove}</Button>}
           </span>
         </div>
@@ -204,7 +201,7 @@ function FolderBar({ folderId, onOpen }: { folderId: string; onOpen: (id: string
               </button>
             </li>
           ))}
-          {can('documents.create') && <li className="folder-new"><Button spacing="compact" appearance="subtle" iconBefore={FolderAddIcon} onClick={() => { setName(''); setNaming('new'); }}>{f.newFolder}</Button></li>}
+          {can('documents.create') && <li className="folder-new"><Button spacing="compact" iconBefore={FolderAddIcon} onClick={() => { setName(''); setNaming('new'); }}>{f.newFolder}</Button></li>}
         </ul>
       )}
       {naming && (
@@ -878,7 +875,7 @@ function DocumentView({ data }: { data: Detail }) {
             <p>{t.didYouSendBody(current)}</p>
           </ModalBody>
           <ModalFooter>
-            <Button appearance="subtle" onClick={() => setAskSent(false)}>{t.notYet}</Button>
+            <Button onClick={() => setAskSent(false)}>{t.notYet}</Button>
             <Button appearance="primary" onClick={() => void markSent()}>{t.markSent}</Button>
           </ModalFooter>
         </ModalDialog>

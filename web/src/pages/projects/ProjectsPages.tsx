@@ -1,3 +1,4 @@
+import { ListSearch } from '../../components/ListSearch';
 import { Card } from '../../ui/Card';
 import { FilePick } from '../../components/FilePick';
 import { RecordBranch } from '../../components/Branch';
@@ -12,7 +13,6 @@ import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -102,9 +102,7 @@ export function ProjectsList() {
     </div>
   );
   const searchBox = (
-    <div className="toolbar-search">
-      <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} isCompact />
-    </div>
+    <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
   );
   const empty = <EmptyState header={t.empty} description={t.emptyBody} />;
   const statusFilter = Object.values(t.status).map((v) => ({ value: v, label: v }));
@@ -450,8 +448,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               )}
             </span>
             <span className="hs-sub">
-              {p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName}</Link> : p.clientName}
-              {[p.siteAddress?.split('\n')[0], p.targetDate && p.status !== 'completed' ? pv.handover(formatDate(p.targetDate)) : null, projectNumber(p.number)].filter(Boolean).map((x) => ` · ${x}`).join('')}
+              {p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName === p.name ? labels.quotes.linkContact : p.clientName}</Link> : p.clientName !== p.name && p.clientName}
+              {[p.siteAddress?.split('\n')[0], p.targetDate && p.status !== 'completed' ? pv.handover(formatDate(p.targetDate)) : null].filter(Boolean).map((x) => ` · ${x}`).join('')}
+              {' · '}<span className="nowrap">{projectNumber(p.number)}</span>
             </span>
           </>
         }
@@ -593,7 +592,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         main={
           <div className="stack proj-tab">
       <ErrorNotice error={error} />
-            {tab === 'board' ? <section className="card rec-card"><div className="rec-body"><TaskBoardPage projectId={p.id} embedded /></div></section> : (
+            {tab === 'board' ? (isMobile ? <TaskBoardPage projectId={p.id} embedded /> : <section className="card rec-card"><div className="rec-body"><TaskBoardPage projectId={p.id} embedded /></div></section>) : (
               <>
           <>
             {tab === 'overview' && (
@@ -680,7 +679,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 {can('tasks.create') && (
                                   <Button
                                     spacing="compact"
-                                    appearance="subtle"
                                     onClick={async () => {
                                       // A problem found on site goes onto the project's task board, linked back to this project.
                                       await api('/api/tasks', { method: 'POST', json: { title: r.issues!.slice(0, 200), notes: t.fromReport(formatFullDate(r.reportDate)), projectId: p.id, priority: 'high' } });
@@ -704,12 +702,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               </div>
                             )}
                             <div className="quick-actions">
-                              <Button appearance="subtle" spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
-                              <Button appearance="subtle" spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
-                              {can('projects.edit') && !r.completedAt && <Button appearance="subtle" spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
+                              <Button spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
+                              <Button spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
+                              {can('projects.edit') && !r.completedAt && <Button spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
                               {can('projects.edit') && (
                                 <Button
-                                  appearance="subtle"
                                   spacing="compact"
                                   onClick={async () => {
                                     await api(`/api/projects/${p.id}/reports/${r.id}/complete`, { method: 'POST', json: { reopen: Boolean(r.completedAt) } });

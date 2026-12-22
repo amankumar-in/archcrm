@@ -88,7 +88,7 @@ export function NameList({
           </li>
         ))}
       </ul>
-      {draft && !draft.id ? form(draft) : <div><Button appearance="subtle" spacing="compact" iconBefore={AddIcon} onClick={() => open({ id: '', name: '', color: 'blue' })}>{addLabel}</Button></div>}
+      {draft && !draft.id ? form(draft) : <div><Button spacing="compact" iconBefore={AddIcon} onClick={() => open({ id: '', name: '', color: 'blue' })}>{addLabel}</Button></div>}
     </>
   );
 }

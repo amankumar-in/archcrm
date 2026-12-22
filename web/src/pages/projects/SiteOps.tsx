@@ -90,7 +90,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
   return (
     <div className="stack">
       <ErrorNotice error={error ?? requests.error ?? stock.error} />
-      <Panel title={t.requests} actions={canEdit && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setAsking(true)}>{t.ask}</Button>}>
+      <Panel title={t.requests} actions={canEdit && <Button appearance="primary" onClick={() => setAsking(true)}>{t.ask}</Button>}>
         {(requests.data?.requests ?? []).length === 0 ? (
           <p className="muted">{t.noRequests}</p>
         ) : (
@@ -110,7 +110,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
                       <Button spacing="compact" onClick={() => void act(() => api(`/api/material-requests/${r.id}`, { method: 'PATCH', json: { action: 'approve' } }))}>
                         {t.approve}
                       </Button>
-                      <Button spacing="compact" appearance="subtle" onClick={() => setRejecting(r)}>
+                      <Button spacing="compact" onClick={() => setRejecting(r)}>
                         {t.reject}
                       </Button>
                     </>
@@ -135,7 +135,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
                     </Button>
                   )}
                   {r.purchaseOrderId && (
-                    <Button spacing="compact" appearance="subtle" onClick={() => navigate(`/app/purchase/${r.purchaseOrderId}`)}>
+                    <Button spacing="compact" onClick={() => navigate(`/app/purchase/${r.purchaseOrderId}`)}>
                       {t.openOrder}
                     </Button>
                   )}

@@ -1,7 +1,7 @@
 import { useSession } from '../../session/SessionProvider';
 import { PeopleField } from '../../components/People';
 import Button, { IconButton } from '../../ui/Button';
-import { AddIcon, ArrowDownIcon, ArrowUpIcon } from '../../ui/icons';
+import { ArrowDownIcon, ArrowUpIcon } from '../../ui/icons';
 import { Card } from '../../ui/Card';
 import { Picks } from '../../ui/Picks';
 import { TextSelect } from '../../components/TextSelect';
@@ -102,7 +102,7 @@ export function LeadAssignment() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={labels.capture.assignment} actions={editing === null && <Button appearance="primary" iconBefore={AddIcon} onClick={add}>{r.add}</Button>} />
+      <PageHeader title={labels.capture.assignment} actions={editing === null && <Button appearance="primary" onClick={add}>{r.add}</Button>} />
       <div className="stack">
         <ResponseLimit />
         {editing === null && <ErrorNotice error={error} />}

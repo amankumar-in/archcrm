@@ -239,11 +239,11 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
           : quote && can('quotations.view')
             ? { key: 'quote', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/quotations/${quote.id}`}>{p.openQuote(quoteNumber(quote.number, quote.version))}</LinkButton> }
             : !visits.length && can('site_visits.create')
-              ? { key: 'visit', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button> }
+              ? { key: 'visit', node: <Button appearance="primary" onClick={() => setWindow('visit')}>{labels.visits.schedule}</Button> }
               : planned && can('site_visits.view')
                 ? { key: 'planned', node: <LinkButton appearance="primary" iconAfter={ArrowRightIcon} href={`/app/site-visits/${planned.id}`}>{p.openVisit}</LinkButton> }
               : can('quotations.create')
-                ? { key: 'quote', node: <Button appearance="primary" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button> }
+                ? { key: 'quote', node: <Button appearance="primary" onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button> }
                 : null;
 
   const back = params.get('book') === '1' || params.get('lose') === '1';
@@ -299,7 +299,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                 </dd>
               </>
             )}
-            {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name === name ? `C-${String(answer.client.number).padStart(4, '0')}` : answer.client.name}</Link></Row>}
+            {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name === name ? labels.quotes.linkContact : answer.client.name}</Link></Row>}
             {answer?.referredBy && <Row label={labels.contacts.referredBy}><Link className="lk" to={`/app/contacts/${answer.referredBy.id}`}>{answer.referredBy.name}</Link></Row>}
             {same.length > 0 && <Row label={p.otherLeads}>{same.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="lk" to={`/app/leads/${x.id}`}>{leadNumber(x.number)}</Link></span>)}</Row>}
             {!deal && kind === 'lost' && <Row label={p.reason}>{labelOf(options?.unqualifiedReasons, lead?.unqualifiedReason)}</Row>}

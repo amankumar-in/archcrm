@@ -69,7 +69,7 @@ function ContractEditor({ value, onChange, fields }: { value: string; onChange: 
       <div className="contract-bar">
         <Tabs label={t.wording} value={view} onChange={setView} tabs={(['write', 'preview'] as const).map((key) => ({ key, label: t[key] }))} />
         {fields && view === 'write' && (
-          <DropdownMenu<HTMLButtonElement> shouldRenderToParent={false} trigger={({ triggerRef, ...props }) => <Button {...props} ref={triggerRef} appearance="subtle" spacing="compact" iconAfter={ChevronDownIcon}>{t.insert}</Button>}>
+          <DropdownMenu<HTMLButtonElement> shouldRenderToParent={false} trigger={({ triggerRef, ...props }) => <Button {...props} ref={triggerRef} spacing="compact" iconAfter={ChevronDownIcon}>{t.insert}</Button>}>
             {fields.map((g) => (
               <DropdownItemGroup key={g.group} title={g.group}>
                 {g.fields.map(([k, label]) => <DropdownItem key={k} onClick={() => insert(k)}>{label}</DropdownItem>)}

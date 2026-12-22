@@ -177,7 +177,7 @@ export function RecordTasks({ leadId, dealId, contactId, projectId }: { leadId?:
         <QuickAddTask leadId={leadId} dealId={dealId} contactId={contactId} projectId={projectId} onDone={() => setAdding(false)} />
       ) : (
         <span>
-          <Button spacing="compact" appearance="subtle" iconBefore={AddIcon} onClick={() => setAdding(true)}>
+          <Button spacing="compact" iconBefore={AddIcon} onClick={() => setAdding(true)}>
             {t.add}
           </Button>
         </span>

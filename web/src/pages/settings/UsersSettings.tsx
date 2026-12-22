@@ -559,7 +559,6 @@ export function UsersSettings() {
                       <ShareWhatsApp token={inv.token} />
                       <CopyLink token={inv.token} />
                       <Button
-                        appearance="subtle"
                         onClick={async () => {
                           await api(`/api/invitations/${inv.id}`, { method: 'DELETE' });
                           await queryClient.invalidateQueries({ queryKey: ['invitations'] });

@@ -77,7 +77,7 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
                   <SendMark mark={x.mark} />
                   {canEdit && (
                     <>
-                      <Button spacing="compact" appearance="subtle" onClick={() => setEditing({ note: x, body: x.body })}>{labels.common.edit}</Button>
+                      <Button spacing="compact" onClick={() => setEditing({ note: x, body: x.body })}>{labels.common.edit}</Button>
                       <Button spacing="compact" appearance="subtle" onClick={() => void run(() => removeAtVisit(visit, { kind: 'note.delete', method: 'DELETE', path: `/notes/${x.id}`, json: { base: { body: x.body } }, about: short(x.body), key: `note:${x.id}` }))}>{labels.common.delete}</Button>
                     </>
                   )}

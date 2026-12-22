@@ -389,14 +389,14 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
                   <span className="tool-actions">
                     {co.status === 'draft' && <Button spacing="compact" onClick={() => void setStatus(co, 'sent')}>{t.send}</Button>}
                     {can('quotations.create') && co.amount !== null && co.amount > 0 && (
-                      <Button spacing="compact" appearance="subtle" onClick={() => void newQuote({ projectId: data.project.id, changeOrderId: co.id }).catch((e: Error) => setError(e))}>
+                      <Button spacing="compact" onClick={() => void newQuote({ projectId: data.project.id, changeOrderId: co.id }).catch((e: Error) => setError(e))}>
                         {t.asQuotation}
                       </Button>
                     )}
                     {co.status === 'sent' && (
                       <>
                         <Button spacing="compact" appearance="primary" onClick={() => void setStatus(co, 'approved')}>{t.approve}</Button>
-                        <Button spacing="compact" appearance="subtle" onClick={() => void setStatus(co, 'declined')}>{t.decline}</Button>
+                        <Button spacing="compact" onClick={() => void setStatus(co, 'declined')}>{t.decline}</Button>
                       </>
                     )}
                     {co.status === 'declined' && <Button spacing="compact" appearance="subtle" onClick={() => void setStatus(co, 'draft')}>{t.backToDraft}</Button>}
@@ -804,7 +804,6 @@ function RfiThread({ projectId, item, askedTo }: { projectId: string; item: Rfi;
             </Button>
             {link && (
               <Button
-                appearance="subtle"
                 onClick={() => {
                   void navigator.clipboard?.writeText(link).catch(() => undefined);
                   toast(t.rfiLinkCopied);

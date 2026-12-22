@@ -165,7 +165,7 @@ export function StockPage() {
                 columns={[
                   { key: 'material', label: labels.siteOps.colMaterial, fixed: true, value: (s) => s.material, render: (s) => <span className="title-with-tag"><span className="strong">{s.material}</span>{s.low && <Lozenge appearance="moved">{t.low}</Lozenge>}</span> },
                   { key: 'inStock', label: t.inStock, align: 'end', value: (s) => s.inStock, filter: 'number', render: (s) => <span className="strong">{`${s.inStock} ${unitLabel(s.unit)}`}</span> },
-                  { key: 'minimum', label: t.minimum, align: 'end', value: (s) => s.minimum, filter: 'number', render: (s) => (office ? <Button spacing="compact" appearance="subtle" onClick={(e) => { e.stopPropagation(); setMinimum(s); }} aria-label={t.setMinimum(s.material)}>{s.minimum === null ? t.set : String(s.minimum)}</Button> : (s.minimum ?? '')) },
+                  { key: 'minimum', label: t.minimum, align: 'end', value: (s) => s.minimum, filter: 'number', render: (s) => (office ? <Button spacing="compact" onClick={(e) => { e.stopPropagation(); setMinimum(s); }} aria-label={t.setMinimum(s.material)}>{s.minimum === null ? t.set : String(s.minimum)}</Button> : (s.minimum ?? '')) },
                   { secondary: true, key: 'in', label: t.cameIn, align: 'end', value: (s) => s.received + s.movedIn, filter: 'number', render: (s) => s.received + s.movedIn },
                   { secondary: true, key: 'out', label: t.wentOut, align: 'end', value: (s) => s.used + s.movedOut, filter: 'number', render: (s) => s.used + s.movedOut },
                   ...(office ? [{ key: 'rate', label: t.lastRate, align: 'end' as const, value: (s: WarehouseRow) => s.rate, filter: 'number' as const, render: (s: WarehouseRow) => (s.rate === null ? '' : inr2(s.rate)) }, { key: 'value', label: t.value, align: 'end' as const, value: (s: WarehouseRow) => s.value, filter: 'number' as const, render: (s: WarehouseRow) => (s.value === null ? '' : inr2(s.value)) }] : []),
@@ -293,7 +293,7 @@ function WarehouseMoveModal({ place, others, stock, row, startKind, onClose, onD
           {toSite && can('costs.view') && charge === null && s?.rate != null && num(qty) > 0 && (
             <span className="quick-actions">
               <span className="muted">{t.chargeAuto(inr2(s.rate))}</span>
-              <Button spacing="compact" appearance="subtle" onClick={() => setCharge(String(Math.round(s.rate! * num(qty))))}>{t.changeCharge}</Button>
+              <Button spacing="compact" onClick={() => setCharge(String(Math.round(s.rate! * num(qty))))}>{t.changeCharge}</Button>
             </span>
           )}
           {toSite && charge !== null && <MoneyField id="wm-charge" label={t.charge} value={charge} onChange={setCharge} hint={t.chargeHint} />}

@@ -142,6 +142,19 @@ textarea {
   align-items: start;
 }
 
+/* However long a form grows, its buttons stay in view. */
+.create-body:has(.create-foot) {
+  padding-block-end: 0;
+}
+
+.create-body .create-foot {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: 0;
+  padding-block: var(--ds-space-150) var(--ds-space-250);
+  background-color: var(--ds-surface);
+}
+
 .create-foot {
   display: flex;
   flex-wrap: wrap;
@@ -278,18 +291,6 @@ textarea {
   .fold > summary > .t-detail {
     order: 3;
     flex-basis: 100%;
-  }
-
-  .create-body:has(.create-foot) {
-    padding-block-end: 0;
-  }
-
-  .create-foot {
-    position: sticky;
-    z-index: 1;
-    inset-block-end: 0;
-    padding-block: var(--ds-space-125, 0.625rem);
-    background-color: var(--ds-surface);
   }
 
   .create-foot > .btn {

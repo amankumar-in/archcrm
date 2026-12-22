@@ -55,7 +55,7 @@ export function SnagFixPage() {
     <div className="booking">
       <header className="booking-head">
         <span>
-          <Button appearance="subtle" spacing="compact" onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')}>
+          <Button spacing="compact" onClick={() => setLanguage(language === 'hi' ? 'en' : 'hi')}>
             {labels.language.switchTo}
           </Button>
         </span>

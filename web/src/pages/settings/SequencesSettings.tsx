@@ -32,7 +32,7 @@ export function SequencesSettings() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <PageHeader title={t.title} actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>} />
       <ErrorNotice error={q.error} />
       <DataTable
         id="sequences"

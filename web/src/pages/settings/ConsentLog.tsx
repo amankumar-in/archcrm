@@ -1,7 +1,7 @@
+import { ListSearch } from '../../components/ListSearch';
 import Button from '../../ui/Button';
 import { DownloadIcon } from '../../ui/icons';
 import Select from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useState } from 'react';
 import { Link } from 'react-router';
@@ -64,9 +64,7 @@ export function ConsentSettings({ download }: { download: (path: string, name: s
       >
         <div className="stack">
           {(total > 0 || filtered) && <div className="toolbar">
-            <div className="toolbar-search">
-              <Textfield isCompact aria-label={t.search} placeholder={t.search} value={f.q} onChange={(e) => set({ q: e.currentTarget.value })} />
-            </div>
+            <ListSearch aria-label={t.search} placeholder={t.search} value={f.q} onChange={(e) => set({ q: e.currentTarget.value })} />
             {pick('purpose', t.anyPurpose, [['contact', t.purpose.contact], ['offers', t.purpose.offers]])}
             {pick('agreed', t.anyAnswer, [['yes', t.state.agreed], ['no', t.state.stopped]])}
             {pick('way', t.anyWay, Object.entries(t.ways))}

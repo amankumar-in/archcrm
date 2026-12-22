@@ -53,6 +53,11 @@
   justify-content: flex-end;
 }
 
+/* Which list you are in is always at the left; finding things in it is at the right. */
+.dt-bar > .dt-toolbar:first-child > :first-child:not(.dt-search, .toolbar-search, .btn-sm) {
+  margin-inline-end: auto;
+}
+
 .dt-active {
   display: flex;
   flex-wrap: wrap;
@@ -256,7 +261,7 @@
 
 .dt-quiet,
 .dt-quiet-link {
-  color: var(--ds-text-subtle);
+  color: var(--ds-link);
   font: var(--app-font-detail);
 }
 
@@ -338,6 +343,11 @@
 .pill-sm {
   padding-inline: var(--ds-space-100);
   font: var(--app-font-group);
+}
+
+/* The panel spaces its parts; a toolbar in it adds nothing of its own. */
+.list-panel > .toolbar.toolbar {
+  margin: 0;
 }
 
 /* The list sits straight on the page; only the table is a card. */

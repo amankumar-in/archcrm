@@ -1,3 +1,4 @@
+import { formatPhone } from '../../lib/leads';
 // Create PO from BOQ (Procore's commitment from budget, Buildertrend's PO from estimate): pick lines of the
 // accepted quotation and the quantity still to order; the PO opens with them, at catalogue purchase rates
 // (or the quoted rate less 25%, flagged in the PO's notes).
@@ -76,7 +77,7 @@ export function BoqOrderDialog({ projectId, onClose }: { projectId: string; onCl
               id="boq-vendor"
               label={t.vendor}
               required
-              options={[...vendors.map((v) => ({ key: v.id, label: [v.company ?? v.name, v.phone].filter(Boolean).join(' · ') })), { key: '__new', label: t.addVendor }]}
+              options={[...vendors.map((v) => ({ key: v.id, label: [v.company ?? v.name, formatPhone(v.phone)].filter(Boolean).join(' · ') })), { key: '__new', label: t.addVendor }]}
               value={newVendor ? '__new' : vendorId || null}
               onChange={(v) => {
                 if (v === '__new') setNewVendor({ name: '', phone: '' });

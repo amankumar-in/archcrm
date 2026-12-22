@@ -125,11 +125,11 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
                   <Lozenge appearance={appearance[x.status] ?? 'default'}>{t.punchStatus[x.status]}</Lozenge>
                   {edit && (
                     <span className="tool-actions">
-                      {c && c.status === 'open' && can('site_visits.create') && <LinkButton spacing="compact" appearance="subtle" href={`/app/site-visits/new?projectId=${data.project.id}&claimId=${c.id}&purpose=warranty&note=${encodeURIComponent(`W-${c.number} ${c.title}`)}`}>{w.schedule}</LinkButton>}
+                      {c && c.status === 'open' && can('site_visits.create') && <LinkButton spacing="compact" href={`/app/site-visits/new?projectId=${data.project.id}&claimId=${c.id}&purpose=warranty&note=${encodeURIComponent(`W-${c.number} ${c.title}`)}`}>{w.schedule}</LinkButton>}
                       {c && x.status !== 'closed' && <Button spacing="compact" appearance={x.status === 'ready_for_review' ? 'primary' : 'default'} onClick={() => setClosing(c)}>{t.close}</Button>}
                       {!c && x.status === 'open' && <Button spacing="compact" onClick={() => void setStatus(x, 'ready_for_review')}>{t.markReady}</Button>}
                       {!c && x.status === 'ready_for_review' && <Button spacing="compact" appearance="primary" onClick={() => void setStatus(x, 'closed')}>{t.close}</Button>}
-                      {x.status === 'closed' && <Button spacing="compact" appearance="subtle" onClick={() => void setStatus(x, 'open')}>{t.reopen}</Button>}
+                      {x.status === 'closed' && <Button spacing="compact" onClick={() => void setStatus(x, 'open')}>{t.reopen}</Button>}
                     </span>
                   )}
                 </li>

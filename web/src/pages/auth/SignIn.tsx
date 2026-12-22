@@ -82,7 +82,6 @@ export function SignIn() {
             </FormFooter>
             {emailEnabled && (
               <Button
-                appearance="subtle"
                 shouldFitContainer
                 onClick={async () => {
                   const email = String(getValues().email ?? '').trim();

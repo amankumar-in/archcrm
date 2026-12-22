@@ -91,7 +91,7 @@ export function AutomationsList() {
   return (
     <>
       <BackToSettings />
-      <PageHeader title={t.title} actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/settings/automations/new')}>{t.create}</Button>} />
+      <PageHeader title={t.title} actions={<Button appearance="primary" onClick={() => navigate('/app/settings/automations/new')}>{t.create}</Button>} />
       {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : (
         <DataTable id="automations" rows={q.data.automations} columns={columns} rowKey={(a) => a.id} rowHref={(a) => `/app/settings/automations/${a.id}`} noun={t.count} empty={<p className="muted">{t.empty}</p>} />
       )}
@@ -307,7 +307,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
               {a.type === 'webhook' && <Textfield aria-label={t.url} value={a.url} placeholder="https://hooks.zapier.com/…" onChange={(e) => patchAction(i, { url: e.currentTarget.value })} />}
             </div>
           ))}
-          <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setActions([...actions, { type: 'create_task', title: '', dueInDays: 1, assignTo: 'owner' }])}>{t.addAction}</Button>
+          <Button iconBefore={AddIcon} onClick={() => setActions([...actions, { type: 'create_task', title: '', dueInDays: 1, assignTo: 'owner' }])}>{t.addAction}</Button>
           <p className="muted">{t.nameHint}</p>
         </Card>
         {error && <ErrorMessage>{error}</ErrorMessage>}

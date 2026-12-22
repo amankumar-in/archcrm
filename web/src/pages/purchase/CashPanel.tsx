@@ -60,7 +60,7 @@ export function CashPanel({ paidThrough }: { paidThrough: string[] }) {
       )}
       {d.entries.length > 0 && (
         <span>
-          <Button appearance="subtle" spacing="compact" aria-expanded={history} onClick={() => setHistory(!history)}>
+          <Button spacing="compact" aria-expanded={history} onClick={() => setHistory(!history)}>
             {c.history}
           </Button>
         </span>

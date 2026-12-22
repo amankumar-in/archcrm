@@ -12,6 +12,8 @@ import { DayPick, TimePick } from './DayPick';
 
 /** A menu is as wide as its longest answer, never cut to the width of the box it opens from. On a phone it wraps instead. */
 export const wideMenu = {
+  // Near the right edge it opens leftwards, from under the end of what was pressed, so nothing runs off the screen.
+  menuPortal: (base: object, { rect }: { rect?: { left: number } }) => (rect && rect.left + 330 > globalThis.innerWidth ? { ...base, display: 'flex', justifyContent: 'flex-end' } : base),
   menu: (base: object) => ({ ...base, width: 'max-content', minWidth: 'min(100%, calc(100vw - 2rem))', maxWidth: globalThis.innerWidth < 768 ? 'calc(100vw - 9rem)' : 'min(32rem, calc(100vw - 2rem))' }),
 };
 

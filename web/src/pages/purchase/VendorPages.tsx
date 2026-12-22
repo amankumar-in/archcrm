@@ -1,3 +1,4 @@
+import { formatPhone } from '../../lib/leads';
 // Vendors (Zoho Books Vendors): list with what is owed to each, and a vendor page with the GST, PAN, MSME, terms, TDS
 // and bank details, tiles for payables and credits, and tabs for bills, orders, advances, payments and the statement.
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
@@ -114,7 +115,7 @@ export function VendorsList() {
                   </span>
                 ),
               },
-              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => v.phone ?? '' },
+              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => formatPhone(v.phone) },
               { secondary: true, hidden: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '' },
               { hidden: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => (v.paymentTermsDays === null ? '' : t.termsDays(v.paymentTermsDays)) },
               { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders || '' },
@@ -233,7 +234,7 @@ export function VendorPage() {
             <h1 className="hs-name">{name}</h1>
             <span className="hs-tags">{p?.msme && <Lozenge>{t.msmeShort}</Lozenge>}</span>
             <span className="hs-sub">
-              {[v.company ? v.name : null, v.phone, v.city].filter(Boolean).map((x) => `${x} · `)}
+              {[v.company ? v.name : null, formatPhone(v.phone), v.city].filter(Boolean).map((x) => `${x} · `)}
               <Link className="lk" to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
             </span>
           </>

@@ -5,7 +5,6 @@ import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemCheckbox, DropdownItemCheckboxGroup, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { AddIcon } from '../../ui/icons';
 import { CalendarIcon } from '../../ui/icons';
 import { ChevronDownIcon } from '../../ui/icons';
 import { ChevronLeftIcon } from '../../ui/icons';
@@ -1033,7 +1032,6 @@ export function CalendarPage() {
               )}
               <div className="gc-pop-actions">
                 <Button
-                  appearance="subtle"
                   onClick={() => {
                     setQuick(null);
                     if (quick.tab === 'task') navigate('/app/tasks?task=new');
@@ -1454,7 +1452,7 @@ export function CalendarPage() {
     <aside className="gc-rail">
       {canCreate && (
         <div className="gc-create">
-          <Button appearance="primary" iconBefore={AddIcon} shouldFitContainer onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>
+          <Button appearance="primary" shouldFitContainer onClick={() => update({ new: '1', newDay: dayKey(anchor) })}>
             {t.createItems.event}
           </Button>
           <DropdownMenu<HTMLButtonElement>
@@ -1498,11 +1496,11 @@ export function CalendarPage() {
       {calSections}
       <NotifyBanner />
       {can('calendar.create') && (
-        <Button appearance="subtle" onClick={() => setBookingOpen(true)}>
+        <Button onClick={() => setBookingOpen(true)}>
           {labels.booking.manage}
         </Button>
       )}
-      <Button appearance="subtle" onClick={() => setFeedOpen(true)}>
+      <Button onClick={() => setFeedOpen(true)}>
         {t.subscribe}
       </Button>
     </aside>
@@ -1658,7 +1656,7 @@ export function CalendarPage() {
           <TextSelect label={t.viewsTitle} options={phoneViews.map((x) => ({ key: x, label: t.views[x]! }))} value={view as (typeof phoneViews)[number]} onChange={setView} />
           <IconButton appearance="subtle" icon={SearchIcon} label={t.search} isSelected={searchOpen} onClick={() => { setSearchOpen(!searchOpen); setSearch(''); }} />
           {/* Only when today is out of view, where pressing it does something. */}
-          {!days.some((d) => sameDay(d, today)) && <Button appearance="subtle" spacing="compact" onClick={() => update({ date: null })}>{t.today}</Button>}
+          {!days.some((d) => sameDay(d, today)) && <Button spacing="compact" onClick={() => update({ date: null })}>{t.today}</Button>}
         </div>
         {stripOpen && (
           <div className="ph-month">
@@ -1728,11 +1726,11 @@ export function CalendarPage() {
           <div className="gc-phone-cals">
             {calSections}
             {can('calendar.create') && (
-              <Button appearance="subtle" onClick={() => { setRailSheet(false); setBookingOpen(true); }}>
+              <Button onClick={() => { setRailSheet(false); setBookingOpen(true); }}>
                 {labels.booking.manage}
               </Button>
             )}
-            <Button appearance="subtle" onClick={() => { setRailSheet(false); setFeedOpen(true); }}>
+            <Button onClick={() => { setRailSheet(false); setFeedOpen(true); }}>
               {t.subscribe}
             </Button>
           </div>

@@ -57,7 +57,7 @@ export function FieldTests({ fields, value, onChange, max = 20 }: { fields: Test
         );
       })}
       <span>
-        <Button appearance="subtle" iconBefore={AddIcon} isDisabled={value.length >= max} onClick={() => onChange([...value, start(fields[0])])}>{t.addCondition}</Button>
+        <Button iconBefore={AddIcon} isDisabled={value.length >= max} onClick={() => onChange([...value, start(fields[0])])}>{t.addCondition}</Button>
       </span>
     </>
   );

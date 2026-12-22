@@ -146,7 +146,6 @@ export function FeedModal({ onClose, result = null }: { onClose: () => void; res
       </ModalBody>
       <ModalFooter>
         <Button
-          appearance="subtle"
           onClick={async () => {
             const res = await api<{ token: string }>('/api/calendar/feed', { method: 'POST', json: { rotate: true } });
             queryClient.setQueryData(['calendar-feed'], res);

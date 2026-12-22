@@ -556,7 +556,7 @@ export function DataTable<R>({
         <div className="bulkbar" role="region" aria-label={t.selected(pickedRows.length)}>
           <strong>{t.selected(pickedRows.length)}</strong>
           {!allMatching && allOnPage && filtered.length > shown.length && (
-            <Button appearance="subtle" spacing="compact" onClick={() => setAllMatching(true)}>
+            <Button spacing="compact" onClick={() => setAllMatching(true)}>
               {t.selectAll(noun(filtered.length))}
             </Button>
           )}
@@ -633,7 +633,7 @@ export function DataTable<R>({
           );
         })}
         {activeView?.canEdit && (
-          <Button appearance="subtle" spacing="compact" onClick={() => setViewDialog('edit')}>
+          <Button spacing="compact" onClick={() => setViewDialog('edit')}>
             {t.shareView}
           </Button>
         )}
@@ -792,7 +792,7 @@ export function DataTable<R>({
             </DropdownMenu>
           );
         })}
-        <Button spacing="compact" appearance="subtle" isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
+        <Button spacing="compact" isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
           {advancedCount ? t.allFiltersN(advancedCount) : t.allFilters}
         </Button>
         {activeFilters > 0 && (
@@ -882,7 +882,7 @@ export function DataTable<R>({
                                 );
                               })}
                             <div>
-                              <Button spacing="compact" appearance="subtle" onClick={() => addTo(g)}>{`+ ${t.addFilter}`}</Button>
+                              <Button spacing="compact" onClick={() => addTo(g)}>{`+ ${t.addFilter}`}</Button>
                             </div>
                           </section>
                         </div>
@@ -1068,7 +1068,7 @@ export function DataTable<R>({
         {!short && <span className="pill dt-count">{noun(filtered.length)}</span>}
         {filtered.length > 25 && (
         <nav className="dt-pages" aria-label={t.pagination}>
-            <Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
+            <Button spacing="compact" iconBefore={ChevronLeftIcon} isDisabled={current <= 1} onClick={() => setPage(current - 1)}>
               {t.prevShort}
             </Button>
             {pageList(current, pages).map((n, i) =>
@@ -1080,14 +1080,14 @@ export function DataTable<R>({
                 </button>
               ),
             )}
-            <Button appearance="subtle" spacing="compact" iconAfter={ChevronRightIcon} isDisabled={current >= pages} onClick={() => setPage(current + 1)}>
+            <Button spacing="compact" iconAfter={ChevronRightIcon} isDisabled={current >= pages} onClick={() => setPage(current + 1)}>
               {t.nextShort}
             </Button>
             <DropdownMenu<HTMLButtonElement>
               shouldRenderToParent
               placement="top"
               trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                <Button {...props} ref={triggerRef} appearance="subtle" spacing="compact" iconAfter={ChevronDownIcon}>
+                <Button {...props} ref={triggerRef} spacing="compact" iconAfter={ChevronDownIcon}>
                   {t.perPageN(pageSize)}
                 </Button>
               )}

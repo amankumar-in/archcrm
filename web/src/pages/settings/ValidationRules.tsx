@@ -2,7 +2,6 @@ import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
-import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
 import { RadioGroup } from '@atlaskit/radio';
 import TextArea from '@atlaskit/textarea';
@@ -68,7 +67,7 @@ export function ValidationRules() {
   const under = (r: Rule) => (r.object === 'deal' ? 'lead' : r.object);
   const saidBy = (r: Rule) => (r.object === 'deal' ? dealSentence(r) : sentence(r));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['validation-rules'] });
-  const add = <Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>;
+  const add = <Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>;
   const columns: Array<Column<Rule>> = [
     { key: 'name', label: t.name, fixed: true, render: (r) => <span className="cell-main">{r.name}</span>, value: (r) => r.name, filter: 'text' },
     { key: 'tests', label: t.stopsWhen, render: saidBy, value: saidBy },

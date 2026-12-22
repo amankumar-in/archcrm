@@ -107,3 +107,29 @@ export function sectionTotals(items: Array<ItemInput & { section: string; option
   for (const i of items) map.set(i.section, r2((map.get(i.section) ?? 0) + (i.optional && i.selected === false ? 0 : lineAmount(i))));
   return [...map.entries()].map(([section, amount]) => ({ section, amount }));
 }
+
+/** The steps a quotation's payment terms name, one a line ("50% advance"). The only reading of payment terms, for the quotation, its print, the client's page, the booking and the project. */
+export function stepsOfTerms(terms: string | null | undefined): Array<{ label: string; percent: number }> {
+  return (terms ?? '')
+    .split('\n')
+    .map((line) => /^\s*(\d+(?:\.\d+)?)\s*%\s*(.*)$/.exec(line))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => ({ label: (m[2] ?? '').replace(/^[-–:,\s]+/, '').trim() || `${m[1]}%`, percent: Number(m[1]) }))
+    .map((r) => ({ ...r, label: r.label.charAt(0).toUpperCase() + r.label.slice(1) }));
+}
+
+/** What each step comes to, in whole rupees. The last step takes what rounding leaves, so the steps add up to the total. */
+export function stepDues(total: number | null, steps: Array<{ percent: number | string }>): Array<number | null> {
+  if (!total) return steps.map(() => null);
+  const dues = steps.map((s) => Math.round((total * Number(s.percent)) / 100));
+  const whole = Math.abs(steps.reduce((sum, s) => sum + Number(s.percent), 0) - 100) < 0.005;
+  if (whole && dues.length) dues[dues.length - 1]! += total - dues.reduce((sum, x) => sum + x, 0);
+  return dues;
+}
+
+/** A quotation's payment steps with what each comes to. */
+export const paymentSteps = (terms: string | null | undefined, total: number) => {
+  const steps = stepsOfTerms(terms);
+  const dues = stepDues(total, steps);
+  return steps.map((s, i) => ({ ...s, amount: dues[i] ?? 0 }));
+};

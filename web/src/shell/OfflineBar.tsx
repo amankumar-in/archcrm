@@ -68,7 +68,7 @@ export function OfflineBar() {
       {(!online || stuck > 0 || (items.length > 0 && lasting)) && (
         <div className={!online || stuck || signedOut ? 'offline-bar' : 'offline-bar is-sending'} role="status">
           <span>{text}</span>
-          {items.length > 0 && <Button spacing="compact" appearance="subtle" onClick={openWaitingList}>{o.view}</Button>}
+          {items.length > 0 && <Button spacing="compact" onClick={openWaitingList}>{o.view}</Button>}
         </div>
       )}
       <WaitingList />

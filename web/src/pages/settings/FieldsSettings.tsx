@@ -69,7 +69,7 @@ export function FieldsSettings() {
       <BackToSettings />
       <PageHeader
         title={t.title}
-        actions={<Button appearance="primary" iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.create}</Button>}
+        actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>}
       />
       <Tabs
         label={t.objectsLabel}
@@ -201,7 +201,7 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
                   <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.removeOption} onClick={() => setOptions(options.filter((_, j) => j !== i))} />
                 </span>
               ))}
-              <Button appearance="subtle" iconBefore={AddIcon} onClick={() => setOptions([...options, { label: '' }])}>{t.addOption}</Button>
+              <Button iconBefore={AddIcon} onClick={() => setOptions([...options, { label: '' }])}>{t.addOption}</Button>
             </fieldset>
           )}
           {type === 'link' && (

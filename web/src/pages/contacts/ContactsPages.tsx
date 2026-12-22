@@ -2,7 +2,7 @@ import { Tabs } from '../../ui/Tabs';
 import { fieldColumns, useFields } from '../../lib/fields';
 import { CustomFieldInputs } from '../../components/CustomFields';
 import { PhoneSearch } from '../../components/Phone';
-import { AddIcon, ChevronDownIcon } from '../../ui/icons';
+import { ChevronDownIcon } from '../../ui/icons';
 import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { WhatsappIcon } from '../../ui/icons';
@@ -80,16 +80,16 @@ export function ContactsList() {
         {(icons) => (
         <div className="ph-titlebar">
           <h1 className="ph-title">{c.title}</h1>
-          <span className="muted fill">{list.data ? rows.length : ''}</span>
+          <span className="fill" />
           {icons}
-          {can('contacts.create') && <Button iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
+          {can('contacts.create') && <Button appearance="primary" onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
         </div>
         )}
         </PhoneSearch>
       ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
-            {can('contacts.create') && <Button appearance="primary" iconBefore={AddIcon} onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
+            {can('contacts.create') && <Button appearance="primary" onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
             {/* HubSpot's ⋮ next to the create button holds Manage duplicates (LDC-004), as on Leads. */}
             <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }, can('contacts.delete') && { label: labels.recordHistory.restoreDeleted, onClick: () => setRestoring(true) }]} />
           </span>

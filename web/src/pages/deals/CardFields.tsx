@@ -98,7 +98,7 @@ export function CardFieldsPanel({ pipelineId, pipelineName, onClose }: { pipelin
           {full && <p className="cf-scope">{t.maxReached(MAX_CARD_FIELDS + 1)}</p>}
         </div>
         <footer className="side-panel-foot">
-          <Button appearance="subtle" onClick={() => setPicked(DEFAULT_CARD_FIELDS)}>{t.default}</Button>
+          <Button onClick={() => setPicked(DEFAULT_CARD_FIELDS)}>{t.default}</Button>
           <span className="spacer" />
           <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
           <Button appearance="primary" onClick={() => { saveCardFields(pipelineId, picked); onClose(); }}>{labels.common.save}</Button>

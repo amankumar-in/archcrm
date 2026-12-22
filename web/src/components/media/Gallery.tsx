@@ -146,7 +146,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
           <Button spacing="compact" onClick={() => setPicked(shown.map((i) => i.photoId).filter((x): x is string => Boolean(x)))}>{labels.portal.pickAll}</Button>
           <Button spacing="compact" appearance="primary" isDisabled={!picked.length || busy} onClick={() => void share(picked, true)}>{labels.portal.share}</Button>
           <Button spacing="compact" isDisabled={!picked.length || busy} onClick={() => void share(picked, false)}>{labels.portal.unshare}</Button>
-          <Button spacing="compact" appearance="subtle" onClick={() => setPicked(null)}>{labels.portal.pickDone}</Button>
+          <Button spacing="compact" onClick={() => setPicked(null)}>{labels.portal.pickDone}</Button>
         </div>
       )}
       {view === 'compare' ? (

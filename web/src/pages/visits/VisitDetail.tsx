@@ -76,7 +76,7 @@ export function VisitDetail() {
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   // What ArchCRM has, with the work still on this phone on top.
-  const { visit, rooms, lead, deal, areas, notes } = withPhoneChanges(query.data, changes, user);
+  const { visit, rooms, lead, deal, notes } = withPhoneChanges(query.data, changes, user);
   const ref = visitRef(visit);
   const canEdit = can('site_visits.edit');
   const open = visit.status === 'scheduled' || visit.status === 'checked_in';
@@ -293,14 +293,6 @@ export function VisitDetail() {
                 <>
                   <dt>{v.bhk}</dt>
                   <dd>{leadOptions.data?.configurations.find((c) => c.key === visit.bhk)?.label ?? visit.bhk}</dd>
-                </>
-              )}
-              {areas && areas.floorSqft > 0 && (
-                <>
-                  <dt>{v.carpetArea}</dt>
-                  <dd className="strong">{v.sqft(areas.carpetSqft)}</dd>
-                  <dt>{v.floorArea}</dt>
-                  <dd>{v.sqft(areas.floorSqft)}</dd>
                 </>
               )}
               {visit.superBuiltUpSqft != null && (

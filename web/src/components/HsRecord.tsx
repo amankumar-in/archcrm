@@ -110,9 +110,13 @@ export function HsRecord({
       {!isMobile && more}
     </div>
   );
+  // A phone shows three whole tabs and More, which takes the name of whatever is open inside it, rather than cutting a word.
+  const plain = tabs.filter((x) => !x.items);
+  const rest = tabs.find((x) => x.items);
+  const shown = isMobile && hub && rest && plain.length > 3 ? [...plain.slice(0, 3), { ...rest, items: [...plain.slice(3), ...rest.items!] }] : tabs;
   const tabRow = (
     <div ref={bar} className={hub ? 'tabs tabs-line tabs-scroll hub-tabs' : 'tabs tabs-line rec-tabs'} role="tablist" aria-label={h.sections}>
-      {tabs.map((t) =>
+      {shown.map((t) =>
         t.items ? (
           <DropdownMenu<HTMLButtonElement>
             key={t.key}
@@ -318,7 +322,7 @@ export function HsCard({ title, count, action, children, empty }: { title: strin
 /** "+ Add" in a card header. */
 export function HsAdd({ label, to, onClick }: { label: string; to?: string; onClick?: () => void }) {
   return to ? (
-    <LinkButton appearance="subtle" spacing="compact" href={to}>
+    <LinkButton spacing="compact" href={to}>
       {`+ ${label}`}
     </LinkButton>
   ) : (

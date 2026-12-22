@@ -84,7 +84,6 @@ export function HookStart({ object, url, last, value, onChange, onRefresh, onRep
         <span className="quick-actions">
           <Button onClick={() => void onRefresh()}>{t.hookCheck}</Button>
           <Button
-            appearance="subtle"
             onClick={async () => {
               if (await confirm({ title: t.hookReplaceTitle, body: t.hookReplaceBody, action: t.hookReplace, danger: true })) await onReplace();
             }}

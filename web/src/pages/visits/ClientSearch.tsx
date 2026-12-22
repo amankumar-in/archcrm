@@ -57,7 +57,7 @@ export function ClientSearch({ chosen, onPick, onNew, error, optional, to }: { c
         <span className="client-chosen">
           {to ? <Link to={to}><strong>{chosen.name}</strong></Link> : <strong>{chosen.name}</strong>}
           <span className="t-detail">{[chosen.ref, formatPhone(chosen.phone ?? null)].filter(Boolean).join(' · ')}</span>
-          <Button appearance="subtle" spacing="compact" onClick={() => onPick(undefined)}>{b.changeClient}</Button>
+          <Button spacing="compact" onClick={() => onPick(undefined)}>{b.changeClient}</Button>
         </span>
       </div>
     );
@@ -77,7 +77,7 @@ export function ClientSearch({ chosen, onPick, onNew, error, optional, to }: { c
         ))}
       </ul>
       {q && !found.isFetching && !list.length && <p className="t-detail">{b.noneFound}</p>}
-      {onNew && <div><Button appearance="subtle" spacing="compact" onClick={() => onNew(q)}>{b.newClient(q)}</Button></div>}
+      {onNew && <div><Button spacing="compact" onClick={() => onNew(q)}>{b.newClient(q)}</Button></div>}
     </div>
   );
 }

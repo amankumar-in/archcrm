@@ -1,3 +1,4 @@
+import { formatPhone } from '../../lib/leads';
 import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
@@ -63,7 +64,7 @@ export function MoveChatDialog({ chat, current, onClose, onMoved }: { chat: Thre
                     <input type="radio" name="person" checked={picked?.id === p.id} onChange={() => setPicked(p)} />
                     <span className="inbox-person-main">
                       <span>{p.name}</span>
-                      <span className="inbox-row-meta">{[t.kinds[p.kind], p.phone, p.city].filter(Boolean).join(' · ')}</span>
+                      <span className="inbox-row-meta">{[t.kinds[p.kind], formatPhone(p.phone), p.city].filter(Boolean).join(' · ')}</span>
                     </span>
                   </label>
                 </li>

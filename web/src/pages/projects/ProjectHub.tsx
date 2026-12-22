@@ -193,7 +193,7 @@ export function ProjectCosts({ projectId }: { projectId: string }) {
           ))}
         </ul>
       )}
-      {!all && costs.length > 8 && <Button appearance="subtle" spacing="compact" onClick={() => setAll(true)}>{pv.allCosts(costs.length)}</Button>}
+      {!all && costs.length > 8 && <Button spacing="compact" onClick={() => setAll(true)}>{pv.allCosts(costs.length)}</Button>}
     </Card>
   );
 }

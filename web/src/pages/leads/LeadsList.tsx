@@ -22,7 +22,7 @@ import { usePeople } from '../../lib/people';
 import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { IconButton, LinkIconButton } from '../../ui/Button';
-import { AddIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
+import { EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
 import { CardFieldsPanel } from '../deals/CardFields';
 import { InlineEdit } from '../deals/InlineEdit';
@@ -148,7 +148,7 @@ function LeadsTable() {
         actions={
           <span className="quick-actions">
             <Tabs label={p.view} value={view} onChange={(v) => set('view', v === 'list' ? null : v)} tabs={[{ key: 'list' as View, label: p.views.list }, { key: 'board' as View, label: p.views.board }, ...(seesMoney ? [{ key: 'forecast' as View, label: p.views.forecast }] : [])]} />
-            {canAdd && <Button appearance="primary" iconBefore={AddIcon} onClick={() => set('create', '1')}>{l.newTitle}</Button>}
+            {canAdd && <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button>}
             <DropdownMenu<HTMLButtonElement>
               placement="bottom-end"
               shouldRenderToParent
@@ -282,7 +282,7 @@ function NameCell({ lead: x }: { lead: PathRow }) {
         <Link to={x.to} className="cell-main" onClick={(e) => e.stopPropagation()}>{x.name}</Link>
         {x.priority === 'hot' && x.kind === 'open' && <span className="pill pill-late pill-sm">{labelOf(options?.priorities, 'hot')}</span>}
       </span>
-      <span className="cell-sub">{[x.ref, formatPhone(x.phone) || x.email].filter(Boolean).join(' · ')}</span>
+      <span className="cell-sub nowrap">{[x.ref, formatPhone(x.phone) || x.email].filter(Boolean).join(' · ')}</span>
     </span>
   );
 }

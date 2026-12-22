@@ -17,6 +17,7 @@ import { TextSelect } from '../../components/TextSelect';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
+import { MoreActions } from '../../components/Record';
 import { BookVisit } from './BookVisit';
 import { VisitRowActions } from './VisitActions';
 
@@ -83,7 +84,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
 
   return (
     <>
-      <PageHeader title={v.title} actions={<span className="quick-actions"><Button appearance="subtle" onClick={() => navigate('/app/map?kinds=visit')}>{labels.map.title}</Button><Button appearance="subtle" onClick={() => navigate('/app/site-visits/route')}>{labels.dayRoute.open}</Button>{book}</span>} />
+      <PageHeader title={v.title} actions={<span className="quick-actions">{isMobile ? <MoreActions label={labels.invoices.more} items={[{ label: labels.map.title, onClick: () => navigate('/app/map?kinds=visit') }, { label: labels.dayRoute.open, onClick: () => navigate('/app/site-visits/route') }]} /> : <><Button onClick={() => navigate('/app/map?kinds=visit')}>{labels.map.title}</Button><Button onClick={() => navigate('/app/site-visits/route')}>{labels.dayRoute.open}</Button></>}{book}</span>} />
       <ErrorNotice error={visits.error} />
       <div className="list-panel">
         {visits.isPending && !visits.data ? (

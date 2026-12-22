@@ -150,7 +150,6 @@ export function PropertyHistoryPanel({ object, recordId, name, onClose, onRestor
                 <td>
                   {RESTORABLE.has(h.property) && (
                     <Button
-                      appearance="subtle"
                       spacing="compact"
                       onClick={async () => {
                         await api(`/api/${object}/${recordId}`, { method: 'PATCH', quiet: true, json: { [h.property]: h.oldValue } });

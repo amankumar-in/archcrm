@@ -1,8 +1,8 @@
+import { ListSearch } from '../../components/ListSearch';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Select from '@atlaskit/select';
-import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -38,9 +38,7 @@ export function RatesPage() {
   const isMobile = useIsMobile();
   const filters = (
     <>
-      <div className="toolbar-search">
-        <Textfield isCompact aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-      </div>
+      <ListSearch aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
       <div className="toolbar-select">
         <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', o?.value ?? '365'); return n; }, { replace: true })} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
       </div>

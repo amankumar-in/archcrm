@@ -117,7 +117,7 @@ function Row({ item }: { item: ShownItem }) {
           {item.conflict?.canForce && <Button spacing="compact" appearance="primary" onClick={() => void keepMine(item.id)}>{o.list.keepMine}</Button>}
           {item.conflict && <Button spacing="compact" onClick={() => void keepTheirs(item.id)}>{o.list.keepTheirs}</Button>}
           {item.state === 'failed' && <Button spacing="compact" onClick={() => void tryAgain([item.id])}>{o.list.tryAgain}</Button>}
-          {item.file && <Button spacing="compact" appearance="subtle" onClick={() => void phoneFile(item.id).then((f) => f && saveFileToPhone(f))}>{o.list.saveFile}</Button>}
+          {item.file && <Button spacing="compact" onClick={() => void phoneFile(item.id).then((f) => f && saveFileToPhone(f))}>{o.list.saveFile}</Button>}
           {!item.conflict && !item.sending && <Button spacing="compact" appearance="subtle" onClick={() => setRemoving(true)}>{o.list.remove}</Button>}
         </div>
       )}

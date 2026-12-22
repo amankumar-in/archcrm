@@ -610,7 +610,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                   } else setD({ ...d, recurrence: v === 'none' || !v ? '' : v, recurrenceInterval: 1, recurrenceDays: [], ends: 'never', recurrenceCount: '', recurrenceUntil: '' });
                 }}
               />
-              <Button appearance="subtle" isSelected={findOpen} aria-expanded={findOpen} onClick={() => setFindOpen(!findOpen)}>{t.findTime}</Button>
+              <Button isSelected={findOpen} aria-expanded={findOpen} onClick={() => setFindOpen(!findOpen)}>{t.findTime}</Button>
             </div>
             {(timeError || errors.end) && <p className="text-danger ev-err">{timeError ?? errors.end}</p>}
             {customOpen && (
@@ -716,7 +716,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 {/* What, who, when and where are above. The rest is for the odd meeting. */}
                 {!moreOptions ? (
                   <div>
-                    <Button appearance="subtle" onClick={() => setMoreOptions(true)}>{t.moreOptions}</Button>
+                    <Button onClick={() => setMoreOptions(true)}>{t.moreOptions}</Button>
                   </div>
                 ) : (
                   <>
@@ -740,7 +740,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                       ))}
                       {d.reminders.length < 5 && (
                         <div>
-                          <Button appearance="subtle" onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
+                          <Button onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
                         </div>
                       )}
                     </div>

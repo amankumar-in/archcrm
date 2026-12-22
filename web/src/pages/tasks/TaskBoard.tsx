@@ -1,3 +1,4 @@
+import { ListSearch } from '../../components/ListSearch';
 import { BottomSheet, ChipRow } from '../../components/Phone';
 import { PeopleMenu, usePeopleText } from '../../components/People';
 import { TextSelect } from '../../components/TextSelect';
@@ -12,7 +13,6 @@ import { API_URL } from '../../config';
 import Button, { IconButton } from '../../ui/Button';
 import { PriorityIcon } from '../../components/PriorityIcon';
 import { Initials } from '../../components/Initials';
-import Textfield from '@atlaskit/textfield';
 import {
   DndContext,
   DragOverlay,
@@ -133,7 +133,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     await queryClient.invalidateQueries({ queryKey: ['task-board'] });
     await queryClient.invalidateQueries({ queryKey: ['menu-counts'] });
   };
-  const data = query.data;
+  const data = query.data && scope === 'project' && projectId ? { ...query.data, oneProject: true } : query.data;
   // Snags and RFIs open on their project; tasks open in the task view (one place to open any work item).
   const openItem = (id: string) => {
     const it = data?.tasks.find((x) => x.id === id);
@@ -268,14 +268,15 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           </div>
         ) : (
           <div className="ph-titlebar">
-            <h1 className="ph-title">{title}</h1>
+            {/* Inside a project the page already carries the name. */}
+            {embedded ? views : <h1 className="ph-title">{title}</h1>}
             <span className="spacer" />
             <IconButton appearance="subtle" icon={SearchIcon} label={b.search} onClick={() => setSearchOpen(true)} />
             <span className="ph-icon-badge">
               <IconButton appearance="subtle" icon={FilterIcon} label={filterCount ? labels.phone.filtersN(filterCount) : labels.phone.filters} isSelected={filterCount > 0} onClick={() => setShowFilters(true)} />
               {filterCount > 0 && <span className="ph-filter-count">{filterCount}</span>}
             </span>
-            {more}
+            {!embedded && more}
             {can('tasks.create') && data && (
               <Button appearance="primary" onClick={() => addIn(null)}>
                 {b.createTask}
@@ -283,11 +284,13 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
             )}
           </div>
         )}
-        <div className="tb-phone-row">
-          {whose}
-          <span className="spacer" />
-          {views}
-        </div>
+        {!embedded && (
+          <div className="tb-phone-row">
+            {whose}
+            <span className="spacer" />
+            {views}
+          </div>
+        )}
         <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })} />
         <ErrorNotice error={query.error} />
         {approving ? (
@@ -324,9 +327,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const boardFilters = (
     <div className="toolbar tb-filters">
       {whose}
-      <span className="toolbar-search">
-        <Textfield isCompact aria-label={b.search} placeholder={b.searchDots} value={search} onChange={(e) => set({ q: e.currentTarget.value || null })} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} />
-      </span>
+      <ListSearch aria-label={b.search} placeholder={b.searchDots} value={search} onChange={(e) => set({ q: e.currentTarget.value || null })} />
       {personChoice}
       {dueChoice}
       {priorityChoice}
@@ -350,7 +351,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
       {views}
       {more}
       {can('tasks.create') && data && (
-        <Button appearance="primary" iconBefore={AddIcon} onClick={() => addIn(null)}>
+        <Button appearance="primary" onClick={() => addIn(null)}>
           {b.createTask}
         </Button>
       )}
@@ -943,7 +944,7 @@ function Card({ task, data, disabled, dropBefore, dragging, onOpen }: { task: Bo
 function CardBody({ task, data, overlay }: { task: BoardTask; data: BoardData; overlay?: boolean }) {
   const late = isOverdueTask(task);
   const cardLabels = task.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
-  const record = recordName(task);
+  const record = data.oneProject ? null : recordName(task);
   const recordKind = task.projectName ? b.linkKinds.project : task.dealName ? b.linkKinds.deal : b.linkKinds.lead;
   return (
     <article className={`tcard${task.status === 'done' ? ' is-done' : ''}${overlay ? ' is-overlay' : ''}${task.flagged ? ' is-flagged' : ''}`}>
@@ -1187,7 +1188,7 @@ function TaskCalendar({ data, onOpen }: { data: BoardData; onOpen: (id: string) 
     <div className="stack-sm">
       <div className="quick-actions">
         <IconButton appearance="subtle" spacing="compact" icon={ChevronLeftIcon} label={b.earlier} onClick={() => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() - 1, 1))} />
-        <Button spacing="compact" appearance="subtle" onClick={() => setAnchor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{labels.calendar.today}</Button>
+        <Button spacing="compact" onClick={() => setAnchor(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>{labels.calendar.today}</Button>
         <IconButton appearance="subtle" spacing="compact" icon={ChevronRightIcon} label={b.later} onClick={() => setAnchor(new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1))} />
         <strong>{month}</strong>
       </div>

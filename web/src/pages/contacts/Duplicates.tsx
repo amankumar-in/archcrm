@@ -188,7 +188,7 @@ export function MergeReview({
                       <DropdownMenu<HTMLButtonElement>
                         shouldRenderToParent
                         trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                          <Button {...props} ref={triggerRef} spacing="compact" appearance="subtle">
+                          <Button {...props} ref={triggerRef} spacing="compact">
                             {t.setProperties}
                           </Button>
                         )}
@@ -248,7 +248,7 @@ export function MergeReview({
       <ModalFooter>
         {onNext ? (
           <>
-            <Button appearance="subtle" onClick={onNext} isDisabled={busy}>
+            <Button onClick={onNext} isDisabled={busy}>
               {t.reviewNext}
             </Button>
             {onReject && (
@@ -396,7 +396,7 @@ export function ContactDuplicates() {
                       <td>{formatDate(x.createdAt)}</td>
                       <td>
                         {x.canUndo && can('contacts.edit') && (
-                          <Button spacing="compact" appearance="subtle" onClick={async () => { await api(`/api/contacts/duplicates/history/${x.id}`, { method: 'DELETE' }); await refresh(); }}>
+                          <Button spacing="compact" onClick={async () => { await api(`/api/contacts/duplicates/history/${x.id}`, { method: 'DELETE' }); await refresh(); }}>
                             {t.undo}
                           </Button>
                         )}

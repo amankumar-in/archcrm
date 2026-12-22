@@ -165,7 +165,7 @@ function WhatsAppNotifications({ value }: { value: Settings['whatsapp'] }) {
               {n.waTest}
             </Button>
             <Button onClick={() => setChanging(true)}>{n.waChange}</Button>
-            <Button appearance="subtle" onClick={() => void save({ whatsapp: false }, n.waStopped)}>
+            <Button onClick={() => void save({ whatsapp: false }, n.waStopped)}>
               {n.waTurnOff}
             </Button>
           </span>

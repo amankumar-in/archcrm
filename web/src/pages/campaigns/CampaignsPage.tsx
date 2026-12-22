@@ -1,6 +1,5 @@
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
-import { AddIcon } from '../../ui/icons';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
@@ -26,7 +25,7 @@ export function CampaignsPage() {
   const [statuses, setStatuses] = useState<string[]>([]);
   const [sheet, setSheet] = useState(false);
   const add = can('campaigns.create') ? (
-    <Button appearance="primary" iconBefore={AddIcon} onClick={() => navigate('/app/campaigns/new')}>
+    <Button appearance="primary" onClick={() => navigate('/app/campaigns/new')}>
       {t.create}
     </Button>
   ) : undefined;
