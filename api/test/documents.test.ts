@@ -54,6 +54,20 @@ describe('documents', () => {
     expect(await found('nobody')).toBe(0);
   });
 
+  it('makes a contract and files for someone who is only a contact, and can send them to that person', async () => {
+    const contact = (await call(app, owner, 'POST', '/api/contacts', { name: 'Only Contact', phone: '9822009988', type: 'builder' })).json().contact;
+    const [starter] = (await call(app, owner, 'GET', '/api/contract-templates')).json().templates;
+    const filled = await call(app, owner, 'POST', '/api/contracts/fill', { templateId: starter.id, contactId: contact.id });
+    expect(filled.statusCode).toBe(200);
+    expect(filled.json().title).toContain('Only Contact');
+    const made = await call(app, owner, 'POST', '/api/contracts', { title: 'Work order', text: filled.json().text, contactId: contact.id });
+    expect(made.statusCode).toBe(201);
+    const list = (await call(app, owner, 'GET', `/api/documents?contactId=${contact.id}`)).json().documents;
+    expect(list.map((d: { title: string }) => d.title)).toContain('Work order');
+    expect((await call(app, owner, 'GET', `/api/documents/${made.json().document.id}`)).json()).toMatchObject({ contactName: 'Only Contact', clientPhone: expect.stringContaining('9822009988') });
+    expect((await call(app, sales, 'POST', '/api/contracts/fill', { templateId: starter.id, contactId: contact.id })).statusCode).toBeGreaterThanOrEqual(403);
+  });
+
   it('says a file is missing, with words, when storage no longer has it', async () => {
     const doc = (await upload(owner, '/api/documents', form({ title: 'Lost sheet', category: 'drawing' }, { name: 'lost.pdf', type: 'application/pdf', body: Buffer.from('%PDF-1.4 lost') }))).json().document;
     const [{ storage_key: key }] = (await pool.query('select storage_key from document_revision where document_id = $1', [doc.id])).rows;
@@ -61,6 +75,9 @@ describe('documents', () => {
     const res = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/revisions/0/file`, headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId! } });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ code: 'file_missing' });
+    const tab = await app.inject({ method: 'GET', url: `/api/documents/${doc.id}/revisions/0/file`, headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId!, accept: 'text/html,application/xhtml+xml' } });
+    expect(tab.headers['content-type']).toContain('text/html');
+    expect(tab.body).toContain('This file is missing');
     expect((await call(app, owner, 'GET', `/api/documents/${doc.id}`)).json().revisions[0].missing).toBe(true);
   });
 

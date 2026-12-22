@@ -50,10 +50,10 @@ async function gather(ctx: WorkspaceContext, t: Target) {
   } else if (t.dealId) {
     assertCan(ctx, 'deals.view');
     const [d] = await db.select().from(deal).where(and(eq(deal.id, t.dealId), eq(deal.workspaceId, mine)));
-    if (!d || !canSeeRecord(ctx, d)) throw notFound('Deal');
+    if (!d || !canSeeRecord(ctx, d)) throw notFound('Lead');
     // A deal's history continues its lead's, as on the deal page.
     leadId = d.leadId;
-    facts = [`Deal: ${d.name}`, d.expectedCloseDate && `Expected to close: ${d.expectedCloseDate}`];
+    facts = [`Lead: ${d.name}`, d.expectedCloseDate && `Expected booking: ${d.expectedCloseDate}`];
   } else {
     assertCan(ctx, 'projects.view');
     const p = await loadProject(ctx, t.projectId!);

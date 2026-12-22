@@ -44,4 +44,25 @@ describe('shared list views', () => {
     expect((await call(app, sales, 'PATCH', `/api/views/${own.id}`, { query: 'v=3', name: 'My hot leads' })).json().view).toMatchObject({ query: 'v=3', name: 'My hot leads' });
     expect((await seen(owner)).map((v) => v.name)).not.toContain('My hot leads');
   });
+
+  it('shows views kept on the old Deals list on Leads, in the words of the one list, without rewriting them', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    await call(app, owner, 'GET', '/api/pipelines');
+    const state = (v: object) => `v=${encodeURIComponent(JSON.stringify(v))}`;
+    const make = (module: string, name: string, v: object) => call(app, owner, 'POST', '/api/views', { module, name, query: state(v) });
+    await make('deals', 'Quoted', { filters: [{ col: 'stage', op: 'in', value: 'Quotation sent|Lost' }, { col: 'weighted', op: 'gt', value: '5' }], match: 'all', sort: { key: 'close', dir: 1 }, cols: ['client', 'stage', 'value', 'weighted', 'cf.finish'] });
+    await make('deals', 'Mine', { filters: [{ col: 'owner', op: 'in', value: 'me' }], match: 'all', sort: { key: 'age', dir: -1 }, cols: null });
+    await make('leads', 'Old open', { filters: [{ col: 'status', op: 'in', value: 'New|Attempting contact|Contacted|Qualified' }], match: 'all', sort: null, cols: null });
+    const views = async () => Object.fromEntries(((await call(app, owner, 'GET', '/api/views?module=leads')).json().views as Array<{ id: string; name: string; query: string }>).map((v) => [v.name, { id: v.id, ...JSON.parse(new URLSearchParams(v.query).get('v')!) }]));
+    const now = await views();
+    expect(now.Quoted).toMatchObject({ filters: [{ col: 'status', op: 'in', value: 'Quotation sent|Lost' }], sort: { key: 'close', dir: 1 }, cols: ['status', 'value', 'd.cf.finish'] });
+    // The Deals list held only what was in the pipeline, so the view still does.
+    expect(now.Mine.filters[1]).toMatchObject({ col: 'status', op: 'in', value: 'Site visit|Design brief|Concept and 3D|Quotation sent|Negotiation' });
+    expect(now.Mine.sort).toBeNull();
+    expect(now['Old open'].filters[0].value).toBe('New|No reply yet|Contacted');
+    // Changed and saved, it is a Leads view like any other, and reads back as it was saved.
+    const next = { filters: [{ col: 'followState', op: 'in', value: 'Overdue' }], match: 'all', sort: null, cols: null };
+    await call(app, owner, 'PATCH', `/api/views/${now.Mine.id}`, { query: state(next) });
+    expect((await views()).Mine).toMatchObject(next);
+  });
 });

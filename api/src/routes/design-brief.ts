@@ -29,9 +29,9 @@ const briefBody = z.object({
 
 async function dealFor(ctx: WorkspaceContext, id: string) {
   const p = z.uuid().safeParse(id);
-  if (!p.success) throw notFound('Deal');
+  if (!p.success) throw notFound('Lead');
   const [d] = await db.select().from(deal).where(and(eq(deal.id, p.data), eq(deal.workspaceId, ctx.workspace.id)));
-  if (!d) throw notFound('Deal');
+  if (!d) throw notFound('Lead');
   return d;
 }
 

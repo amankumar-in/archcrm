@@ -63,9 +63,9 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string, message
 
 export async function loadDeal(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
-  if (!parsed.success) throw notFound('Deal');
+  if (!parsed.success) throw notFound('Lead');
   const [row] = await db.select().from(deal).where(and(eq(deal.id, parsed.data), eq(deal.workspaceId, ctx.workspace.id)));
-  if (!row || !canSeeRecord(ctx, row)) throw notFound('Deal');
+  if (!row || !canSeeRecord(ctx, row)) throw notFound('Lead');
   return row;
 }
 
@@ -256,7 +256,7 @@ async function createDeal(
   note: string,
 ) {
   const stage = await stageIn(ctx, input.stageId);
-  if (stage.kind !== 'open') throw badRequest('New deals start in an open stage.');
+  if (stage.kind !== 'open') throw badRequest('Start in an open stage.');
   if (!mayEnter(ctx, stage, null)) throw badRequest(`Moving into ${stage.name} needs approval. Start in an earlier stage.`);
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deals:${ctx.workspace.id}`}))`);

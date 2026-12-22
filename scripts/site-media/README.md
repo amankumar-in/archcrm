@@ -17,6 +17,8 @@ attribution required). Each photo's source page and photographer are listed in
    The first script prints the ids used by the next steps.
 3. Screenshots (into `out/`): `SITE_DEMO_PASSWORD=... CH=<chrome-headless-shell> node screenshots.cjs <kavyaLeadId> <visitId>`. Shift today's follow-up times to later than now first, so "due today" and "overdue" agree.
    then convert to WebP at 1440 and 2400 px (desktop) and 390 and 780 px (phone) with `cwebp -q 86`.
+   The Leads pictures on the homepage and product pages (`home/ui-lead`, `ui-board`, `ui-hero-board`) come from `leads-shots.mjs`,
+   which runs against any local copy, fills its own demo firm and writes the WebP files itself; its first lines say how.
 4. Tour video: `SITE_DEMO_PASSWORD=... CH=... node record-tour.cjs <kavyaLeadId> <visitId>` records the whole
    tour in one continuous session with the DevTools screencast, logging when each scene starts. `hidenav.js` hides menu links
    to unbuilt modules and `cursor.js` draws the pointer. The narration in `narration.json` is generated

@@ -25,7 +25,7 @@ const text = (max: number) => z.string().trim().max(max).optional().transform((v
 
 const demoBody = z.object({
   name: z.string().trim().min(1, 'Enter your name.').max(120),
-  firm: z.string().trim().min(1, 'Enter your firm name.').max(120),
+  firm: z.string().trim().min(1, 'Enter your organization name.').max(120),
   email: z.email('Enter a valid email address.').max(200).transform((e) => e.toLowerCase()),
   phone: z.string().trim().transform((v, ctx) => {
     const n = normalizePhone(v);

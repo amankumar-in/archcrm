@@ -67,7 +67,7 @@ export async function createSupportLink(admin: { id: string; email: string }, pl
     .where(and(eq(membership.workspaceId, workspaceId), eq(membership.userId, userId)));
   if (!m) throw notFound('Member');
   if (m.status !== 'active') throw badRequest('This person is deactivated, so there is nothing to log in to.');
-  if (m.suspendedAt) throw conflict('This firm is paused. Restore access first.');
+  if (m.suspendedAt) throw conflict('This organization is paused. Restore access first.');
   const token = newToken();
   await db.insert(supportSession).values({ adminId: admin.id, adminEmail: admin.email, platformSessionId, workspaceId, userId, reason, linkHash: hash(token), linkExpiresAt: new Date(nowMs() + LINK_SECONDS * 1000) });
   // After the #, so it is never sent to a web server or kept in its logs.

@@ -129,7 +129,7 @@ export async function valueFor(workspaceId: string, f: Field, raw: unknown): Pro
     case 'user': {
       const s = String(raw);
       const [m] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, workspaceId), eq(membership.userId, s)));
-      if (!m) throw bad('choose someone in your firm.');
+      if (!m) throw bad('choose someone in your organization.');
       return s;
     }
     case 'link': {

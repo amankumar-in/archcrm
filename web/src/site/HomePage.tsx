@@ -29,7 +29,7 @@ export function HomePage() {
             </div>
             <p className="home-hero-note">{pricing.heroTrial}</p>
           </div>
-          <UiCard name="heroDeals" className="home-hero-ui" eager />
+          <UiCard name="heroBoard" className="home-hero-ui" eager />
         </div>
       </section>
 

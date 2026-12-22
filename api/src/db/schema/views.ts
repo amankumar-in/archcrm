@@ -12,7 +12,7 @@ export const savedView = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
-    /** leads, deals, contacts, projects, tasks */
+    /** The list's id: leads, contacts, projects, tasks… Views from the old Deals list say deals and show on Leads. */
     module: text('module').notNull(),
     name: text('name').notNull(),
     /** The list's URL query, for example "status=open&source=instagram". */

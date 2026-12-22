@@ -16,6 +16,7 @@ import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../compo
 import { SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
+import { clientIds, searchClients } from './client-search';
 import { formatDate } from '../../lib/leads';
 import { labels } from '../../labels';
 
@@ -90,18 +91,18 @@ function ContractEditor({ value, onChange, fields }: { value: string; onChange: 
 }
 
 /** Make a contract for a record; opened from Documents, it asks which project or lead first. */
-export function ContractModal({ projectId, dealId, leadId, onClose }: { projectId?: string; dealId?: string; leadId?: string; onClose: () => void }) {
+export function ContractModal({ projectId, dealId, leadId, contactId, onClose }: { projectId?: string; dealId?: string; leadId?: string; contactId?: string; onClose: () => void }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const templates = useContractTemplates();
-  const given = Boolean(projectId || dealId || leadId);
+  const given = Boolean(projectId || dealId || leadId || contactId);
   const [record, setRecord] = useState<{ value: string; label: string } | null>(null);
   const [templateId, setTemplateId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ title: string; text: string; missing: Array<{ key: string; label: string }> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [kind, id] = (record?.value ?? '').split(':');
-  const target = given ? { projectId, dealId, leadId } : kind === 'project' ? { projectId: id } : { leadId: id };
+  const target = given ? { projectId, dealId, leadId, contactId } : kind === 'project' ? { projectId: id } : clientIds(record?.value ?? null);
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -143,15 +144,10 @@ export function ContractModal({ projectId, dealId, leadId, onClose }: { projectI
                     placeholder={t.recordHint}
                     noOptionsMessage={() => t.noRecord}
                     loadOptions={async (q: string) => {
-                      const [p, l] = await Promise.all([
-                        api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects').catch(() => ({ projects: [] })),
-                        api<{ leads: Array<{ id: string; name: string }> }>(`/api/leads?pageSize=15&q=${encodeURIComponent(q)}`).catch(() => ({ leads: [] })),
-                      ]);
+                      const [p, clients] = await Promise.all([api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects').catch(() => ({ projects: [] })), searchClients(q)]);
                       const s = q.trim().toLowerCase();
-                      return [
-                        { label: labels.nav.projects, options: p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: `${x.name} · ${x.clientName}` })) },
-                        { label: labels.nav.leads, options: l.leads.map((x) => ({ value: `lead:${x.id}`, label: x.name })) },
-                      ];
+                      const projects = p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: `${x.name} · ${x.clientName}` }));
+                      return [...(projects.length ? [{ label: labels.nav.projects, options: projects }] : []), ...clients];
                     }}
                     value={record}
                     onChange={(o) => setRecord(o as { value: string; label: string } | null)}

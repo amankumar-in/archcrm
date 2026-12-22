@@ -1,5 +1,6 @@
 import { BackToSettings } from './SettingsHome';
 import { Card } from '../../ui/Card';
+import { Picks } from '../../ui/Picks';
 import Button, { IconButton } from '../../ui/Button';
 import { PeopleSelect, PersonSelect } from '../../components/People';
 import { ErrorMessage, Label } from '@atlaskit/form';
@@ -52,7 +53,9 @@ interface Run {
 }
 
 const runColour = { running: 'inprogress', waiting: 'moved', done: 'success', skipped: 'default', failed: 'removed', rejected: 'default' } as const;
-const objects: Obj[] = ['lead', 'deal', 'contact', 'project', 'task'];
+// A lead and its place in a pipeline are one choice; "Applies" says which the automation watches.
+const objects: Obj[] = ['lead', 'contact', 'project', 'task'];
+const stageStarts: Array<Trigger['type']> = ['stage_entered', 'in_stage'];
 /** Built-in fields an automation can set (custom fields are added from Settings > Fields). */
 const settable: Record<Obj, string[]> = { lead: ['status', 'priority'], deal: ['expectedCloseDate', 'value'], contact: ['type', 'city'], project: ['status'], task: ['priority', 'status'] };
 
@@ -145,6 +148,13 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
         return { type: 'created' };
     }
   };
+  /** Another kind of record has other fields and actions, so what no longer fits is dropped. */
+  const switchTo = (o: Obj, start: Trigger) => {
+    setObject(o);
+    setConditions([]);
+    setTrigger(start);
+    setActions(actions.filter((x) => actionsFor(o).includes(x.type)));
+  };
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['automation', initial?.id] });
   const patchAction = (i: number, a: Partial<Action>) => setActions(actions.map((x, j) => (j === i ? ({ ...x, ...a } as Action) : x)));
 
@@ -203,26 +213,34 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
             <Select classNamePrefix="modal-select"
               aria-label={t.object}
               options={objects.map((o) => ({ value: o, label: t.objects[o] }))}
-              value={{ value: object, label: t.objects[object] }}
+              value={{ value: object === 'deal' ? 'lead' : object, label: t.objects[object] }}
               onChange={(o) => {
-                if (!o) return;
-                setObject(o.value);
-                setConditions([]);
-                setTrigger(triggersFor(o.value).includes(trigger.type) ? freshStart(trigger.type, o.value) : { type: 'created' });
-                setActions(actions.filter((x) => actionsFor(o.value).includes(x.type)));
+                if (!o || (o.value === 'lead' && object === 'deal')) return;
+                switchTo(o.value, triggersFor(o.value).includes(trigger.type) ? freshStart(trigger.type, o.value) : { type: 'created' });
               }}
             />
             <Select classNamePrefix="modal-select"
               aria-label={t.trigger}
-              options={triggersFor(object).map((k) => ({ value: k, label: t.triggers[k] }))}
+              options={[...triggersFor(object), ...(object === 'lead' ? stageStarts : [])].map((k) => ({ value: k, label: t.triggers[k] }))}
               value={{ value: trigger.type, label: t.triggers[trigger.type] }}
-              onChange={(o) => o && setTrigger(freshStart(o.value, object))}
+              onChange={(o) => {
+                if (!o) return;
+                // A stage is only reached once the lead is in a pipeline.
+                if (object === 'lead' && stageStarts.includes(o.value)) switchTo('deal', freshStart(o.value, 'deal'));
+                else setTrigger(freshStart(o.value, object));
+              }}
             />
             {trigger.type === 'updated' && (
               <Select classNamePrefix="modal-select" aria-label={t.whichField} isClearable placeholder={t.anyField} options={fieldOptions} value={fieldOptions.find((f) => f.value === trigger.field) ?? null} onChange={(o) => setTrigger({ type: 'updated', field: o?.value ?? null })} />
             )}
             {trigger.type === 'stage_entered' && <Select classNamePrefix="modal-select" aria-label={t.stage} options={stageOptions} value={stageOptions.find((s) => s.value === trigger.stageId) ?? null} onChange={(o) => o && setTrigger({ type: 'stage_entered', stageId: o.value })} />}
           </div>
+          {(object === 'lead' || object === 'deal') && (
+            <div className="field">
+              <span className="field-legend">{labels.fields.whenLabel}</span>
+              <Picks label={labels.fields.whenLabel} value={object} options={(['lead', 'deal'] as const).map((k) => ({ key: k, label: labels.fields.when[k] }))} onChange={(k) => k !== object && switchTo(k, triggersFor(k).includes(trigger.type) ? freshStart(trigger.type, k) : { type: 'created' })} />
+            </div>
+          )}
           {trigger.type === 'created' && object === 'lead' && <p className="muted">{t.createdHint}</p>}
           {trigger.type === 'date' && <DateStart object={object} fields={fieldOptions} value={trigger} onChange={setTrigger} />}
           {trigger.type === 'in_stage' && <StageStart stages={stageOptions} value={trigger} onChange={setTrigger} />}

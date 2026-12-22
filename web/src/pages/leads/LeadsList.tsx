@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
-import { DataTable, listLink, type Condition } from '../../components/DataTable';
+import { DataTable, listLink, type Condition, type ViewState } from '../../components/DataTable';
 import { ImportWizard } from '../../components/ImportWizard';
 import { Initials } from '../../components/Initials';
 import { RestoreRecordsPanel } from '../../components/RecordHistory';
@@ -33,6 +33,7 @@ import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
 import { LeadsBoard } from './LeadsBoard';
 import { LeadsPhone } from './LeadsPhone';
+import { phoneFilters } from './phoneFilters';
 import { pipelineOf } from './StageBar';
 import { useMoveLead, type MoveTo } from './useMoveLead';
 
@@ -74,22 +75,9 @@ function FromAddress({ params, nameOf }: { params: URLSearchParams; nameOf: (id:
 /** The same link on a phone, whose list filters through the address. */
 function OnPhone({ dt }: { dt: string }) {
   const options = useLeadOptions().data;
+  const { members } = usePeople();
   if (!options) return <Loading />;
-  const q = new URLSearchParams();
-  const { filters = [] } = JSON.parse(dt) as { filters?: Condition[] };
-  const keyOf = (list: Array<{ key: string; label: string }>, label: string) => list.find((o) => o.label === label)?.key ?? '';
-  // Without a filter on it, a link is about every lead.
-  if (!filters.some((f) => f.col === 'state')) q.set('status', 'all');
-  for (const f of filters) {
-    if (f.col === 'state') q.set('status', Object.entries(p.states).find(([, label]) => label === f.value)?.[0] ?? 'all');
-    if (f.col === 'status') q.set('stage', f.value);
-    if (f.col === 'source') q.set('source', keyOf(options.sources, f.value));
-    if (f.col === 'priority') q.set('priority', keyOf(options.priorities, f.value));
-    if (f.col === 'followState') q.set('followUp', Object.entries(t.follow).find(([, label]) => label === f.value)?.[0] ?? '');
-    if (f.col === 'owner' && f.value === 'me') q.set('owner', 'me');
-    if (f.col === 'created') q.set(f.op === 'before' ? 'to' : f.op === 'after' ? 'from' : 'days', f.value);
-  }
-  return <Navigate to={`/app/leads?${q}`} replace />;
+  return <Navigate to={`/app/leads?${phoneFilters(JSON.parse(dt) as Partial<ViewState>, options, members).query}`} replace />;
 }
 
 function LeadsTable() {

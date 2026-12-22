@@ -44,7 +44,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       .nullish()
       .transform((v) => (v ? v : null));
   const workspaceFields = z.object({
-      name: z.string().trim().min(2, 'Enter the firm name.').max(120, 'Firm name can be at most 120 characters.').optional(),
+      name: z.string().trim().min(2, 'Enter the organization name.').max(120, 'Organization name can be at most 120 characters.').optional(),
       firmType: z.enum(firmTypeKeys).optional(),
       city: optional(80, 'City'),
       legalName: optional(160, 'Legal name'),
@@ -214,7 +214,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       target.membership.status === 'active' &&
       (newRole.key !== OWNER_ROLE_KEY || body.status === 'deactivated');
     if (losesOwner && (await activeOwnerCount(ctx.workspace.id)) <= 1) {
-      throw conflict('Every firm needs at least one active owner. Make someone else an owner first.');
+      throw conflict('Every organization needs at least one active owner. Make someone else an owner first.');
     }
 
     const person = target.membership.userId;
@@ -260,7 +260,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       .select({ value: count() })
       .from(membership)
       .where(and(eq(membership.userId, target.membership.userId), ne(membership.workspaceId, ctx.workspace.id)));
-    if ((others?.value ?? 0) > 0) throw conflict('This person also uses ArchCRM with another firm, so only they can change their password.');
+    if ((others?.value ?? 0) > 0) throw conflict('This person also uses ArchCRM with another organization, so only they can change their password.');
 
     // Easy to read out on a call: no 0/O or 1/l.
     const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -439,7 +439,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       .from(membership)
       .innerJoin(user, eq(user.id, membership.userId))
       .where(and(eq(membership.workspaceId, ctx.workspace.id), eq(user.email, body.email)));
-    if (existing) throw conflict('This person is already a user in your firm.');
+    if (existing) throw conflict('This person is already a user in your organization.');
 
     // Replace any earlier pending invite for the same email.
     await db

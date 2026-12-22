@@ -12,7 +12,7 @@ import { budgetBands, leadSources, serviceTypes } from '../modules/lead-options.
 import { ensurePipelines } from './deals.js';
 import { openLeadCount } from './lead-path.js';
 import { occurrences } from './calendar.js';
-import { arrayOverlaps, desc, or } from 'drizzle-orm';
+import { arrayOverlaps, desc, or, type SQL } from 'drizzle-orm';
 import { requireMember } from '../lib/context.js';
 import { among, andAmong, recordScope } from '../lib/record-access.js';
 
@@ -85,7 +85,12 @@ export async function dashboardRoutes(app: FastifyInstance) {
       const [cur] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startCur)));
       const [prev] = await db.select({ n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, startPrev), lt(lead.createdAt, prevSameAt)));
       const spark = await db.select({ w: wk(lead.createdAt), n: count() }).from(lead).where(and(leadScope, gte(lead.createdAt, since8))).groupBy(wk(lead.createdAt));
-      out.leads = { open: await openLeadCount(ctx), added: cur?.n ?? 0, addedPrev: prev?.n ?? 0, spark: weeks(spark) };
+      // The Leads list also shows jobs in the pipeline that have no lead of their own: the figure is what it opens.
+      const bare = async (from: SQL, to?: SQL) =>
+        can('deals.view')
+          ? (await db.select({ n: count() }).from(deal).leftJoin(lead, eq(lead.id, deal.leadId)).where(and(dealBase(ctx), or(isNull(lead.id), isNotNull(lead.archivedAt)), gte(deal.createdAt, from), to ? lt(deal.createdAt, to) : undefined)))[0]?.n ?? 0
+          : 0;
+      out.leads = { open: await openLeadCount(ctx), added: (cur?.n ?? 0) + (await bare(startCur)), addedPrev: (prev?.n ?? 0) + (await bare(startPrev, prevSameAt)), spark: weeks(spark) };
       // Leads by week, this year and the same weeks last year.
       const lastYear = await db
         .select({ w: sql<string>`(date_trunc('week', ((${lead.createdAt} + interval '1 year') at time zone 'Asia/Kolkata'))::date)::text`, n: count() })

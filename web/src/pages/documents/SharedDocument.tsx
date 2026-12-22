@@ -25,7 +25,7 @@ interface Shared {
     clientResponseNote: string | null;
     clientResponseAt: string | null;
   };
-  file: { fileName: string; mimeType: string; sizeBytes: number };
+  file: { fileName: string; mimeType: string; sizeBytes: number; missing?: boolean };
 }
 
 /** The client's page: the revision the designer sent, with approve or ask for changes. No sign-in. */
@@ -64,7 +64,8 @@ export function SharedDocument() {
   }
   const { firm, document: doc, file } = query.data;
   const kind = previewKind(file.mimeType, file.fileName);
-  const open = doc.status === 'for_approval';
+  // Nobody can be asked to approve a drawing they cannot see.
+  const open = doc.status === 'for_approval' && !file.missing;
 
   const respond = async () => {
     setError(null);
@@ -110,23 +111,31 @@ export function SharedDocument() {
           <p className="prewrap-inline">{doc.note}</p>
         </section>
       )}
-      <div className="quick-actions">
-        <a className="doc-action" href={`${base}/file/${doc.revision}`} target="_blank" rel="noopener noreferrer">{t.open}</a>
-        <a className="doc-action" href={`${base}/file/${doc.revision}?download=1`}>{t.download}</a>
-      </div>
-      <div className="doc-preview-panel panel">
-        {kind === 'pdf' && (
-          <>
-            <iframe className="doc-preview" src={`${base}/file/${doc.revision}`} title={doc.title} />
-            <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
-          </>
-        )}
-        {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
-        {kind === 'dxf' && <DxfPreview url={`${base}/file/${doc.revision}`} />}
-        {kind === 'dwg' && <DxfPreview url={`${base}/file/${doc.revision}?as=dxf`} />}
-        {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
-        {!kind && <p className="muted">{t.noPreview}</p>}
-      </div>
+      {file.missing ? (
+        <SectionMessage appearance="warning">
+          <p>{t.clientFileMissing(firm.name)}</p>
+        </SectionMessage>
+      ) : (
+        <>
+        <div className="quick-actions">
+          <a className="doc-action" href={`${base}/file/${doc.revision}`} target="_blank" rel="noopener noreferrer">{t.open}</a>
+          <a className="doc-action" href={`${base}/file/${doc.revision}?download=1`}>{t.download}</a>
+        </div>
+        <div className="doc-preview-panel panel">
+          {kind === 'pdf' && (
+            <>
+              <iframe className="doc-preview" src={`${base}/file/${doc.revision}`} title={doc.title} />
+              <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
+            </>
+          )}
+          {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
+          {kind === 'dxf' && <DxfPreview url={`${base}/file/${doc.revision}`} />}
+          {kind === 'dwg' && <DxfPreview url={`${base}/file/${doc.revision}?as=dxf`} />}
+          {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
+          {!kind && <p className="muted">{t.noPreview}</p>}
+        </div>
+        </>
+      )}
       {done && (
         <SectionMessage appearance="success">
           <p>{done}</p>

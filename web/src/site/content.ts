@@ -27,7 +27,7 @@ export const site = {
   demoCoversTitle: 'What we cover',
   demoCovers: [
     'Leads arriving from your ad forms, IndiaMART, JustDial, website and portal emails',
-    'The deals board, follow-ups and site visits with measurements',
+    'The leads board, follow-ups and site visits with measurements',
     'GST quotations and drawings your clients approve from a link',
     'Projects, daily site reports, purchase orders and payments',
     'Roles, so each person sees only what their work needs',
@@ -50,14 +50,14 @@ export const site = {
 export const homeSections: { key: string; title: string; body?: string; screen?: ScreenKey; narrow?: boolean; phones?: ScreenKey[] }[] = [
   {
     key: 'leads',
-    title: 'Send WhatsApp messages, make and record calls, take notes, assign follow-ups, schedule site visits, and add new deals directly within a lead record.',
+    title: 'Send WhatsApp messages, make and record calls, take notes, assign follow-ups, schedule site visits, and add new quotations directly within a lead record.',
     screen: 'leadDetail',
     narrow: true,
   },
   {
     key: 'pipeline',
     title: 'A visual pipeline makes it easier for studio owners to understand progress and identify opportunities at a glance.',
-    body: 'When leads are willing to buy your design services, turn them into deals with just a click.',
+    body: 'When leads are willing to buy your design services, turn them into projects with just a click.',
     screen: 'pipeline',
   },
   {
@@ -95,35 +95,27 @@ export const modules: {
   name: string;
   summary: string;
   features: { title: string; text: string }[];
-  shot: { screen?: 'lead' | 'deals' | 'quotation' | 'project' | 'purchase' | 'calendar' | 'roles'; crop?: 'visitRooms' | 'clientDrawing' };
+  shot: { screen?: 'lead' | 'board' | 'quotation' | 'project' | 'purchase' | 'calendar' | 'roles'; crop?: 'visitRooms' | 'clientDrawing' };
 }[] = [
   {
     key: 'leads',
     name: 'Leads',
-    summary: 'Every enquiry in one list, from the first call to the day it becomes a deal.',
+    summary: 'Every enquiry in one list, from the first call to the day it becomes a project.',
     features: [
       { title: 'Leads that arrive on their own', text: 'From Google Ads lead forms, IndiaMART, JustDial, your website form and forwarded portal emails.' },
       { title: 'Calls, WhatsApp and notes', text: 'Call or WhatsApp from the lead, log how the call went and set the next follow-up in one step.' },
-      { title: 'Lead score and status', text: 'Each lead has a score and a status path from new to converted.' },
+      { title: 'Lead status', text: 'Each lead has a status path from new to booked.' },
       { title: 'Repeat enquiries merged', text: 'An enquiry from a phone or email already on file joins the open lead instead of making a copy.' },
       { title: 'Assignment rules', text: 'New leads go to the right person as they come in.' },
       { title: 'Import and views', text: 'Bring in a CSV file, save filtered views and export any list.' },
+      { title: 'Board, list and forecast', text: 'Drag leads between stages, or see the same leads as a list or a forecast by month.' },
+      { title: 'Your stages', text: 'Name your own stages and the chance of closing at each one. Values show in lakh and crore.' },
+      { title: 'Weighted value', text: 'Every month shows its total and its weighted total, so the forecast is honest.' },
+      { title: 'Stale leads', text: 'A mark shows leads with no activity for a while.' },
+      { title: 'Everything on the lead', text: 'Quotations, tasks, documents and every call and note, on one page.' },
+      { title: 'From booked to project', text: 'Start the project from a booked lead with the client, site and contract value filled in.' },
     ],
     shot: { screen: 'lead' },
-  },
-  {
-    key: 'pipeline',
-    name: 'Deals',
-    summary: 'Where each project stands before it is booked, and what it is worth.',
-    features: [
-      { title: 'Board, list and forecast', text: 'Drag deals between stages, or see the same deals as a list or a forecast by month.' },
-      { title: 'Your stages', text: 'Name your own stages and the chance of closing at each one. Values show in lakh and crore.' },
-      { title: 'Weighted value', text: 'Every stage shows its total and its weighted total, so the forecast is honest.' },
-      { title: 'Stale deals', text: 'One switch shows deals with no activity for a while.' },
-      { title: 'Everything on the deal', text: 'Quotations, tasks, documents and every call and note, on one page.' },
-      { title: 'From booked to project', text: 'Start the project from a booked deal with the client, site and contract value filled in.' },
-    ],
-    shot: { screen: 'deals' },
   },
   {
     key: 'visits',
@@ -199,7 +191,7 @@ export const modules: {
       { title: 'One calendar', text: 'Meetings, site visits, tasks, follow-ups, project stages and deliveries, by day, week or month.' },
       { title: 'Repeats and reminders', text: 'Meetings can repeat, and each one can carry a reminder.' },
       { title: 'Team availability', text: 'See when your team is free before you book a site visit.' },
-      { title: 'Tasks', text: 'Tasks from every lead, deal and project, as a list, a board or a calendar.' },
+      { title: 'Tasks', text: 'Tasks from every lead and project, as a list, a board or a calendar.' },
     ],
     shot: { screen: 'calendar' },
   },
@@ -304,11 +296,11 @@ export type PhotoKey = keyof typeof photos;
 
 /** Real screenshots of the app, taken from a demo firm. Each has a desktop and, where useful, a phone version. */
 export const screens = {
-  hero: { file: 'hero', alt: 'ArchCRM pipeline board with deals in every stage from Site visit to Booked, with totals in lakh and crore' },
+  hero: { file: 'hero', alt: 'ArchCRM pipeline board with leads in every stage from Site visit to Booked, with totals in lakh and crore' },
   home: { file: 'home', alt: 'ArchCRM home screen with overdue follow-ups, follow-ups due today and leads by status' },
   leads: { file: 'leads', alt: 'Leads list with status, priority, lead source, budget, owner and next follow-up' },
   leadDetail: { file: 'lead-detail', alt: 'Lead page with call and WhatsApp buttons, tasks, call log and property details' },
-  pipeline: { file: 'pipeline', alt: 'Pipeline board with deals in Site visit, Design brief, Concept and 3D, Quotation sent, Negotiation and Booked' },
+  pipeline: { file: 'pipeline', alt: 'Pipeline board with leads in Site visit, Design brief, Concept and 3D, Quotation sent, Negotiation and Booked' },
   visit: { file: 'visit', alt: 'Completed site visit with site photos, room-wise measurements and total floor area' },
   tasks: { file: 'tasks', alt: 'Task list with overdue, today and upcoming tasks' },
   quotePdf: { file: 'quote-pdf', alt: 'Quotation PDF with summary by room, item rates, HSN codes and GST by rate' },
@@ -346,8 +338,8 @@ export const plans: Plan[] = [
     monthly: 999,
     yearly: 799,
     // HubSpot Starter: "Essential marketing, sales, service, content, and data management software"
-    line: 'For selling: leads, deals, site visits and the calendar',
-    features: ['Leads with lead scoring', 'Deals board and forecast', 'Contacts', 'Site visits with photos and measurements', 'Tasks and boards', 'Calendar with reminders', 'Leads from ad forms, IndiaMART, your website and portal emails', 'Reports: lead funnel and lead sources'],
+    line: 'For selling: leads, site visits and the calendar',
+    features: ['Leads board and forecast', 'Contacts', 'Site visits with photos and measurements', 'Tasks and boards', 'Calendar with reminders', 'Leads from ad forms, IndiaMART, your website and portal emails', 'Reports: lead funnel and lead sources'],
   },
   {
     key: 'professional',
@@ -377,10 +369,9 @@ export const planComparison: { group: string; rows: { label: string; values: [bo
   {
     group: 'Sales',
     rows: [
-      { label: 'Leads with lead score and status', values: [true, true, true] },
+      { label: 'Leads board, list and forecast', values: [true, true, true] },
       { label: 'Calls, WhatsApp, notes and follow-ups on every lead', values: [true, true, true] },
       { label: 'Contacts', values: [true, true, true] },
-      { label: 'Deals board, list and forecast', values: [true, true, true] },
       { label: 'Pipelines', values: ['1', '1', 'Multiple'] },
       { label: 'Lead assignment rules', values: [false, false, true] },
     ],
@@ -444,7 +435,7 @@ export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
  */
 export const home = {
   // HubSpot Smart CRM card: "All your customer data in one place."
-  tourTitle: 'Every lead, deal, site visit and project in one app.',
+  tourTitle: 'Every lead, site visit and project in one app.',
   // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
   visitBody: 'Log measurements, take photos, and write notes the moment a site visit ends.',
   // HubSpot quote software: "Close deals faster with single-page quotes buyers can sign instantly."
@@ -466,7 +457,7 @@ export const home = {
   captionSanding: 'Joint finishing on the ceiling',
   // HubSpot: "All Products and Features"
   productTitle: 'All features',
-  productLead: 'Leads, deals, site visits, quotations, drawings, projects, purchase orders and the calendar, in one app for the office and the site.',
+  productLead: 'Leads, site visits, quotations, drawings, projects, purchase orders and the calendar, in one app for the office and the site.',
 };
 
 /**
@@ -512,9 +503,7 @@ export const metaNote = '*Facebook and Instagram connect in Settings once Meta a
 
 /** Slides of the product tour: a real screen, cropped to the part that matters, with the lines that describe it. */
 export const tour: { key: string; label: string; screen: HomeScreen; lines: string[] }[] = [
-  { key: 'leads', label: 'Leads', screen: 'lead', lines: [homeSections[0]!.title] },
-  // HubSpot mobile app: "Update deal stages, assign tasks, and log notes the moment a conversation ends."
-  { key: 'deals', label: 'Deals', screen: 'deals', lines: [homeSections[1]!.title, 'Update deal stages, assign tasks, and log notes the moment a conversation ends.'] },
+  { key: 'leads', label: 'Leads', screen: 'lead', lines: [homeSections[0]!.title, homeSections[1]!.title] },
   // HubSpot quote software: "Build quote templates your sales reps can use and your customers will love."
   { key: 'quotations', label: 'Quotations', screen: 'quotation', lines: ['GST quotations with HSN codes, totals by room and tax worked out from the place of supply.', 'Start from a saved template, change what you need, and send a new version when the client asks.'] },
   { key: 'projects', label: 'Projects', screen: 'project', lines: ['Stages, a schedule and a daily site report for every project.', 'Payments are recorded against the contract, so the balance to collect is always on the page.'] },
@@ -526,8 +515,8 @@ export const tour: { key: string; label: string; screen: HomeScreen; lines: stri
 
 /** Cropped screens from the demo firm (web/public/site/home/ui-*). Each has 1x, 2x and a phone crop. */
 export const homeScreens = {
-  lead: 'Lead page for Aditi Kulkarni with Call, WhatsApp, Schedule site visit, New quotation and Convert to deal',
-  deals: 'Deals board with deals in Site visit, Design brief, Concept and 3D and Quotation sent, with values in lakh and crore',
+  lead: 'Lead page for Aditi Kulkarni with Call, WhatsApp and Schedule site visit',
+  board: 'Leads board with leads in Site visit, Design brief, Concept and 3D and Quotation sent, with values in lakh and crore',
   quotation: 'Quotation Q-0001 for kitchen and wardrobes, viewed by the client, with summary by room and GST',
   project: 'Project page with stages, progress, balance to collect and the schedule',
   purchase: 'Purchase order to a plywood vendor with two deliveries recorded, one with rejected sheets',
@@ -538,7 +527,7 @@ export type HomeScreen = keyof typeof homeScreens;
 
 /** Other cropped screens on the homepage. */
 export const homeCrops = {
-  heroDeals: { file: 'hero-deals', w: 820, h: 442, alt: 'Deals board: Site visit, Design brief and Concept and 3D, with each deal’s home, value and next step' },
+  heroBoard: { file: 'hero-board', w: 820, h: 442, alt: 'Leads board: Site visit, Design brief and Concept and 3D, with each lead’s home, value and next step' },
   visitRooms: { file: 'visit-rooms', w: 770, h: 326, alt: 'Rooms and measurements from a site visit: length, width, height and area of each room, 747 sq ft in all' },
   clientQuote: { file: 'client-quote', w: 590, h: 400, phone: { w: 390, h: 430 }, alt: 'The client’s view of a quotation with Accept quotation, Decline and Print or save PDF' },
   clientDrawing: { file: 'client-drawing', w: 600, h: 655, alt: 'The client’s view of a kitchen and bedroom layout with Approve and Ask for changes' },

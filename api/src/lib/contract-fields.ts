@@ -48,7 +48,7 @@ export function indianWords(n: number): string {
   return parts.join(' ');
 }
 
-export async function contractValues(ctx: WorkspaceContext, input: { projectId?: string | null; dealId?: string | null; leadId?: string | null }) {
+export async function contractValues(ctx: WorkspaceContext, input: { projectId?: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null }) {
   const links = await resolveLinks(ctx.workspace.id, input);
   const [[p], [d], [l]] = await Promise.all([
     links.projectId ? db.select().from(project).where(eq(project.id, links.projectId)) : Promise.resolve([]),
@@ -58,7 +58,8 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
   // The branch that does the work signs, with its own address and GSTIN.
   const from = (p ?? d ?? l)?.branchId;
   const ws = from ? await firmAt(ctx.workspace, from) : await firmFor(ctx);
-  const contactId = p?.contactId ?? l?.contactId ?? null;
+  // Someone who is only a contact has no lead or project to read the client from.
+  const contactId = p?.contactId ?? l?.contactId ?? input.contactId ?? null;
   const [c] = contactId ? await db.select().from(contact).where(eq(contact.id, contactId)) : [];
   // The quotation agreed, else the latest one sent.
   const linked = [p ? eq(quotation.projectId, p.id) : undefined, d ? eq(quotation.dealId, d.id) : undefined, !d && l ? eq(quotation.leadId, l.id) : undefined].filter(Boolean);
@@ -73,7 +74,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
     client_name: p?.clientName ?? q?.clientName ?? c?.name ?? l?.name ?? d?.name ?? '',
     client_phone: p?.clientPhone ?? q?.clientPhone ?? l?.phone ?? c?.phone ?? '',
     client_email: q?.clientEmail ?? l?.email ?? c?.email ?? '',
-    client_address: q?.clientAddress ?? [l?.locality, l?.city].filter(Boolean).join(', '),
+    client_address: q?.clientAddress ?? ([l?.locality, l?.city].filter(Boolean).join(', ') || c?.city || ''),
     client_gstin: q?.clientGstin ?? '',
     project_name: p?.name ?? q?.title ?? d?.name ?? '',
     project_number: p ? `P-${String(p.number).padStart(4, '0')}` : '',

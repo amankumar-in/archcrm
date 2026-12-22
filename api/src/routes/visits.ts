@@ -271,7 +271,7 @@ async function clientOfRecord(ctx: WorkspaceContext, of: { leadId?: string; deal
   }
   if (of.dealId) {
     const [d] = await db.select({ id: deal.id, number: deal.number, name: deal.name, contactId: deal.contactId, phone: lead.phone, locality: lead.locality, city: lead.city, configuration: lead.configuration }).from(deal).leftJoin(lead, eq(lead.id, deal.leadId)).where(and(eq(deal.id, of.dealId), dealBase(ctx)));
-    if (!d) throw notFound('Deal');
+    if (!d) throw notFound('Lead');
     return { dealId: d.id, contactId: d.contactId ?? undefined, name: d.name, ref: `D-${String(d.number).padStart(4, '0')}`, phone: d.phone, area: placeOf(d), configuration: d.configuration };
   }
   const [l] = await db.select().from(lead).where(and(eq(lead.id, of.leadId!), leadBase(ctx)));

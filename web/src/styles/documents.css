@@ -646,3 +646,12 @@
   max-width: 420px;
   padding: var(--ds-space-200) var(--ds-space-200) 0;
 }
+
+/* On a phone the two buttons go under the card's title instead of running into it. */
+.doc-card-head {
+  flex-wrap: wrap;
+}
+
+.doc-card-head .card-title {
+  min-inline-size: max-content;
+}

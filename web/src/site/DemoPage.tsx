@@ -36,7 +36,7 @@ export function DemoPage() {
             ))}
           </ol>
           <div className="demo-shot">
-            <ScreenCard name="deals" />
+            <ScreenCard name="board" />
           </div>
           <h2 className="demo-sub">{site.demoSourcesTitle}</h2>
           <ul className="demo-marks">

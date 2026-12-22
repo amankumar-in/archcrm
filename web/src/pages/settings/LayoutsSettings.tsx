@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
 import { SelectField } from '../../components/fields';
+import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -51,12 +52,18 @@ export function LayoutsSettings() {
     <>
       <BackToSettings />
       <PageHeader title={t.title} />
-      <Tabs label={t.title} tabs={layoutObjects.map((k) => ({ key: k, label: t.objects[k] ?? k }))} value={object} onChange={(k) => void leave(() => setObject(k))} />
+      <Tabs label={t.title} tabs={layoutObjects.filter((k) => k !== 'deal').map((k) => ({ key: k, label: t.objects[k] ?? k }))} value={object === 'deal' ? 'lead' : object} onChange={(k) => void leave(() => setObject(k))} />
       <ErrorNotice error={roles.error ?? layouts.error} />
       {roles.isPending || layouts.isPending ? (
         <Loading />
       ) : (
         <div className="stack">
+          {(object === 'lead' || object === 'deal') && (
+            <div className="field">
+              <span className="field-legend">{labels.fields.whenLabel}</span>
+              <Picks label={labels.fields.whenLabel} value={object} options={(['lead', 'deal'] as const).map((k) => ({ key: k, label: labels.fields.when[k] }))} onChange={(k) => k !== object && void leave(() => setObject(k))} />
+            </div>
+          )}
           <div className="form-grid">
             <SelectField id="layout-role" label={t.role} options={[{ key: EVERYONE, label: t.everyone }, ...(roles.data?.roles ?? []).map((r) => ({ key: r.key, label: r.name }))]} value={roleKey} onChange={(k) => void leave(() => setRoleKey(k || EVERYONE))} />
             {object === 'deal' && pipelines.length > 1 && (

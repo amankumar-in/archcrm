@@ -14,12 +14,13 @@ import { contractPdf } from '../lib/contract-pdf.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { assertStorage } from '../lib/storage.js';
 import { contractStarters } from '../modules/contract-starters.js';
+import { loadContact } from './contacts.js';
 import { loadDoc } from './documents.js';
 import { filePath } from './media.js';
 
 const body = z.string().trim().min(1, 'Write the contract.').max(60_000);
 const templateBody = z.object({ name: z.string().trim().min(1, 'Name the template.').max(120), body });
-const target = z.object({ projectId: z.uuid().nullish(), dealId: z.uuid().nullish(), leadId: z.uuid().nullish() }).refine((v) => v.projectId || v.dealId || v.leadId, 'Choose the project or lead.');
+const target = z.object({ projectId: z.uuid().nullish(), dealId: z.uuid().nullish(), leadId: z.uuid().nullish(), contactId: z.uuid().nullish() }).refine((v) => v.projectId || v.dealId || v.leadId || v.contactId, 'Choose the client or project.');
 
 function checkFields(text: string) {
   const bad = unknownFields(text);
@@ -77,6 +78,7 @@ export async function contractRoutes(app: FastifyInstance) {
     const [own] = id.success ? await db.select().from(contractTemplate).where(and(eq(contractTemplate.id, id.data), eq(contractTemplate.workspaceId, ctx.workspace.id))) : [];
     const t = own ?? starter;
     if (!t) throw notFound('Template');
+    if (b.contactId) await loadContact(ctx, b.contactId);
     const { values } = await contractValues(ctx, b);
     return { title: `${t.name}, ${values.client_name}`.slice(0, 200), text: mergeContract(t.body, values), missing: fieldsIn(t.body).filter((k) => !values[k]).map((k) => ({ key: k, label: fieldLabel(k) })) };
   });
@@ -85,11 +87,12 @@ export async function contractRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.create');
     const b = z.object({ title: z.string().trim().min(1, 'Give the document a title.').max(200), text: body }).and(target).parse(request.body);
+    if (b.contactId) await loadContact(ctx, b.contactId);
     const { values, links } = await contractValues(ctx, b);
     const text = mergeContract(b.text, values);
     const stored = await savePdf(ctx, b.title, text, values.client_name ?? '');
     const doc = await db.transaction(async (tx) => {
-      const [d] = await tx.insert(document).values({ workspaceId: ctx.workspace.id, title: b.title, category: 'agreement', projectId: links.projectId, dealId: links.dealId, leadId: links.leadId, sourceText: text, createdBy: ctx.user.id }).returning();
+      const [d] = await tx.insert(document).values({ workspaceId: ctx.workspace.id, title: b.title, category: 'agreement', projectId: links.projectId, dealId: links.dealId, leadId: links.leadId, contactId: b.contactId, sourceText: text, createdBy: ctx.user.id }).returning();
       await tx.insert(documentRevision).values({ ...stored, documentId: d!.id, revision: 0, label: 'R0', uploadedBy: ctx.user.id });
       return d!;
     });

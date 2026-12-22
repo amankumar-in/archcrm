@@ -22,7 +22,7 @@ const solutions = [
     // Salesforce: "Service that strengthens every customer relationship."
     title: 'Architects: drawings and approvals that strengthen every client relationship',
     body: 'Send drawings for approval with revisions kept in order. RFIs go to structural and MEP consultants on a link they answer without signing in, and fee invoices carry GST.',
-    links: [['documents', 'Documents'], ['projects', 'Projects'], ['pipeline', 'Pipeline']],
+    links: [['documents', 'Documents'], ['projects', 'Projects'], ['leads', 'Leads']],
   },
   {
     key: 'turnkey',
@@ -69,7 +69,7 @@ export function SolutionsPage() {
 
 const steps = [
   { screen: 'lead', title: 'A lead comes in', text: 'A 3BHK enquiry comes in from Instagram with its budget and carpet area. The owner calls, logs how it went and sets the next follow-up.' },
-  { screen: 'deals', title: 'The deal moves to quotation', text: 'After the site visit the deal moves through design brief and 3D to quotation sent.' },
+  { screen: 'board', title: 'The lead moves to quotation', text: 'After the site visit the lead moves through design brief and 3D to quotation sent.' },
   { screen: 'quotation', title: 'The client accepts the quotation', text: 'The quotation is priced room by room from the firm’s catalogue, and the client accepts it from a WhatsApp link.' },
   { screen: 'project', title: 'Work starts on site', text: 'Booking starts the project with its stages and payment schedule. The site supervisor sends a daily report with photos.' },
   { screen: 'purchase', title: 'Material is ordered and stages are billed', text: 'Purchase orders go to vendors, deliveries are checked on site, and each instalment is invoiced when its stage is done.' },

@@ -55,6 +55,10 @@ async function canSee(ctx: WorkspaceContext, d: Doc) {
     const [x] = await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, d.dealId));
     if (sees(ctx, x?.ownerId)) return true;
   }
+  if (d.contactId) {
+    const [c] = await db.select({ ownerId: contact.ownerId }).from(contact).where(eq(contact.id, d.contactId));
+    if (sees(ctx, c?.ownerId)) return true;
+  }
   return false;
 }
 
@@ -176,7 +180,7 @@ export async function documentRoutes(app: FastifyInstance) {
     if (q.view === 'bin') await purgeBin(ctx.workspace.id);
     const filters: (SQL | undefined)[] = [eq(document.workspaceId, ctx.workspace.id), q.view === 'bin' ? sql`${document.deletedAt} is not null` : sql`${document.deletedAt} is null`];
     if (q.view === 'starred') filters.push(eq(document.starred, true));
-    filters.push(among(ctx, document.createdBy, lead.ownerId, deal.ownerId));
+    filters.push(among(ctx, document.createdBy, lead.ownerId, deal.ownerId, sql`(select owner_id from contact where id = ${document.contactId})`));
     if (q.category) filters.push(eq(document.category, q.category));
     if (q.status) filters.push(eq(document.status, q.status as Doc['status']));
     if (q.leadId) filters.push(eq(document.leadId, q.leadId));
@@ -557,7 +561,7 @@ export async function documentRoutes(app: FastifyInstance) {
         clientResponseNote: answered ? doc.clientResponseNote : null,
         clientResponseAt: answered ? doc.clientResponseAt : null,
       },
-      file: { fileName: rev.fileName, mimeType: rev.mimeType, sizeBytes: rev.sizeBytes },
+      file: { fileName: rev.fileName, mimeType: rev.mimeType, sizeBytes: rev.sizeBytes, missing: !existsSync(filePath(rev.storageKey)) },
     };
   });
 
@@ -670,6 +674,10 @@ async function clientPhoneFor(doc: Doc) {
     // A project started without a lead still knows its client.
     const [p] = await db.select({ phone: project.clientPhone }).from(project).where(eq(project.id, doc.projectId));
     if (p?.phone) return p.phone;
+  }
+  if (doc.contactId) {
+    const [c] = await db.select({ phone: contact.phone }).from(contact).where(eq(contact.id, doc.contactId));
+    if (c?.phone) return c.phone;
   }
   return null;
 }

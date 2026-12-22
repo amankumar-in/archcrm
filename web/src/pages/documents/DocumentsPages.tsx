@@ -6,6 +6,7 @@ import { DxfPreview } from '../../components/DxfPreview';
 import { SignButton, SignPanel } from './SignPanel';
 import { MarkupViewer, useMarkups } from './Markup';
 import { ContractEditModal, ContractModal } from './Contracts';
+import { clientIds, searchClients, type ClientOption } from './client-search';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
@@ -42,7 +43,7 @@ import {
   type DocumentDetail as Detail,
   type DocumentRow,
 } from '../../lib/documents';
-import { formatDate, formatDateTime, formatPhone } from '../../lib/leads';
+import { formatDate, formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { DataTable } from '../../components/DataTable';
@@ -470,13 +471,13 @@ export function RecordDocuments({ leadId, dealId, projectId, contactId, clientNa
   const docs = query.data?.documents ?? [];
   return (
     <section className="card next-card">
-      <div className="hstack">
+      <div className="hstack doc-card-head">
         <h2 className="card-title fill">{labels.contactRecord.documents}</h2>
-        {can('documents.create') && !contactId && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
+        {can('documents.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
         {can('documents.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading(true)}>{t.upload}</Button>}
       </div>
       {docs.length ? <DocumentList docs={docs} /> : <p className="muted">{t.emptyRecord}</p>}
-      {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} onClose={() => setContracting(false)} />}
+      {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} onClose={() => setContracting(false)} />}
       {uploading && <UploadModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} clientName={clientName} existing={docs} onClose={() => setUploading(false)} />}
     </section>
   );
@@ -493,7 +494,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
   const folders = useFolders();
   const folderOptions = [{ key: '', label: t.folders.top }, ...folderPaths(folders.data?.folders ?? [])];
   const [folder, setFolder] = useState(folderId ?? '');
-  const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', leadId: leadId ?? null, leadLabel: clientName ?? null, titleTouched: false });
+  const [v, setV] = useState({ title: '', category: category ?? 'drawing', notes: '', client: (leadId ? { value: `lead:${leadId}`, label: clientName ?? '…' } : null) as ClientOption | null, titleTouched: false });
   const [progress, setProgress] = useState<number | null>(null);
   const [step, setStep] = useState(0);
   const [noting, setNoting] = useState(false);
@@ -518,7 +519,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
         setStep(i + 1);
         const res = await uploadForm<{ document: { id: string } }>(
           '/api/documents',
-          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: v.leadId, dealId, projectId, contactId, folderId: folder || undefined },
+          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: clientIds(v.client?.value ?? null).leadId, dealId, projectId, contactId: contactId ?? clientIds(v.client?.value ?? null).contactId, folderId: folder || undefined },
           f,
           setProgress,
         );
@@ -585,15 +586,9 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
                 isClearable
                 isDisabled={Boolean(leadId)}
                 placeholder={labels.bookVisit.clientSearch}
-                loadOptions={async (q: string) => {
-                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(q)}`);
-                  return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)}` }));
-                }}
-                value={v.leadId ? { value: v.leadId, label: v.leadLabel ?? '…' } : null}
-                onChange={(o) => {
-                  const opt = o as { value: string; label: string } | null;
-                  setV({ ...v, leadId: opt?.value ?? null, leadLabel: opt?.label ?? null });
-                }}
+                loadOptions={searchClients}
+                value={v.client}
+                onChange={(o) => setV({ ...v, client: o as ClientOption | null })}
                 menuPosition="fixed"
                 menuPortalTarget={document.body}
                 classNamePrefix="modal-select"
@@ -947,7 +942,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
 function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
   const queryClient = useQueryClient();
   const doc = data.document;
-  const [v, setV] = useState({ title: doc.title, category: doc.category, notes: doc.notes ?? '', leadId: doc.leadId, leadLabel: data.leadName });
+  const [v, setV] = useState({ title: doc.title, category: doc.category, notes: doc.notes ?? '', client: (doc.leadId ? { value: `lead:${doc.leadId}`, label: data.leadName ?? '…' } : doc.contactId ? { value: `contact:${doc.contactId}`, label: data.contactName ?? '…' } : null) as ClientOption | null });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   return (
@@ -969,15 +964,9 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
                 defaultOptions
                 isClearable
                 placeholder={labels.bookVisit.clientSearch}
-                loadOptions={async (q: string) => {
-                  const res = await api<{ leads: Array<{ id: string; name: string; phone: string }> }>(`/api/leads?pageSize=20&q=${encodeURIComponent(q)}`);
-                  return res.leads.map((x) => ({ value: x.id, label: `${x.name} · ${formatPhone(x.phone)}` }));
-                }}
-                value={v.leadId ? { value: v.leadId, label: v.leadLabel ?? '…' } : null}
-                onChange={(o) => {
-                  const opt = o as { value: string; label: string } | null;
-                  setV({ ...v, leadId: opt?.value ?? null, leadLabel: opt?.label ?? null });
-                }}
+                loadOptions={searchClients}
+                value={v.client}
+                onChange={(o) => setV({ ...v, client: o as ClientOption | null })}
                 menuPosition="fixed"
                 menuPortalTarget={document.body}
                 classNamePrefix="modal-select"
@@ -993,7 +982,7 @@ function EditModal({ data, onClose }: { data: Detail; onClose: () => void }) {
           appearance="primary"
           onClick={async () => {
             try {
-              await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { title: v.title, category: v.category, notes: v.notes, leadId: v.leadId, dealId: doc.dealId } });
+              await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { title: v.title, category: v.category, notes: v.notes, ...clientIds(v.client?.value ?? null), dealId: doc.dealId } });
               await queryClient.invalidateQueries({ queryKey: ['documents'] });
               onClose();
             } catch (e) {

@@ -64,7 +64,7 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
 
   // Support opens one firm, whatever else this person belongs to.
   const support = await supportOf(request);
-  if (support && workspaceId && workspaceId !== support.workspaceId) throw forbidden('This support session is for another firm.');
+  if (support && workspaceId && workspaceId !== support.workspaceId) throw forbidden('This support session is for another organization.');
 
   const conditions = [eq(membership.userId, user.id), eq(membership.status, 'active')];
   const only = support?.workspaceId ?? workspaceId;
@@ -81,8 +81,8 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
 
   if (!row) {
     throw workspaceId
-      ? forbidden('You are not a member of this workspace.')
-      : new HttpError(403, 'no_workspace', 'Create or join a workspace to continue.');
+      ? forbidden('You are not a member of this organization.')
+      : new HttpError(403, 'no_workspace', 'Create or join an organization to continue.');
   }
   // A firm paused by ArchCRM can't be opened until it is reinstated.
   if (row.workspace.suspendedAt) throw new HttpError(403, 'suspended', 'This organization’s ArchCRM account is paused. Contact ArchCRM support to restore it.');

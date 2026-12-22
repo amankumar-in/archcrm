@@ -152,7 +152,14 @@ export async function buildApp(options: FastifyServerOptions = {}) {
     if (io.code === 'ENOENT' && io.syscall === 'open') {
       request.log.warn(error);
       reply.removeHeader('content-disposition').removeHeader('content-length').removeHeader('cache-control');
-      return reply.type('application/json; charset=utf-8').code(404).send({ code: 'file_missing', message: 'This file is missing. It needs to be uploaded again.' });
+      // Opened in a tab of its own, a person reads this; a client's link says who can send it again.
+      const theirs = /^\/api\/(public|portal)/.test(request.url);
+      const words = theirs ? 'This file can’t be opened at the moment. Please ask the people who sent it to you to send it again.' : 'This file is missing. Upload it again from where you found it.';
+      if (String(request.headers['sec-fetch-dest'] ?? '') === 'document' || String(request.headers.accept ?? '').startsWith('text/html')) {
+        reply.header('content-security-policy', "default-src 'none'");
+        return reply.type('text/html; charset=utf-8').code(404).send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>File missing</title><h1>File missing</h1><p>${words}</p>`);
+      }
+      return reply.type('application/json; charset=utf-8').code(404).send({ code: 'file_missing', message: words });
     }
     const statusCode = (error as { statusCode?: number }).statusCode;
     if (statusCode && statusCode < 500) {

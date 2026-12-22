@@ -1,11 +1,14 @@
 import EmptyState from '@atlaskit/empty-state';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
 import { BottomSheet, ChipRow, PhoneSearch, SheetChoices } from '../../components/Phone';
 import { TextSelect } from '../../components/TextSelect';
+import { decode, type SavedView } from '../../components/DataTable';
 import { labels } from '../../labels';
+import { api } from '../../lib/api';
 import { inrShort } from '../../lib/deals';
 import { useLeadPath, type PathRow } from '../../lib/leadPath';
 import { formatDate, formatPhone, labelOf, useLeadOptions, whatsappUrl } from '../../lib/leads';
@@ -16,6 +19,7 @@ import { AddIcon, EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
 import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
+import { phoneFilters } from './phoneFilters';
 import { PipelinePick } from './LeadsList';
 import { pipelineOf } from './StageBar';
 
@@ -33,7 +37,8 @@ export function LeadsPhone() {
   const { user, can } = useSession();
   const [params, setParams] = useSearchParams();
   const options = useLeadOptions().data;
-  const { expand } = usePeople();
+  const { expand, members } = usePeople();
+  const views = useQuery({ queryKey: ['views', 'leads'], queryFn: () => api<{ views: SavedView[] }>('/api/views?module=leads') });
   const ownerText = usePeopleText();
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [q, setQ] = useState(search);
@@ -49,6 +54,8 @@ export function LeadsPhone() {
   const set = (patch: Record<string, string | null>) => {
     setN(STEP);
     setParams((x) => {
+      // Changed by hand, it is no longer the saved view.
+      if (Object.keys(patch).some((k) => k !== 'create' && k !== 'view')) x.delete('saved');
       for (const [k, v] of Object.entries(patch)) if (v) x.set(k, v); else x.delete(k);
       return x;
     }, { replace: true });
@@ -68,19 +75,24 @@ export function LeadsPhone() {
     all: () => true,
   };
   const names: Record<ListKey, string> = { open: p.lists.open, mine: p.lists.mine, new: p.lists.new, overdue: p.lists.overdue, won: p.states.won, not_now: p.notNow, lost: p.lost, all: p.lists.all };
+  // The views saved on the computer, as far as this list can say the same thing.
+  const saved = options ? (views.data?.views ?? []).flatMap((view) => { const m = phoneFilters(decode(view.query), options, members); return m.whole ? [{ view, query: m.query }] : []; }) : [];
+  const kept = saved.find((v) => v.view.id === params.get('saved')) ?? null;
   const asked = params.get('status') ?? 'open';
   const list = (asked in inList ? asked : 'open') as ListKey;
   const owners = params.get('owner');
   const wanted = owners === 'me' ? [user?.id] : owners && owners !== 'unassigned' ? expand(owners) : null;
+  /** Any of the values asked for, or nothing asked. */
+  const has = (key: string, value: string | null) => !params.get(key) || params.get(key)!.split('|').includes(value ?? '');
   const filtered = rows
     .filter(
       (x) =>
         (!owners || (owners === 'unassigned' ? !x.ownerId : (wanted ?? []).includes(x.ownerId ?? ''))) &&
-        (!params.get('source') || x.source === params.get('source')) &&
-        (!params.get('priority') || x.priority === params.get('priority')) &&
-        (!params.get('service') || x.service === params.get('service')) &&
-        (!params.get('followUp') || nextState(x) === params.get('followUp')) &&
-        (!params.get('stage') || params.get('stage')!.split('|').includes(x.stageName)) &&
+        has('source', x.source) &&
+        has('priority', x.priority) &&
+        has('service', x.service) &&
+        has('followUp', nextState(x)) &&
+        has('stage', x.kind === 'lost' ? p.lost : x.kind === 'not_now' ? p.notNow : x.stageName) &&
         (!params.get('from') || x.createdAt >= new Date(`${params.get('from')!.slice(0, 10)}T00:00:00`).toISOString()) &&
         (!params.get('to') || x.createdAt <= new Date(`${params.get('to')!.slice(0, 10)}T23:59:59`).toISOString()) &&
         (!params.get('days') || Date.parse(x.createdAt) >= openedAt - Number(params.get('days')) * 86_400_000),
@@ -95,7 +107,7 @@ export function LeadsPhone() {
   const cards = board ? at.rows : shown.slice(0, n);
   const lists = { source: options?.sources, priority: options?.priorities, service: options?.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
   const titles: Record<(typeof FILTERS)[number], string> = { owner: t.owner, source: t.source, priority: t.priority, followUp: t.follow.label!, service: t.requirement };
-  const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : labelOf(lists[k], params.get(k))}`, onRemove: () => set({ [k]: null }) }));
+  const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : params.get(k)!.split('|').map((v) => labelOf(lists[k], v)).join(', ')}`, onRemove: () => set({ [k]: null }) }));
   const linked = FROM_LINK.filter((k) => params.get(k));
   if (linked.length) chips.push({ key: 'link', label: params.get('stage')?.replaceAll('|', ', ') ?? (params.get('days') ? labels.table.lastNDays(Number(params.get('days'))) : [params.get('from'), params.get('to')].filter((x) => x !== null).map((x) => formatDate(x)).join(' to ')), onRemove: () => set(Object.fromEntries(FROM_LINK.map((k) => [k, null]))) });
   const clear = () => set(Object.fromEntries([...FILTERS, ...FROM_LINK].map((k) => [k, null])));
@@ -112,7 +124,18 @@ export function LeadsPhone() {
             {board ? (
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
             ) : (
-              <TextSelect label={t.view} value={list} onChange={(k) => set({ status: k === 'open' ? null : k })} options={(Object.keys(names) as ListKey[]).map((k) => ({ key: k, label: `${names[k]} (${filtered.filter(inList[k]).length})` }))} />
+              <TextSelect
+                label={t.view}
+                value={kept ? `saved:${kept.view.id}` : list}
+                onChange={(k) => {
+                  const view = saved.find((v) => `saved:${v.view.id}` === k);
+                  if (view) setParams(new URLSearchParams([...view.query, ['saved', view.view.id]]), { replace: true });
+                  // A saved view's own filters go with it.
+                  else if (kept) setParams(new URLSearchParams(k === 'open' ? {} : { status: k }), { replace: true });
+                  else set({ status: k === 'open' ? null : k });
+                }}
+                options={[...(Object.keys(names) as ListKey[]).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
+              />
             )}
             {board && <PipelinePick pipelines={path.data.pipelines} value={pipeline.id} onChange={(id) => set({ pipeline: id })} />}
             <span className="fill" />
@@ -134,7 +157,7 @@ export function LeadsPhone() {
       <BottomSheet open={sheet} title={labels.phone.filters} footer="done" onClose={() => setSheet(false)} onClear={clear}>
         <PeopleChoices title={t.owner} teams extra={mineOrNone} value={owners} onChange={(v) => set({ owner: v })} />
         {FILTERS.filter((k) => k !== 'owner').map((k) => (
-          <SheetChoices key={k} title={titles[k]} options={(lists[k as keyof typeof lists] ?? []).map((o) => ({ value: o.key, label: o.label }))} value={params.get(k) ? [params.get(k)!] : []} onChange={(v) => set({ [k]: v[0] ?? null })} />
+          <SheetChoices key={k} title={titles[k]} options={(lists[k as keyof typeof lists] ?? []).map((o) => ({ value: o.key, label: o.label }))} value={params.get(k)?.split('|') ?? []} onChange={(v) => set({ [k]: v[0] ?? null })} />
         ))}
       </BottomSheet>
       {params.get('create') === '1' && <LeadCreatePanel onClose={() => set({ create: null })} />}
@@ -153,7 +176,7 @@ function LeadCard({ lead: x, stage }: { lead: PathRow; stage: boolean }) {
         {x.priority === 'hot' && x.kind === 'open' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
         {stage && <StageTag lead={x} />}
       </div>
-      <p className="item-detail">{[line, x.value != null ? inrShort(x.value) : null].filter(Boolean).join(' · ')}</p>
+      <p className="item-detail">{[line, x.value != null ? inrShort(x.value).replace(' ', '\u00a0') : null].filter(Boolean).join(' · ')}</p>
       <p><NextStep lead={x} /></p>
       <div className="lead-card2-acts" onClick={(e) => e.stopPropagation()}>
         {x.phone ? (
