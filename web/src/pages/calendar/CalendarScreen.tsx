@@ -663,7 +663,10 @@ export function CalendarPage() {
           <li>
             <ClockIcon label={t.when} color="currentColor" />
             <span>
-              {formatDay(new Date(item.start))}
+              {/* Google shows the whole span of a multi-day item, such as "21 – 27 December". */}
+              {item.allDay && new Date(new Date(item.end).getTime() - 1).toDateString() !== new Date(item.start).toDateString() && new Date(item.end) > new Date(item.start)
+                ? `${formatDay(new Date(item.start))} – ${formatDay(new Date(new Date(item.end).getTime() - 1))}`
+                : formatDay(new Date(item.start))}
               <span className="gc-pop-sub">{when(item)}</span>
               {item.recurrence && <span className="gc-pop-sub">{t.repeatsRule(repeatWords(item.recurrence, new Date(item.start)).replace(/^./, (c) => c.toLowerCase()))}</span>}
             </span>
@@ -1258,15 +1261,22 @@ export function CalendarPage() {
           }
         });
         const rank = (i: CalendarItem) => (i.kind === 'stage' || i.kind === 'delivery' ? 1 : 0);
+        // As in week view, several project stages in a week fold into one "N project stages" bar (Google draws a
+        // multi-day item once and lighter), so stages no longer push every day's meetings behind "+N more".
+        const stagesW = [...seen.values()].filter((p) => p.item.kind === 'stage');
+        const groupW = !stagesOpen && stagesW.length > 1 ? { start: Math.min(...stagesW.map((p) => p.start)), end: Math.max(...stagesW.map((p) => p.end)), n: stagesW.length } : null;
         // Meetings, visits and tasks first; project stages after them, so a busy month still shows what you have to attend.
-        const placedW = [...seen.values()].sort((x, y) => rank(x.item) - rank(y.item) || x.start - y.start || Number(y.item.allDay) - Number(x.item.allDay) || y.end - y.start - (x.end - x.start) || x.item.start.localeCompare(y.item.start));
+        const placedW = [...seen.values()].filter((p) => !groupW || p.item.kind !== 'stage').sort((x, y) => rank(x.item) - rank(y.item) || x.start - y.start || Number(y.item.allDay) - Number(x.item.allDay) || y.end - y.start - (x.end - x.start) || x.item.start.localeCompare(y.item.start));
         const lanesW: Array<typeof placedW> = [];
         for (const p of placedW) {
           const lane = lanesW.find((l) => l.every((q) => q.end < p.start || q.start > p.end));
           if (lane) lane.push(p);
           else lanesW.push([p]);
         }
-        const shown = lanesW.length > MONTH_CHIPS ? MONTH_CHIPS - 1 : MONTH_CHIPS;
+        // The stage group takes one row of its own after the day's items.
+        const groupRow = groupW ? Math.min(lanesW.length, MONTH_CHIPS - 1) : -1;
+        const room = groupW ? MONTH_CHIPS - 1 : MONTH_CHIPS;
+        const shown = lanesW.length > room ? room - 1 : room;
         return (
           <div key={dayKey(week[0]!)} className="gc-mweek">
             {week.map((d, i) => (
@@ -1307,10 +1317,24 @@ export function CalendarPage() {
                 />
               )),
             )}
+            {groupW && (
+              <button
+                type="button"
+                className={`gc-chip gc-mbar gc-mc-${groupW.start + 1} gc-as-${groupW.end - groupW.start + 1} gc-mr-${Math.min(groupRow, shown) + 2} gc-stage-bar gc-stage-sum cal-kind-stage is-allday`}
+                title={t.showStages}
+                onClick={() => {
+                  setStages(true);
+                  update({ view: 'week', date: dayKey(week[groupW.start]!) });
+                }}
+              >
+                <FlagIcon label="" size="small" color="currentColor" />
+                <span className="gc-stage-text">{t.stagesSummary(groupW.n)}</span>
+              </button>
+            )}
             {lanesW.length > shown &&
               week.map((d, i) => {
                 const hiddenN = lanesW.slice(shown).reduce((n, lane) => n + lane.filter((p) => p.start <= i && p.end >= i).length, 0);
-                return hiddenN ? moreCard(d, itemsOn(d), hiddenN, i + 1, shown + 2) : null;
+                return hiddenN ? moreCard(d, itemsOn(d), hiddenN, i + 1, shown + 2 + (groupW ? 1 : 0)) : null;
               })}
           </div>
         );
