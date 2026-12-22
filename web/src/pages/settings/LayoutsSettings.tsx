@@ -280,7 +280,7 @@ function LayoutEditor({ object, roleKey, pipelineId, layouts, roleName, pipeline
           {draggedCard && <div className="lay-card is-held"><div className="lay-card-head"><DragHandleIcon label="" color="currentColor" /><span className="lay-card-title">{sectionTitle(draggedCard, object)}</span></div></div>}
         </DragOverlay>
       </DndContext>
-      <div className="form-actions form-actions-sticky">
+      <div className="form-actions form-actions-sticky lay-foot">
         <Button appearance="primary" isLoading={busy} isDisabled={!draft} onClick={() => void save(false)}>{labels.common.save}</Button>
         {draft && <Button appearance="subtle" onClick={() => { setDraft(null); onDirty(false); }}>{t.discard}</Button>}
         {!draft && own && <Button appearance="subtle" onClick={() => void save(true)}>{roleKey === EVERYONE && !pipelineId ? t.resetStandard : t.resetShared}</Button>}

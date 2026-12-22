@@ -128,3 +128,8 @@
     position: static;
   }
 }
+
+/* This Save bar sits on the page itself, not in a white card. */
+.lay-foot {
+  background-color: var(--ds-surface-sunken);
+}

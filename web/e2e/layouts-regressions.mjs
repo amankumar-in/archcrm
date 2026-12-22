@@ -63,11 +63,14 @@ if (live) {
   check('fields can be dragged', await seen(p.getByRole('button', { name: 'Drag Budget' })));
   await fits('page layouts');
   await shot('editor');
-  await go('/app/quotations');
-  await p.getByRole('button', { name: 'Add view' }).first().click();
-  check('a view can be shared', await seen(p.getByText('Teams and people I choose')));
-  await fits('share dialog');
-  await shot('share');
+  // Phones list cards, not tables: views are made on a wider screen.
+  if (!phone) {
+    await go('/app/quotations');
+    await p.getByRole('button', { name: 'Add view' }).first().click();
+    check('a view can be shared', await seen(p.getByText('Teams and people I choose')));
+    await fits('share dialog');
+    await shot('share');
+  }
 } else {
   const me = (await call('GET', '/api/me')).json;
   const kept = { lead: (await call('GET', '/api/layouts?object=lead')).json.layouts, deal: (await call('GET', '/api/layouts?object=deal')).json.layouts };
