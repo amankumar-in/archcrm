@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "steps": {
+    "libredwg": {
+      "inputs": [{ "image": "debian:trixie-slim" }],
+      "commands": [
+        "sh -c 'apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl pkg-config python3-minimal xz-utils'",
+        "sh -c 'cd /tmp && curl -fsSLO https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.xz && echo \"fa24ad4798fcb68ac3432bc6658f037a58d094bde764fa2ca32d86a25266b48d  libredwg-0.15.tar.xz\" | sha256sum -c && tar xf libredwg-0.15.tar.xz && cd libredwg-0.15 && ./configure --disable-shared --disable-bindings --disable-python --disable-werror && make -j2 -C src && make -j2 -C programs dwg2dxf && install -s -m 755 programs/dwg2dxf /usr/local/bin/dwg2dxf'"
+      ],
+      "deployOutputs": ["/usr/local/bin/dwg2dxf"]
+    }
+  }
+}

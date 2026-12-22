@@ -136,6 +136,7 @@ export const purchaseBill = pgTable(
     attachmentKey: text('attachment_key'),
     attachmentName: text('attachment_name'),
     attachmentType: text('attachment_type'),
+    attachmentSize: integer('attachment_size'),
     billDate: date('bill_date').notNull(),
     dueDate: date('due_date'),
     /** Days from the bill date to the due date (Net 15, Net 30…); null for a due date typed by hand. */

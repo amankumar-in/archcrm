@@ -123,6 +123,7 @@ export function SharedDocument() {
         )}
         {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
         {kind === 'dxf' && <DxfPreview url={`${base}/file/${doc.revision}`} />}
+        {kind === 'dwg' && <DxfPreview url={`${base}/file/${doc.revision}?as=dxf`} />}
         {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
         {!kind && <p className="muted">{t.noPreview}</p>}
       </div>

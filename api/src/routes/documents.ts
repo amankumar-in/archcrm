@@ -1,3 +1,4 @@
+import { dwgAsDxf } from '../lib/dwg.js';
 import { resolveLinks } from '../lib/spine.js';
 import { completeTasks } from './tasks.js';
 // Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
@@ -80,6 +81,16 @@ async function storeFile(ctx: WorkspaceContext, file: NonNullable<Awaited<Return
     throw new HttpError(413, 'too_large', 'Files can be up to 100 MB. Split large drawing sets or compress them.');
   }
   return { fileName: file.filename.slice(0, 200) || `file.${ext}`, mimeType: mimeByExt[ext] ?? (file.mimetype || 'application/octet-stream'), sizeBytes: size, storageKey: key };
+}
+
+/** A drawing as DXF, for the viewer on the page (DWG files can't be drawn by a browser). */
+async function sendDxf(reply: FastifyReply, rev: typeof documentRevision.$inferSelect) {
+  if (!/\.dwg$/i.test(rev.fileName)) throw badRequest('Only DWG drawings have a DXF copy.');
+  const copy = await dwgAsDxf(filePath(rev.storageKey));
+  reply.header('Content-Type', 'image/vnd.dxf');
+  reply.header('Cache-Control', 'private, max-age=3600');
+  reply.header('X-Content-Type-Options', 'nosniff');
+  return reply.send(createReadStream(copy));
 }
 
 function sendFile(reply: FastifyReply, rev: typeof documentRevision.$inferSelect, download: boolean) {
@@ -400,7 +411,7 @@ export async function documentRoutes(app: FastifyInstance) {
     return reply.code(201).send({ revision });
   });
 
-  app.get<{ Params: { id: string; rev: string }; Querystring: { download?: string } }>('/api/documents/:id/revisions/:rev/file', async (request, reply) => {
+  app.get<{ Params: { id: string; rev: string }; Querystring: { download?: string; as?: string } }>('/api/documents/:id/revisions/:rev/file', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.view');
     const doc = await loadDoc(ctx, request.params.id);
@@ -409,6 +420,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .from(documentRevision)
       .where(and(eq(documentRevision.documentId, doc.id), eq(documentRevision.revision, Number(request.params.rev) || 0)));
     if (!rev) throw notFound('File');
+    if (request.query.as === 'dxf') return sendDxf(reply, rev);
     return sendFile(reply, rev, request.query.download === '1');
   });
 
@@ -539,9 +551,10 @@ export async function documentRoutes(app: FastifyInstance) {
   });
 
   /** Each revision has its own address, so a browser never shows a cached older file under a newer label. */
-  app.get<{ Params: { token: string; rev: string }; Querystring: { download?: string } }>('/api/public/documents/:token/file/:rev', async (request, reply) => {
+  app.get<{ Params: { token: string; rev: string }; Querystring: { download?: string; as?: string } }>('/api/public/documents/:token/file/:rev', async (request, reply) => {
     const { rev } = await shared(request.params.token);
     if (Number(request.params.rev) !== rev.revision) throw notFound('File');
+    if (request.query.as === 'dxf') return sendDxf(reply, rev);
     return sendFile(reply, rev, request.query.download === '1');
   });
 

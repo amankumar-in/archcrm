@@ -789,7 +789,7 @@ function DocumentView({ data }: { data: Detail }) {
           {kind === 'image' && <img className="doc-preview-image" src={url} alt={doc.title} />}
           {kind === 'video' && <video className="doc-preview-image" src={url} controls playsInline />}
           {kind === 'dxf' && <DxfPreview key={url} url={url} />}
-          {kind === 'dwg' && <p className="muted">{t.dwgNoPreview}</p>}
+          {kind === 'dwg' && <DxfPreview key={url} url={`${url}&as=dxf`} />}
           {!kind && <p className="muted">{t.noPreview}</p>}
         </Panel>
         <div className="stack">

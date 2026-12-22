@@ -686,6 +686,39 @@ export async function quotationRoutes(app: FastifyInstance) {
     return { totals };
   });
 
+  /** The planners' plans (kitchen, and a wardrobe per room), kept with the draft they were added to. */
+  app.put<{ Params: { id: string } }>('/api/quotations/:id/plans', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'quotations.edit');
+    const q = await loadQuote(ctx, request.params.id);
+    if (q.status !== 'draft') throw badRequest('Only a draft can be changed. Make a new version to revise it.');
+    const wardrobe = z.object({
+      room: z.string().trim().min(1).max(80),
+      width: z.string().max(20),
+      height: z.string().max(20),
+      loft: z.string().max(20),
+      doors: z.enum(['hinged', 'sliding', 'open']),
+      tier: z.string().max(40),
+      extras: z.array(z.string().max(20)).max(10),
+      units: z.array(z.object({ fit: z.string().max(20), width: z.number().int().positive().max(20_000) })).max(40).nullable(),
+    });
+    const unit = z.object({ kind: z.string().max(20), width: z.number().positive().max(20_000) });
+    const kitchen = z.object({
+      shape: z.enum(['straight', 'l', 'u', 'parallel']),
+      walls: z.array(z.object({ length: z.string().max(20), wallUnits: z.boolean(), gap: z.string().max(20) })).max(3),
+      sinkWall: z.number().int().min(-1).max(2),
+      hobWall: z.number().int().min(-1).max(2),
+      tall: z.number().int().min(0).max(5),
+      plans: z.array(z.object({ base: z.array(unit).max(40), wall: z.array(unit).max(40) })).max(3).nullable(),
+    });
+    const body = z.object({ kitchen: kitchen.optional(), wardrobe: wardrobe.optional() }).parse(request.body);
+    const plans = { ...(q.plans ?? {}) };
+    if (body.kitchen) plans.kitchen = body.kitchen;
+    if (body.wardrobe) plans.wardrobes = [...(plans.wardrobes ?? []).filter((w) => w.room.toLowerCase() !== body.wardrobe!.room.toLowerCase()), body.wardrobe].slice(-20);
+    await db.update(quotation).set({ plans }).where(eq(quotation.id, q.id));
+    return { plans };
+  });
+
   app.post<{ Params: { id: string } }>('/api/quotations/:id/status', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'quotations.edit');

@@ -140,7 +140,7 @@ const attachTypes: Record<string, string> = { 'application/pdf': 'pdf', 'image/j
 /** Convert to bill: the received (or else ordered) quantities not yet billed, at the order's rates. The vendor's
  *  usual terms and TDS apply, and advances paid against the order are used up first (Zoho: apply advance to bill).
  *  A bill the vendor sent from their link brings its number, date and file. */
-export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts: { billDate?: string; vendorBillNumber?: string; attachment?: { attachmentKey: string; attachmentName: string; attachmentType: string } } = {}) {
+export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts: { billDate?: string; vendorBillNumber?: string; attachment?: { attachmentKey: string; attachmentName: string; attachmentType: string; attachmentSize: number | null } } = {}) {
     const [o] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, orderId), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
     if (!o) throw notFound('Purchase order');
     if (o.status === 'draft' || o.status === 'pending_approval' || o.status === 'cancelled') throw badRequest('Send the order before billing it.');
@@ -208,7 +208,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
       throw new HttpError(413, 'too_large', 'Files can be up to 20 MB.');
     }
     if (b.attachmentKey) await rm(filePath(b.attachmentKey), { force: true });
-    await db.update(purchaseBill).set({ attachmentKey: key, attachmentName: file.filename.slice(0, 200) || `bill.${ext}`, attachmentType: file.mimetype }).where(eq(purchaseBill.id, b.id));
+    await db.update(purchaseBill).set({ attachmentKey: key, attachmentName: file.filename.slice(0, 200) || `bill.${ext}`, attachmentType: file.mimetype, attachmentSize: size }).where(eq(purchaseBill.id, b.id));
     return { ok: true };
   });
 
@@ -520,7 +520,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
-      const { id: _i, number: _n, vendorBillNumber: _v, orderId: _o, attachmentKey: _ak, attachmentName: _an, attachmentType: _at, status: _s, paid: _p, expectedPaymentDate: _e, voidReason: _vr, createdAt: _c, updatedAt: _u, billDate: _bd, dueDate: _dd, ...rest } = b;
+      const { id: _i, number: _n, vendorBillNumber: _v, orderId: _o, attachmentKey: _ak, attachmentName: _an, attachmentType: _at, attachmentSize: _as, status: _s, paid: _p, expectedPaymentDate: _e, voidReason: _vr, createdAt: _c, updatedAt: _u, billDate: _bd, dueDate: _dd, ...rest } = b;
       const [row] = await tx.insert(purchaseBill).values({ ...rest, number: (max?.n ?? 0) + 1, billDate: date, dueDate: addDays(date, b.paymentTermsDays ?? 15), status: 'open', paid: 0, createdBy: ctx.user.id }).returning();
       await tx.insert(purchaseBillItem).values(items.map(({ id: _x, billId: _y, orderItemId: _z, ...i }) => ({ ...i, billId: row!.id })));
       return row!;
@@ -644,7 +644,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const b = parsed.data;
     const [row] = await db
       .insert(vendorBillUpload)
-      .values({ workspaceId: o.workspaceId, orderId: o.id, billNumber: b.billNumber, billDate: b.billDate, amount: b.amount, fileKey: key, fileName: file.filename.slice(0, 200) || `bill.${ext}`, fileType: file.mimetype, submittedBy: b.name })
+      .values({ workspaceId: o.workspaceId, orderId: o.id, billNumber: b.billNumber, billDate: b.billDate, amount: b.amount, fileKey: key, fileName: file.filename.slice(0, 200) || `bill.${ext}`, fileType: file.mimetype, fileSize: size, submittedBy: b.name })
       .returning();
     await logPurchase(o.workspaceId, 'order', o.id, `Vendor sent bill ${b.billNumber} for ${rupees(b.amount)}`, null);
     await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, kind: 'payment', action: 'sent a bill', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${b.billNumber}, ${rupees(b.amount)}` }).catch(() => undefined);
@@ -685,7 +685,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     money(ctx);
     const u = await loadUpload(ctx, request.params.id, request.params.uploadId);
     if (u.status !== 'new') throw badRequest('This bill was already handled.');
-    const bill = await billFromOrder(ctx, u.orderId, { billDate: u.billDate, vendorBillNumber: u.billNumber, attachment: { attachmentKey: u.fileKey, attachmentName: u.fileName, attachmentType: u.fileType } });
+    const bill = await billFromOrder(ctx, u.orderId, { billDate: u.billDate, vendorBillNumber: u.billNumber, attachment: { attachmentKey: u.fileKey, attachmentName: u.fileName, attachmentType: u.fileType, attachmentSize: u.fileSize } });
     await db.update(vendorBillUpload).set({ status: 'recorded', billId: bill.id }).where(eq(vendorBillUpload.id, u.id));
     // The vendor's total and ours should match; a difference is for the office to check on the bill.
     return reply.code(201).send({ bill, difference: r2(u.amount - bill.total) });

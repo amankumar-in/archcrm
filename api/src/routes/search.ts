@@ -12,7 +12,7 @@ import type { Permission } from '../access/permissions.js';
  * its total and its first rows, narrowed by type, last updated and "mine". Numbers (L-0012, Q-0003, PO-0007, T-41)
  * and phone numbers match as well as names. A user who sees only their own records finds only those.
  */
-export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'tasks', 'visits', 'documents', 'notes'] as const;
+export const searchTypes = ['leads', 'contacts', 'deals', 'projects', 'quotations', 'invoices', 'orders', 'tasks', 'work', 'visits', 'documents', 'notes'] as const;
 type SearchType = (typeof searchTypes)[number];
 
 const permissionOf: Record<SearchType, Permission> = {
@@ -24,6 +24,7 @@ const permissionOf: Record<SearchType, Permission> = {
   invoices: 'invoices.view',
   orders: 'purchase.view',
   tasks: 'tasks.view',
+  work: 'projects.view',
   visits: 'site_visits.view',
   documents: 'documents.view',
   notes: 'leads.view',
@@ -163,6 +164,32 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
         db.select({ n: sql<number>`count(*)::int` }).from(task).where(where),
       ]);
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `${r.number ? `T-${r.number} · ` : ''}${r.title}`, sub: [r.status === 'done' ? 'Done' : null, r.owner].filter(Boolean).join(' · '), to: `/app/tasks?task=${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+    }
+    case 'work': {
+      // Snags, RFIs and warranty claims, on their projects: S-3, RFI-2 and W-1 match the number.
+      const [s, f, w] = [num('S'), num('RFI'), num('W')];
+      const people = visiblePeople(ctx);
+      const mineOnly = people === null ? sql`true` : sql`(x.assignee_id = any(${sql.param(people)}::text[]) or p.manager_id = any(${sql.param(people)}::text[]) or p.supervisor_id = any(${sql.param(people)}::text[]) or p.created_by = any(${sql.param(people)}::text[]))`;
+      const matched = sql`from (
+          select id, 'snag' as kind, number, title, description as body, location, status, project_id, assignee_id, updated_at, workspace_id from punch_item
+          union all select id, 'rfi', number, subject, question, null, status, project_id, assignee_id, updated_at, workspace_id from rfi
+          union all select id, 'claim', number, title, description, location, status, project_id, assignee_id, updated_at, workspace_id from warranty_claim
+        ) x join project p on p.id = x.project_id
+        where x.workspace_id = ${ws} and p.archived_at is null and ${mineOnly} ${o.mine ? sql`and x.assignee_id = ${ctx.user.id}` : sql``} ${from ? sql`and x.updated_at >= ${from.toISOString()}::timestamptz` : sql``}
+          and (x.title ilike ${like} or x.body ilike ${like} or x.location ilike ${like}
+            or (x.kind = 'snag' and x.number = ${s}::int) or (x.kind = 'rfi' and x.number = ${f}::int) or (x.kind = 'claim' and x.number = ${w}::int))`;
+      const [rows, count] = await Promise.all([
+        db.execute(sql`select x.id, x.kind, x.number, x.title, x.location, x.status, x.updated_at as at, p.id as project_id, p.name as project, (select name from "user" where id = x.assignee_id) as owner ${matched} order by x.updated_at desc limit ${o.limit}`),
+        db.execute(sql`select count(*)::int as n ${matched}`),
+      ]);
+      const kinds = { snag: { prefix: 'S', name: 'Snag', tab: 'punch' }, rfi: { prefix: 'RFI', name: 'RFI', tab: 'rfis' }, claim: { prefix: 'W', name: 'Warranty claim', tab: 'warranty' } } as const;
+      return {
+        total: Number((count.rows[0] as { n: number }).n),
+        hits: (rows.rows as Array<{ id: string; kind: keyof typeof kinds; number: number; title: string; location: string | null; status: string; at: Date; project_id: string; project: string; owner: string | null }>).map((r): SearchHit => {
+          const k = kinds[r.kind];
+          return { id: r.id, title: `${k.prefix}-${r.number} · ${r.title}`, sub: [k.name, r.project, r.location, r.status === 'closed' ? 'Closed' : null].filter(Boolean).join(' · '), to: `/app/projects/${r.project_id}/${k.tab}`, updatedAt: new Date(r.at).toISOString(), owner: r.owner };
+        }),
+      };
     }
     case 'visits': {
       const n = num('SV');

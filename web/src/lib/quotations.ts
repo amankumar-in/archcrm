@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api } from './api';
+import type { WardrobePlan } from './wardrobe';
 
 export interface QuoteItem {
   id?: string;
@@ -58,6 +59,7 @@ export interface Quotation {
   signature?: string | null;
   signedAt?: string | null;
   updatedAt?: string;
+  plans?: { kitchen?: unknown; wardrobes?: WardrobePlan[] } | null;
   notes: string | null;
   terms: string | null;
   paymentTerms: string | null;

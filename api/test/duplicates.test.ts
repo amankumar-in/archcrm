@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { pool } from '../src/db/client.js';
+import { sql } from 'drizzle-orm';
+import { db, pool } from '../src/db/client.js';
+import { CONTACT_LINKS } from '../src/routes/contacts.js';
 import { call, firmWithMember, freshApp, type Client } from './helpers.js';
 
 let app: FastifyInstance;
@@ -71,5 +73,29 @@ describe('duplicates manager', () => {
     expect(detail.activity.some((a: { type: string; body: string }) => a.type === 'call' && a.body.includes('Will try after 6'))).toBe(true);
     const list = (await call(app, owner, 'GET', '/api/contacts?q=Pooja')).json().contacts;
     expect(list.find((c: { id: string }) => c.id === x.id).lastActivityAt).not.toBeNull();
+  });
+
+  it('moves every kind of record that names a contact, so a new one cannot be forgotten', async () => {
+    const fks = (await db.execute(sql`select c.conrelid::regclass::text as t, a.attname as col from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey) where c.contype = 'f' and c.confrelid = 'contact'::regclass`)).rows as Array<{ t: string; col: string }>;
+    const handled = new Set([...CONTACT_LINKS.map((x) => x.join('.')), 'contact_tag_link.contact_id', 'contact_relation.from_id', 'contact_relation.to_id', 'vendor_profile.contact_id']);
+    expect(fks.map((x) => `${x.t}.${x.col}`).filter((x) => !handled.has(x))).toEqual([]);
+  });
+
+  it("keeps a merged vendor's warranties, bank details and both clients' links", async () => {
+    const x = await make('Sharma Modulars', { type: 'vendor', phone: '9822000041' });
+    const y = await make('Sharma Modular Works', { type: 'vendor', phone: '9822000041' });
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Merge flat', clientName: 'Asha', jobType: 'custom', startDate: '2026-03-01', contractValue: 0 })).json().project;
+    expect((await call(app, owner, 'POST', `/api/projects/${p.id}/warranties`, { item: 'Modular woodwork', months: 60, startsOn: '2026-03-01', vendorId: y.id })).statusCode).toBe(201);
+    const links = [];
+    for (const c of [x, y]) links.push((await call(app, owner, 'POST', `/api/contacts/${c.id}/portal`, { enabled: true })).json().token);
+    await db.execute(sql`insert into vendor_profile (workspace_id, contact_id, pan) select workspace_id, id, null from contact where id = ${x.id}`);
+    await db.execute(sql`insert into vendor_profile (workspace_id, contact_id, pan, upi_id) select workspace_id, id, 'ABCDE1234F', 'sharma@upi' from contact where id = ${y.id}`);
+    expect((await call(app, owner, 'POST', `/api/contacts/${x.id}/merge`, { otherId: y.id })).statusCode).toBe(200);
+    const d = (await call(app, owner, 'GET', `/api/contacts/${x.id}`)).json();
+    expect(d.warranties).toHaveLength(1);
+    expect(d.warranties[0]).toMatchObject({ item: 'Modular woodwork', projectName: 'Merge flat', openClaims: 0 });
+    for (const t of links) expect((await call(app, owner, 'GET', `/api/public/portal/${t}`)).statusCode).toBe(200);
+    const prof = (await db.execute(sql`select pan, upi_id from vendor_profile where contact_id = ${x.id}`)).rows;
+    expect(prof).toEqual([{ pan: 'ABCDE1234F', upi_id: 'sharma@upi' }]);
   });
 });

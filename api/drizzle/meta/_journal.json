@@ -911,6 +911,20 @@
       "when": 1797922656816,
       "tag": "0129_contracts_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 130,
+      "version": "7",
+      "when": 1797924206513,
+      "tag": "0130_merge_links_sizes",
+      "breakpoints": true
+    },
+    {
+      "idx": 131,
+      "version": "7",
+      "when": 1797924868445,
+      "tag": "0131_quote_plans",
+      "breakpoints": true
     }
   ]
 }

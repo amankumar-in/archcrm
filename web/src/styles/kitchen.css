@@ -166,3 +166,22 @@
 .kitchen-totals p {
   margin: var(--ds-space-050) 0;
 }
+
+/* The wardrobe planner's front view. */
+.wardrobe-rail,
+.wardrobe-shelf,
+.wardrobe-cloth {
+  fill: none;
+  stroke: var(--ds-border-bold);
+  stroke-width: 12;
+}
+
+.wardrobe-cloth {
+  stroke: var(--ds-border-brand);
+  stroke-width: 24;
+  opacity: 0.35;
+}
+
+.kitchen-box rect.wardrobe-drawer {
+  fill: var(--ds-surface);
+}

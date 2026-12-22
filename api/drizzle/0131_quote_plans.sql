@@ -1,0 +1,1 @@
+ALTER TABLE "quotation" ADD COLUMN "plans" jsonb;

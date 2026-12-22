@@ -17,6 +17,7 @@ import { MenuButton } from '../../components/MenuButton';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { QuoteDocument } from './QuoteDocument';
+import { VersionsPanel } from './QuoteVersions';
 import { BookingDialog } from './BookingDialog';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
@@ -85,13 +86,16 @@ const isFilled = (r: Row) => Boolean(r.description.trim() || r.quantity || r.rat
 
 export function QuotationEditor() {
   const { id = '' } = useParams();
-  const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`) });
+  const query = useQuery({ queryKey: ['quotation', id], queryFn: () => api<QuoteDetail>(`/api/quotations/${id}`), refetchOnMount: 'always' });
   const { can } = useSession();
   const [rev, setRev] = useState(0);
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
   // A draft is a document you type into (Zoho Books, PandaDoc); a sent quotation is shown as the client sees it.
   if (query.data.quotation.status === 'draft' && can('quotations.edit')) {
+    // The editor starts from the server's copy, never the one kept in this browser: autosaving from an older copy
+    // would undo newer changes. Offline, the kept copy is all there is.
+    if (!query.isFetchedAfterMount && query.fetchStatus === 'fetching') return <Loading />;
     return (
       <QuoteDocument
         key={`${id}-${rev}`}
@@ -711,20 +715,7 @@ function Editor({ data }: { data: QuoteDetail }) {
               </div>
             )}
           </form>
-          {data.versions.length > 1 && (
-            <Panel title={t.versions}>
-              <ul className="followups">
-                {data.versions.map((v) => (
-                  <li key={v.id} className="followup">
-                    <Link to={`/app/quotations/${v.id}`} className="followup-main">
-                      <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
-                      <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
+          <VersionsPanel data={data} />
         </>
       ) : (
         <>
@@ -781,20 +772,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                   <dd className="strong">{inr2(q.total)}</dd>
                 </dl>
               </Panel>
-              {data.versions.length > 1 && (
-                <Panel title={t.versions}>
-                  <ul className="followups">
-                    {data.versions.map((v) => (
-                      <li key={v.id} className="followup">
-                        <Link to={`/app/quotations/${v.id}`} className="followup-main">
-                          <span className="followup-name">{`${quoteNumber(q.number, v.version)}${v.id === q.id ? ` (${labels.common.thisOne})` : ''}`}</span>
-                          <span className="followup-when">{`${t.status[v.status]} · ${inr2(v.total)}`}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              )}
+              <VersionsPanel data={data} />
               <QuoteHistory q={q} />
             </>
         </>

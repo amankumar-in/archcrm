@@ -60,11 +60,12 @@ interface Detail {
   quotations: Row[];
   invoices: Row[];
   orders: Row[];
+  warranties: Row[];
   documents: Row[];
   activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal'; recordId: string; authorName: string | null }>;
   money: { invoiced: number; received: number; due: number; contractValue: number };
 }
-type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'documents' | 'activity';
+type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'warranties' | 'documents' | 'activity';
 
 const lifeTone: Record<string, 'success' | 'inprogress' | 'removed' | 'moved' | 'new' | 'default'> = { client: 'success', past_client: 'default', prospect: 'moved', enquiry: 'inprogress', lost: 'removed', vendor: 'default', other: 'default' };
 const rupees = (n: unknown) => `₹${Number(n ?? 0).toLocaleString('en-IN')}`;
@@ -304,6 +305,7 @@ export function ContactRecord() {
           { key: 'quotes', label: r.quotes, count: d.quotations.length },
           { key: 'money', label: r.money, count: d.invoices.length },
           { key: 'orders', label: r.orders, count: d.orders.length },
+          ...(d.warranties.length ? [{ key: 'warranties', label: r.warranties, count: d.warranties.length }] : []),
           { key: 'documents', label: r.documents, count: d.documents.length },
         ]}
         active={tab === 'activity' ? 'overview' : tab}
@@ -346,6 +348,11 @@ export function ContactRecord() {
       {tab === 'orders' && (
         <RecordCard title={r.orders}>
           <Table head={[r.record, labels.leads.status, r.value]} rows={d.orders.map((o) => ({ key: o.id, to: `/app/purchase/${o.id}`, cells: [`PO-${String(o.number).padStart(4, '0')}`, String(o.status), rupees(o.total)] }))} />
+        </RecordCard>
+      )}
+      {tab === 'warranties' && (
+        <RecordCard title={r.warranties}>
+          <Table head={[r.record, r.project, r.endsOn, r.openClaims]} rows={d.warranties.map((w) => ({ key: w.id, to: `/app/projects/${w.projectId}/warranty`, cells: [String(w.item), String(w.projectName), formatDate(String(w.endsOn)), String(w.openClaims)] }))} />
         </RecordCard>
       )}
       {tab === 'documents' && (

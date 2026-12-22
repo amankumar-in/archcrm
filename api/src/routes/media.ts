@@ -186,7 +186,7 @@ export async function mediaRoutes(app: FastifyInstance) {
       await notify([q.createdBy, q.salespersonId], { workspaceId: w.id, actorId: null, channel: 'watching', kind: 'viewed', action: 'opened by the client', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: q.clientName });
     }
     const view = await quoteView(w, q);
-    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, submittedBy: _sb, approvedBy: _ab, ...quote } = view.quotation;
+    const { createdBy: _c, contactId: _ct, dealId: _d, workspaceId: _w, salespersonId: _s, templateId: _t, submittedBy: _sb, approvedBy: _ab, plans: _pl, ...quote } = view.quotation;
     const [files, comments] = await Promise.all([
       db.select({ id: quotationAttachment.id, fileName: quotationAttachment.fileName, mimeType: quotationAttachment.mimeType, sizeBytes: quotationAttachment.sizeBytes }).from(quotationAttachment).where(and(eq(quotationAttachment.quotationId, q.id), eq(quotationAttachment.shared, true))),
       db.select({ text: purchaseEvent.text, at: purchaseEvent.at }).from(purchaseEvent).where(and(eq(purchaseEvent.entity, 'quotation'), eq(purchaseEvent.entityId, q.id), eq(purchaseEvent.kind, 'client'))).orderBy(asc(purchaseEvent.at)),

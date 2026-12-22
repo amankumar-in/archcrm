@@ -27,4 +27,19 @@ describe('global search', () => {
     const asSales = (await call(app, member, 'GET', '/api/search?q=zephyr')).json();
     expect(asSales.groups.length).toBe(0);
   });
+
+  it('finds snags, RFIs and warranty claims by words and number, and only on projects a person works on', async () => {
+    const { owner, member } = await firmWithMember(app, 'designer');
+    const p = (await call(app, owner, 'POST', '/api/projects', { name: 'Search villa', clientName: 'Asha', jobType: 'custom', startDate: '2026-03-01', contractValue: 0 })).json().project;
+    expect((await call(app, owner, 'POST', `/api/projects/${p.id}/punch`, { title: 'Quillwork panel scratched' })).statusCode).toBe(201);
+    expect((await call(app, owner, 'POST', `/api/projects/${p.id}/rfis`, { subject: 'Quillwork height', question: 'What height?' })).statusCode).toBe(201);
+    expect((await call(app, owner, 'POST', `/api/projects/${p.id}/claims`, { title: 'Quillwork hinge loose' })).statusCode).toBe(201);
+    const g = (await call(app, owner, 'GET', '/api/search?q=quillwork&types=work')).json().groups[0];
+    expect(g.total).toBe(3);
+    expect(g.hits.map((h: { to: string }) => h.to.split('/').pop()).sort()).toEqual(['punch', 'rfis', 'warranty']);
+    expect((await call(app, owner, 'GET', '/api/search?q=RFI-1&types=work')).json().groups[0].hits[0].title).toBe('RFI-1 · Quillwork height');
+    const as = (await call(app, member, 'GET', '/api/search?q=quillwork&types=work')).json().groups;
+    const role = (await call(app, member, 'GET', '/api/search?q=search%20villa&types=projects')).json().groups;
+    expect(as.length).toBe(role.length);
+  });
 });

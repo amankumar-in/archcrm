@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { contactBase } from '../lib/counts.js';
-import { contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
+import { vendorProfile, contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -94,16 +94,53 @@ export async function findOrCreateClient(ctx: WorkspaceContext, input: { name: s
 export const MERGE_FIELDS = ['name', 'type', 'phone', 'altPhone', 'email', 'company', 'city', 'address', 'state', 'gstin', 'ownerId'] as const;
 type Contact = typeof contact.$inferSelect;
 
+/** Every column that names a contact and simply moves with a merge. contact_tag_link, contact_relation and vendor_profile are handled on their own. */
+export const CONTACT_LINKS = [
+  ['client_portal', 'contact_id'],
+  ['contact_activity', 'contact_id'],
+  ['custom_record', 'contact_id'],
+  ['customer_advance', 'contact_id'],
+  ['deal', 'contact_id'],
+  ['document', 'contact_id'],
+  ['expense', 'vendor_id'],
+  ['invoice', 'contact_id'],
+  ['labour_attendance', 'contractor_id'],
+  ['lead', 'contact_id'],
+  ['lead', 'referred_by_id'],
+  ['portal_message', 'contact_id'],
+  ['project', 'contact_id'],
+  ['project_warranty', 'vendor_id'],
+  ['punch_item', 'vendor_id'],
+  ['punch_share', 'vendor_id'],
+  ['purchase_bill', 'vendor_id'],
+  ['purchase_order', 'vendor_id'],
+  ['quotation', 'contact_id'],
+  ['recurring_invoice', 'contact_id'],
+  ['site_visit', 'contact_id'],
+  ['task', 'contact_id'],
+  ['vendor_credit', 'vendor_id'],
+] as const;
+
 /** Moves every link from other to keep, sets the chosen values, records the other's number, archives the other and logs the merge. */
 async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contact, values: Partial<Record<(typeof MERGE_FIELDS)[number], 'keep' | 'other'>>) {
   await db.transaction(async (tx) => {
-    for (const t of ['lead', 'deal', 'project', 'invoice', 'quotation', 'document', 'site_visit', 'task']) {
-      await tx.execute(sql`update ${sql.raw(`"${t}"`)} set contact_id = ${keep.id} where contact_id = ${other.id}`);
-    }
-    await tx.execute(sql`update lead set referred_by_id = ${keep.id} where referred_by_id = ${other.id}`);
-    await tx.execute(sql`update purchase_order set vendor_id = ${keep.id} where vendor_id = ${other.id}`);
-    await tx.execute(sql`update contact_activity set contact_id = ${keep.id} where contact_id = ${other.id}`);
+    for (const [t, col] of CONTACT_LINKS) await tx.execute(sql`update ${sql.identifier(t)} set ${sql.identifier(col)} = ${keep.id} where ${sql.identifier(col)} = ${other.id}`);
     await tx.execute(sql`insert into contact_tag_link (contact_id, tag_id) select ${keep.id}, tag_id from contact_tag_link where contact_id = ${other.id} on conflict do nothing`);
+    await tx.execute(sql`delete from contact_tag_link where contact_id = ${other.id}`);
+    // How they relate to other people: the same relation twice, or one between the two, is dropped.
+    await tx.execute(sql`delete from contact_relation r where (r.from_id = ${other.id} and (r.to_id = ${keep.id} or exists (select 1 from contact_relation k where k.from_id = ${keep.id} and k.to_id = r.to_id and k.label = r.label)))
+      or (r.to_id = ${other.id} and (r.from_id = ${keep.id} or exists (select 1 from contact_relation k where k.to_id = ${keep.id} and k.from_id = r.from_id and k.label = r.label)))`);
+    await tx.execute(sql`update contact_relation set from_id = ${keep.id} where from_id = ${other.id}`);
+    await tx.execute(sql`update contact_relation set to_id = ${keep.id} where to_id = ${other.id}`);
+    // Vendor details (GST treatment, MSME, bank): the kept contact's own, else the other's.
+    const profiles = await tx.select().from(vendorProfile).where(inArray(vendorProfile.contactId, [keep.id, other.id]));
+    const [mine, theirs] = [profiles.find((x) => x.contactId === keep.id), profiles.find((x) => x.contactId === other.id)];
+    if (theirs && !mine) await tx.update(vendorProfile).set({ contactId: keep.id }).where(eq(vendorProfile.id, theirs.id));
+    else if (theirs && mine) {
+      const filled = Object.fromEntries(Object.entries(theirs).filter(([k, v]) => v !== null && mine[k as keyof typeof mine] === null));
+      await tx.delete(vendorProfile).where(eq(vendorProfile.id, theirs.id));
+      if (Object.keys(filled).length) await tx.update(vendorProfile).set(filled).where(eq(vendorProfile.id, mine.id));
+    }
     const pick = <K extends (typeof MERGE_FIELDS)[number]>(f: K) => (values[f] === 'other' ? (other[f] ?? keep[f]) : (keep[f] ?? other[f]));
     const phone = pick('phone');
     // The phone that did not win is kept as the alternate number, so neither is lost.
@@ -123,6 +160,8 @@ async function mergeContacts(ctx: WorkspaceContext, keep: Contact, other: Contac
         address: pick('address'),
         state: pick('state'),
         gstin: pick('gstin'),
+        commissionPercent: keep.commissionPercent ?? other.commissionPercent,
+        custom: { ...other.custom, ...Object.fromEntries(Object.entries(keep.custom).filter(([, v]) => v !== null && v !== '')) },
         ownerId: pick('ownerId'),
         notes: [keep.notes, other.notes].filter(Boolean).join('\n\n') || null,
         mergedNumbers: [...new Set([...keep.mergedNumbers, other.number, ...other.mergedNumbers])],
@@ -239,7 +278,7 @@ export async function contactRoutes(app: FastifyInstance) {
     ]);
     // Everything this person has touched, as HubSpot shows associations: leads, deals, projects, visits, quotes, money, POs, files.
     const q = async <T,>(query: ReturnType<typeof sql>) => ((await db.execute(query)) as unknown as { rows: T[] }).rows;
-    const [tags, life, projects, visits, quotes, invoices, payments, orders, documents, activity, company] = await Promise.all([
+    const [tags, life, projects, visits, quotes, invoices, payments, orders, documents, activity, company, warranties] = await Promise.all([
       q<{ id: string; name: string; color: string }>(sql`select t.id, t.name, t.color from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${row.id} order by t.position`),
       q<{ lifecycle: string }>(sql`select ${lifecycleSql(row.id)} as lifecycle`),
       q(sql`select id, number, name, status, site_address as "siteAddress", contract_value::float as "contractValue", start_date as "startDate" from project where contact_id = ${row.id} order by created_at desc`),
@@ -257,6 +296,8 @@ export async function contactRoutes(app: FastifyInstance) {
           select a.id, a.type, case when a.outcome is not null then a.outcome || ': ' || a.body else a.body end, a.created_at, 'contact', a.contact_id, u.name from contact_activity a left join "user" u on u.id = a.created_by where a.contact_id = ${row.id}
         ) x order by "createdAt" desc limit 100`),
       row.companyId ? q<{ id: string; name: string }>(sql`select id, name from company where id = ${row.companyId}`) : Promise.resolve([]),
+      // What this vendor has guaranteed, and the open claims against it.
+      q(sql`select w.id, w.item, w.ends_on as "endsOn", p.id as "projectId", p.name as "projectName", (select count(*)::int from warranty_claim c where c.warranty_id = w.id and c.status <> 'closed') as "openClaims" from project_warranty w join project p on p.id = w.project_id where w.vendor_id = ${row.id} order by w.ends_on desc limit 100`),
     ]);
     // Billed, received and due come from the one source of figures, so they match the invoices, projects and Reports.
     const fig = payments[0];
@@ -273,6 +314,7 @@ export async function contactRoutes(app: FastifyInstance) {
       quotations: quotes,
       invoices,
       orders,
+      warranties: ctx.permissions.has('projects.view') ? warranties : [],
       documents,
       activity,
       money: {

@@ -559,7 +559,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
       throw new HttpError(413, 'too_large', 'Receipts can be up to 15 MB.');
     }
     if (e.receiptKey) await rm(filePath(e.receiptKey), { force: true });
-    await db.update(expense).set({ receiptKey: key, receiptName: file.filename.slice(0, 200) || `receipt.${ext}`, receiptType: file.mimetype }).where(eq(expense.id, e.id));
+    await db.update(expense).set({ receiptKey: key, receiptName: file.filename.slice(0, 200) || `receipt.${ext}`, receiptType: file.mimetype, receiptSize: size }).where(eq(expense.id, e.id));
     return { ok: true };
   });
 

@@ -138,7 +138,8 @@ export const punchShare = pgTable(
     token: text('token').notNull().unique(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
-  (t) => [uniqueIndex('punch_share_project_vendor_idx').on(t.projectId, t.vendorId)],
+  // Not unique: a merged vendor keeps both links working.
+  (t) => [index('punch_share_project_vendor_idx').on(t.projectId, t.vendorId)],
 );
 
 /** Request for information: a question to the architect, consultant or client that blocks site work. */

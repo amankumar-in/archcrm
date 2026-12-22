@@ -40,10 +40,10 @@ async function allFiles(workspaceId: string, seeMoney: boolean) {
         from project_photo ph join project p on p.id = ph.project_id where p.workspace_id = ${workspaceId}
         ${seeMoney ? sql`
         union all
-        select b.id, 'bill', b.attachment_name, null, null, b.created_at, b.id, 'BILL-' || lpad(b.number::text, 4, '0') || ' ' || b.vendor_name, null
+        select b.id, 'bill', b.attachment_name, b.attachment_type, b.attachment_size, b.created_at, b.id, 'BILL-' || lpad(b.number::text, 4, '0') || ' ' || b.vendor_name, null
         from purchase_bill b where b.workspace_id = ${workspaceId} and b.attachment_key is not null
         union all
-        select e.id, 'expense', e.receipt_name, null, null, e.created_at, e.id, 'EXP-' || lpad(e.number::text, 4, '0') || ' ' || e.description, null
+        select e.id, 'expense', e.receipt_name, e.receipt_type, e.receipt_size, e.created_at, e.id, 'EXP-' || lpad(e.number::text, 4, '0') || ' ' || e.description, null
         from expense e where e.workspace_id = ${workspaceId} and e.receipt_key is not null` : sql``}
       ) f order by at desc limit 1000`)
   ).rows as unknown as FileRow[];

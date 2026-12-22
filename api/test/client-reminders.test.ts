@@ -40,6 +40,14 @@ describe('client reminders by WhatsApp and SMS', () => {
       expect(texts).toHaveLength(1);
       expect(texts[0]!.To).toBe('+919822012345');
       expect(texts[0]!.Body).toMatch(/^Hi Kavya, a reminder of your site visit with /);
+      // A weekly meeting that began last week is reminded for this week's date, once.
+      const first = new Date(Date.now() + 100 * 60_000 - 7 * 86_400_000);
+      const made = await call(app, owner, 'POST', '/api/calendar/events', { title: 'Weekly review', type: 'client_meeting', leadId: l.id, startAt: first.toISOString(), endAt: new Date(first.getTime() + 3600_000).toISOString(), recurrence: 'weekly' });
+      expect(made.statusCode).toBe(201);
+      await sendClientReminders();
+      await sendClientReminders();
+      expect(texts).toHaveLength(2);
+      expect(texts[1]!.Body).toMatch(/your meeting with /);
       const lead = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
       expect(JSON.stringify(lead.activities)).toContain('Reminder sent: Site visit');
       expect(v.id).toBeTruthy();

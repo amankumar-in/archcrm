@@ -1,9 +1,10 @@
 // Reminders to clients before site visits and meetings (Calendly's workflows, Interakt's appointment reminders): one
 // WhatsApp template from the organization's number, or an SMS, at each chosen lead time, sent once and logged.
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { db } from '../db/client.js';
-import { clientReminderSent, leadActivity, workspace } from '../db/schema/index.js';
+import { calendarEvent, clientReminderSent, deal, lead, leadActivity, workspace } from '../db/schema/index.js';
+import { occurrences } from '../routes/calendar.js';
 import { now } from './clock.js';
 import { sendSms, smsEnabled } from './sms.js';
 import { sendWhatsAppTemplate, waAccount } from './whatsapp.js';
@@ -27,9 +28,21 @@ async function dueFor(workspaceId: string, hours: number, at: Date): Promise<Due
     from calendar_event e join lead l on l.id = coalesce(e.lead_id, (select d.lead_id from deal d where d.id = e.deal_id))
     where e.workspace_id = ${workspaceId} and e.type = 'client_meeting' and not e.no_client_reminder and not e.all_day and e.recurrence is null
       and e.start_at > ${from}::timestamptz and e.start_at <= ${until}::timestamptz and e.start_at > ${at}::timestamptz`)).rows as Array<{ id: string; start: Date; phone: string; name: string; lead_id: string | null }>;
+  // Repeating meetings: the occurrence that falls in the window (days moved or removed are exceptions of the series).
+  const series = await db
+    .select({ e: calendarEvent, phone: lead.phone, name: lead.name })
+    .from(calendarEvent)
+    .leftJoin(deal, eq(deal.id, calendarEvent.dealId))
+    .innerJoin(lead, sql`${lead.id} = coalesce(${calendarEvent.leadId}, ${deal.leadId})`)
+    .where(and(eq(calendarEvent.workspaceId, workspaceId), eq(calendarEvent.type, 'client_meeting'), eq(calendarEvent.noClientReminder, false), eq(calendarEvent.allDay, false), isNotNull(calendarEvent.recurrence), sql`${calendarEvent.startAt} <= ${until}`));
+  const repeats = series.flatMap(({ e, phone, name }) =>
+    occurrences(e, from, new Date(until.getTime() + 1))
+      .filter((o) => o.start > from && o.start > at)
+      .map((o) => ({ id: e.id, start: o.start, phone, name, lead_id: e.leadId })),
+  );
   return [
     ...visits.map((v) => ({ type: 'visit' as const, id: v.id, start: new Date(v.start), phone: v.phone, name: v.name, what: 'Site visit', leadId: v.lead_id })),
-    ...events.map((e) => ({ type: 'event' as const, id: e.id, start: new Date(e.start), phone: e.phone, name: e.name, what: 'Meeting', leadId: e.lead_id })),
+    ...[...events, ...repeats].map((e) => ({ type: 'event' as const, id: e.id, start: new Date(e.start), phone: e.phone, name: e.name, what: 'Meeting', leadId: e.lead_id })),
   ];
 }
 
@@ -53,7 +66,7 @@ export async function sendClientReminders(at = now(), log?: FastifyBaseLogger) {
           sent++;
           if (d.leadId) await db.insert(leadActivity).values({ workspaceId: f.id, leadId: d.leadId, type: s.channel === 'whatsapp' ? 'whatsapp' : 'sms', body: `Reminder sent: ${d.what} on ${when(d.start)}`, outcome: 'sent' });
         } catch (err) {
-          await db.update(clientReminderSent).set({ error: (err as Error).message.slice(0, 300) }).where(and(eq(clientReminderSent.recordType, d.type), eq(clientReminderSent.recordId, d.id), eq(clientReminderSent.hours, hours)));
+          await db.update(clientReminderSent).set({ error: (err as Error).message.slice(0, 300) }).where(and(eq(clientReminderSent.recordType, d.type), eq(clientReminderSent.recordId, d.id), eq(clientReminderSent.startAt, d.start), eq(clientReminderSent.hours, hours)));
           log?.warn({ err, record: d.id }, 'Client reminder failed');
         }
       }

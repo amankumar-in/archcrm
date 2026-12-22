@@ -23,7 +23,7 @@ export interface PlannedLine {
   details: string;
 }
 
-interface Saved {
+export interface KitchenPlan {
   shape: Shape;
   walls: Array<{ length: string; wallUnits: boolean; gap: string }>;
   sinkWall: number;
@@ -38,12 +38,14 @@ const blankWall = () => ({ length: '', wallUnits: true, gap: '' });
  * The modular kitchen planner (IKEA's kitchen planner, for Indian modular kitchens): layout, walls, units filled to
  * fit and editable, a drawn top view, and the kitchen's lines at the quotation's finish tier.
  */
-export function KitchenPlanner({ quoteId, catalogue, tierId, onAdd, onClose }: { quoteId: string; catalogue: Catalogue; tierId: string; onAdd: (lines: PlannedLine[]) => void; onClose: () => void }) {
+export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClose }: { quoteId: string; saved?: KitchenPlan; catalogue: Catalogue; tierId: string; onAdd: (lines: PlannedLine[], plan: KitchenPlan) => void; onClose: () => void }) {
   const storeKey = `kitchen-plan:${quoteId}`;
-  const [v, setV] = useState<Saved>(() => {
+  const [v, setV] = useState<KitchenPlan>(() => {
+    if (saved) return saved;
+    // Plans made before they were kept on the quotation are in this browser.
     try {
       const raw = localStorage.getItem(storeKey);
-      if (raw) return JSON.parse(raw) as Saved;
+      if (raw) return JSON.parse(raw) as KitchenPlan;
     } catch {
       /* start fresh */
     }
@@ -58,12 +60,9 @@ export function KitchenPlanner({ quoteId, catalogue, tierId, onAdd, onClose }: {
   const plans = ready ? (v.plans && v.plans.length === n ? v.plans : autoPlan(v.shape, walls, prefs)) : [];
   const runs = ready ? baseRuns(v.shape, walls) : [];
   const totals = planTotals(plans);
-  const save = (next: Saved) => {
-    setV(next);
-    localStorage.setItem(storeKey, JSON.stringify(next));
-  };
+  const save = (next: KitchenPlan) => setV(next);
   /** Changing the layout or a wall fills the plan again; changing a unit keeps the hand edits. */
-  const setInputs = (patch: Partial<Saved>) => save({ ...v, ...patch, plans: null });
+  const setInputs = (patch: Partial<KitchenPlan>) => save({ ...v, ...patch, plans: null });
   const setPlans = (next: WallPlan[]) => save({ ...v, plans: next });
   const editMod = (w: number, row: 'base' | 'wall', i: number, patch: Partial<Mod> | null) => {
     const next = plans.map((p, k) => (k !== w ? p : { ...p, [row]: patch === null ? p[row].filter((_, j) => j !== i) : p[row].map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
@@ -85,7 +84,7 @@ export function KitchenPlanner({ quoteId, catalogue, tierId, onAdd, onClose }: {
     if (totals.baseRft) lines.push({ material: 'Kitchen base units', item: baseItem, description: baseItem?.description ?? t.base, unit: 'rft', quantity: totals.baseRft, details: [t.shapes[v.shape], schedule, totals.tall ? t.tallNote(totals.tall) : ''].filter(Boolean).join('\n') });
     if (totals.wallRft) lines.push({ material: 'Kitchen wall units', item: wallItem, description: wallItem?.description ?? t.wallRow, unit: 'rft', quantity: totals.wallRft, details: plans.map((p, i) => (p.wall.length ? t.scheduleLine(wallNames[i]!, p.wall.map((m) => `${t.kinds[m.kind]} ${m.width}`).join(', ')) : '')).filter(Boolean).join('\n') });
     if (totals.counterSqft) lines.push({ material: 'Kitchen countertop', item: counterItem, description: counterItem?.description ?? t.counter(totals.counterSqft), unit: 'sqft', quantity: totals.counterSqft, details: '' });
-    onAdd(lines);
+    onAdd(lines, v);
   };
 
   return (
@@ -192,7 +191,7 @@ export function KitchenPlanner({ quoteId, catalogue, tierId, onAdd, onClose }: {
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" isDisabled={!ready} onClick={add}>
-          {t.add}
+          {saved ? labels.wardrobe.update : t.add}
         </Button>
       </ModalFooter>
     </ModalDialog>

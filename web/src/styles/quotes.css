@@ -1329,3 +1329,71 @@
   border-color: var(--ds-border-selected);
   background: var(--ds-background-selected);
 }
+
+/* What changed between two versions of a quotation. */
+.quote-changes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--ds-space-050) var(--ds-space-200);
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.quote-change-main {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-100);
+  align-items: center;
+}
+
+.quote-change-delta {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.quote-change-fields {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--ds-space-050);
+  margin: 0;
+}
+
+.quote-change-fields > div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: var(--ds-space-100);
+}
+
+.quote-change-fields dt,
+.quote-change-fields del {
+  color: var(--ds-text-subtle);
+}
+
+.quote-change-fields dd {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.quote-change-fields ins {
+  text-decoration: none;
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.quote-compare-totals th,
+.quote-compare-totals td {
+  vertical-align: baseline;
+}
+
+.quote-compare-totals th.num,
+.quote-compare-totals td.num {
+  text-align: end;
+  white-space: nowrap;
+}

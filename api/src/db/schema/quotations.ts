@@ -77,6 +77,8 @@ export const quotation = pgTable(
     /** Pictures shown on the quotation (renders, 360° views, models, site photos), as media ids in order; null shows
      *  the project's renders, 360° views and models. */
     mediaIds: jsonb('media_ids').$type<string[]>(),
+    /** The kitchen and wardrobe planners' plans, so a plan can be opened again on any device. */
+    plans: jsonb('plans').$type<{ kitchen?: unknown; wardrobes?: Array<{ room: string }> }>(),
     /** Approvals (PandaDoc approval workflow, Zoho's Pending Approval). */
     submittedBy: text('submitted_by').references(() => user.id, { onDelete: 'set null' }),
     approvedBy: text('approved_by').references(() => user.id, { onDelete: 'set null' }),

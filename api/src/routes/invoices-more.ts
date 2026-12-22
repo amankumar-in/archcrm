@@ -648,7 +648,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     if (!c) throw notFound('Contact');
     const [existing] = await db.select().from(clientPortal).where(eq(clientPortal.contactId, c.id));
     if (existing) {
-      const [row] = await db.update(clientPortal).set({ enabled }).where(eq(clientPortal.id, existing.id)).returning();
+      const [row] = await db.update(clientPortal).set({ enabled }).where(eq(clientPortal.contactId, c.id)).returning();
       return { token: row!.token, enabled: row!.enabled, phone: c.phone };
     }
     const [row] = await db.insert(clientPortal).values({ workspaceId: ctx.workspace.id, contactId: c.id, token: randomBytes(18).toString('base64url'), enabled }).returning();

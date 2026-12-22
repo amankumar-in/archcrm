@@ -233,7 +233,8 @@ export const clientPortal = pgTable(
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
-  (t) => [uniqueIndex('client_portal_contact_idx').on(t.contactId)],
+  // Not unique: a merged contact keeps both of the client's links working.
+  (t) => [index('client_portal_contact_idx').on(t.contactId)],
 );
 
 /** Messages between the client and the firm on the client's portal page (Zoho's customer portal comments). */

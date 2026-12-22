@@ -1,6 +1,7 @@
 // Checks for DXF drawing preview: a DXF uploaded to Documents is drawn in the page (a canvas, no error), and a DWG
 // says how to get a preview.
 // Usage: node e2e/dxf-regressions.mjs <app-url> <api-url> <storage-state.json>
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const [APP, API, STATE] = process.argv.slice(2);
@@ -24,7 +25,7 @@ const upload = (name, body) =>
       const f = new FormData();
       f.append('title', name);
       f.append('category', 'drawing');
-      f.append('file', new File([body], name, { type: 'application/octet-stream' }));
+      f.append('file', new File([typeof body === 'string' ? body : new Uint8Array(body)], name, { type: 'application/octet-stream' }));
       const r = await fetch(`${API}/api/documents`, { method: 'POST', credentials: 'include', headers: { 'x-workspace-id': ws }, body: f });
       return { status: r.status, json: await r.json().catch(() => null) };
     },
@@ -42,10 +43,20 @@ try {
   await p.getByText('Opening the drawing…').waitFor({ state: 'detached', timeout: 15000 });
   check('the DXF is drawn', (await p.getByText('This drawing could not be shown').count()) === 0);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
-  const d2 = await upload('E2E room.dwg', 'AC1032 not a real dwg');
+  // A DWG is converted on the server and drawn by the same viewer. DWG=<file> tries another drawing.
+  const dwg = [...readFileSync(process.env.DWG ?? new URL('../../api/test/fixtures/sample.dwg', import.meta.url))];
+  const d2 = await upload('E2E plan.dwg', dwg);
   made.push(d2.json.document.id);
   await p.goto(`${APP}/app/documents/${d2.json.document.id}`, { waitUntil: 'networkidle' });
-  check('a DWG says how to get a preview', (await p.getByText(/DWG files can’t be shown in the browser/).count()) > 0);
+  await p.locator('.dxf-canvas canvas').waitFor({ timeout: 60000 });
+  await p.getByText('Opening the drawing…').waitFor({ state: 'detached', timeout: 60000 });
+  check('a DWG is drawn', (await p.getByText('This drawing could not be shown').count()) === 0);
+  await p.waitForTimeout(500);
+  if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT.replace('.png', '-dwg.png') });
+  const d3 = await upload('E2E broken.dwg', 'AC1032 not a real dwg');
+  made.push(d3.json.document.id);
+  await p.goto(`${APP}/app/documents/${d3.json.document.id}`, { waitUntil: 'networkidle' });
+  check('a broken DWG says to download it', await p.getByText('This drawing could not be shown').waitFor({ timeout: 60000 }).then(() => true, () => false));
 } catch (e) {
   check('flow finished', false, String(e).slice(0, 220));
   if (process.env.SHOT) { console.log(logs.slice(0, 8).join('\n')); await p.screenshot({ path: process.env.SHOT }); }
