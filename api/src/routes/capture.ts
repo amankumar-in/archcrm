@@ -11,6 +11,7 @@ import { createReadStream } from 'node:fs';
 import { leadSource, metaPage, projectPhoto, workspace } from '../db/schema/index.js';
 import { filePath } from './media.js';
 import { env } from '../env.js';
+import { receiveWhatsApp } from '../lib/whatsapp.js';
 import { ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
 import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
@@ -182,11 +183,14 @@ export async function captureRoutes(app: FastifyInstance) {
       return reply.code(401).send({ message: 'Bad signature.' });
     }
     const body = asRecord(request.body);
-    const changes = (Array.isArray(body.entry) ? body.entry : [])
+    const all = (Array.isArray(body.entry) ? body.entry : [])
       .flatMap((e) => (Array.isArray(asRecord(e).changes) ? (asRecord(e).changes as unknown[]) : []))
-      .map(asRecord)
-      .filter((c) => c.field === 'leadgen')
-      .map((c) => asRecord(c.value));
+      .map(asRecord);
+    // Clients' replies to an organization's WhatsApp number.
+    for (const c of all.filter((x) => x.field === 'messages')) {
+      await receiveWhatsApp(asRecord(c.value)).catch((err) => request.log.error({ err }, 'WhatsApp message failed'));
+    }
+    const changes = all.filter((c) => c.field === 'leadgen').map((c) => asRecord(c.value));
     // Answer Meta at once; reading each lead from the Graph API happens after.
     for (const change of changes) {
       const work = processMetaLead(change).catch((err) => request.log.error({ err }, 'Meta lead failed'));

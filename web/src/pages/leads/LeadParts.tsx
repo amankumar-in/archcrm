@@ -216,6 +216,7 @@ export function ActivityTimeline({ lead, activities, visits, photos, quotes, opt
   const items: Item[] = [
     ...activities.map((a): Item => {
       const kind = (['call', 'note', 'email', 'whatsapp', 'meeting'] as const).find((k) => k === a.type) ?? 'system';
+      if (a.type === 'whatsapp' && a.outcome === 'received') return { key: a.id, at: a.createdAt, kind, title: r.titles.whatsappReceived(), body: a.body };
       const outcome = a.outcome ? labelOf(options?.callOutcomes, a.outcome) : '';
       const body = a.type === 'call' && outcome && a.body.startsWith(outcome) ? a.body.slice(outcome.length).replace(/^:\s*/, '') : a.body;
       return { key: a.id, at: a.createdAt, kind, title: kind === 'system' ? a.body : (r.titles[kind]?.(outcome) ?? a.body), body: kind === 'system' ? undefined : body, chip: outcome || undefined, who: a.authorName };

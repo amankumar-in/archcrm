@@ -1,4 +1,5 @@
 import { sendSms } from '../lib/sms.js';
+import { sendFromOrgNumber } from './whatsapp.js';
 import { activeEnrollments, dueAt, runEnrollment } from '../lib/sequences.js';
 import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { LEAD_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
@@ -668,6 +669,8 @@ export async function leadRoutes(app: FastifyInstance) {
       /** An e-mail written here is sent to the lead (send) with this subject, then logged. */
       subject: z.string().trim().max(200).optional(),
       send: z.boolean().optional(),
+      /** A WhatsApp sent from the organization's number as an approved template (outside the 24-hour window). */
+      template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(1000)).max(20).default([]) }).optional(),
     })
     .refine((v) => v.type === 'call' ? Boolean(v.outcome) : v.body.length > 0, {
       message: 'Write a note, or choose how the call went.',
@@ -714,12 +717,13 @@ export async function leadRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'leads.view');
     const current = await loadLead(ctx, request.params.id);
-    const { nextFollowUpAt, subject, send, ...body } = activityBody.parse(request.body);
+    const { nextFollowUpAt, subject, send, template, ...body } = activityBody.parse(request.body);
     if (body.type === 'email' && send) {
       await sendRecordEmail(ctx, current.email, subject || `${ctx.workspace.name}`, body.body);
       body.body = emailLog(subject || ctx.workspace.name, body.body);
     }
     if (body.type === 'sms' && send) await sendSms(current.phone, body.body);
+    if (body.type === 'whatsapp' && send) await sendFromOrgNumber(ctx.workspace.id, current.phone, body.body, template);
     const outcomeLabel = body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : '';
 
     // A logged call moves a new lead along: connected means Contacted, anything else Attempting contact.

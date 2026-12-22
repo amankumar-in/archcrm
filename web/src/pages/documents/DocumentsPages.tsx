@@ -1,4 +1,5 @@
 import { DxfPreview } from '../../components/DxfPreview';
+import { SignButton, SignPanel } from './SignPanel';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
 import type { ReactNode } from 'react';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -546,6 +547,7 @@ function DocumentView({ data }: { data: Detail }) {
         {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && (
           <Button appearance="subtle" onClick={() => void copyLink()}>{copied ? t.linkCopied : t.copyLink}</Button>
         )}
+        {can('documents.edit') && <SignButton docId={doc.id} isPdf={data.revisions.find((r) => r.revision === doc.currentRevision)?.mimeType === 'application/pdf'} />}
         {can('documents.edit') && <Button onClick={() => setRevising(true)}>{t.newRevision}</Button>}
       </div>
       <ErrorNotice error={error} />
@@ -611,6 +613,7 @@ function DocumentView({ data }: { data: Detail }) {
               ))}
             </ul>
           </Panel>
+          <SignPanel docId={doc.id} />
           {data.responses.length > 0 && (
             <Panel title={t.history}>
               <ul className="followups">

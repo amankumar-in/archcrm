@@ -5,6 +5,7 @@ import { labelOf, leadOptionKeys, leadOptions } from '../modules/lead-options.js
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { now } from '../lib/clock.js';
 import { sendSms } from '../lib/sms.js';
+import { sendFromOrgNumber } from './whatsapp.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
@@ -342,6 +343,7 @@ export async function contactRoutes(app: FastifyInstance) {
         outcome: z.enum(leadOptionKeys.callOutcome).nullish(),
         subject: z.string().trim().max(200).optional(),
         send: z.boolean().optional(),
+        template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(1000)).max(20).default([]) }).optional(),
       })
       .refine((b) => b.body || b.outcome, 'Write what happened.')
       .parse(request.body);
@@ -350,6 +352,10 @@ export async function contactRoutes(app: FastifyInstance) {
       body.body = emailLog(body.subject || ctx.workspace.name, body.body);
     }
     if (body.type === 'sms' && body.send) await sendSms(row.phone, body.body);
+    if (body.type === 'whatsapp' && body.send) {
+      if (!row.phone) throw badRequest('Add a phone number to this contact first.');
+      await sendFromOrgNumber(ctx.workspace.id, row.phone, body.body, body.template);
+    }
     const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : null;
     const [created] = await db.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: row.id, type: body.type, body: body.body, outcome, createdBy: ctx.user.id }).returning();
     return reply.code(201).send({ activity: created });

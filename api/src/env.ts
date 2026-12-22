@@ -38,6 +38,8 @@ const schema = z.object({
   META_VERIFY_TOKEN: z.string().optional(),
   /** Facebook Login for Business configuration id (App > Facebook Login for Business > Configurations). When set, the login asks for that configuration's permissions instead of a scope list. */
   META_CONFIG_ID: z.string().optional(),
+  /** The Facebook Login for Business configuration (WhatsApp Embedded Signup) organizations connect their numbers with. */
+  META_WA_CONFIG_ID: z.string().optional(),
   META_GRAPH_VERSION: z.string().default('v27.0'),
   /** Inbound lead emails: the domain firms forward portal emails to, and the secret the mail worker sends. */
   INBOUND_EMAIL_DOMAIN: z.string().optional(),
@@ -48,6 +50,14 @@ const schema = z.object({
   TWILIO_API_KEY_SID: z.string().optional(),
   TWILIO_API_KEY_SECRET: z.string().optional(),
   TWILIO_FROM: z.string().optional(),
+  /** Zoho Sign (e-signatures): a Self Client's id, secret and refresh token, and the account's data centre. */
+  ZOHO_SIGN_CLIENT_ID: z.string().optional(),
+  ZOHO_SIGN_CLIENT_SECRET: z.string().optional(),
+  ZOHO_SIGN_REFRESH_TOKEN: z.string().optional(),
+  ZOHO_ACCOUNTS_URL: z.string().default('https://accounts.zoho.com'),
+  ZOHO_SIGN_API_URL: z.string().default('https://sign.zoho.com'),
+  /** Aadhaar eSign is offered only on Zoho's India data centre (sign.zoho.in): set to 1 there. */
+  ZOHO_SIGN_AADHAAR: z.enum(['0', '1']).default('0'),
   /** DeepSeek (AI assist): the API key from platform.deepseek.com. */
   DEEPSEEK_API_KEY: z.string().optional(),
   DEEPSEEK_MODEL: z.string().default('deepseek-chat'),

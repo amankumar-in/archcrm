@@ -96,3 +96,29 @@ export const documentResponse = pgTable(
   },
   (t) => [index('document_response_doc_idx').on(t.documentId, t.createdAt)],
 );
+
+/** A document sent for e-signature through Zoho Sign (Aadhaar eSign where the account offers it). */
+export const signRequest = pgTable(
+  'sign_request',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => document.id, { onDelete: 'cascade' }),
+    revision: integer('revision').notNull(),
+    providerRequestId: text('provider_request_id').notNull(),
+    signerName: text('signer_name').notNull(),
+    signerEmail: text('signer_email').notNull(),
+    method: text('method').$type<'esign' | 'aadhaar'>().notNull().default('esign'),
+    status: text('status').$type<'sent' | 'completed' | 'declined' | 'expired' | 'recalled'>().notNull().default('sent'),
+    /** The revision the signed copy was saved as. */
+    signedRevision: integer('signed_revision'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+  },
+  (t) => [index('sign_request_doc_idx').on(t.documentId), index('sign_request_status_idx').on(t.status)],
+);

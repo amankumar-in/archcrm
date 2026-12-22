@@ -54,7 +54,7 @@ async function canSee(ctx: WorkspaceContext, d: Doc) {
   return false;
 }
 
-async function loadDoc(ctx: WorkspaceContext, id: string) {
+export async function loadDoc(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Document');
   const [row] = await db.select().from(document).where(and(eq(document.id, parsed.data), eq(document.workspaceId, ctx.workspace.id)));

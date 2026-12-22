@@ -1,6 +1,8 @@
 import Button from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { WaStatus, WaTemplate } from '../lib/whatsapp';
 import { api, ApiError } from '../lib/api';
 import { whatsappUrl } from '../lib/leads';
 import { fillTemplate, useMessageTemplates } from '../lib/messages';
@@ -44,6 +46,21 @@ export function MessageComposer({
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  // The organization's own WhatsApp number, when connected: messages are sent from it instead of opening WhatsApp.
+  const wa = useQuery({ queryKey: ['whatsapp'], queryFn: () => api<WaStatus>('/api/whatsapp'), enabled: channel === 'whatsapp' });
+  const waAcc = channel === 'whatsapp' ? (wa.data?.account ?? null) : null;
+  const waTemplates = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: () => api<{ templates: WaTemplate[] }>('/api/whatsapp/templates'), enabled: Boolean(waAcc) }).data?.templates ?? [];
+  const [waPick, setWaPick] = useState<WaTemplate | null>(null);
+  const [waParams, setWaParams] = useState<string[]>([]);
+  const fillWa = (tpl: WaTemplate, params: string[]) => tpl.body.replace(/\{\{(\d+)\}\}/g, (_m, i) => params[Number(i) - 1] || `{{${i}}}`);
+  const chooseWa = (key: string) => {
+    const tpl = waTemplates.find((x) => `${x.name}|${x.language}` === key) ?? null;
+    setWaPick(tpl);
+    if (!tpl) return;
+    const params = Array.from({ length: tpl.params }, (_, i) => (i === 0 ? vars.first_name : ''));
+    setWaParams(params);
+    setBody(fillWa(tpl, params));
+  };
   const choose = (id: string | null) => {
     setPick(id);
     const tpl = templates.find((x) => x.id === id);
@@ -70,7 +87,10 @@ export function MessageComposer({
     setBusy(true);
     setError(null);
     try {
-      if (channel === 'whatsapp') {
+      if (channel === 'whatsapp' && waAcc) {
+        await api(logUrl, { method: 'POST', json: { type: 'whatsapp', body, send: true, ...(waPick ? { template: { name: waPick.name, language: waPick.language, params: waParams } } : {}) } });
+        toast(t.whatsappSent, { kind: 'success' });
+      } else if (channel === 'whatsapp') {
         // Open WhatsApp straight from the click (browsers block pop-ups opened later), then log it.
         window.open(`${whatsappUrl(to.phone ?? '')}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
         await api(logUrl, { method: 'POST', json: { type: 'whatsapp', body } });
@@ -107,20 +127,55 @@ export function MessageComposer({
               </span>
             </div>
           )}
-          {templates.length > 0 && (
+          {waTemplates.length > 0 && (
+            <SelectField
+              id="msg-wa-template"
+              label={t.waTemplate}
+              options={[{ key: '', label: t.waTemplateNone }, ...waTemplates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
+              value={waPick ? `${waPick.name}|${waPick.language}` : ''}
+              onChange={(v) => chooseWa(v ?? '')}
+            />
+          )}
+          {waPick &&
+            waParams.map((v, i) => (
+              <TextField
+                key={i}
+                id={`msg-wa-p${i}`}
+                label={t.waParam(i + 1)}
+                value={v}
+                onChange={(x) => {
+                  const next = waParams.map((p, j) => (j === i ? x : p));
+                  setWaParams(next);
+                  setBody(fillWa(waPick, next));
+                }}
+              />
+            ))}
+          {!waPick && templates.length > 0 && (
             <SelectField id="msg-pick" label={t.pick} options={[{ key: '', label: t.pickNone }, ...templates.map((x) => ({ key: x.id, label: x.name }))]} value={pick ?? ''} onChange={(v) => choose(v || null)} />
           )}
           {channel === 'email' && <TextField id="msg-subject" label={t.subject} value={subject} onChange={setSubject} />}
-          <TextAreaField id="msg-body" label={t.body} rows={8} value={body} onChange={setBody} />
-          <p className="muted">{channel === 'whatsapp' ? t.whatsappHint : channel === 'sms' ? t.smsHint : t.emailHint(`${user?.name ?? ''}, ${workspace?.name ?? ''}`)}</p>
+          {waPick ? <p className="prewrap-inline">{body}</p> : <TextAreaField id="msg-body" label={t.body} rows={8} value={body} onChange={setBody} />}
+          <p className="muted">{waAcc ? t.orgNumberHint : channel === 'whatsapp' ? t.whatsappHint : channel === 'sms' ? t.smsHint : t.emailHint(`${user?.name ?? ''}, ${workspace?.name ?? ''}`)}</p>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>
           {labels.common.cancel}
         </Button>
-        <Button appearance="primary" isLoading={busy} isDisabled={missing || !body.trim() || (channel === 'email' && !subject.trim())} onClick={() => void send()}>
-          {channel === 'whatsapp' ? t.openWhatsApp : channel === 'sms' ? t.sendSms : t.sendEmail}
+        {waAcc && !waPick && (
+          <Button
+            isDisabled={missing || !body.trim()}
+            onClick={() => {
+              window.open(`${whatsappUrl(to.phone ?? '')}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
+              void api(logUrl, { method: 'POST', json: { type: 'whatsapp', body } }).then(() => onSent?.());
+              onClose();
+            }}
+          >
+            {t.openWhatsApp}
+          </Button>
+        )}
+        <Button appearance="primary" isLoading={busy} isDisabled={missing || !body.trim() || (channel === 'email' && !subject.trim()) || (Boolean(waPick) && waParams.some((p) => !p.trim()))} onClick={() => void send()}>
+          {waAcc ? t.sendFromNumber(waAcc.displayPhone ?? '') : channel === 'whatsapp' ? t.openWhatsApp : channel === 'sms' ? t.sendSms : t.sendEmail}
         </Button>
       </ModalFooter>
     </ModalDialog>

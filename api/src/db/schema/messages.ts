@@ -1,4 +1,4 @@
-import { index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { lead } from './leads.js';
 import { now } from '../../lib/clock.js';
 import { user } from './auth.js';
@@ -72,4 +72,27 @@ export const sequenceEnrollment = pgTable(
     startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('sequence_enrollment_due_idx').on(t.status, t.nextAt), index('sequence_enrollment_lead_idx').on(t.leadId)],
+);
+
+/** An organization's own WhatsApp Business number, connected through Meta's Embedded Signup. */
+export const whatsappAccount = pgTable(
+  'whatsapp_account',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    wabaId: text('waba_id').notNull(),
+    phoneNumberId: text('phone_number_id').notNull(),
+    businessId: text('business_id'),
+    displayPhone: text('display_phone'),
+    verifiedName: text('verified_name'),
+    /** The business token from the signup, encrypted. */
+    tokenEnc: text('token_enc').notNull(),
+    /** The two-step verification PIN set when the number was registered, encrypted. */
+    pinEnc: text('pin_enc'),
+    connectedBy: text('connected_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('whatsapp_account_ws_idx').on(t.workspaceId), uniqueIndex('whatsapp_account_phone_idx').on(t.phoneNumberId)],
 );

@@ -84,6 +84,7 @@ const DataPrivacy = lazy(() => import('./pages/settings/AuditLog').then((m) => (
 const BillingSettings = lazy(() => import('./pages/settings/BillingSettings').then((m) => ({ default: m.BillingSettings })));
 const SetupTemplates = lazy(() => import('./pages/settings/SetupTemplates').then((m) => ({ default: m.SetupTemplates })));
 const DeveloperSettings = lazy(() => import('./pages/settings/DeveloperSettings').then((m) => ({ default: m.DeveloperSettings })));
+const WhatsAppSettings = lazy(() => import('./pages/settings/WhatsAppSettings').then((m) => ({ default: m.WhatsAppSettings })));
 const AdConversions = lazy(() => import('./pages/settings/AdConversions').then((m) => ({ default: m.AdConversions })));
 const SequencesSettings = lazy(() => import('./pages/settings/SequencesSettings').then((m) => ({ default: m.SequencesSettings })));
 const MessageTemplatesSettings = lazy(() => import('./pages/settings/MessageTemplates').then((m) => ({ default: m.MessageTemplatesSettings })));
@@ -320,6 +321,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/objects', element: <RequirePermission permission="settings.workspace">{withSuspense(<CustomObjectsSettings />)}</RequirePermission> },
               { path: '/app/settings/setup', element: <RequirePermission permission="settings.workspace"><SetupTemplates /></RequirePermission> },
               { path: '/app/settings/developer', element: <RequirePermission permission="settings.workspace"><DeveloperSettings /></RequirePermission> },
+              { path: '/app/settings/whatsapp', element: <RequirePermission permission="settings.workspace"><WhatsAppSettings /></RequirePermission> },
               { path: '/app/settings/ad-conversions', element: <RequirePermission permission="settings.workspace"><AdConversions /></RequirePermission> },
               { path: '/app/settings/sequences', element: <RequirePermission permission="settings.workspace"><SequencesSettings /></RequirePermission> },
               { path: '/app/settings/messages', element: <RequirePermission permission="settings.workspace"><MessageTemplatesSettings /></RequirePermission> },

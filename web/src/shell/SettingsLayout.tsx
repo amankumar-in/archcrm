@@ -22,6 +22,7 @@ export function useSettingsPages() {
         { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') && has('automations') },
         { to: '/app/settings/messages', label: labels.messages.title, show: can('settings.workspace') },
         { to: '/app/settings/sequences', label: labels.sequences.title, show: can('settings.workspace') },
+        { to: '/app/settings/whatsapp', label: labels.whatsapp.title, show: can('settings.workspace') },
         { to: '/app/settings/ad-conversions', label: labels.adConversions.title, show: can('settings.workspace') },
         { to: '/app/settings/layouts', label: labels.layouts.title, show: can('settings.workspace') },
         { to: '/app/settings/objects', label: labels.customObjects.settingsTitle, show: can('settings.workspace') },
