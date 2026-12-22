@@ -52,7 +52,8 @@ export function HsRecord({
   more?: ReactNode;
   primary?: ReactNode;
   about: ReactNode;
-  tabs: Array<{ key: string; label: string; count?: number }>;
+  /** A tab with items opens a menu of more sections (Procore, Salesforce: one tab row with More ▾). */
+  tabs: Array<{ key: string; label: string; count?: number; items?: Array<{ key: string; label: string; count?: number }> }>;
   active: string;
   onTab: (key: string) => void;
   main: ReactNode;
@@ -88,12 +89,37 @@ export function HsRecord({
   );
   const tabRow = (
     <div className="hs-tabs" role="tablist" aria-label={h.sections}>
-      {tabs.map((t) => (
-        <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className={active === t.key ? 'hs-tab is-on' : 'hs-tab'} onClick={() => onTab(t.key)}>
-          {t.label}
-          {t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
-        </button>
-      ))}
+      {tabs.map((t) =>
+        t.items ? (
+          <DropdownMenu<HTMLButtonElement>
+            key={t.key}
+            placement="bottom-end"
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => {
+              const picked = t.items!.find((x) => x.key === active);
+              return (
+                <button {...props} ref={triggerRef} type="button" role="tab" aria-selected={Boolean(picked)} className={picked ? 'hs-tab is-on' : 'hs-tab'}>
+                  {picked ? picked.label : t.label}
+                  {!picked && t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
+                  <ChevronDownIcon label="" size="small" color="currentColor" />
+                </button>
+              );
+            }}
+          >
+            <DropdownItemRadioGroup id={`more-${t.key}`}>
+              {t.items.map((x) => (
+                <DropdownItemRadio key={x.key} id={x.key} isSelected={active === x.key} onClick={() => onTab(x.key)}>
+                  {x.count ? `${x.label} (${x.count})` : x.label}
+                </DropdownItemRadio>
+              ))}
+            </DropdownItemRadioGroup>
+          </DropdownMenu>
+        ) : (
+          <button key={t.key} type="button" role="tab" aria-selected={active === t.key} className={active === t.key ? 'hs-tab is-on' : 'hs-tab'} onClick={() => onTab(t.key)}>
+            {t.label}
+            {t.count !== undefined && <span className="hs-tab-count">{t.count}</span>}
+          </button>
+        ),
+      )}
     </div>
   );
 

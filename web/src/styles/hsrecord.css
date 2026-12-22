@@ -258,8 +258,16 @@
 .hs-tabs {
   display: flex;
   flex: 1 1 auto;
-  flex-wrap: wrap;
   gap: var(--ds-space-050);
+
+  /* One row of tabs; what doesn't fit scrolls rather than wrapping into a second row. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.hs-tabs .hs-tab {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* The phone's section picker under Activity / Associations / About. */

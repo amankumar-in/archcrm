@@ -3,7 +3,7 @@ import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
-import Button, { LinkButton } from '@atlaskit/button/new';
+import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
@@ -361,16 +361,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   };
   // From the one source of figures (includes approved change orders), never worked out here.
   const balance = data.figures?.balance ?? 0;
-  // Tabs this person may open (money, quotes, purchase, visits and documents follow their permissions).
-  const allowedTabs: Tab[] = tabKeys.filter(
-    (k) =>
-      (k !== 'board' || can('tasks.view')) &&
-      (k !== 'visits' || can('site_visits.view')) &&
-      (k !== 'quotes' || can('quotations.view')) &&
-      ((k !== 'changes' && k !== 'money') || data.canSeeMoney) &&
-      (k !== 'purchase' || can('purchase.view')) &&
-      (k !== 'documents' || can('documents.view')),
-  );
 
   return (
     <>
@@ -454,7 +444,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         }
         about={
           <>
-            <HsCard title={t.details}>
+            <HsCard title={t.details} action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}>
               <dl className="details">
                 {shown('client') && (
                   <>
@@ -500,7 +490,6 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 ) : null}
               </dl>
             </HsCard>
-            {can('projects.edit') && <HsAdd label={labels.common.edit} to={`/app/projects/${p.id}/edit`} />}
             <CustomFieldsCard object="project" custom={p.custom} endpoint={`/api/projects/${p.id}`} canEdit={can('projects.edit')} queryKey={['project', p.id]} />
           </>
         }
@@ -529,27 +518,17 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           // Six main tabs; the project's other tools sit under More, so the tab row stays one line.
           const mainKeys: Tab[] = ['overview', 'board', 'schedule', 'reports', 'photos', 'money'];
           const extra = allTabs.filter((x) => !mainKeys.includes(x.key));
-          return [...allTabs.filter((x) => mainKeys.includes(x.key)), { key: 'more', label: labels.hub.moreTabs, count: extra.reduce((n, x) => n + (x.count ?? 0), 0) || undefined }];
+          return [...allTabs.filter((x) => mainKeys.includes(x.key)), { key: 'more', label: labels.hub.moreTabs, count: extra.reduce((n, x) => n + (x.count ?? 0), 0) || undefined, items: extra.map((x) => ({ key: x.key, label: x.label, count: x.count })) }];
         })()}
-        active={(['overview', 'board', 'schedule', 'reports', 'photos', 'money'] as string[]).includes(tab) ? tab : 'more'}
-        onTab={(k: string) => setTab(k === 'more' ? (allowedTabs.find((x) => !['overview', 'board', 'schedule', 'reports', 'photos', 'money'].includes(x)) ?? 'punch') : (k as Tab))}
+        active={tab}
+        onTab={(k: string) => setTab(k as Tab)}
         main={
           <div className="stack">
-            {!(['overview', 'board', 'schedule', 'reports', 'photos', 'money'] as string[]).includes(tab) && (
-              <nav className="stage-tabs" aria-label={labels.hub.moreTabs}>
-                {(['quotes', 'purchase', 'materials', 'labour', 'punch', 'rfis', 'changes', 'selections', 'site', 'visits', 'documents', 'team', 'activity'] as Tab[])
-                  .filter((k) => allowedTabs.includes(k))
-                  .map((k) => (
-                    <button key={k} type="button" className={`stage-tab${tab === k ? ' is-active' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>
-                      {labels.hub.tabs[k]}
-                    </button>
-                  ))}
-              </nav>
-            )}
       {data.stages.length > 0 && (
         <div className="project-path">
         <PathBar
           label={t.stages}
+          onOpen={() => setTab('schedule')}
           steps={data.stages.map((s) => ({ key: s.id, label: s.name }))}
           current={(data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done') ?? data.stages[data.stages.length - 1]!).id}
         />
