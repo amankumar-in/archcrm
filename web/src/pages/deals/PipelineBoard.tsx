@@ -367,7 +367,7 @@ export function PipelineBoard() {
               )}
               trigger={(props) => (
                 <button {...props} type="button" className="pd-count" onClick={() => setSummaryOpen(!summaryOpen)}>
-                  {t.nDeals(open.length)}
+                  {showClosed ? t.nDeals(open.length) : t.nOpenDeals(open.length)}
                   <InfoIcon label={t.summaryTitle} size="small" color="currentColor" />
                 </button>
               )}
@@ -697,20 +697,13 @@ function Board({ deals, pipeline, pipelines, queryKey, showClosed }: { deals: De
             const sum = list.reduce((a, x) => a + (x.value ?? 0), 0);
             return (
               <StageColumn key={stage.id} stage={stage} tone={STAGE_TONES[index % STAGE_TONES.length]!}>
-                {/* Pipedrive's stage header: a chevron pointing to the next stage, the name, then "value · N deals"; a scale and the weighted value when the stage's probability is under 100%. */}
-                <header className={`dcol-head pd-chevron${stage.kind !== 'open' ? ` is-${stage.kind}` : ''}`} title={`${stage.name}\n${t.totalLine(inrShort(sum), list.length)}`}>
+                {/* Pipedrive's stage header: a chevron pointing to the next stage, the name, then the plain total and count; the weighted value, when shown, is labelled as such. */}
+                <header className={`dcol-head pd-chevron${stage.kind !== 'open' ? ` is-${stage.kind}` : ''}${pipeline.probabilityEnabled !== false ? ' has-weighted' : ''}`} title={`${stage.name}\n${t.totalLine(inrShort(sum), list.length)}`}>
                   <span className="dcol-name">{stage.name}</span>
-                  <span className="dcol-meta">
-                    {stage.kind === 'open' && stage.probability < 100 && pipeline.probabilityEnabled !== false ? (
-                      <>
-                        <ScalesIcon label={t.weightedLabel} size="small" color="currentColor" />
-                        {inrShort(Math.round((sum * stage.probability) / 100))}
-                      </>
-                    ) : (
-                      inrShort(sum)
-                    )}
-                    {` · ${t.nDeals(list.length)}`}
-                  </span>
+                  <span className="dcol-meta">{`${inrShort(sum)} · ${t.nDeals(list.length)}`}</span>
+                  {stage.kind === 'open' && stage.probability < 100 && pipeline.probabilityEnabled !== false && sum > 0 && (
+                    <span className="dcol-meta dcol-weighted">{t.stageWeighted(inrShort(Math.round((sum * stage.probability) / 100)), stage.probability)}</span>
+                  )}
                 </header>
                 {can('deals.create') && stage.kind === 'open' && (
                   <button type="button" className="dcol-add is-top" onClick={() => openAdd(stage.id)}>

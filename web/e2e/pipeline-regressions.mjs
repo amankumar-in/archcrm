@@ -24,6 +24,23 @@ const before = (await call('GET', '/api/pipelines')).json.pipelines[0];
 const restore = { name: before.name, probabilityEnabled: before.probabilityEnabled, stages: before.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays })) };
 let copyId = null;
 let dealId = null;
+// Click-through review [19][20]: plain stage totals, "+ Add deal" always visible, the page itself does not scroll.
+{
+  await p.waitForSelector('.dcol-head');
+  const board = await p.evaluate(() => {
+    const main = document.getElementById('main-content');
+    return {
+      metas: [...document.querySelectorAll('.dcol-head .dcol-meta:not(.dcol-weighted)')].map((m) => m.textContent ?? ''),
+      addOpacity: [...document.querySelectorAll('.dcol-add.is-top')].map((a) => getComputedStyle(a).opacity),
+      pageScroll: main ? main.scrollHeight - main.clientHeight : -1,
+      count: document.querySelector('.pd-count')?.textContent ?? '',
+    };
+  });
+  check('stage header shows the plain total and count, weighted only on its own labelled line', board.metas.length > 0 && board.metas.every((m) => /₹.* · \d+ deals?$/.test(m)), board.metas.join(' | '));
+  check('"+ Add deal" is visible in every open column without hovering', board.addOpacity.length > 0 && board.addOpacity.every((o) => o === '1'), board.addOpacity.join(','));
+  check('the deals page does not scroll; columns scroll on their own', board.pageScroll <= 1, String(board.pageScroll));
+  check('the count says open deals while won and lost are hidden', /open deals?/.test(board.count), board.count);
+}
 try {
   // Pipeline editor: insert a stage with "+" (defaults to 100%), turn Deal probability off, save.
   await p.getByRole('button', { name: /Edit pipeline|Edit stages/ }).first().click();

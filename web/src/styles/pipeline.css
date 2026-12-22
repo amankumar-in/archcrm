@@ -322,6 +322,38 @@
   min-block-size: calc(100dvh - 11rem);
 }
 
+/* Pipedrive and HubSpot: the page stays still, each column scrolls its own cards and the board scrolls sideways. */
+@media (width >= 48rem) {
+  .page:has(> .pd-boardwrap) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    block-size: 100%;
+  }
+
+  .pd-boardwrap {
+    flex: 1 1 auto;
+    min-block-size: 0;
+  }
+
+  .pd-boardwrap > .dboard {
+    align-items: stretch;
+    min-block-size: 0;
+  }
+
+  .pd-boardwrap .dcol {
+    min-block-size: 0;
+    overflow: hidden;
+  }
+
+  .pd-boardwrap .dcol-cards {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .pd-boardwrap > .dboard {
   flex: 1 1 auto;
 }
@@ -406,12 +438,13 @@
 
 .dcol-add.is-top {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   gap: var(--ds-space-050);
   inline-size: 100%;
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  background-color: var(--ds-surface);
+  border: var(--ds-border-width, 1px) dashed var(--ds-border);
+  background-color: transparent;
   text-align: center;
 }
 
@@ -820,6 +853,12 @@
   gap: var(--ds-space-050);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
+}
+
+/* Room for the weighted line in every header, so the "+ Add deal" buttons and first cards line up across columns. */
+.pd-chevron.has-weighted {
+  box-sizing: border-box;
+  min-block-size: 4.25rem;
 }
 
 .pd-chevron.is-won {
@@ -1319,17 +1358,6 @@
   margin: 0 0 var(--ds-space-100);
 }
 
-/* "+ Add deal" shows on hover, as Pipedrive does (design audit S16); touch screens and keyboard focus still see it. */
-@media (hover: hover) {
-  .dcol .dcol-add.is-top {
-    opacity: 0;
-  }
-
-  .dcol:hover .dcol-add.is-top,
-  .dcol .dcol-add.is-top:focus-visible {
-    opacity: 1;
-  }
-}
 
 /* ---------- Pipeline editor (Pipedrive): a full page of stage cards side by side ---------- */
 .pe-page {

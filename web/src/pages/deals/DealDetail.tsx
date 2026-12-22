@@ -98,7 +98,7 @@ export function DealDetail() {
   const navigate = useNavigate();
   const shown = useLayout('deal');
   const queryClient = useQueryClient();
-  const { can } = useSession();
+  const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
   const lostReasons = usePipelines().data?.lostReasons ?? [];
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
@@ -306,7 +306,8 @@ export function DealDetail() {
                       {shown('value') && (
                         <>
                           <dt>{d.value}</dt>
-                          <dd>{deal.value != null ? `₹${deal.value.toLocaleString('en-IN')}` : '—'}</dd>
+                          {/* HubSpot labels amounts; the quote total includes GST, so say which the deal value is. */}
+                          <dd>{deal.value != null ? d.valueGst(`₹${deal.value.toLocaleString('en-IN')}`, Boolean(workspace?.dealValueIncludesGst)) : '—'}</dd>
                         </>
                       )}
                       {/* The deal's money as the project and invoices see it, from the one source of figures. */}

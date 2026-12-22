@@ -1937,6 +1937,7 @@ const en = {
     choose: 'Choose',
   },
   deals: {
+    valueGst: (amount: string, inclGst: boolean) => `${amount} ${inclGst ? 'incl. GST' : 'before GST'}`,
     figQuoted: 'Quoted',
     figAccepted: 'Accepted quotation',
     figBilled: 'Invoiced',
@@ -2323,6 +2324,8 @@ const en = {
     totalValue: 'Total value',
     dealCount: 'Deals',
     nDeals: (n: number) => (n === 1 ? '1 deal' : `${n} deals`),
+    nOpenDeals: (n: number) => (n === 1 ? '1 open deal' : `${n} open deals`),
+    stageWeighted: (v: string, pct: number) => `Weighted ${v} (${pct}% likely)`,
     filter: 'Filter',
     savedFilters: 'Filters',
     rottenDeals: 'Rotten deals',
