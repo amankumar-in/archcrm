@@ -28,6 +28,11 @@
 
 .project-card:hover {
   background-color: var(--ds-background-neutral-subtle-hovered);
+  text-decoration: none;
+}
+
+.project-card:hover .project-card-title {
+  color: var(--ds-link);
 }
 
 .project-card-head {

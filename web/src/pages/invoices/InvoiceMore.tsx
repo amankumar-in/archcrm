@@ -31,6 +31,7 @@ import type { InvoiceDetail } from '../../lib/invoices';
 import { formatDate, formatFullDate } from '../../lib/leads';
 import { allGstRates } from '../../lib/quote-math';
 import { inr2, inrFull } from '../../lib/quotations';
+import type { Refund } from '../../lib/projects';
 import { SameReference } from './SameReference';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
@@ -312,6 +313,7 @@ function ReceivePaymentModal({ onClose, onDone }: { onClose: () => void; onDone:
 }
 
 interface AdvanceDetail {
+  refunds?: Refund[];
   advance: { id: string; number: string; clientName: string; receivedOn: string; amount: number; mode: string; reference: string | null; depositTo: string | null; description: string | null; refunded: number; retainerId: string | null };
   used: Array<{ amount: number; receivedOn: string; invoiceId: string; number: string | null }>;
   /** The same transfer typed again on a project; it is counted once, here. */
@@ -387,10 +389,16 @@ export function AdvancePage() {
                   <dd><Link to={`/app/invoices/payments/p/${x.id}`}>{[x.number, x.projectName].filter(Boolean).join(' · ')}</Link></dd>
                 </Fragment>
               ))}
-              {d.advance.refunded > 0 && (
+              {(d.refunds ?? []).map((f) => (
+                <Fragment key={f.id}>
+                  <dt>{`${t.refundedLabel} ${f.number}`}</dt>
+                  <dd>{`${inr2(f.amount)} · ${[formatFullDate(f.refundedOn), t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' · ')}`}</dd>
+                </Fragment>
+              ))}
+              {d.advance.refunded - (d.refunds ?? []).reduce((n, f) => n + f.amount, 0) > 0.5 && (
                 <>
-                  <dt>{t.refund}</dt>
-                  <dd>{inr2(d.advance.refunded)}</dd>
+                  <dt>{t.refundedLabel}</dt>
+                  <dd>{inr2(d.advance.refunded - (d.refunds ?? []).reduce((n, f) => n + f.amount, 0))}</dd>
                 </>
               )}
               {d.advance.description && (
@@ -403,7 +411,7 @@ export function AdvancePage() {
           </Panel>
         }
       />
-      {refunding && <RefundModal id={d.advance.id} left={d.balance} onClose={() => setRefunding(false)} onDone={() => queryClient.invalidateQueries({ queryKey: ['advance'] })} />}
+      {refunding && <RefundModal id={d.advance.id} left={d.balance} onClose={() => setRefunding(false)} onDone={() => queryClient.invalidateQueries()} />}
     </>
   );
 }
@@ -420,7 +428,8 @@ export function RefundModal({ id, url, left, onClose, onDone }: { id: string; ur
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <MoneyField id="rf-amt" label={t.refundAmount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={`${t.refundable}: ${inr2(left)}`} />
+          <p className="t-detail">{`${t.refundable}: ${inr2(left)}`}</p>
+          <MoneyField id="rf-amt" label={t.refundAmount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} error={num(v.amount) > left + 0.005 ? `${t.refundable}: ${inr2(left)}` : undefined} />
           <TextField id="rf-on" label={t.refundedOn} type="date" value={v.refundedOn} onChange={(refundedOn) => setV({ ...v, refundedOn })} />
           <SelectField id="rf-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'neft' })} />
           <TextField id="rf-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
@@ -431,6 +440,7 @@ export function RefundModal({ id, url, left, onClose, onDone }: { id: string; ur
         <Button
           appearance="primary"
           isLoading={busy}
+          isDisabled={!num(v.amount) || num(v.amount) > left + 0.005}
           onClick={async () => {
             setBusy(true);
             setError(null);
@@ -754,9 +764,9 @@ function IrnModal({ id, onClose, onDone }: { id: string; onClose: () => void; on
 export async function sharePortal(contactId: string, firmName: string) {
   const win = window.open('', '_blank');
   try {
-    const res = await api<{ token: string; phone: string | null }>(`/api/contacts/${contactId}/portal`, { method: 'POST', json: { enabled: true } });
+    const res = await api<{ token: string; phone: string | null; name: string }>(`/api/contacts/${contactId}/portal`, { method: 'POST', json: { enabled: true } });
     const link = `${window.location.origin}/portal/${res.token}`;
-    const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.portal.textClient(firmName, link))}`;
+    const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.portal.textClient(res.name, firmName, link))}`;
     if (win) win.location.href = target;
     else window.open(target, '_blank', 'noopener');
   } catch (e) {

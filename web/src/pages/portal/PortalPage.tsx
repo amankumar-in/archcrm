@@ -9,8 +9,9 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 import { api } from '../../lib/api';
-import { formatDate } from '../../lib/leads';
+import { formatDate, formatPhone } from '../../lib/leads';
 import { inr2, type QuoteDetail } from '../../lib/quotations';
+import { invoiceState } from '../../lib/invoices';
 import { labels } from '../../labels';
 import { DocumentsCard, PortalCard, PortalHead, QuotesCard, type Brand, type PortalDocument, type PortalQuote } from './parts';
 
@@ -31,7 +32,8 @@ interface ClientData extends Base {
   payable: number;
   credit: number;
   payments: Array<{ number: string | null; date: string; mode: string; amount: number }>;
-  invoices: Array<{ number: string | null; kind: string; invoiceDate: string; dueDate: string | null; status: string; total: number; balance: number; token: string }>;
+  refunds?: Array<{ number: string; refundedOn: string; mode: string; reference: string | null; amount: number }>;
+  invoices: Array<{ number: string | null; kind: string; invoiceDate: string; dueDate: string | null; status: string; paid: number; credited: number; total: number; balance: number; token: string }>;
   projects: Array<{ name: string; status: string; token: string | null }>;
 }
 interface VendorData extends Base {
@@ -65,7 +67,7 @@ export function PortalPage() {
         <PortalHead firm={firm} logo={`/api/public/portal/${token}/logo`} brand={d.brand} title={d.client.name} />
         {d.kind === 'client' ? <ClientSections d={d} /> : <VendorSections d={d} />}
         {!preview && <Messages token={token} />}
-        <footer className="portal-foot muted">{[firm, d.firm.phone, d.firm.email].filter(Boolean).join(' · ')}</footer>
+        <footer className="portal-foot muted">{[firm, formatPhone(d.firm.phone), d.firm.email].filter(Boolean).join(' · ')}</footer>
       </div>
     </main>
   );
@@ -142,7 +144,7 @@ function ClientSections({ d }: { d: ClientData }) {
                     <a href={`/inv/${i.token}`} className="lead-card">
                       <span className="lead-card-top">
                         <span className="lead-card-name">{i.number ?? ''}</span>
-                        {credit ? <Lozenge appearance="default">{i18n.portalCreditNote}</Lozenge> : <Lozenge appearance={late ? 'removed' : i.balance > 0 ? 'inprogress' : 'success'}>{late ? i18n.overdue : i.balance > 0 ? i18n.portalDue : (i18n.status[i.status] ?? i.status)}</Lozenge>}
+                        {credit ? <Lozenge appearance="default">{i18n.portalCreditNote}</Lozenge> : <Lozenge appearance={late ? 'removed' : i.balance > 0 ? 'inprogress' : invoiceState(i).look}>{late ? i18n.overdue : i.balance > 0 ? i18n.portalDue : invoiceState(i).label}</Lozenge>}
                       </span>
                       <span className="lead-card-sub">{[formatDate(i.invoiceDate), i.dueDate && i.balance > 0 ? `${i18n.col.due} ${formatDate(i.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
                       <span className="lead-card-meta">
@@ -157,7 +159,7 @@ function ClientSections({ d }: { d: ClientData }) {
           )}
         </PortalCard>
       )}
-      {d.payments.length > 0 && (
+      {d.payments.length + (d.refunds ?? []).length > 0 && (
         <PortalCard id="pc-payments" title={i18n.portalPayments}>
           <ul className="tool-list">
             {d.payments.map((p, n) => (
@@ -167,6 +169,15 @@ function ClientSections({ d }: { d: ClientData }) {
                   <span className="muted">{[formatDate(p.date), i18n.modes[p.mode] ?? p.mode].join(' · ')}</span>
                 </span>
                 <span>{inr2(p.amount)}</span>
+              </li>
+            ))}
+            {(d.refunds ?? []).map((f) => (
+              <li key={f.number} className="tool-row">
+                <span className="tool-main">
+                  <span className="strong">{`${i18n.refundedLabel} ${f.number}`}</span>
+                  <span className="muted">{[formatDate(f.refundedOn), i18n.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' · ')}</span>
+                </span>
+                <span>{`− ${inr2(f.amount)}`}</span>
               </li>
             ))}
           </ul>

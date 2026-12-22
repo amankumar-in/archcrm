@@ -1,3 +1,4 @@
+import { refundNo } from './refunds.js';
 import { sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { indianStates } from '../modules/india.js';
@@ -61,7 +62,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
   /** One branch's books: a branch with its own GSTIN files its own returns. */
   const only = (col: string) => (branchId ? sql`and ${sql.raw(col)} = ${branchId}` : sql``);
   const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
-  const [invoices, bills, received, paidBills, expenses, advances, debitNotes] = await Promise.all([
+  const [invoices, bills, received, paidBills, expenses, advances, debitNotes, refunds] = await Promise.all([
     q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
       from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note', 'debit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
         ${only('i.branch_id')} and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
@@ -80,9 +81,9 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
         from invoice_payment x join invoice i on i.id = x.invoice_id where i.workspace_id = ${workspaceId} ${only('i.branch_id')} and x.advance_id is null
         union all
         -- An advance with no retainer invoice (a retainer's payment is already in the lines above).
-        select concat('ADV-', lpad(a.number::text, 4, '0')), a.received_on, a.mode, a.reference, (a.amount - a.refunded)::float, 0, 0, a.client_name, c.gstin, coalesce(a.place_of_supply, c.state), p.name, null, (a.amount - a.refunded)::float
-        from customer_advance a left join contact c on c.id = a.contact_id left join project p on p.id = a.project_id
-        where a.workspace_id = ${workspaceId} and a.retainer_id is null and a.amount > a.refunded ${only('coalesce(p.branch_id, (select id from branch where workspace_id = a.workspace_id and is_primary))')}
+        select concat('ADV-', lpad(a.number::text, 4, '0')), a.received_on, a.mode, a.reference, (a.amount - a.refunded + r.refunded)::float, 0, 0, a.client_name, c.gstin, coalesce(a.place_of_supply, c.state), p.name, null, (a.amount - a.refunded + r.refunded)::float
+        from customer_advance a cross join lateral (select coalesce(sum(f.amount), 0) as refunded from client_refund f where f.advance_id = a.id) r left join contact c on c.id = a.contact_id left join project p on p.id = a.project_id
+        where a.workspace_id = ${workspaceId} and a.retainer_id is null and a.amount - a.refunded + r.refunded > 0 ${only('coalesce(p.branch_id, (select id from branch where workspace_id = a.workspace_id and is_primary))')}
       ) r where r.date between ${from} and ${to} order by r.date`),
     q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
       from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null ${only('b.branch_id')} and x.paid_on between ${from} and ${to} order by x.paid_on`),
@@ -91,6 +92,10 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
     // Vendor credit notes (returned material, a rate cut) are Debit Notes in Tally: they reduce the purchase and its input GST.
     q(sql`select v.number, v.date, v.vendor_name as party, c.gstin, c.state, v.amount, v.taxable, v.cgst, v.sgst, v.igst, v.reason, (select b.vendor_bill_number from purchase_bill b where b.id = v.bill_id) as against
       from vendor_credit v left join contact c on c.id = v.vendor_id where v.workspace_id = ${workspaceId} and v.kind = 'credit_note' and v.voided_at is null ${only('coalesce((select b.branch_id from purchase_bill b where b.id = v.bill_id), (select id from branch where workspace_id = v.workspace_id and is_primary))')} and v.date between ${from} and ${to} order by v.date, v.number`),
+    // Money returned to clients: a Payment to the client, on the day it went out.
+    q(sql`select f.number, f.refunded_on as date, f.mode, f.reference, sum(f.amount)::float as amount, coalesce(max(c.company), max(c.name), max(a.client_name), max(p.client_name)) as party, max(c.gstin) as gstin, max(c.state) as state, max(p.name) as project
+      from client_refund f join client_receipt x on (x.src = 'p' and x.id = f.payment_id) or (x.src = 'a' and x.id = f.advance_id) left join project p on p.id = x.project_id left join customer_advance a on a.id = f.advance_id left join contact c on c.id = x.contact_id
+      where f.workspace_id = ${workspaceId} ${only('coalesce(p.branch_id, (select id from branch where workspace_id = f.workspace_id and is_primary))')} and f.refunded_on between ${from} and ${to} group by f.number, f.refunded_on, f.mode, f.reference order by f.refunded_on, f.number`),
   ]);
 
   const parties = new Map<string, { parent: string; gstin: string | null; state: string | null }>();
@@ -185,6 +190,23 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
           { ledger: L.tdsReceivable.name, debit: n(r.tds) },
           { ledger: L.bankCharges.name, debit: n(r.charges) },
           { ledger: name, debit: -(n(r.amount) + n(r.tds) + n(r.charges)) },
+        ],
+      }),
+    );
+  }
+  for (const f of refunds) {
+    const name = party(s(f.party), 'Sundry Debtors', f.gstin, f.state);
+    vouchers.push(
+      voucher({
+        type: 'Payment',
+        date: s(f.date),
+        number: refundNo(n(f.number)),
+        party: name,
+        reference: f.reference ? s(f.reference) : null,
+        narration: `Refund ${s(f.mode)}${f.project ? ` for ${s(f.project)}` : ''}`,
+        entries: [
+          { ledger: name, debit: n(f.amount) },
+          { ledger: moneyLedger(s(f.mode)), debit: -n(f.amount) },
         ],
       }),
     );

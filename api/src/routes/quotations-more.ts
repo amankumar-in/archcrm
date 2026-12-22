@@ -67,7 +67,7 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
     await assertNotBilled(tx, w.id, { quote: q, quoteLabel: quoteNumber(q.number, q.version, w.quotePrefix) });
     return tx
     .insert(invoice)
-    .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
+    .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, siteAddress: q.siteAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
     .returning();
   });
   await saveItems(row!, await invoiceLines(q), w);
@@ -86,22 +86,27 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
  */
 export async function afterAccepted(w: Workspace, q: Quote, userId: string | null, advanceReceived = false) {
   await logPurchase(w.id, 'quotation', q.id, `Accepted${q.signedName ? ` by ${q.signedName}` : ''} for ${rupees(q.total)}`, userId);
+  // One paper asks for money, never two. When the client agreed to pay an advance first, that is what is asked for; with no
+  // advance, or once it is in, the organization's automatic invoice bills the whole quotation.
   // A new version of an accepted quotation does not ask for the advance again.
   const [asked] = await db.select({ id: invoice.id }).from(invoice).innerJoin(quotation, eq(quotation.id, invoice.quotationId)).where(and(eq(invoice.workspaceId, w.id), eq(quotation.number, q.number), eq(invoice.kind, 'retainer'), sql`${invoice.status} <> 'void'`)).limit(1);
-  if (!advanceReceived && !asked && q.retainerPercent && Number(q.retainerPercent) > 0) {
+  const share = Number(q.retainerPercent ?? 0);
+  if (!advanceReceived && !asked && share > 0 && (share < 100 || w.quoteAutoInvoice === 'none')) {
     // The same rupees the payment schedule shows for its first step.
     const [first] = paymentSteps(q.paymentTerms, q.total);
-    const amount = first && Math.abs(first.percent - Number(q.retainerPercent)) < 0.005 ? first.amount : Math.round((q.total * Number(q.retainerPercent)) / 100);
+    const amount = first && Math.abs(first.percent - share) < 0.005 ? first.amount : Math.round((q.total * share) / 100);
     const [ret] = await db
       .insert(invoice)
-      .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
+      .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, siteAddress: q.siteAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: await quotePlace(q), invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
       .returning();
-    await saveItems(ret!, [{ description: `Advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
-    // Someone in the team asked for it when they accepted. When the client accepts on their link it waits as a draft:
-    // a numbered invoice is never issued without a person pressing for it.
-    const issued = userId ? await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!) : null;
+    await saveItems(ret!, [{ description: `Advance: ${share}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
+    // Someone in the team asked for it when they accepted, or the organization chose to issue on acceptance. Otherwise it
+    // waits as a draft: a numbered invoice is never issued without a person deciding it.
+    const issued = userId || w.quoteAutoInvoice === 'issue' ? await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!) : null;
     await logPurchase(w.id, 'quotation', q.id, `Advance invoice ${issued ? issued.number : '(draft)'} raised for ${rupees(amount)}`, userId);
+    return;
   }
+  if (asked && !advanceReceived) return;
   if (w.quoteAutoInvoice !== 'none') {
     try {
       await makeInvoice(w, q, userId, w.quoteAutoInvoice === 'issue');

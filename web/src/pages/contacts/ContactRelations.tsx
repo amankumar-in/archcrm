@@ -1,3 +1,4 @@
+import { formatPhone } from '../../lib/leads';
 import Button, { IconButton } from '../../ui/Button';
 import { Label } from '@atlaskit/form';
 import { CrossIcon } from '../../ui/icons';
@@ -88,7 +89,7 @@ function LinkModal({ contactId, options, onClose, onDone }: { contactId: string;
               onChange={(o) => setOther(o as { value: string; label: string } | null)}
               loadOptions={async (s: string) => {
                 const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`);
-                return res.contacts.filter((c) => c.id !== contactId).map((c) => ({ value: c.id, label: [c.name, c.company, c.phone].filter(Boolean).join(' · ') }));
+                return res.contacts.filter((c) => c.id !== contactId).map((c) => ({ value: c.id, label: [c.name, c.company, formatPhone(c.phone)].filter(Boolean).join(' · ') }));
               }}
               {...menu}
             />

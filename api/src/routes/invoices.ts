@@ -22,9 +22,11 @@ import { logPurchase, nextReceiptNumber, ownerIds, purchaseHistory } from '../li
 import { notify } from '../lib/notify.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { now } from '../lib/clock.js';
+import { normalizePhone } from '../lib/phone.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { isValidGstin, stateKeys } from '../modules/india.js';
+import { receivedBetween } from '../lib/refunds.js';
 import { clientDues } from '../lib/client-money.js';
 import { assertPlace, jobPlace, placeConflicts, quotePlace, stateOfContact } from '../lib/place-of-supply.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
@@ -76,7 +78,8 @@ const headerBody = z.object({
   projectId: z.uuid().nullish(),
   clientName: z.string().trim().min(1, 'Enter the client’s name.').max(160),
   clientAddress: text(500),
-  clientPhone: text(20),
+  // Kept as +91…, however it was typed or shown.
+  clientPhone: text(20).transform((v) => (v ? (normalizePhone(v) ?? v) : null)),
   clientEmail: z.email('Enter a valid email.').nullish().or(z.literal('')).transform((v) => v || null),
   clientGstin: text(15)
     .transform((v) => (v ? v.toUpperCase() : null))
@@ -193,12 +196,14 @@ async function projectClient(p: typeof project.$inferSelect) {
     clientPhone: p.clientPhone ?? c?.phone ?? null,
     clientEmail: c?.email ?? null,
     clientGstin: c?.gstin ?? null,
+    // Billed where the client asked to be billed on the quotation; the site is printed beside it when it is another place.
     clientAddress: p.siteAddress,
+    siteAddress: p.siteAddress,
     placeOfSupply: await jobPlace(p),
   };
   if (p.dealId) {
-    const [q] = await db.select({ gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
-    if (q) values = { ...values, clientGstin: values.clientGstin ?? q.gstin, clientAddress: values.clientAddress ?? q.addr };
+    const [q] = await db.select({ gstin: quotation.clientGstin, addr: quotation.clientAddress, site: quotation.siteAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
+    if (q) values = { ...values, clientGstin: values.clientGstin ?? q.gstin, clientAddress: q.addr && q.site && q.addr !== q.site ? q.addr : (values.clientAddress ?? q.addr) };
   }
   return values;
 }
@@ -430,27 +435,29 @@ export async function applyProjectCredits(projectId: string, only?: { invoiceId:
           left = Math.round((left - amount) * 100) / 100;
           continue;
         }
-        const take = Math.floor(left);
-        if (!pay || take <= 0) continue;
+        if (!pay || Math.floor(left) <= 0) continue;
         // The money now belongs to what it paid for, so the schedule and the invoice say the same.
         const goes = { invoiceId: inv.id, milestoneId: what === 'step' ? inv.milestoneId : what === 'extra' ? null : pay.milestoneId };
-        const value = pay.amount + pay.tds + pay.bankCharges;
+        // Money already returned to the client is not there to use.
+        const value = pay.amount + pay.tds + pay.bankCharges - pay.refunded;
+        if (value <= 0) continue;
+        const take = Math.min(Math.floor(left), value);
         // A part of the same payment already on this invoice takes the new money, so one payment stays one row.
         const [same] = pay.number ? await tx.select().from(projectPayment).where(and(eq(projectPayment.invoiceId, inv.id), eq(projectPayment.projectId, projectId), eq(projectPayment.number, pay.number))) : [];
-        if (value <= take) {
+        if (value <= take && !pay.refunded) {
           if (same) {
             await tx.update(projectPayment).set({ amount: same.amount + pay.amount, tds: same.tds + pay.tds, bankCharges: same.bankCharges + pay.bankCharges }).where(eq(projectPayment.id, same.id));
             await tx.delete(projectPayment).where(eq(projectPayment.id, pay.id));
           } else await tx.update(projectPayment).set(goes).where(eq(projectPayment.id, pay.id));
           left -= value;
         } else {
-          const cashPart = Math.min(pay.amount, take);
+          const cashPart = Math.min(pay.amount - pay.refunded, take);
           const tdsPart = Math.min(pay.tds, take - cashPart);
           const chargesPart = take - cashPart - tdsPart;
           const { id: _i, createdAt: _c, number: _n, ...rest } = pay;
           await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart, bankCharges: pay.bankCharges - chargesPart }).where(eq(projectPayment.id, pay.id));
           if (same) await tx.update(projectPayment).set({ amount: same.amount + cashPart, tds: same.tds + tdsPart, bankCharges: same.bankCharges + chargesPart }).where(eq(projectPayment.id, same.id));
-          else await tx.insert(projectPayment).values({ ...rest, ...goes, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, number: pay.number });
+          else await tx.insert(projectPayment).values({ ...rest, ...goes, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, refunded: 0, number: pay.number });
           left -= take;
         }
       }
@@ -476,7 +483,7 @@ export async function askOn(inv: Invoice, fig: { due: number } | undefined, cont
       const steps = p ? await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position)) : [];
       if (p) {
         const { left, sources } = await creditsFor(db, p, steps, inv, due, 0);
-        due = Math.max(0, due - Math.min(left, sources.reduce((n, x) => n + (x.adv ? x.adv.balance : x.pay!.amount + x.pay!.tds + x.pay!.bankCharges), 0)));
+        due = Math.max(0, due - Math.min(left, sources.reduce((n, x) => n + (x.adv ? x.adv.balance : x.pay!.amount + x.pay!.tds + x.pay!.bankCharges - x.pay!.refunded), 0)));
       }
     }
     const others = contactId && inv.kind !== 'credit_note' ? await clientDues(contactId) : null;
@@ -495,7 +502,7 @@ export const billedTo = async (inv: Invoice) => inv.contactId ?? (inv.projectId 
 
 /** Money held on a project and what each part is held for, shown on an invoice that could use it. */
 async function heldOn(projectId: string) {
-  const held = await db.select({ milestoneId: projectPayment.milestoneId, label: projectMilestone.label, amount: sql<number>`(${projectPayment.amount} + ${projectPayment.tds} + ${projectPayment.bankCharges})::float` }).from(projectPayment).leftJoin(projectMilestone, eq(projectMilestone.id, projectPayment.milestoneId)).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null and ${projectPayment.advanceId} is null`));
+  const held = await db.select({ milestoneId: projectPayment.milestoneId, label: projectMilestone.label, amount: sql<number>`(${projectPayment.amount} + ${projectPayment.tds} + ${projectPayment.bankCharges} - ${projectPayment.refunded})::float` }).from(projectPayment).leftJoin(projectMilestone, eq(projectMilestone.id, projectPayment.milestoneId)).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null and ${projectPayment.advanceId} is null`));
   const by = new Map<string | null, number>();
   for (const h of held) by.set(h.label, (by.get(h.label) ?? 0) + Number(h.amount));
   return [...by].filter(([, amount]) => amount > 0).map(([label, amount]) => ({ label, amount }));
@@ -532,7 +539,7 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
     if (body.kind === 'tax' && q.status !== 'accepted' && q.status !== 'sent') throw badRequest('Send the quotation, or mark it accepted, before invoicing it.');
     once = { quote: q, quoteLabel: quoteNumber(q.number, q.version, ctx.workspace.quotePrefix) };
     const [p] = q.dealId ? await db.select({ id: project.id }).from(project).where(eq(project.dealId, q.dealId)) : [];
-    values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: await quotePlace(q) };
+    values = { quotationId: q.id, dealId: q.dealId, contactId: q.contactId, projectId: p?.id ?? null, clientName: q.clientName, clientAddress: q.clientAddress, siteAddress: q.siteAddress, clientPhone: q.clientPhone, clientGstin: q.clientGstin, placeOfSupply: await quotePlace(q) };
     items = await invoiceLines(q);
   } else if (body.contactId) {
     const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
@@ -562,6 +569,55 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
 
 export const gstOf = (x: { cgst: number; sgst: number; igst: number }) => Number(x.cgst) + Number(x.sgst) + Number(x.igst);
 
+/** The project's money on an invoice: its payments and the advances used on it. Newest first. */
+const projectMoneyOn = async (inv: Invoice) => ({
+  pays: inv.projectId ? await db.select().from(projectPayment).where(eq(projectPayment.invoiceId, inv.id)).orderBy(desc(projectPayment.receivedOn), desc(projectPayment.createdAt)) : [],
+  used: await db.select().from(invoicePayment).where(and(eq(invoicePayment.invoiceId, inv.id), sql`${invoicePayment.advanceId} is not null`)).orderBy(desc(invoicePayment.createdAt)),
+});
+
+/** A credit note for more than is unpaid sets free money already received. `over` is how much, `held` how much can go back to the client's account. */
+async function freedBy(note: Invoice, orig: Invoice) {
+  const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
+  const over = Math.round((Number(note.total) - (Number(orig.total) - settled)) * 100) / 100;
+  const { pays, used } = await projectMoneyOn(orig);
+  return { over, held: pays.reduce((n, p) => n + p.amount + p.tds + p.bankCharges, 0) + used.reduce((n, p) => n + Number(p.amount), 0) };
+}
+
+/** After a credit note: money the invoice no longer needs is held on the project again, to use on other work or refund. Returns how much. */
+async function freeCredited(orig: Invoice) {
+  const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
+  let over = Math.floor(settled - Number(orig.total) + 0.005);
+  const start = over;
+  if (over <= 0) return 0;
+  const { pays, used } = await projectMoneyOn(orig);
+  await db.transaction(async (tx) => {
+    for (const u of used) {
+      if (over <= 0) return;
+      const take = Math.min(over, Number(u.amount));
+      if (take >= Number(u.amount)) await tx.delete(invoicePayment).where(eq(invoicePayment.id, u.id));
+      else await tx.update(invoicePayment).set({ amount: Number(u.amount) - take }).where(eq(invoicePayment.id, u.id));
+      over -= take;
+    }
+    for (const p of pays) {
+      if (over <= 0) return;
+      const value = p.amount + p.tds + p.bankCharges;
+      if (value <= over) {
+        await tx.update(projectPayment).set({ invoiceId: null }).where(eq(projectPayment.id, p.id));
+        over -= value;
+        continue;
+      }
+      const cash = Math.min(p.amount, over);
+      const tds = Math.min(p.tds, over - cash);
+      const charges = over - cash - tds;
+      const { id: _i, createdAt: _c, ...rest } = p;
+      await tx.update(projectPayment).set({ amount: p.amount - cash, tds: p.tds - tds, bankCharges: p.bankCharges - charges }).where(eq(projectPayment.id, p.id));
+      await tx.insert(projectPayment).values({ ...rest, invoiceId: null, amount: cash, tds, bankCharges: charges, refunded: 0 });
+      over = 0;
+    }
+  });
+  return start - over;
+}
+
 /** Gives a draft its number, or sends it to an owner when it is above the firm's limit. */
 export async function issueInvoice(ctx: WorkspaceContext, id: string) {
   const inv = await loadInvoice(ctx, id);
@@ -578,9 +634,8 @@ export async function issueInvoice(ctx: WorkspaceContext, id: string) {
   if (inv.kind === 'credit_note') {
     const [orig] = inv.creditForId ? await db.select().from(invoice).where(eq(invoice.id, inv.creditForId)) : [];
     if (!orig || orig.status === 'void' || orig.status === 'draft') throw badRequest('The invoice this credit note reduces is no longer active.');
-    const settled = (await paidByInvoice([orig.id])).get(orig.id) ?? 0;
-    const room = Math.round((Number(orig.total) - settled) * 100) / 100;
-    if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
+    const { over, held } = await freedBy(inv, orig);
+    if (over > held + 0.005) throw badRequest(`This credit note is more than the ${inr(Math.max(0, Number(inv.total) - over + held))} still open on ${orig.number}.${held > 0 ? '' : ' Remove a payment from the invoice first.'}`);
   }
   if (inv.kind !== 'proforma' && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) {
     const at = await firmAt(ctx.workspace, inv.branchId);
@@ -598,7 +653,11 @@ export async function issueInvoice(ctx: WorkspaceContext, id: string) {
   const row = await numberAndIssue(ctx.workspace.id, inv);
   if (inv.kind === 'credit_note' && inv.creditForId) {
     const [orig] = await db.select().from(invoice).where(eq(invoice.id, inv.creditForId));
-    if (orig) await settle(orig);
+    if (orig) {
+      const freed = await freeCredited(orig);
+      await settle(orig);
+      if (freed) await logPurchase(ctx.workspace.id, 'invoice', orig.id, `${inr(freed)} taken off this invoice by ${row.number} is held for the client`, ctx.user.id);
+    }
   }
   await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Issued as ${row.number}`, ctx.user.id);
   return { invoice: row };
@@ -702,11 +761,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
         join lateral (select max(received_on) as paid_on from (select received_on from project_payment where invoice_id = inv.id union all select received_on from invoice_payment where invoice_id = inv.id) x) p on true
         where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status = 'paid' and inv.invoice_date >= ${today}::date - 365 and p.paid_on is not null`)
     ).rows as Array<{ days: number | null }>;
-    const [month] = (
-      await db.execute(sql`
-        select coalesce(sum(amount), 0)::float as received from client_receipt where workspace_id = ${ctx.workspace.id} and received_on >= date_trunc('month', ${today}::date)`)
-    ).rows as Array<{ received: number }>;
-    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: Number(month?.received ?? 0) } };
+    const month = await receivedBetween(ctx.workspace.id, `${today.slice(0, 7)}-01`, today);
+    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: month } };
   });
 
   /** New draft: blank, from an accepted quotation, or billing one step of a project's payment schedule. */
@@ -992,7 +1048,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
     const [row] = await db
       .insert(invoice)
-      .values({ workspaceId: ctx.workspace.id, kind: inv.kind, contactId: inv.contactId, projectId: inv.projectId, dealId: inv.dealId, clientName: inv.clientName, clientAddress: inv.clientAddress, clientGstin: inv.clientGstin, clientPhone: inv.clientPhone, clientEmail: inv.clientEmail, placeOfSupply: inv.placeOfSupply, invoiceDate: date, dueDate: addDays(date, 15), notes: inv.notes, terms: inv.terms, createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, kind: inv.kind, contactId: inv.contactId, projectId: inv.projectId, dealId: inv.dealId, clientName: inv.clientName, clientAddress: inv.clientAddress, siteAddress: inv.siteAddress, clientGstin: inv.clientGstin, clientPhone: inv.clientPhone, clientEmail: inv.clientEmail, placeOfSupply: inv.placeOfSupply, invoiceDate: date, dueDate: addDays(date, 15), notes: inv.notes, terms: inv.terms, createdBy: ctx.user.id })
       .returning();
     if (items.length) await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), discountAmount: i.discountAmount === null ? null : Number(i.discountAmount), gstRate: Number(i.gstRate) })), ctx.workspace);
     await logPurchase(ctx.workspace.id, 'invoice', row!.id, `Copied from ${inv.number ?? 'a draft'}`, ctx.user.id);

@@ -11,7 +11,7 @@ import { activeWorkspace, api } from '../../lib/api';
 import { upiLink, type InvoiceDetail } from '../../lib/invoices';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, units } from '../../lib/quote-math';
-import { inr2, inrSigned } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { useFirmTypes } from '../auth/fields';
@@ -86,6 +86,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const isDebit = inv.kind === 'debit_note';
   // Only what is still to come in: received money, and money the client has on account, is never asked for again.
   const due = isCredit || inv.status === 'void' ? 0 : data.ask.due;
+  const otherSite = inv.siteAddress && oneLineAddress(inv.siteAddress) !== oneLineAddress(inv.clientAddress) ? oneLineAddress(inv.siteAddress) : null;
   const settled = !isCredit && inv.status !== 'void' && due <= 0;
   const upi = firm.bank.upi && due > 0 && inv.status !== 'void' ? upiLink(firm.bank.upi, firm.legalName || firm.name, due, inv.number ?? '') : null;
   const original = isCredit || isDebit ? data.related?.find((r) => r.kind === 'tax') : null;
@@ -139,6 +140,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
           {inv.clientAddress && <p className="prewrap-inline">{inv.clientAddress}</p>}
           {inv.clientPhone && <p>{formatPhone(inv.clientPhone)}</p>}
           {inv.clientGstin && <p>{`GSTIN ${inv.clientGstin}`}</p>}
+          {otherSite && <p>{`${t.siteAddress}: ${otherSite}`}</p>}
           {inv.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(inv.placeOfSupply)}${stateCode(inv.placeOfSupply) ? ` (${stateCode(inv.placeOfSupply)})` : ''}`}</p>}
           {isTax && <p>{t.reverseCharge}</p>}
         </section>

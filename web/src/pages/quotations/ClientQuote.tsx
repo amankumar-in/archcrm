@@ -317,7 +317,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
 
 /** What the client does next about money: only what is still to come in, never what they have already paid. */
 function NextPayment({ plan, money }: { plan: ClientMoney['steps']; money: ClientMoney | null }) {
-  if (money?.cancelled) return <p>{[c.cancelled, money.received > 0 ? c.receivedSoFar(inr0(money.received)) : ''].filter(Boolean).join(' ')}</p>;
+  if (money?.cancelled) return <p>{[c.cancelled, money.received > 0 ? [c.receivedSoFar(inr0(money.received)), money.refunded ? c.refunded(inr0(money.refunded)) : ''].filter(Boolean).join(', ') : ''].filter(Boolean).join(' ')}</p>;
   const got = money && money.received > 0 ? <p className="cq-muted">{c.receivedSoFar(inr0(money.received))}</p> : null;
   const due = plan.filter((x) => x.due);
   if (due.length) {
@@ -335,7 +335,12 @@ function NextPayment({ plan, money }: { plan: ClientMoney['steps']; money: Clien
   }
   const later = plan.find((x) => x.received + 0.5 < x.amount);
   if (!plan.length || !money) return <p>{c.nextGeneric}</p>;
-  if (!later) return <p className="cq-ask">{c.paidFull}</p>;
+  if (!later) return (
+    <>
+      <p className="cq-ask">{c.paidFull}</p>
+      {Boolean(money.refunded) && <p className="cq-muted">{[c.receivedSoFar(inr0(money.received)), c.refunded(inr0(money.refunded!))].join(', ')}</p>}
+    </>
+  );
   return (
     <>
       <p className="cq-ask">{c.later(later.label, inr0(later.amount - later.received))}</p>

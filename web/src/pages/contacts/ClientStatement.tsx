@@ -17,7 +17,7 @@ interface Statement {
   /** Bills not paid, and money held for work not billed yet; only when the period runs to today. */
   unpaid?: number;
   advance?: number;
-  rows: Array<{ date: string; kind: 'invoice' | 'credit' | 'payment' | 'advance'; ref: string; debit: number; credit: number; balance: number; token: string | null }>;
+  rows: Array<{ date: string; kind: 'invoice' | 'credit' | 'payment' | 'advance' | 'refund'; ref: string; debit: number; credit: number; balance: number; token: string | null }>;
 }
 
 function range(key: string, today: string) {
@@ -35,7 +35,7 @@ export function ClientStatement({ contactId }: { contactId: string }) {
   const [period, setPeriod] = useState('fy');
   const r = range(period, today);
   const q = useQuery({ queryKey: ['client-statement', contactId, r.from, r.to], queryFn: () => api<Statement>(`/api/contacts/${contactId}/statement?from=${r.from}&to=${r.to}`) });
-  const refText = (x: Statement['rows'][number]) => (x.kind === 'invoice' ? t.invoiceRef(x.ref) : x.kind === 'credit' ? t.creditNote(x.ref) : x.kind === 'payment' ? t.paymentRef(x.ref) : x.ref);
+  const refText = (x: Statement['rows'][number]) => (x.kind === 'invoice' ? t.invoiceRef(x.ref) : x.kind === 'credit' ? t.creditNote(x.ref) : x.kind === 'payment' ? t.paymentRef(x.ref) : x.kind === 'refund' ? t.refundRef(x.ref) : x.ref);
   // An advance for one step does not pay another step's bill, so a balance made of both shows both.
   const both = q.data && (q.data.unpaid ?? 0) > 0 && (q.data.advance ?? 0) > 0;
   return (

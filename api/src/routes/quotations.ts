@@ -14,6 +14,7 @@ import { convertLead, moveAlong } from './deals.js';
 import { leadValueOf } from '../lib/lead-value.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
+import { normalizePhone } from '../lib/phone.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { afterAccepted, assertQuotePlace, holdForApproval } from './quotations-more.js';
@@ -86,7 +87,8 @@ const headerBody = z.object({
   placeChosen: z.boolean().optional(),
   clientName: z.string().trim().min(1, 'Enter the client’s name.').max(160),
   clientAddress: text(500),
-  clientPhone: text(20),
+  // Kept as +91…, however it was typed or shown.
+  clientPhone: text(20).transform((v) => (v ? (normalizePhone(v) ?? v) : null)),
   clientGstin: text(15)
     .transform((v) => (v ? v.toUpperCase() : null))
     .refine((v) => !v || isValidGstin(v), 'Enter a valid GSTIN for the client.'),
@@ -922,6 +924,8 @@ export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect
 
 /** A quotation sent to a lead that is not in the pipeline yet puts it there, in "Quotation sent", so the lead shows where it is. */
 export async function sentToLead(ctx: WorkspaceContext, q: typeof quotation.$inferSelect) {
+  // A lead with no value yet is worth what it was just quoted; one somebody typed is left alone.
+  if (q.dealId && !q.changeOrderId) await db.update(deal).set({ value: leadValueOf(ctx.workspace, q) }).where(and(eq(deal.id, q.dealId), eq(deal.workspaceId, ctx.workspace.id), isNull(deal.value)));
   if (q.dealId || !q.leadId) return q;
   const d = await moveAlong(ctx, q.leadId, 'quotation sent', leadValueOf(ctx.workspace, q));
   if (!d) return q;

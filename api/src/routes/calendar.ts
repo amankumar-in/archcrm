@@ -838,18 +838,20 @@ export async function calendarRoutes(app: FastifyInstance) {
       .where(eq(calendarEvent.id, e.id));
     // The client's phone, for a WhatsApp invite: from the lead, or the deal's lead or contact.
     let clientPhone = links?.leadPhone ?? null;
+    let clientName = links?.leadName ?? null;
     if (!clientPhone && e.dealId) {
       const [d] = await db
-        .select({ leadPhone: lead.phone, contactPhone: contact.phone })
+        .select({ leadPhone: lead.phone, contactPhone: contact.phone, leadName: lead.name, contactName: contact.name })
         .from(deal)
         .leftJoin(lead, eq(lead.id, deal.leadId))
         .leftJoin(contact, eq(contact.id, deal.contactId))
         .where(eq(deal.id, e.dealId));
       clientPhone = d?.contactPhone ?? d?.leadPhone ?? null;
+      clientName = d?.contactName ?? d?.leadName ?? null;
     }
     const guests = e.guestContacts.length ? await db.select({ id: contact.id, name: contact.name, phone: contact.phone, email: contact.email }).from(contact).where(and(inArray(contact.id, e.guestContacts), eq(contact.workspaceId, ctx.workspace.id))) : [];
     const [onProject] = e.projectId ? await db.select({ name: project.name }).from(project).where(eq(project.id, e.projectId)) : [];
-    return { event: e, projectName: onProject?.name ?? null, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, canChange: canChange(ctx, e), guestContacts: guests };
+    return { event: e, projectName: onProject?.name ?? null, leadName: links?.leadName ?? null, dealName: links?.dealName ?? null, clientPhone, clientName, canChange: canChange(ctx, e), guestContacts: guests };
   });
 
   app.post('/api/calendar/events', async (request, reply) => {

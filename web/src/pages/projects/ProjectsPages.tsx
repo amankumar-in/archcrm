@@ -23,6 +23,7 @@ import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
 import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
+import { RefundModal } from '../invoices/InvoiceMore';
 import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
@@ -36,10 +37,11 @@ import {
   photoUrl,
   uploadPhoto,
   projectNumber,
-  statusAppearance,
+  projectState,
   useProjectOptions,
   type ProjectDetail,
   type ProjectRow,
+  type Refund,
   type Report,
   type Stage,
 } from '../../lib/projects';
@@ -62,6 +64,7 @@ import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
 import type { InvoiceRow } from '../../lib/invoices';
+import { invoiceState } from '../../lib/invoices';
 import { RecordDocuments } from '../documents/DocumentsPages';
 import { DataTable } from '../../components/DataTable';
 import { MoreActions } from '../../components/Record';
@@ -69,6 +72,12 @@ import { MoreActions } from '../../components/Record';
 const t = labels.projects;
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 const statusOptions = Object.entries(t.status).map(([key, label]) => ({ key, label }));
+
+/** The project's one tag. */
+function ProjectTag({ p, running }: { p: Parameters<typeof projectState>[0]; running?: boolean }) {
+  const state = projectState(p, running);
+  return <Lozenge appearance={state.tone}>{state.label}</Lozenge>;
+}
 
 export function ProjectsList() {
   const [params, setParams] = useSearchParams();
@@ -129,8 +138,7 @@ export function ProjectsList() {
                     <Link to={`/app/projects/${p.id}`} className="project-card">
                       <span className="project-card-head">
                         <span className="project-card-title">{p.name}</span>
-                        {p.status !== 'in_progress' && <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>}
-                        {p.status === 'in_progress' && (p.overdue || p.lateStages > 0) ? <Lozenge appearance="removed">{p.overdue ? t.overdue : t.late(p.lateStages)}</Lozenge> : p.status === 'in_progress' && p.progress === 100 && <Lozenge appearance="moved">{labels.projectView.handoverPending}</Lozenge>}
+                        <ProjectTag p={p} />
                       </span>
                       <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
                       <span className="project-card-meta">
@@ -165,12 +173,12 @@ export function ProjectsList() {
                     {p.coverUrl && <Photo className="cell-thumb" src={mediaSrc(p.coverUrl)} loading="lazy" />}
                     <span>
                       <Link to={`/app/projects/${p.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{p.name}</Link>
-                      <span className="cell-sub">{[projectNumber(p.number), p.clientName].join(' · ')}</span>
+                      <span className="cell-sub">{[projectNumber(p.number), p.clientName !== p.name && p.clientName].filter(Boolean).join(' · ')}</span>
                     </span>
                   </span>
                 ),
               },
-              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => (p.status === 'in_progress' && p.progress === 100 ? <Lozenge appearance="moved">{labels.projectView.handoverPending}</Lozenge> : <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>) },
+              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => <ProjectTag p={p} /> },
               {
                 key: 'stage',
                 label: t.colStage,
@@ -235,7 +243,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
   const [v, setV] = useState({
     name: p?.name ?? '',
     clientName: p?.clientName ?? '',
-    clientPhone: p?.clientPhone ?? '',
+    clientPhone: formatPhone(p?.clientPhone),
     siteAddress: p?.siteAddress ?? '',
     status: p?.status ?? 'planning',
     startDate: p?.startDate ?? '',
@@ -428,10 +436,22 @@ function ProjectView({ data }: { data: ProjectDetail }) {
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
   const pm = labels.projectMoney;
+  // Paid more than the job comes to, or the job is cancelled: the money goes back to the client.
+  const [refunding, setRefunding] = useState(false);
+  const canRefund = (data.refundable ?? 0) > 0 && can('invoices.edit') && (p.status === 'cancelled' || p.status === 'completed' || tab === 'money');
   const dueNow = data.milestones.filter((m) => m.isDue && m.due && m.received < m.due);
   // Agreed after booking and billed on its own: with the steps it adds up to what the project comes to.
   const extraWork = p.contractValue && data.figures?.contract != null ? Math.round(data.figures.contract - p.contractValue) : 0;
   const states = useFirmTypes().data?.states ?? [];
+  const removeRefund = async (f: Refund) => {
+    if (!(await ask({ title: labels.invoices.removeRefundTitle(f.number), body: labels.invoices.removeRefundBody, action: labels.invoices.removeRefund, danger: true }))) return;
+    try {
+      await api(`/api/refunds/${f.id}`, { method: 'DELETE' });
+      await queryClient.invalidateQueries();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   const [reminding, setReminding] = useState<string | null>(null);
   /** The invoice already raised for an instalment, so "Raise invoice" is not offered twice. */
 
@@ -452,16 +472,11 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             </span>
             <h1 className="hs-name">{p.name}</h1>
             <span className="hs-tags">
-              {/* One tag: a running job says whether it is late, any other job says its status. */}
-              {p.status === 'in_progress' && data.stages.length > 0 ? (
-                <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : workDone ? 'moved' : 'success'}>{data.overdue ? t.overdue : data.lateStages > 0 ? t.late(data.lateStages) : workDone ? pv.handoverPending : pv.onTime}</Lozenge>
-              ) : (
-                <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
-              )}
+              <ProjectTag p={{ status: p.status, overdue: data.overdue, lateStages: data.lateStages, progress: data.progress }} running={data.stages.length > 0} />
             </span>
             <span className="hs-sub">
               {p.contactId ? <Link className="lk" to={`/app/contacts/${p.contactId}`}>{p.clientName === p.name ? labels.quotes.linkContact : p.clientName}</Link> : p.clientName !== p.name && p.clientName}
-              {[p.siteAddress?.split('\n')[0], p.targetDate && p.status !== 'completed' ? pv.handover(formatDate(p.targetDate)) : null].filter(Boolean).map((x) => ` · ${x}`).join('')}
+              {[p.siteAddress?.split('\n')[0], p.targetDate && p.status !== 'completed' && p.status !== 'cancelled' ? pv.handover(formatDate(p.targetDate)) : null].filter(Boolean).map((x) => ` · ${x}`).join('')}
               {' · '}<span className="nowrap">{projectNumber(p.number)}</span>
             </span>
           </>
@@ -476,7 +491,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           <>
             {closing
               ? closing.tab !== tab && <Button appearance="primary" onClick={closing.go}>{closing.label}</Button>
-              : can('projects.edit') && p.status !== 'completed' && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
+              : canRefund
+                ? <Button appearance="primary" onClick={() => setRefunding(true)}>{labels.invoices.refund}</Button>
+                : can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
           </>
         }
         more={
@@ -484,7 +501,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 label={labels.invoices.more}
                 items={[
                   // Less frequent project actions live here, not in a second row of buttons on the overview.
-                  can('projects.edit') && can('tasks.create') && p.status !== 'completed' && tools && !tools.tradeTasksMade && {
+                  can('projects.edit') && can('tasks.create') && p.status !== 'completed' && p.status !== 'cancelled' && tools && !tools.tradeTasksMade && {
                     label: labels.hub.tasksFromQuote,
                     onClick: async () => {
                       try {
@@ -496,16 +513,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
-                  (Boolean(closing) || p.status === 'completed') && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
+                  (Boolean(closing) || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
                   can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
-                  can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
+                  can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   can('projects.edit') && {
                     label: labels.ptools.shareClientPage,
                     onClick: async () => {
                       const win = window.open('', '_blank');
                       try {
                         const { url, phone } = await clientLink();
-                        const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.ptools.clientShareText(p.name, url))}`;
+                        const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.ptools.clientShareText(p.clientName, p.name, url))}`;
                         if (win) win.location.href = target;
                       } catch (e) {
                         win?.close();
@@ -771,7 +788,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" aria-label={t.editSchedule} onClick={() => setScheduling(true)}>{labels.common.edit}</Button>{!dueNow.length && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" aria-label={t.editSchedule} onClick={() => setScheduling(true)}>{labels.common.edit}</Button>{!dueNow.length && p.status !== 'cancelled' && !(data.refundable ?? 0) && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
                     {!p.contractValue && <p className="muted">{t.noContract}</p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">
@@ -806,8 +823,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
                               </td>
                               <td>
-                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>
-                                {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
+                                <span className={`pill ${paid && (p.status !== 'cancelled' || m.invoice?.status === 'paid') ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{p.status === 'cancelled' && m.invoice?.status !== 'paid' ? pm.cancelled : paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>
+                                {!paid && m.received > 0 && p.status !== 'cancelled' && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
                                 {m.canBill && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
                               </td>
@@ -834,7 +851,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                             <td className="r wide-only">{extraWork ? '' : `${data.milestoneTotal}%`}</td>
                             <td className="r">{inr(p.contractValue + extraWork)}</td>
                             <td className="wide-only" />
-                            <td>{pm.receivedPart(inr(data.received ?? 0))}</td>
+                            <td>
+                              {pm.receivedPart(inr((data.received ?? 0) + (data.figures?.refunded ?? 0)))}
+                              {(data.figures?.refunded ?? 0) > 0 && <span className="cell-sub">{pv.refundedPart(inr(data.figures!.refunded))}</span>}
+                            </td>
                           </tr>
                         </tfoot>
                       ) : null}
@@ -867,6 +887,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
                               <td className="wide-only">{pay.byName ?? '—'}</td>
                               <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
+                            </tr>
+                          ))}
+                          {(data.refunds ?? []).map((f) => (
+                            <tr key={f.id}>
+                              <td>{formatFullDate(f.refundedOn)}</td>
+                              <td className="r strong">{`− ${inr(f.amount)}`}</td>
+                              <td>{[t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' ')}</td>
+                              <td className="wide-only">{`${pv.refunded} ${f.number}`}</td>
+                              <td className="wide-only">{f.byName ?? '—'}</td>
+                              <td className="r">{can('invoices.edit') && <button type="button" className="lk" onClick={() => void removeRefund(f)}>{labels.invoices.removePayment}</button>}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -903,7 +933,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 client: (
                   <>
                     <dt>{labels.projects.colClient}</dt>
-                    <dd>{p.clientName}{p.clientPhone ? <> · <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a></> : null}</dd>
+                    <dd>{p.clientName}{p.clientPhone ? <> <a className="lk" href={`tel:${p.clientPhone}`}>{formatPhone(p.clientPhone)}</a></> : null}</dd>
                   </>
                 ),
                 siteAddress: p.siteAddress && (
@@ -992,6 +1022,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         })()}
       {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
       {editingPayment && <PaymentModal data={data} milestoneId={editingPayment.milestoneId} payment={editingPayment} onClose={() => setEditingPayment(null)} />}
+      {refunding && <RefundModal id={p.id} url={`/api/projects/${p.id}/refund`} left={data.refundable ?? 0} onClose={() => setRefunding(false)} onDone={() => queryClient.invalidateQueries()} />}
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
       {stageFor && <StageModal projectId={p.id} stages={data.stages} stage={stageFor === 'new' ? null : stageFor} onClose={() => setStageFor(null)} />}
       {askDialog}
@@ -1026,7 +1057,7 @@ function ProjectInvoices({ projectId }: { projectId: string }) {
                 <td>{formatFullDate(r.invoiceDate)}</td>
                 <td className="r">{inr(r.total)}</td>
                 <td className="r wide-only">{inr(r.balance)}</td>
-                <td><span className={`pill ${r.status === 'paid' ? 'pill-done' : r.overdue ? 'pill-late' : ''}`}>{r.overdue ? labels.invoices.overdue : labels.invoices.status[r.status]}</span></td>
+                <td><span className={`pill ${invoiceState(r).look === 'success' ? 'pill-done' : r.overdue ? 'pill-late' : ''}`}>{r.overdue ? labels.invoices.overdue : invoiceState(r).label}</span></td>
               </tr>
             ))}
           </tbody>

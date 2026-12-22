@@ -165,7 +165,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const template = firm.quoteTemplate ?? 'standard';
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
   // The same steps and rupees as the client's page, the project and its invoices.
-  const steps = data.money?.steps.length ? data.money.steps : paymentSteps(q.paymentTerms, totals.total).map((x) => ({ ...x, received: 0 }));
+  const steps = data.money?.steps.length && !data.money.cancelled ? data.money.steps : paymentSteps(q.paymentTerms, totals.total).map((x) => ({ ...x, received: 0 }));
   const otherTerms = (q.paymentTerms ?? '').split('\n').filter((x) => x.trim() && !/^\s*\d+(?:\.\d+)?\s*%/.test(x)).join('\n');
   const rooms = sectionTotals(items);
   // A quotation with no section headings is one plain list: no "Other items" heading and no section total.
@@ -208,7 +208,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
           {q.clientAddress && <p>{oneLineAddress(q.clientAddress)}</p>}
           {q.clientPhone && <p>{formatPhone(q.clientPhone)}</p>}
           {q.clientEmail && <p>{q.clientEmail}</p>}
-          {q.siteAddress && <p>{`${t.siteAddress}: ${oneLineAddress(q.siteAddress)}`}</p>}
+          {q.siteAddress && oneLineAddress(q.siteAddress) !== oneLineAddress(q.clientAddress) && <p>{`${t.siteAddress}: ${oneLineAddress(q.siteAddress)}`}</p>}
           {q.clientGstin && <p>{`GSTIN ${q.clientGstin}`}</p>}
           {q.placeOfSupply && <p>{`${t.placeOfSupply}: ${stateName(q.placeOfSupply)}`}</p>}
           {q.title && q.title !== t.printTitle && (

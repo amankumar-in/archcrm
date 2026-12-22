@@ -26,6 +26,7 @@ import { toast } from '../../components/Toast';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
 import { feetInchesInput, formatFeetInches as feetInches, parseLength } from '../../lib/measure';
+import { formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, stepDues, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
 import { PersonSelect } from '../../components/People';
@@ -300,7 +301,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [h, setH] = useState({
     title: q.title === t.printTitle ? '' : q.title,
     clientName: q.clientName === 'Client' ? '' : q.clientName,
-    clientPhone: q.clientPhone ?? '',
+    clientPhone: formatPhone(q.clientPhone),
     clientAddress: q.clientAddress ?? '',
     clientGstin: q.clientGstin ?? '',
     clientEmail: q.clientEmail ?? '',
@@ -737,7 +738,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       change({
         contactId: c.id,
         clientName: c.company ? `${c.name}, ${c.company}` : c.name,
-        clientPhone: x.phone ?? h.clientPhone,
+        clientPhone: x.phone ? formatPhone(x.phone) : h.clientPhone,
         clientAddress: [x.address, x.city].filter(Boolean).join(', ') || h.clientAddress,
         clientGstin: x.gstin ?? h.clientGstin,
       });
@@ -1719,7 +1720,7 @@ function ContactTypeahead({ id, value, onChange, onPick, error }: { id: string; 
                 <span className="strong">{c.name}</span>
                 {c.company && <span className="muted">{c.company}</span>}
               </span>
-              <span className="typeahead-rate">{[c.phone, c.city].filter(Boolean).join(' · ')}</span>
+              <span className="typeahead-rate">{[formatPhone(c.phone), c.city].filter(Boolean).join(' · ')}</span>
             </li>
           ))}
         </ul>

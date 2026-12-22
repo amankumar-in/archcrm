@@ -75,7 +75,7 @@ export function ConsentSettings({ download }: { download: (path: string, name: s
           ) : (
             <ul className="row-list" aria-label={t.logTitle}>
               {rows.map((x) => {
-                const name = x.name ?? x.phone ?? x.email ?? t.erased;
+                const name = x.name ?? (formatPhone(x.phone) || x.email) ?? t.erased;
                 const to = x.contactId ? `/app/contacts/${x.contactId}` : x.leadId ? `/app/leads/${x.leadId}` : null;
                 return (
                   <li key={x.id} className="cmp-choice">

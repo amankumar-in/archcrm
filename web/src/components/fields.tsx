@@ -201,7 +201,8 @@ export function MoneyField({ value, onChange, ...common }: FieldProps & { value:
   // While words are being typed ("12 la") the box shows them as typed; the value given back is always digits.
   const [words, setWords] = useState<string | null>(null);
   const n = Number(value);
-  const said = value && Number.isFinite(n) && n >= 1000 ? `= ₹${n.toLocaleString('en-IN')}${amountInWords(n) && n % 1000 === 0 ? `, ${amountInWords(n)}` : ''}` : undefined;
+  // Round sums are said in words, to catch a missing zero; words typed in are said in digits. The same digits again say nothing.
+  const said = value && Number.isFinite(n) && n >= 1000 ? (words ? `₹${n.toLocaleString('en-IN')}` : n % 1000 === 0 ? amountInWords(n) || undefined : undefined) : undefined;
   return (
     <Wrap {...common} hint={said ?? common.hint}>
       <Textfield

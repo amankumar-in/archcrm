@@ -47,6 +47,8 @@ export interface ProjectFigures {
   siteExpenses: number;
   /** Warehouse stock sent to the site that no order on the project paid for. */
   warehouseStock: number;
+  /** Returned to the client. `received` is already less this. */
+  refunded: number;
 }
 export interface ContactFigures {
   id: string;
@@ -57,6 +59,8 @@ export interface ContactFigures {
   advanceUnused: number;
   /** Project money not on any invoice yet. */
   unapplied: number;
+  /** Returned to the client. `received` is already less this. */
+  refunded: number;
 }
 export interface DealFigures {
   id: string;
@@ -69,6 +73,8 @@ export interface DealFigures {
   due: number;
   /** Still to collect on its project: the same figure the project shows. Null with no project or no contract value. */
   balance: number | null;
+  /** Returned to the client. `received` is already less this. */
+  refunded: number;
 }
 
 type On = Pick<typeof db, 'execute'>;
@@ -80,9 +86,9 @@ export async function invoiceFigures(list: string[], on: On = db): Promise<Map<s
   return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, received: num(x.received)!, credited: num(x.credited)!, due: num(x.due)!, overdue: Boolean(x.overdue) }]));
 }
 
-export async function projectFigures(list: string[]): Promise<Map<string, ProjectFigures>> {
+export async function projectFigures(list: string[], on: On = db): Promise<Map<string, ProjectFigures>> {
   if (!list.length) return new Map();
-  const r = await rows<Record<string, unknown>>(sql`select * from figures_project where id in (${ids(list)})`);
+  const r = await rows<Record<string, unknown>>(sql`select * from figures_project where id in (${ids(list)})`, on);
   return new Map(r.map((x) => [x.id as string, toProject(x)]));
 }
 
@@ -107,6 +113,7 @@ export const toProject = (x: Record<string, unknown>): ProjectFigures => ({
   labour: num(x.labour) ?? 0,
   siteExpenses: num(x.site_expenses) ?? 0,
   warehouseStock: num(x.warehouse_stock) ?? 0,
+  refunded: num(x.refunded) ?? 0,
 });
 
 export interface ProjectCost {
@@ -129,13 +136,13 @@ export async function projectCosts(projectId: string): Promise<ProjectCost[]> {
 export async function contactFigures(list: string[]): Promise<Map<string, ContactFigures>> {
   if (!list.length) return new Map();
   const r = await rows<Record<string, unknown>>(sql`select * from figures_contact where id in (${ids(list)})`);
-  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, overdueInvoices: Number(x.overdue_invoices ?? 0), advanceUnused: num(x.advance_unused)!, unapplied: num(x.unapplied) ?? 0 }]));
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, overdueInvoices: Number(x.overdue_invoices ?? 0), advanceUnused: num(x.advance_unused)!, unapplied: num(x.unapplied) ?? 0, refunded: num(x.refunded) ?? 0 }]));
 }
 
 export async function dealFigures(list: string[]): Promise<Map<string, DealFigures>> {
   if (!list.length) return new Map();
   const r = await rows<Record<string, unknown>>(sql`select d.*, (select sum(p.balance) from figures_project p where p.deal_id = d.id) as balance from figures_deal d where d.id in (${ids(list)})`);
-  return new Map(r.map((x) => [x.id as string, { id: x.id as string, value: num(x.value), acceptedQuote: num(x.accepted_quote), latestQuote: num(x.latest_quote), contract: num(x.contract)!, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, balance: num(x.balance) }]));
+  return new Map(r.map((x) => [x.id as string, { id: x.id as string, value: num(x.value), acceptedQuote: num(x.accepted_quote), latestQuote: num(x.latest_quote), contract: num(x.contract)!, billed: num(x.billed)!, received: num(x.received)!, due: num(x.due)!, balance: num(x.balance), refunded: num(x.refunded) ?? 0 }]));
 }
 
 export interface ProjectReceipt {
@@ -160,6 +167,8 @@ export interface ProjectReceipt {
   extra: boolean;
   /** On a tax invoice that names no payment step and no quotation. */
   loose: boolean;
+  /** How much of it was returned to the client. `value` is already less this. */
+  refunded: number;
 }
 
 const loose = sql.raw(`coalesce(oi.kind = 'tax' and oi.milestone_id is null and oi.quotation_id is null, false) as loose`);
@@ -180,8 +189,8 @@ export async function schedule(p: { id: string; contractValue: number | null }, 
 /** Each payment from the client on a project, once, newest first. An advance used on two steps gives a row for each. */
 export async function projectReceipts(projectId: string, on: On = db): Promise<ProjectReceipt[]> {
   const r = await rows<ProjectReceipt>(sql`
-    select r.id, r.src, coalesce(pp.number, ip.number, a.number) as number, r.milestone_id as "milestoneId", r.invoice_id as "invoiceId", r.extra, ${loose}, r.amount::float as value, coalesce(pp.tds, ip.tds, 0)::float as tds,
-      (case when r.src = 'p' then pp.amount when r.src = 'i' then ip.amount else r.amount end)::float as amount, r.received_on::text as "receivedOn",
+    select r.id, r.src, coalesce(pp.number, ip.number, a.number) as number, r.milestone_id as "milestoneId", r.invoice_id as "invoiceId", r.extra, ${loose}, r.refunded::float as refunded, r.amount::float as value, coalesce(pp.tds, ip.tds, 0)::float as tds,
+      (case when r.src = 'p' then pp.amount when r.src = 'i' then ip.amount else r.amount + r.refunded end)::float as amount, r.received_on::text as "receivedOn",
       coalesce(pp.mode, ip.mode, a.mode) as mode, coalesce(pp.reference, ip.reference, a.reference) as reference,
       coalesce(pp.note, ip.note, inv.number, a.description) as note, u.name as "byName"
     from project_receipt r
@@ -191,7 +200,7 @@ export async function projectReceipts(projectId: string, on: On = db): Promise<P
     left join invoice inv on inv.id = a.retainer_id left join invoice oi on oi.id = r.invoice_id
     left join "user" u on u.id = coalesce(pp.created_by, ip.created_by, a.created_by)
     where r.project_id = ${projectId} order by r.received_on desc, r.created_at desc`, on);
-  return r.map((x) => ({ ...x, value: Number(x.value), tds: Number(x.tds), amount: Number(x.amount) }));
+  return r.map((x) => ({ ...x, value: Number(x.value), tds: Number(x.tds), amount: Number(x.amount), refunded: Number(x.refunded) }));
 }
 
 /** Firm-wide money owed: total due on invoices and how many are late, for the given invoice filter. */

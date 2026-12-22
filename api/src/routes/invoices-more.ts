@@ -8,8 +8,8 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { contactFigures, dueNotBilled, invoiceFigures, onAccount } from '../lib/figures.js';
-import { clientDues } from '../lib/client-money.js';
+import { contactFigures, invoiceFigures } from '../lib/figures.js';
+import { askedNow } from '../lib/client-money.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { clientPortal, contact, customerAdvance, invoice, invoiceItem, invoicePayment, project, projectPayment, recurringInvoice, workspace } from '../db/schema/index.js';
@@ -25,6 +25,7 @@ import { jobPlace, placeMissing, stateOfContact } from '../lib/place-of-supply.j
 import { allGstRates, units } from '../modules/quote-math.js';
 import { brand, clientDocuments, clientQuotes, shows, vendorPortal } from '../lib/portal.js';
 import { invoiceCheckout } from './payu.js';
+import { refundAdvance, refundsOf } from '../lib/refunds.js';
 import { applyProjectCredits, askOn, billedTo, loadInvoice, numberAndIssue, paidByInvoice, recordInvoicePayment, saveItems, settle, type Invoice } from './invoices.js';
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
@@ -92,6 +93,7 @@ async function runProfile(r: typeof recurringInvoice.$inferSelect, manual: boole
       projectId: r.projectId,
       clientName: r.clientName,
       clientAddress: r.clientAddress,
+      siteAddress: r.projectId ? ((await db.select({ a: project.siteAddress }).from(project).where(eq(project.id, r.projectId)))[0]?.a ?? null) : null,
       clientGstin: r.clientGstin,
       clientPhone: r.clientPhone,
       clientEmail: r.clientEmail,
@@ -260,7 +262,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       await db.execute(sql`
         select * from (
           select r.id, case when r.src = 'a' then case when r.invoice_id is null then 'advance' else 'retainer' end when r.invoice_id is null then 'advance' when i.kind = 'retainer' then 'retainer' else 'invoice' end as type,
-            r.number, r.src, r.received_on as date, r.reference, coalesce(a.client_name, i.client_name, p.client_name) as client, i.number as invoice, i.id as invoice_id, r.mode, coalesce(a.amount, r.amount)::float as amount, coalesce(a.refunded, 0)::float as refunded,
+            r.number, r.src, r.received_on as date, r.reference, coalesce(a.client_name, i.client_name, p.client_name) as client, i.number as invoice, i.id as invoice_id, r.mode, coalesce(a.amount, r.amount + r.refunded)::float as amount, coalesce(a.refunded, r.refunded)::float as refunded,
             (case when r.src = 'a' then b.balance when r.invoice_id is null then r.amount else 0 end)::float as unused, r.created_at
           from client_receipt r left join invoice i on i.id = r.invoice_id left join project p on p.id = r.project_id
             left join customer_advance a on r.src = 'a' and a.id = r.id left join advance_balance b on b.id = a.id
@@ -401,7 +403,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     used.push(...same.flatMap((t) => (t.invoiceId ? [{ amount: t.amount, receivedOn: t.receivedOn, invoiceId: t.invoiceId, number: t.invoiceNumber }] : [])));
     const [left] = (await db.execute(sql`select balance::float as balance from advance_balance where id = ${a.id}`)).rows as Array<{ balance: number }>;
     const sameAs = same.map((t) => ({ id: t.id, number: t.number ? `PR-${String(t.number).padStart(4, '0')}` : null, projectName: t.projectName }));
-    return { advance: { ...a, number: advanceNumber(a.number) }, used, sameAs, balance: r2(Number(left?.balance ?? 0)), firm: firmDetails(await firmFor(ctx, a.projectId)) };
+    return { refunds: await refundsOf({ advanceId: a.id }), advance: { ...a, number: advanceNumber(a.number) }, used, sameAs, balance: r2(Number(left?.balance ?? 0)), firm: firmDetails(await firmFor(ctx, a.projectId)) };
   });
 
   /** Use advances on an invoice (Zoho's Credits/Retainers Available > Apply). */
@@ -444,14 +446,10 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.edit');
     const id = z.uuid().safeParse(request.params.id);
     if (!id.success) throw notFound('Payment');
-    const body = z.object({ amount: z.number().positive(), refundedOn: z.iso.date(), mode: z.enum(paymentModes), reference: text(80) }).parse(request.body);
-    const [a] = await db.select().from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
+    const [a] = await db.select({ id: customerAdvance.id }).from(customerAdvance).where(and(eq(customerAdvance.id, id.data), eq(customerAdvance.workspaceId, ctx.workspace.id)));
     if (!a) throw notFound('Payment');
-    const [b] = (await db.execute(sql`select balance::float as balance from advance_balance where id = ${a.id}`)).rows as Array<{ balance: number }>;
-    const left = r2(Number(b?.balance ?? 0));
-    if (body.amount > left + 0.005) throw badRequest(`Only ${rupees(left)} can be refunded.`);
-    await db.update(customerAdvance).set({ refunded: r2(a.refunded + body.amount) }).where(eq(customerAdvance.id, a.id));
-    return { ok: true, left: r2(left - body.amount) };
+    const done = await refundAdvance(ctx, a.id, request.body);
+    return { ok: true, left: done.left };
   });
 
   // ---------- Recurring invoices ----------
@@ -643,11 +641,15 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
           union all
           -- Each payment once; parts of one payment split over invoices are one line.
           select r.received_on, case when r.src = 'a' then 'advance' else 'payment' end,
-            concat(case when r.src = 'a' then 'ADV-' else 'PR-' end, lpad(r.number::text, 4, '0'), ' ', upper(replace(r.mode, '_', ' ')), case when r.reference is not null then concat(', ', r.reference) end, case when r.src = 'p' and bool_or(i.id is null) then concat(' (', string_agg(i.number, ', '), case when count(i.number) > 0 then ', ' end, 'advance)') when count(i.number) > 0 then concat(' (', string_agg(i.number, ', '), ')') end), 0, sum(r.amount)::float, null
+            concat(case when r.src = 'a' then 'ADV-' else 'PR-' end, lpad(r.number::text, 4, '0'), ' ', upper(replace(r.mode, '_', ' ')), case when r.reference is not null then concat(', ', r.reference) end, case when r.src = 'p' and bool_or(i.id is null) then concat(' (', string_agg(i.number, ', '), case when count(i.number) > 0 then ', ' end, 'advance)') when count(i.number) > 0 then concat(' (', string_agg(i.number, ', '), ')') end), 0, sum(r.amount + r.refunded)::float, null
           from client_receipt r left join invoice i on i.id = r.invoice_id
-          where r.workspace_id = ${ctx.workspace.id} and r.contact_id = ${c.id} and r.amount > 0
+          where r.workspace_id = ${ctx.workspace.id} and r.contact_id = ${c.id} and r.amount + r.refunded > 0
           group by r.src, coalesce(r.number::text, r.id::text), r.number, r.received_on, r.mode, r.reference
-        ) t where t.date <= ${q.to}::date order by t.date, t.debit desc`)
+          union all
+          select f.refunded_on, 'refund', concat('RF-', lpad(f.number::text, 4, '0'), ' ', upper(f.mode), case when f.reference is not null then concat(', ', f.reference) end), 0, -sum(f.amount)::float, null
+          from client_refund f join client_receipt r on (r.src = 'p' and r.id = f.payment_id) or (r.src = 'a' and r.id = f.advance_id)
+          where f.workspace_id = ${ctx.workspace.id} and r.contact_id = ${c.id} group by f.number, f.refunded_on, f.mode, f.reference
+        ) t where t.date <= ${q.to}::date order by t.date, (t.kind = 'refund'), t.debit desc`)
     ).rows as Array<{ date: string | Date; kind: string; ref: string | null; debit: number; credit: number; token: string | null }>;
     const day = (d: string | Date) => (typeof d === 'string' ? d.slice(0, 10) : new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10));
     const all = lines.map((l) => ({ date: day(l.date), kind: l.kind, ref: l.ref ?? '', debit: r2(Number(l.debit)), credit: r2(Number(l.credit)), token: l.token }));
@@ -688,10 +690,10 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const [existing] = await db.select().from(clientPortal).where(eq(clientPortal.contactId, c.id));
     if (existing) {
       const [row] = await db.update(clientPortal).set({ enabled }).where(eq(clientPortal.contactId, c.id)).returning();
-      return { token: row!.token, enabled: row!.enabled, phone: c.phone };
+      return { token: row!.token, enabled: row!.enabled, phone: c.phone, name: c.company ?? c.name };
     }
     const [row] = await db.insert(clientPortal).values({ workspaceId: ctx.workspace.id, contactId: c.id, token: randomBytes(18).toString('base64url'), enabled }).returning();
-    return { token: row!.token, enabled: row!.enabled, phone: c.phone };
+    return { token: row!.token, enabled: row!.enabled, phone: c.phone, name: c.company ?? c.name };
   });
 
   app.get<{ Params: { token: string } }>('/api/public/portal/:token', async (request, reply) => {
@@ -717,15 +719,17 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       }
     }
     // What is asked on each is what its own page asks: the balance, less money on account.
-    const dues = await clientDues(row.c.id);
+    const asked = await askedNow(row.w.id, row.c.id);
+    const { dues, used } = asked;
+    const figs = await invoiceFigures(invs.map((i) => i.id));
     const list = invs.map((i) => {
-      return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, total: Number(i.total), balance: dues.get(i.id)?.due ?? 0, token: i.shareToken };
+      return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, credited: figs.get(i.id)?.credited ?? 0, paid: figs.get(i.id)?.received ?? 0, total: Number(i.total), balance: dues.get(i.id)?.due ?? 0, token: i.shareToken };
     });
     const projects = await db.select({ id: project.id, name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
     const cf = (await contactFigures([row.c.id])).get(row.c.id);
     const credit = r2((cf?.advanceUnused ?? 0) + (cf?.unapplied ?? 0));
     const payments = !money ? [] : (
-      await db.execute(sql`select case when src = 'a' then null else number end as number, received_on as date, mode, amount::float as amount from client_receipt where contact_id = ${row.c.id} and amount > 0 order by date desc limit 100`)
+      await db.execute(sql`select case when src = 'a' then null else number end as number, received_on as date, mode, (amount + refunded)::float as amount from client_receipt where contact_id = ${row.c.id} and amount + refunded > 0 order by date desc limit 100`)
     ).rows as Array<{ number: number | null; date: string; mode: string; amount: number }>;
     // A payment split across invoices is still one payment to the client.
     for (let i = payments.length - 1; i > 0; i--) {
@@ -735,11 +739,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
         payments.splice(i, 1);
       }
     }
-    const used = [...dues.values()].reduce((s, x) => s + x.account, 0);
-    // What the project page and the quotation ask for as well: steps fallen due that are on no invoice yet.
-    const notBilled = money ? (await dueNotBilled(row.w.id, row.c.id)).amount : 0;
-    const free = Math.max(0, ((await onAccount([row.c.id])).get(row.c.id) ?? 0) - used);
-    const due = r2(list.reduce((s, i) => s + i.balance, 0) + Math.max(0, notBilled - free));
+    const due = money ? asked.due : 0;
     return {
       kind: 'client' as const,
       brand: brand(row.w),
@@ -752,6 +752,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       // Shown only when nothing is asked: otherwise it is already counted in what is left to pay.
       credit: money && due <= 0 ? Math.max(0, r2(credit - used)) : 0,
       payments: payments.map((p) => ({ number: p.number ? `PR-${String(p.number).padStart(4, '0')}` : null, date: p.date, mode: p.mode, amount: Number(p.amount) })),
+      refunds: money ? (await refundsOf({ contactId: row.c.id })).map(({ byName: _b, id: _i, ...f }) => f) : [],
       invoices: list,
       projects: projects.map((p) => ({ name: p.name, status: p.status, token: p.clientToken })),
       online: razorpayOn() || Boolean(row.w.payuKey && row.w.payuSalt),

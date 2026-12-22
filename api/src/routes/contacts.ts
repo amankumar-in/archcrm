@@ -6,6 +6,7 @@ import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'd
 import { now } from '../lib/clock.js';
 import { sendSms } from '../lib/sms.js';
 import { plainMove } from './deals.js';
+import { summarise } from './projects.js';
 import { sendFromOrgNumber } from './whatsapp.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -14,7 +15,7 @@ import { relink } from '../lib/field-links.js';
 import { db } from '../db/client.js';
 import { dueNotBilled } from '../lib/figures.js';
 import { contactBase } from '../lib/counts.js';
-import { vendorProfile, contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
+import { project, projectStage, vendorProfile, contact, contactActivity, contactTag, contactTagLink, duplicateDecision, deal, lead, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound, HttpError } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -299,11 +300,11 @@ export async function contactRoutes(app: FastifyInstance) {
     const [tags, life, projects, visits, quotes, invoices, payments, orders, documents, activity, company, warranties] = await Promise.all([
       q<{ id: string; name: string; color: string }>(sql`select t.id, t.name, t.color from contact_tag_link l join contact_tag t on t.id = l.tag_id where l.contact_id = ${row.id} order by t.position`),
       q<{ lifecycle: string }>(sql`select ${lifecycleSql(row.id)} as lifecycle`),
-      q(sql`select id, number, name, status, site_address as "siteAddress", contract_value::float as "contractValue", start_date as "startDate" from project where contact_id = ${row.id} order by created_at desc`),
+      q<{ id: string; status: (typeof project.$inferSelect)['status']; targetDate: string | null }>(sql`select id, number, name, status, site_address as "siteAddress", contract_value::float as "contractValue", start_date as "startDate", target_date::text as "targetDate" from project where contact_id = ${row.id} order by created_at desc`),
       q(sql`select v.id, v.number, v.purpose, v.status, v.scheduled_at as "scheduledAt", v.address, (select name from "user" where id = v.assigned_to) as "assignedName" from site_visit v where v.contact_id = ${row.id} or v.lead_id in (select id from lead where contact_id = ${row.id}) or v.deal_id in (select id from deal where contact_id = ${row.id}) or v.project_id in (select id from project where contact_id = ${row.id}) order by v.scheduled_at desc limit 50`),
       q(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt" from quotation where contact_id = ${row.id} or deal_id in (select id from deal where contact_id = ${row.id}) order by created_at desc limit 50`),
-      q(sql`select id, number, kind, status, total::float as total, invoice_date as "invoiceDate", due_date as "dueDate" from invoice where contact_id = ${row.id} order by created_at desc limit 50`),
-      q<{ received: number; billed: number; due: number; overdue: number; advance: number; credited: number }>(sql`select (select coalesce(sum(f.credited), 0)::float from figures_invoice f left join project pr on pr.id = f.project_id where coalesce(f.contact_id, pr.contact_id) = ${row.id}) as credited, received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, (advance_unused + unapplied)::float as advance from figures_contact where id = ${row.id}`),
+      q(sql`select i.id, i.number, i.kind, i.status, i.total::float as total, i.invoice_date as "invoiceDate", i.due_date as "dueDate", f.received::float as paid, f.credited::float as credited from invoice i join figures_invoice f on f.id = i.id where i.contact_id = ${row.id} order by i.created_at desc limit 50`),
+      q<{ received: number; billed: number; due: number; overdue: number; advance: number; credited: number; refunded: number }>(sql`select (select coalesce(sum(f.credited), 0)::float from figures_invoice f left join project pr on pr.id = f.project_id where coalesce(f.contact_id, pr.contact_id) = ${row.id}) as credited, received::float as received, billed::float as billed, due::float as due, overdue_invoices as overdue, (advance_unused + unapplied)::float as advance, refunded::float as refunded from figures_contact where id = ${row.id}`),
       q(sql`select id, number, status, total::float as total, order_date as "orderDate" from purchase_order where vendor_id = ${row.id} order by created_at desc limit 50`),
       q(sql`select id, title, category, status, updated_at as "updatedAt" from document where deleted_at is null and (contact_id = ${row.id} or lead_id in (select id from lead where contact_id = ${row.id}) or deal_id in (select id from deal where contact_id = ${row.id}) or project_id in (select id from project where contact_id = ${row.id})) order by updated_at desc limit 50`),
       q(sql`select * from (
@@ -317,6 +318,8 @@ export async function contactRoutes(app: FastifyInstance) {
       // What this vendor has guaranteed, and the open claims against it.
       q(sql`select w.id, w.item, w.ends_on as "endsOn", p.id as "projectId", p.name as "projectName", (select count(*)::int from warranty_claim c where c.warranty_id = w.id and c.status <> 'closed') as "openClaims" from project_warranty w join project p on p.id = w.project_id where w.vendor_id = ${row.id} order by w.ends_on desc limit 100`),
     ]);
+    const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const stages = projects.length ? await db.select().from(projectStage).where(inArray(projectStage.projectId, projects.map((p) => p.id))) : [];
     // Billed, received and due come from the one source of figures, so they match the invoices, projects and Reports.
     const fig = payments[0];
     return {
@@ -327,7 +330,8 @@ export async function contactRoutes(app: FastifyInstance) {
       leads,
       referred,
       deals,
-      projects,
+      // Late, on time or waiting for handover: worked out as the project's own page does.
+      projects: projects.map((p) => ({ ...p, ...summarise(stages.filter((s) => s.projectId === p.id), p, today) })),
       visits,
       quotations: quotes,
       invoices,
@@ -338,13 +342,15 @@ export async function contactRoutes(app: FastifyInstance) {
       money: {
         credited: Number(fig?.credited ?? 0),
         invoiced: Number(fig?.billed ?? 0),
-        received: Number(fig?.received ?? 0),
+        // What came in, and what was returned: together they are the figures' received.
+        received: Number(fig?.received ?? 0) + Number(fig?.refunded ?? 0),
+        refunded: Number(fig?.refunded ?? 0),
         due: Number(fig?.due ?? 0),
         overdueInvoices: Number(fig?.overdue ?? 0),
         advanceUnused: Number(fig?.advance ?? 0),
         /** Fallen due by a project's payment schedule, on no invoice yet. */
         dueNotBilled: (await dueNotBilled(ctx.workspace.id, row.id)).amount,
-        contractValue: Number((await db.execute(sql`select coalesce(sum(contract), 0)::float as v from figures_project where contact_id = ${row.id}`)).rows[0]?.v ?? 0),
+        contractValue: Number((await db.execute(sql`select coalesce(sum(contract), 0)::float as v from figures_project f where contact_id = ${row.id} and (select status from project where id = f.id) <> 'cancelled'`)).rows[0]?.v ?? 0),
       },
     };
   });

@@ -19,3 +19,13 @@ export function normalizePhone(input: string): string | null {
   if (local.length === 10 && /^[6-9]/.test(local)) return `+91${local}`;
   return null;
 }
+
+/** A stored number as people read it: +91 98765 43210, or 020 2567 1234 for a landline (the app's lib/leads.ts does the same). */
+export function formatPhone(phone: string | null | undefined): string {
+  if (!phone) return '';
+  const mobile = /^\+91([6-9]\d{4})(\d{5})$/.exec(phone);
+  if (mobile) return `+91 ${mobile[1]} ${mobile[2]}`;
+  const d = /^\+91([1-5]\d{9})$/.exec(phone)?.[1];
+  if (!d) return phone;
+  return /^(11|20|22|33|40|44|79|80)/.test(d) ? `0${d.slice(0, 2)} ${d.slice(2, 6)} ${d.slice(6)}` : `0${d.slice(0, 3)} ${d.slice(3)}`;
+}

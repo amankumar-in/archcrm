@@ -26,13 +26,15 @@ export async function followAddress(ctx: WorkspaceContext, before: Project, afte
   // The answer someone gave was for the old address, unless neither address says its state (a flat number added).
   if (p.placeOfSupply && (stateFromAddress(after.siteAddress) || stateFromAddress(before.siteAddress))) [p] = (await db.update(project).set({ placeOfSupply: null }).where(eq(project.id, p.id)).returning()) as [Project];
   const to = await jobPlace(p);
-  if (from === to) return null;
   const drafts = await db.select().from(invoice).where(and(eq(invoice.projectId, p.id), eq(invoice.status, 'draft'), inArray(invoice.kind, ['tax', 'proforma', 'retainer']), or(isNull(invoice.placeOfSupply), from ? eq(invoice.placeOfSupply, from) : undefined)));
   for (const inv of drafts) {
-    if (inv.clientAddress === before.siteAddress) await db.update(invoice).set({ clientAddress: after.siteAddress }).where(eq(invoice.id, inv.id));
+    // Billed to the site itself, the bill moves with it. Billed elsewhere, that stays and the new site is printed beside it.
+    await db.update(invoice).set({ siteAddress: after.siteAddress, ...(inv.clientAddress === before.siteAddress ? { clientAddress: after.siteAddress } : {}) }).where(eq(invoice.id, inv.id));
+    if (from === to) continue;
     await setDraftPlace(ctx.workspace, inv, to);
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, changed(from, to), ctx.user.id);
   }
+  if (from === to) return null;
   const quotes = await db.select().from(quotation).where(and(eq(quotation.projectId, p.id), eq(quotation.status, 'draft'), eq(quotation.placeChosen, false)));
   for (const q of quotes) {
     const moved = { ...q, placeOfSupply: to, clientAddress: q.clientAddress === before.siteAddress ? after.siteAddress : q.clientAddress, siteAddress: q.siteAddress === before.siteAddress ? after.siteAddress : q.siteAddress };

@@ -6,6 +6,7 @@ import { and, asc, desc, eq, or } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { contact, deal, lead, project, projectMilestone, quotation } from '../db/schema/index.js';
 import { now } from './clock.js';
+import { formatPhone } from './phone.js';
 import type { WorkspaceContext } from './context.js';
 import { resolveLinks } from './spine.js';
 import { stepDues, stepsOfTerms } from '../modules/quote-math.js';
@@ -78,7 +79,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
   const schedule = agreed.length && money ? agreed.map((m, i) => `- ${m.label}: ${m.percent}%${dues[i] ? `, ${inr(dues[i])}` : ''}`).join('\n') : (q?.paymentTerms ?? '');
   const values: Record<string, string> = {
     client_name: p?.clientName ?? q?.clientName ?? c?.name ?? l?.name ?? d?.name ?? '',
-    client_phone: p?.clientPhone ?? q?.clientPhone ?? l?.phone ?? c?.phone ?? '',
+    client_phone: formatPhone(p?.clientPhone ?? q?.clientPhone ?? l?.phone ?? c?.phone),
     client_email: q?.clientEmail ?? l?.email ?? c?.email ?? '',
     client_address: q?.clientAddress ?? ([l?.locality, l?.city].filter(Boolean).join(', ') || c?.city || ''),
     client_gstin: q?.clientGstin ?? '',
@@ -100,7 +101,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
     firm_address: [ws.addressLine, ws.city, ws.pincode].filter(Boolean).join(', '),
     firm_gstin: ws.gstin ?? '',
     firm_pan: ws.pan ?? '',
-    firm_phone: ws.phone ?? '',
+    firm_phone: formatPhone(ws.phone),
     firm_email: ws.email ?? '',
     firm_bank: ws.bankAccountNumber ? [ws.bankAccountName, `A/c ${ws.bankAccountNumber}`, ws.bankName, ws.bankIfsc ? `IFSC ${ws.bankIfsc}` : null].filter(Boolean).join(', ') : '',
     my_name: ctx.user.name,

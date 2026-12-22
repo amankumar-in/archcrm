@@ -123,6 +123,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
   const f = data.figures;
   const contract = f?.contract ?? data.project.contractValue;
   const received = f?.received ?? data.received ?? 0;
+  const refunded = f?.refunded ?? 0;
   // From the one source of figures: a cancelled job has no contract left to collect.
   const balance = f ? f.balance : contract !== null && contract !== undefined ? contract - received : null;
   const dueNow = data.milestones.reduce((n, m) => n + (m.isDue && m.due && m.received < m.due ? m.due - m.received : 0), 0) + (data.extra?.due ?? 0);
@@ -132,7 +133,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
         <Link to={`${base}/schedule`} className="card tile">
           <span className="t-detail">{pv.progress}</span>
           <span className="t-num">{`${data.progress}%`}</span>
-          {late[0] ? (
+          {data.project.status === 'cancelled' ? null : late[0] ? (
             <span className="tile-sub text-danger">{pv.wasDue(late[0].name, formatDate(late[0].plannedEnd!))}</span>
           ) : current ? (
             <span className="tile-sub">{current.plannedEnd ? pv.stageEnds(current.name, formatDate(current.plannedEnd)) : current.name}</span>
@@ -143,9 +144,10 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
       )}
       {data.canSeeMoney && (
         <Link to={`${base}/money`} className="card tile">
-          <span className="t-detail">{balance !== null && balance < 0 ? pv.advanceHeld : pv.toCollect}</span>
+          <span className="t-detail">{balance !== null && (balance < 0 || (balance === 0 && data.project.status === 'cancelled')) ? pv.advanceHeld : pv.toCollect}</span>
           <span className="t-num">{balance === null ? inr0(received) : inr0(Math.abs(balance))}</span>
-          <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received)) : pv.receivedOf(inr0(received), inr0(contract!))}</span>
+          <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received + refunded)) : pv.receivedOf(inr0(received + refunded), inr0(contract!))}</span>
+          {refunded > 0 && <span className="tile-sub">{pv.refundedPart(inr0(refunded))}</span>}
           {dueNow > 0 && <span className="tile-sub text-danger">{pv.dueNow(inr0(dueNow))}</span>}
         </Link>
       )}
@@ -203,7 +205,7 @@ export function ProjectCosts({ projectId }: { projectId: string }) {
 export function StageList({ data, stages = data.stages, onEdit, onSet }: { data: ProjectDetail; stages?: Stage[]; onEdit: (s: Stage) => void; onSet: (s: Stage, status: Stage['status']) => void }) {
   const pv = labels.projectView;
   const { can } = useSession();
-  const edit = can('projects.edit');
+  const edit = can('projects.edit') && data.project.status !== 'cancelled';
   const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   return (
     <ol className="stage-rows">

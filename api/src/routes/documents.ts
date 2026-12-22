@@ -312,6 +312,7 @@ export async function documentRoutes(app: FastifyInstance) {
       contactName: links?.contactName ?? null,
       projectName: links?.projectName ?? null,
       clientPhone: await clientPhoneFor(doc),
+      clientName: await clientNameFor(doc),
     };
   });
 
@@ -653,6 +654,13 @@ export async function documentRoutes(app: FastifyInstance) {
   });
 }
 
+
+/** Who the document goes to, to greet by name. */
+async function clientNameFor(doc: Doc): Promise<string | null> {
+  const { rows } = await db.execute(sql`select coalesce((select name from lead where id = ${doc.leadId}), (select c.name from deal d join contact c on c.id = d.contact_id where d.id = ${doc.dealId}), (select l.name from deal d join lead l on l.id = d.lead_id where d.id = ${doc.dealId}),
+    (select client_name from project where id = ${doc.projectId}), (select name from contact where id = ${doc.contactId})) as name`);
+  return (rows[0] as { name: string | null } | undefined)?.name ?? null;
+}
 
 /** The client's mobile number: from the linked lead, or the deal's contact or lead. */
 async function clientPhoneFor(doc: Doc) {

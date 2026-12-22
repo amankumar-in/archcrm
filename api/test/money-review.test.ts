@@ -91,7 +91,8 @@ describe('payment pages', () => {
     const free = (await call(app, owner, 'POST', `/api/projects/${other.id}/payments`, { amount: 30000, receivedOn: today, mode: 'upi' })).json().payment;
     expect((await call(app, accounts, 'POST', `/api/receipts/p/${free.id}/refund`, { amount: 40000, refundedOn: today, mode: 'neft' })).statusCode).toBe(400);
     expect((await call(app, accounts, 'POST', `/api/receipts/p/${free.id}/refund`, { amount: 10000, refundedOn: today, mode: 'neft' })).statusCode).toBe(200);
-    expect((await call(app, accounts, 'GET', `/api/receipts/p/${free.id}`)).json().receipt.amount).toBe(20000);
+    // The receipt keeps what was received; the refund is recorded beside it.
+    expect((await call(app, accounts, 'GET', `/api/receipts/p/${free.id}`)).json()).toMatchObject({ receipt: { amount: 30000, refunded: 10000 }, refunds: [{ amount: 10000, mode: 'neft' }] });
   });
 
   it('numbers receipts in one series for project and invoice payments', async () => {

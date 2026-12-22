@@ -299,7 +299,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     vendorLabel: o.vendorName,
     vendorName: o.vendorName,
     vendorGstin: o.vendorGstin ?? '',
-    vendorPhone: o.vendorPhone ?? '',
+    vendorPhone: formatPhone(o.vendorPhone),
     vendorState: o.vendorState ?? '',
     referenceNumber: o.referenceNumber ?? '',
     orderDate: o.orderDate,
@@ -726,7 +726,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     <details className="fold">
                       <summary>
                         <span className="fold-title">{pv.vendorDetails}</span>
-                        <span className="fill">{[h.vendorPhone, h.vendorGstin, states.find((x) => x.key === h.vendorState)?.label].filter(Boolean).join(' · ') || pv.vendorDetailsEmpty}</span>
+                        <span className="fill">{[formatPhone(h.vendorPhone), h.vendorGstin, states.find((x) => x.key === h.vendorState)?.label].filter(Boolean).join(' · ') || pv.vendorDetailsEmpty}</span>
                         <ChevronDownIcon label="" size="small" color="currentColor" />
                       </summary>
                       <div className="po-row3">
@@ -890,7 +890,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         <SendQuote
           again={!isDraft}
           title={pv.sendTitle(poNumber(o.number), h.vendorName)}
-          initialMessage={pv.message(workspace?.legalName || workspace?.name || '', poNumber(o.number))}
+          initialMessage={pv.message(h.vendorName, workspace?.legalName || workspace?.name || '', poNumber(o.number))}
           copyLabel={t.copyLink}
           number={poNumber(o.number)}
           client={h.vendorName}

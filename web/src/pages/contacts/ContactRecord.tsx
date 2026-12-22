@@ -1,3 +1,5 @@
+import { invoiceState } from '../../lib/invoices';
+import { projectState } from '../../lib/projects';
 import { Measurements } from '../visits/Measurements';
 import { EditIcon } from '../../ui/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -59,22 +61,21 @@ interface Detail {
   leads: LeadRow[];
   referred: LeadRow[];
   deals: Array<{ id: string; leadId: string | null; number: number; name: string; value: number | null; closedAt: string | null; stage: string; kind: 'open' | 'won' | 'lost' }>;
-  projects: Array<{ id: string; number: number; name: string; status: string; siteAddress: string | null; contractValue: number | null }>;
+  projects: Array<{ id: string; number: number; name: string; status: string; overdue: boolean; lateStages: number; progress: number; siteAddress: string | null; contractValue: number | null }>;
   visits: Array<{ id: string; number: number; purpose: string; status: string; scheduledAt: string; address: string | null; assignedName: string | null }>;
   quotations: Array<{ id: string; number: number; version: number; title: string; status: string; total: number; sentAt: string | null }>;
-  invoices: Array<{ id: string; number: string | null; kind: string; status: string; total: number; invoiceDate: string | null; dueDate: string | null }>;
+  invoices: Array<{ id: string; number: string | null; kind: string; status: string; total: number; paid?: number; credited?: number; invoiceDate: string | null; dueDate: string | null }>;
   orders: Array<{ id: string; number: number; status: string; total: number; orderDate: string | null }>;
   warranties: Array<{ id: string; item: string; endsOn: string; projectId: string; projectName: string; openClaims: number }>;
   documents: Array<{ id: string }>;
   activity: Array<{ id: string; type: string; body: string; createdAt: string; on: 'lead' | 'deal' | 'contact'; recordId: string; authorName: string | null }>;
-  money: { credited: number; invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number; dueNotBilled: number };
+  money: { credited: number; refunded: number; invoiced: number; received: number; due: number; contractValue: number; overdueInvoices: number; advanceUnused: number; dueNotBilled: number };
 }
 type Tab = 'overview' | 'sales' | 'projects' | 'visits' | 'quotes' | 'money' | 'orders' | 'warranties' | 'documents';
 
 type Tone = NonNullable<RowData['tone']>;
 const visitTone: Record<string, Tone> = { completed: 'success', scheduled: 'inprogress', checked_in: 'inprogress' };
 const doneTone: Record<string, Tone> = { accepted: 'success', invoiced: 'success', paid: 'success', closed: 'success', received: 'success', billed: 'success', sent: 'inprogress', viewed: 'inprogress', issued: 'inprogress', partly_paid: 'moved', partly_received: 'moved', declined: 'removed', expired: 'removed' };
-const projectTone: Record<string, Tone> = { in_progress: 'inprogress', completed: 'success', on_hold: 'moved' };
 const rupees = (n: number | null | undefined) => (n == null ? '' : `₹${Math.round(n).toLocaleString('en-IN')}`);
 const pad = (p: string, n: number) => `${p}-${String(n).padStart(4, '0')}`;
 
@@ -179,7 +180,7 @@ export function ContactRecord() {
   // One with no lead behind it keeps its own number.
   const dealRow = (dl: Detail['deals'][number]): RowData => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, title: dl.name, detail: [dealNumber(dl.number)], amount: rupees(dl.value), status: dl.stage, tone: dl.kind === 'won' ? 'success' : dl.kind === 'lost' ? 'default' : 'inprogress' });
   const alone = d.deals.filter((dl) => !d.leads.some((l) => l.id === dl.leadId));
-  const projectRow = (p: Detail['projects'][number]): RowData => ({ key: p.id, to: `/app/projects/${p.id}`, title: p.name, detail: [`${labels.contactRecord.project} ${pad('P', p.number)}`, p.siteAddress], amount: rupees(p.contractValue), status: r.projectStatus[p.status] ?? p.status, tone: projectTone[p.status] });
+  const projectRow = (p: Detail['projects'][number]): RowData => ({ key: p.id, to: `/app/projects/${p.id}`, title: p.name, detail: [`${labels.contactRecord.project} ${pad('P', p.number)}`, p.siteAddress], amount: rupees(p.contractValue), status: projectState(p).label, tone: projectState(p).tone });
   // What is open with them now: running projects, then open leads.
   const current = [
     ...d.projects.filter((p) => !['completed', 'cancelled'].includes(p.status)).map(projectRow),
@@ -299,6 +300,7 @@ export function ContactRecord() {
                         [r.invoiced, m.invoiced],
                         [r.credited, m.credited],
                         [r.received, m.received],
+                        [r.refunded, m.refunded],
                         [r.advance, m.advanceUnused],
                       ] as Array<[string, number]>).filter(([, v]) => v > 0).map(([k, v]) => (
                         <div key={k}><dt>{k}</dt><dd>{rupees(v)}</dd></div>
@@ -382,7 +384,7 @@ export function ContactRecord() {
                   title={labels.invoices.title}
                   action={can('invoices.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => run(newInvoice({ kind: 'tax', contactId: x.id }))}>{labels.invoices.new}</Button>}
                   empty={r.noInvoices}
-                  rows={d.invoices.map((i) => ({ key: i.id, to: `/app/invoices/${i.id}`, title: i.number ?? labels.top.draftInvoice, detail: [i.kind === 'retainer' ? labels.invoices.retainer : ((labels.invoices.kinds as Record<string, string>)[i.kind] ?? i.kind), i.invoiceDate && formatDate(i.invoiceDate), i.dueDate && !['paid', 'void', 'draft'].includes(i.status) && r.dueBy(formatDate(i.dueDate))], amount: rupees(i.total), status: labels.invoices.status[i.status] ?? i.status, tone: doneTone[i.status] }))}
+                  rows={d.invoices.map((i) => ({ key: i.id, to: `/app/invoices/${i.id}`, title: i.number ?? labels.top.draftInvoice, detail: [i.kind === 'retainer' ? labels.invoices.retainer : ((labels.invoices.kinds as Record<string, string>)[i.kind] ?? i.kind), i.invoiceDate && formatDate(i.invoiceDate), i.dueDate && !['paid', 'void', 'draft'].includes(i.status) && r.dueBy(formatDate(i.dueDate))], amount: rupees(i.total), status: invoiceState(i).label, tone: i.status === 'paid' && !i.paid && i.credited ? undefined : doneTone[i.status] }))}
                 />
                 <ClientStatement contactId={x.id} />
               </>

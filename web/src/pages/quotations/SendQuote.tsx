@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CreatePanel } from '../../components/CreatePanel';
 import { TextAreaField } from '../../components/fields';
 import { labels } from '../../labels';
-import { formatFullDate } from '../../lib/leads';
+import { formatFullDate, formatPhone } from '../../lib/leads';
 import Button from '../../ui/Button';
 import { ChevronRightIcon, CopyIcon, EmailIcon, CheckMarkIcon, WhatsappIcon } from '../../ui/icons';
 
@@ -54,9 +54,9 @@ export function SendQuote({
   /** A reminder: one message to read, change and send on WhatsApp. No link is added. */
   whatsappOnly?: boolean;
 }) {
-  const [message, setMessage] = useState(initialMessage ?? labels.quotes.sendMessage(firm, number, total));
+  const [message, setMessage] = useState(initialMessage ?? labels.quotes.sendMessage(client, firm, number, total));
   const ways = [
-    { key: 'whatsapp', icon: WhatsappIcon, name: e.whatsapp, hint: phone, run: () => onWhatsApp(message) },
+    { key: 'whatsapp', icon: WhatsappIcon, name: e.whatsapp, hint: formatPhone(phone), run: () => onWhatsApp(message) },
     ...(onEmail ? [{ key: 'email', icon: EmailIcon, name: e.emailWay, hint: email, run: onEmail }] : []),
     ...(whatsappOnly ? [] : [{ key: 'copy', icon: CopyIcon, name: copyLabel ?? e.copy, hint: '', run: onCopy }]),
     ...(onMarkSent && !again ? [{ key: 'sent', icon: CheckMarkIcon, name: e.markSent, hint: '', run: onMarkSent }] : []),

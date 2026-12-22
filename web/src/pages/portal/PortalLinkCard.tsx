@@ -27,7 +27,7 @@ export function PortalLinkCard({ contactId, vendor }: { contactId: string; vendo
   const url = (token: string) => `${window.location.origin}/portal/${token}`;
   const set = async (enabled: boolean) => {
     setError(null);
-    const res = await api<{ token: string; phone: string | null }>(`/api/contacts/${contactId}/portal`, { method: 'POST', json: { enabled }, quiet: true });
+    const res = await api<{ token: string; phone: string | null; name: string }>(`/api/contacts/${contactId}/portal`, { method: 'POST', json: { enabled }, quiet: true });
     await q.refetch();
     return res;
   };
@@ -38,7 +38,7 @@ export function PortalLinkCard({ contactId, vendor }: { contactId: string; vendo
     try {
       const res = await set(true);
       const firm = workspace?.legalName || workspace?.name || '';
-      const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent((vendor ? t.textVendor : t.textClient)(firm, url(res.token)))}`;
+      const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent((vendor ? t.textVendor : t.textClient)(res.name, firm, url(res.token)))}`;
       if (win) win.location.href = target;
       else window.open(target, '_blank', 'noopener');
     } catch (e) {

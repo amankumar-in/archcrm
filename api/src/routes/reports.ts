@@ -16,6 +16,7 @@ import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { firstResponseAtSql, overdueTaskSql } from '../lib/counts.js';
 import { lostReasons } from '../modules/deal-options.js';
 import { scheduleDues } from '../lib/figures.js';
+import { receivedBetween } from '../lib/refunds.js';
 
 export const reportKeys = ['funnel', 'sources', 'acquisition', 'forecast', 'team', 'response', 'winloss', 'visits', 'collections', 'margin'] as const;
 export type ReportKey = (typeof reportKeys)[number];
@@ -327,10 +328,7 @@ async function visits(q: Q, p: Q): Promise<Report> {
 }
 
 async function received(q: Q) {
-  const [r] = await rows<{ total: number }>(sql`
-    select coalesce(sum(p.amount), 0)::bigint as total from client_receipt p left join project pr on pr.id = p.project_id
-    where p.workspace_id = ${q.ws} and p.received_on between ${q.from}::date and ${q.to}::date ${ownerIs(sql`pr.manager_id`, q)}`);
-  return n(r?.total);
+  return receivedBetween(q.ws, q.from, q.to, ownerIs(sql`pr.manager_id`, q));
 }
 
 async function collections(q: Q, p: Q): Promise<Report> {

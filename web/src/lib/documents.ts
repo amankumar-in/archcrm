@@ -58,6 +58,7 @@ export interface DocumentDetail {
   projectName: string | null;
   dealName: string | null;
   clientPhone: string | null;
+  clientName?: string | null;
 }
 
 export const statusAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'moved'> = {

@@ -210,6 +210,8 @@ export const projectPayment = pgTable(
     depositTo: text('deposit_to'),
     bankCharges: bigint('bank_charges', { mode: 'number' }).notNull().default(0),
     note: text('note'),
+    /** Returned to the client, the sum of its client_refund rows. */
+    refunded: bigint('refunded', { mode: 'number' }).notNull().default(0),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },

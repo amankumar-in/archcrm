@@ -667,7 +667,7 @@ function DocumentView({ data }: { data: Detail }) {
     const win = window.open('', '_blank');
     try {
       const link = await shareLink();
-      const text = t.approvalText(workspace?.legalName || workspace?.name || '', doc.title, current, link);
+      const text = t.approvalText(data.clientName ?? '', workspace?.legalName || workspace?.name || '', doc.title, current, link);
       const target = `https://wa.me/${data.clientPhone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
       if (win) win.location.href = target;
       else window.open(target, '_blank', 'noopener');
@@ -693,7 +693,7 @@ function DocumentView({ data }: { data: Detail }) {
     const win = window.open('', '_blank');
     try {
       const link = await shareLink();
-      const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
+      const target = `https://wa.me/${(data.clientPhone ?? '').replace(/\D/g, '')}?text=${encodeURIComponent(t.remindText(data.clientName ?? '', doc.title, revLabel(doc.sharedRevision ?? doc.currentRevision), link))}`;
       if (win) win.location.href = target;
       else window.open(target, '_blank', 'noopener');
     } catch (e) {

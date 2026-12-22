@@ -1149,7 +1149,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
       stages,
       payments: {
         contract: shows(w, 'value') ? (fig?.contract ?? null) : null,
-        received: shows(w, 'value') ? (fig?.received ?? 0) : 0,
+        received: shows(w, 'value') ? (fig?.received ?? 0) + (fig?.refunded ?? 0) : 0,
+        refunded: shows(w, 'value') ? (fig?.refunded ?? 0) : 0,
         balance: shows(w, 'value') ? (fig?.balance ?? null) : null,
         /** Approved changes, billed on their own: with the steps they add up to the contract. */
         changes: shows(w, 'value') && fig?.contract != null && p.contractValue !== null ? fig.contract - p.contractValue : 0,

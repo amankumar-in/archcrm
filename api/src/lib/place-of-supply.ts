@@ -47,12 +47,15 @@ export async function quotePlace(q: Quote): Promise<string | null> {
 }
 
 /** What an invoice's place of supply does not agree with: its site's state, or the quotation the client accepted. For the team only. */
-export async function placeConflicts(inv: { workspaceId: string; placeOfSupply: string | null; projectId: string | null; quotationId: string | null }): Promise<{ site: string | null; quotation: { id: string; number: number; version: number; place: string } | null }> {
-  if (!inv.placeOfSupply) return { site: null, quotation: null };
+export async function placeConflicts(inv: { workspaceId: string; placeOfSupply: string | null; projectId: string | null; quotationId: string | null; siteAddress: string | null; clientAddress: string | null }): Promise<{ billing: string | null; site: string | null; quotation: { id: string; number: number; version: number; place: string } | null }> {
+  if (!inv.placeOfSupply) return { billing: null, site: null, quotation: null };
   const [p] = inv.projectId ? await db.select().from(project).where(eq(project.id, inv.projectId)) : [];
   const [q] = inv.quotationId || p ? await db.select().from(quotation).where(and(eq(quotation.workspaceId, inv.workspaceId), inv.quotationId ? eq(quotation.id, inv.quotationId) : or(eq(quotation.projectId, p!.id), p!.dealId ? eq(quotation.dealId, p!.dealId) : undefined), eq(quotation.status, 'accepted'))).orderBy(asc(quotation.number)).limit(1) : [];
   const site = p ? await jobPlace(p) : q ? await stateOfQuote(q) : null;
+  // With no site to explain it, a bill to another state is worth a look.
+  const billing = site || inv.siteAddress ? null : stateFromAddress(inv.clientAddress);
   return {
+    billing: billing && billing !== inv.placeOfSupply ? billing : null,
     site: site && site !== inv.placeOfSupply ? site : null,
     quotation: q?.placeOfSupply && Number(q.cgst) + Number(q.sgst) + Number(q.igst) > 0 && q.placeOfSupply !== inv.placeOfSupply ? { id: q.id, number: q.number, version: q.version, place: q.placeOfSupply } : null,
   };

@@ -18,8 +18,9 @@ export async function recomputeMoney(workspaceId?: string) {
   ).rows as Array<{ ids: string[] }>;
   for (const g of groups) {
     const [keep, ...rest] = g.ids;
-    await db.execute(sql`update project_payment k set amount = k.amount + x.amount, tds = k.tds + x.tds, bank_charges = k.bank_charges + x.bank_charges
-      from (select sum(amount) amount, sum(tds) tds, sum(bank_charges) bank_charges from project_payment where id in (${sql.join(rest.map((r) => sql`${r}`), sql`, `)})) x where k.id = ${keep}`);
+    await db.execute(sql`update project_payment k set amount = k.amount + x.amount, tds = k.tds + x.tds, bank_charges = k.bank_charges + x.bank_charges, refunded = k.refunded + x.refunded
+      from (select sum(amount) amount, sum(tds) tds, sum(bank_charges) bank_charges, sum(refunded) refunded from project_payment where id in (${sql.join(rest.map((r) => sql`${r}`), sql`, `)})) x where k.id = ${keep}`);
+    await db.execute(sql`update client_refund set payment_id = ${keep} where payment_id in (${sql.join(rest.map((r) => sql`${r}`), sql`, `)})`);
     await db.execute(sql`delete from project_payment where id in (${sql.join(rest.map((r) => sql`${r}`), sql`, `)})`);
   }
   const invoices = await db

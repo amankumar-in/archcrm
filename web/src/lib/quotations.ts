@@ -97,6 +97,7 @@ export interface Quotation {
 export interface ClientMoney {
   steps: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }>;
   received: number;
+  refunded?: number;
   due: number;
   cancelled: boolean;
   running?: boolean;

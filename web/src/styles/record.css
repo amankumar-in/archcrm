@@ -994,6 +994,10 @@
   cursor: pointer;
 }
 
+.go-row:hover {
+  text-decoration: none;
+}
+
 .go-row:hover .item-title {
   color: var(--ds-link);
 }

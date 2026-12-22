@@ -68,14 +68,15 @@ describe('quotation preferences, approvals and acceptance', () => {
     const after = (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json();
     expect(after.items.find((i: { description: string }) => i.description === 'Wall panelling').quantity).toBe(80);
     expect(after.items.find((i: { description: string }) => i.description === 'TV unit').quantity).toBe(40);
-    expect(after.quotation.invoicedAt).toBeTruthy();
-    // A 40% retainer invoice and a draft tax invoice with the transport line were made.
+    // One paper asks for money: the 40% advance the client agreed. The whole is billed when someone presses for it.
+    expect(after.quotation.invoicedAt).toBeNull();
     const invs = (await call(app, owner, 'GET', '/api/invoices')).json().invoices;
     const retainer = invs.find((i: { kind: string }) => i.kind === 'retainer');
     // Accepted on the client's link: a draft for the team to issue.
     expect(retainer).toMatchObject({ status: 'draft', number: null });
     expect(retainer.total).toBe(Math.round(after.quotation.total * 0.4));
-    const draft = invs.find((i: { kind: string; status: string }) => i.kind === 'tax' && i.status === 'draft');
+    expect(invs.some((i: { kind: string }) => i.kind === 'tax')).toBe(false);
+    const draft = (await call(app, owner, 'POST', `/api/quotations/${q.id}/invoice`)).json().invoice;
     const d = (await call(app, owner, 'GET', `/api/invoices/${draft.id}`)).json();
     expect(d.items.map((i: { description: string }) => i.description)).toContain('Transport and handling');
     expect(d.invoice.total).toBe(after.quotation.total);

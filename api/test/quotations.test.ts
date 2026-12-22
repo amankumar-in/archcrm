@@ -92,6 +92,8 @@ describe('quotations', () => {
     // Sending moved the deal forward to "Quotation sent".
     const stageName = stages.find((s: { id: string }) => s.id === dealDetail.deal.stageId)?.name;
     expect(stageName).toBe('Quotation sent');
+    // A lead with no value is worth what it was just quoted, before GST as this firm counts it.
+    expect(dealDetail.deal.value).toBe(Math.round(18 * 9500 * 0.95 + 64 * 1650));
   });
 
   it('uses the firm’s GST rates (GST 2.0 by default), shares a client link and sets the deal value on acceptance', async () => {

@@ -73,7 +73,7 @@ export async function journeyRoutes(app: FastifyInstance) {
       { key: 'visit', state: doneVisits ? 'done' : 'todo', ref: visits.length ? (doneVisits ? `${doneVisits} done` : 'Scheduled') : null, to: visits.length && can('site_visits.view') ? `/app/site-visits/${((doneVisits ? visits.filter((v) => v.status === 'completed').at(-1) : visits.find((v) => v.status !== 'completed')) ?? visits.at(-1)!).id}` : null },
       { key: 'quotation', state: quote && quote.status !== 'draft' ? 'done' : 'todo', ref: quote ? `Q-${pad(quote.number)}${quote.version > 1 ? ` v${quote.version}` : ''}${quote.status === 'draft' ? ' · Draft' : ''}` : null, to: quote && can('quotations.view') ? `/app/quotations/${quote.id}` : null },
       { key: 'project', state: project ? 'done' : 'todo', ref: project ? `P-${pad(project.number)}` : null, to: project && can('projects.view') ? `/app/projects/${project.id}` : null },
-      { key: 'paid', state: paid ? 'done' : 'todo', ref: money && money.received > 0 ? `${short(money.received)} received` : null, to: project && money ? `/app/projects/${project.id}/money` : null },
+      { key: 'paid', state: paid ? 'done' : 'todo', ref: money && money.received + money.refunded > 0 ? (money.received <= 0 ? `${short(money.refunded)} refunded` : `${short(money.received + money.refunded)} received`) : null, to: project && money ? `/app/projects/${project.id}/money` : null },
     ];
     // "You are here": the furthest step this job has reached, unless everything is paid.
     const reached = steps.map((s) => s.state === 'done' || (s.key === 'visit' && visits.length > 0) || (s.key === 'quotation' && Boolean(quote))).lastIndexOf(true);

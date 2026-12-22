@@ -19,10 +19,10 @@ import { SelectField, TextAreaField, TextField, MoneyField } from '../../compone
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { invoiceState, type InvoiceDetail, type InvoiceRow } from '../../lib/invoices';
-import { formatDate, formatFullDate } from '../../lib/leads';
+import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { projectNumber } from '../../lib/projects';
 import { quoteTotals } from '../../lib/quote-math';
-import { inr2, inrFull, inrSigned, quoteNumber } from '../../lib/quotations';
+import { inr2, inrFull, inrSigned, oneLineAddress, quoteNumber } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
@@ -279,7 +279,7 @@ function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma' | 'retain
     ]);
     return [
       { label: t.newFromProject, options: projects.projects.map((p) => ({ type: 'project' as const, value: p.id, label: `${p.name} · ${p.clientName}` })) },
-      { label: t.newFromContact, options: contacts.contacts.map((c) => ({ type: 'contact' as const, value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, c.phone].filter(Boolean).join(' · ') })) },
+      { label: t.newFromContact, options: contacts.contacts.map((c) => ({ type: 'contact' as const, value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, formatPhone(c.phone)].filter(Boolean).join(' · ') })) },
     ];
   };
   return (
@@ -426,7 +426,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     projectLabel: data.project?.name ?? '',
     clientName: inv.clientName,
     clientAddress: inv.clientAddress ?? '',
-    clientPhone: inv.clientPhone ?? '',
+    clientPhone: formatPhone(inv.clientPhone),
     clientEmail: inv.clientEmail ?? '',
     clientGstin: inv.clientGstin ?? '',
     placeOfSupply: inv.placeOfSupply ?? '',
@@ -448,6 +448,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const discountOf = (r: Row) => (r.discountMode === 'amt' ? { discountPercent: 0, discountAmount: num(r.discountAmount) } : { discountPercent: num(r.discountPercent), discountAmount: null });
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), ...discountOf(r), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
+  // Where the work is, when the bill goes to another address: it is why the place of supply is what it is.
+  const otherSite = inv.siteAddress && oneLineAddress(inv.siteAddress) !== oneLineAddress(h.clientAddress) ? oneLineAddress(inv.siteAddress) : null;
   const placeUnknown = isDraft && !h.placeOfSupply && Boolean(data.firm.state) && totals.cgst + totals.sgst + totals.igst > 0;
   // While an issued invoice is being edited, the balance follows the new total.
   const balanceNow = editable && !isDraft ? Math.max(0, Math.round((totals.total - data.paid - data.credited) * 100) / 100) : data.balance;
@@ -470,7 +472,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         ...extra,
         contactId: c.contactId ?? cur.contactId,
         clientName: c.clientName ?? cur.clientName,
-        clientPhone: c.clientPhone ?? cur.clientPhone,
+        clientPhone: c.clientPhone ? formatPhone(c.clientPhone) : cur.clientPhone,
         clientEmail: c.clientEmail ?? cur.clientEmail,
         clientGstin: c.clientGstin ?? cur.clientGstin,
         clientAddress: c.clientAddress ?? cur.clientAddress,
@@ -543,7 +545,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         const r = await api<{ token: string; phone: string | null; balance: number; daysLate: number; number: string | null; dueDate: string | null }>(`/api/invoices/${inv.id}/reminder`, { method: 'POST' });
         phone = r.phone;
         // The words are the ones shown in the preview; only the link is added here.
-        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
+        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(inv.clientName, firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
       } else {
         const c = await clientLink();
         phone = c.phone;
@@ -566,7 +568,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     const taken = Number(inv.total) - data.ask.due;
     const left = Math.max(0, Math.round((total - taken) * 100) / 100);
     const asks = inv.kind === 'proforma' || payableKind;
-    return iv.message(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(total), !asks || taken < 0.5 ? null : left ? inr2(left) : '', asks && left && h.dueDate ? formatFullDate(h.dueDate) : '');
+    return iv.message(h.clientName, workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(total), !asks || taken < 0.5 ? null : left ? inr2(left) : '', asks && left && h.dueDate ? formatFullDate(h.dueDate) : '');
   };
   const [sending, setSendingState] = useState(() => afterSave.id === data.invoice.id && afterSave.open === 'send' && data.invoice.status === 'draft');
   const setSending = (on: boolean) => {
@@ -694,7 +696,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
               // On a phone, Edit and Print move into More so the actions fit one row.
               if (isMobile && canEditIssued && !editIssued) more.push({ key: 'edit', label: labels.common.edit, run: () => setEditIssued(true) });
               if (isMobile && inv.status !== 'draft') more.push({ key: 'print', label: q.print, run: () => navigate(`/app/invoices/${inv.id}/print?pdf=1`) });
-              if (inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && data.balance > 0)
+              if (inv.kind === 'tax' && inv.status !== 'draft' && inv.status !== 'void' && can('invoices.create') && Number(inv.total) > data.credited + 0.5)
                 more.push({
                   key: 'credit',
                   label: t.newCreditNote,
@@ -798,11 +800,13 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           <Button spacing="compact" onClick={() => void act(() => api(`/api/invoices/${r.id}/void`, { method: 'POST', json: { reason: t.retainerVoidReason } }))}>{t.voidRetainer}</Button>
         </div>
       ))}
-      {data.place && (data.place.site || data.place.quotation) && (
+      {data.place && (data.place.site || data.place.billing || data.place.quotation) && (
         <div className="next-strip next-strip-warn" role="status">
           <span className="next-strip-text">
             {data.place.site ? (
               t.placeSite(stateName(data.place.site), stateName(inv.placeOfSupply!))
+            ) : data.place.billing ? (
+              t.placeBilling(stateName(data.place.billing), stateName(inv.placeOfSupply!))
             ) : (
               <>
                 <Link className="lk" to={`/app/quotations/${data.place.quotation!.id}`}>{quoteNumber(data.place.quotation!.number, data.place.quotation!.version)}</Link>
@@ -895,7 +899,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     placeholder={t.pickClientHint}
                     loadOptions={async (s: string) => {
                       const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`);
-                      return res.contacts.map((c) => ({ value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, c.phone].filter(Boolean).join(' · ') }));
+                      return res.contacts.map((c) => ({ value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, formatPhone(c.phone)].filter(Boolean).join(' · ') }));
                     }}
                     value={null}
                     onChange={(opt) => {
@@ -956,11 +960,14 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   <details className="fold" open={placeUnknown || undefined}>
                     <summary>
                       <span className="fold-title">{labels.quoteEdit.address}</span>
-                      <span className="fill">{[h.clientAddress.split('\n')[0], h.clientGstin, states.find((x) => x.key === h.placeOfSupply)?.label].filter(Boolean).join(' · ')}</span>
+                      <span className="fill">{[h.clientAddress.split('\n')[0], otherSite && `${t.siteAddress}: ${otherSite}`, h.clientGstin, states.find((x) => x.key === h.placeOfSupply)?.label].filter(Boolean).join(' · ')}</span>
                       <ChevronDownIcon label="" size="small" color="currentColor" />
                     </summary>
                     <div className="po-row2">
-                      <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
+                      <div className="vstack">
+                        <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
+                        {otherSite && <span className="t-detail">{`${t.siteAddress}: ${otherSite}`}</span>}
+                      </div>
                       <div className="vstack">
                         <TextField id="in-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => setH({ ...h, clientGstin })} error={errors.clientGstin} />
                   <SelectField
@@ -1180,7 +1187,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         <SendQuote
           whatsappOnly
           title={iv.remindTitle(inv.number ?? '', h.clientName)}
-          initialMessage={t.reminderDue(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
+          initialMessage={t.reminderDue(inv.clientName, workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
           number=""
           client={h.clientName}
           phone={inv.clientPhone ?? ''}

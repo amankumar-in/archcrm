@@ -10,6 +10,7 @@ import { asksForQuotation, completeTasks, finishStageTasks, reopenStageTasks } f
 import { contractFromLead, leadValueFromContract } from '../lib/lead-value.js';
 import { stepInvoices } from '../lib/already-billed.js';
 import { extraMoney } from '../lib/client-money.js';
+import { assertAboveRefund, refundable, refundProject, refundsOf } from '../lib/refunds.js';
 import { followAddress } from '../lib/place-change.js';
 import { jobPlace } from '../lib/place-of-supply.js';
 import { stepsOfTerms } from '../modules/quote-math.js';
@@ -583,6 +584,9 @@ export async function projectRoutes(app: FastifyInstance) {
       placeOfSupply: money ? await jobPlace(p) : null,
       /** Extra work agreed since: received, and due now. */
       extra: money ? await extraMoney(p) : null,
+      refunds: money ? await refundsOf({ projectId: p.id }) : [],
+      /** What can be returned to the client now. */
+      refundable: money ? await refundable(p.id) : 0,
       // The quotation the client accepted, so the project links back to its contract.
       quote: await (async () => {
         const [row] = await db
@@ -607,7 +611,7 @@ export async function projectRoutes(app: FastifyInstance) {
       milestones: milestones.map((m) => ({
         ...m,
         invoice: billing?.get(m.id)?.invoice ?? null,
-        canBill: billing?.get(m.id)?.canBill ?? false,
+        canBill: p.status !== 'cancelled' && (billing?.get(m.id)?.canBill ?? false),
         stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
         due: plan.find((s) => s.id === m.id)?.due ?? null,
         received: plan.find((s) => s.id === m.id)?.received ?? 0,
@@ -789,6 +793,17 @@ export async function projectRoutes(app: FastifyInstance) {
     return reply.code(201).send({ payment: row });
   });
 
+  /** Returns a client's credit balance: more was paid than the job comes to, or the job is cancelled. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/refund', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    assertMoney(ctx);
+    const p = await loadProject(ctx, request.params.id);
+    const refund = await refundProject(ctx, p.id, request.body);
+    if (p.dealId) await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId: p.dealId, type: 'note', body: `Refunded ₹${refund.amount.toLocaleString('en-IN')} to the client (${refund.number})`, createdBy: ctx.user.id });
+    return reply.code(201).send({ refund });
+  });
+
   app.patch<{ Params: { id: string; paymentId: string } }>('/api/projects/:id/payments/:paymentId', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.edit');
@@ -807,6 +822,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const room = Number(on.total) - ((await paidByInvoice([on.id])).get(on.id) ?? 0) + was.amount + was.tds + was.bankCharges;
       if (body.amount + body.tds + was.bankCharges > room + 0.5) throw badRequest(`Only ₹${Math.max(0, Math.floor(room)).toLocaleString('en-IN')} can go on ${on.number}.`);
     }
+    assertAboveRefund(was, body.amount);
     const [row] = await db.update(projectPayment).set({ ...body, ...(leaves ? { invoiceId: null } : {}) }).where(eq(projectPayment.id, was.id)).returning();
     if (on) await settle(on);
     await applyProjectCredits(p.id);
@@ -820,6 +836,8 @@ export async function projectRoutes(app: FastifyInstance) {
     const p = await loadProject(ctx, request.params.id);
     const parsed = z.uuid().safeParse(request.params.paymentId);
     if (!parsed.success) throw notFound('Payment');
+    const [had] = await db.select().from(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id)));
+    if (had) assertAboveRefund(had, 0);
     const deleted = await db.delete(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
     if (!deleted.length) throw notFound('Payment');
     // The invoice it was on is unpaid again.

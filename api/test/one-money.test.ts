@@ -98,6 +98,9 @@ describe('what a client is asked for', () => {
     const p = await get(`/api/projects/${j.projectId}`);
     expect(p.figures).toMatchObject({ contract: 412767, balance: 212283 });
     expect(p.extra).toEqual({ received: 0, due: 11800 });
+    // The job's quotation is still the one it was booked on.
+    expect(p.quote.id).toBe(j.quoteId);
+    expect((await get(`/api/journey?project=${j.projectId}`)).steps.find((x: { key: string }) => x.key === 'quotation').to).toContain(j.quoteId);
     expect((await asked(j)).payments).toMatchObject({ contract: 412767, changes: 11800, due: 11800 });
     expect((await get(`/api/contacts/${j.contactId}`)).money.dueNotBilled).toBe(11800);
     const inv = (await post(`/api/quotations/${q.id}/invoice`)).invoice;
@@ -127,6 +130,100 @@ describe('what a client is asked for', () => {
   });
 });
 
+describe('refunds', () => {
+  const cancel = async (id: string) => {
+    const { project } = await get(`/api/projects/${id}`);
+    expect((await call(app, owner, 'PATCH', `/api/projects/${id}`, { ...project, status: 'cancelled' })).statusCode).toBe(200);
+  };
+  const portal = async (contactId: string) => open(`/api/public/portal/${(await post(`/api/contacts/${contactId}/portal`)).token}`);
+
+  it('returns a cancelled job’s advance, in parts, and every page shows what is left', async () => {
+    const j = await book('Refund Client', 'Baner, Pune', 147500);
+    // While the job runs there is nothing to return.
+    expect((await get(`/api/projects/${j.projectId}`)).refundable).toBe(0);
+    expect((await call(app, owner, 'POST', `/api/projects/${j.projectId}/refund`, { amount: 1000, refundedOn: today, mode: 'neft' })).statusCode).toBe(400);
+    await cancel(j.projectId);
+    let p = await get(`/api/projects/${j.projectId}`);
+    expect(p.refundable).toBe(147500);
+    expect(p.milestones.every((m: { canBill: boolean; isDue: boolean }) => !m.canBill && !m.isDue)).toBe(true);
+    await post(`/api/projects/${j.projectId}/refund`, { amount: 100000, refundedOn: today, mode: 'neft', reference: 'UTR-RF1' });
+    p = await get(`/api/projects/${j.projectId}`);
+    expect(p.figures).toMatchObject({ received: 47500, refunded: 100000, balance: -47500, unapplied: 47500 });
+    expect(p.payments[0]).toMatchObject({ amount: 147500 });
+    expect(p.refunds).toMatchObject([{ number: 'RF-0001', amount: 100000, refundedOn: today, mode: 'neft', reference: 'UTR-RF1' }]);
+    expect((await asked(j)).payments).toMatchObject({ received: 147500, refunded: 100000, balance: -47500, due: 0 });
+    expect((await open(`/api/public/quotations/${j.token}`)).money).toMatchObject({ received: 147500, refunded: 100000, due: 0, cancelled: true });
+    expect(await portal(j.contactId)).toMatchObject({ payable: 0, credit: 47500, refunds: [{ number: 'RF-0001', amount: 100000 }] });
+    expect((await get(`/api/contacts/${j.contactId}`)).money).toMatchObject({ received: 147500, refunded: 100000, advanceUnused: 47500 });
+    const st = await get(`/api/contacts/${j.contactId}/statement`);
+    expect(st.closing).toBe(-47500);
+    expect(st.rows.map((x: { kind: string; debit: number; credit: number }) => [x.kind, x.debit, x.credit])).toEqual(expect.arrayContaining([['payment', 0, 147500], ['refund', 0, -100000]]));
+    // No more than is held, and the payment cannot be removed under a refund.
+    expect((await call(app, owner, 'POST', `/api/projects/${j.projectId}/refund`, { amount: 47501, refundedOn: today, mode: 'upi' })).json().message).toMatch(/Only ₹47,500/);
+    const pay = p.payments[0];
+    expect((await call(app, owner, 'DELETE', `/api/receipts/p/${pay.id}`)).statusCode).toBe(400);
+    expect((await call(app, owner, 'DELETE', `/api/projects/${j.projectId}/payments/${pay.id}`)).statusCode).toBe(400);
+    await post(`/api/projects/${j.projectId}/refund`, { amount: 47500, refundedOn: today, mode: 'upi' });
+    p = await get(`/api/projects/${j.projectId}`);
+    expect(p).toMatchObject({ refundable: 0, figures: { received: 0, refunded: 147500, balance: 0 } });
+    expect(await portal(j.contactId)).toMatchObject({ payable: 0, credit: 0 });
+    // Typed by mistake: taken back.
+    expect((await call(app, owner, 'DELETE', `/api/refunds/${p.refunds[0].id}`)).statusCode).toBe(204);
+    expect((await get(`/api/projects/${j.projectId}`)).figures).toMatchObject({ received: 47500, balance: -47500 });
+    const tally = (await call(app, owner, 'GET', `/api/exports/tally?from=${today}&to=${today}`)).body;
+    expect(tally).toContain('RF-0001');
+  });
+
+  it('returns only what a client paid over the contract while the job runs', async () => {
+    const j = await book('Overpaid Client', 'Baner, Pune', 0);
+    await post('/api/payments/receive', { contactId: j.contactId, amount: 410967, receivedOn: today, mode: 'neft' });
+    expect(await get(`/api/projects/${j.projectId}`)).toMatchObject({ refundable: 10000, figures: { balance: -10000 } });
+    await post(`/api/projects/${j.projectId}/refund`, { amount: 10000, refundedOn: today, mode: 'neft' });
+    const p = await get(`/api/projects/${j.projectId}`);
+    expect(p).toMatchObject({ refundable: 0, figures: { balance: 0, received: 400967, refunded: 10000 } });
+    expect(p.milestones.map((m: { received: number }) => m.received)).toEqual([200484, 160387, 40096]);
+  });
+
+  it('a billed and paid advance goes back through a credit note', async () => {
+    const j = await book('Credited Client', 'Baner, Pune', 200484);
+    const inv = (await post('/api/invoices', { projectId: j.projectId, milestoneId: (await get(`/api/projects/${j.projectId}`)).milestones[0].id })).invoice;
+    await post(`/api/invoices/${inv.id}/issue`);
+    await cancel(j.projectId);
+    expect((await get(`/api/projects/${j.projectId}`)).refundable).toBe(0);
+    const note = (await post(`/api/invoices/${inv.id}/credit-note`)).invoice;
+    const seen = await get(`/api/invoices/${note.id}`);
+    await call(app, owner, 'PUT', `/api/invoices/${note.id}`, { ...seen.invoice, creditReason: 'other', items: seen.items.map((i: Record<string, unknown>) => ({ ...i, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: 0, gstRate: Number(i.gstRate) })) });
+    await post(`/api/invoices/${note.id}/issue`);
+    expect(await get(`/api/invoices/${inv.id}`)).toMatchObject({ paid: 0, credited: 200484, balance: 0 });
+    expect(await get(`/api/projects/${j.projectId}`)).toMatchObject({ refundable: 200484, figures: { balance: -200484 } });
+    await post(`/api/projects/${j.projectId}/refund`, { amount: 200484, refundedOn: today, mode: 'neft' });
+    expect((await get(`/api/projects/${j.projectId}`)).figures).toMatchObject({ balance: 0, received: 0, refunded: 200484 });
+  });
+});
+
+describe('reminders and automatic invoices', () => {
+  it('a reminder can name what is asked for now, and nothing when nothing is', async () => {
+    const paid = await book('Nothing Due', 'Baner, Pune', 200484);
+    expect(await get(`/api/amount-due?contact=${paid.contactId}`)).toEqual({ due: 0 });
+    const part = await book('Some Due', 'Baner, Pune', 100000);
+    expect(await get(`/api/amount-due?contact=${part.contactId}`)).toEqual({ due: 100484 });
+    const { templates } = await get('/api/message-templates');
+    expect(templates.find((t: { name: string }) => t.name === 'Payment reminder').body).toContain('{{amount_due}}');
+  });
+
+  it('accepting makes one invoice: the advance when one is agreed, else the whole', async () => {
+    expect((await call(app, owner, 'PUT', '/api/quote-settings', { quotePrefix: 'Q', quoteNextNumber: null, quoteValidityDays: 15, quoteClientAccept: true, quoteEditAccepted: false, quoteAutoInvoice: 'draft', quoteHideZero: false, quoteTemplate: 'standard', quoteAccent: 'blue', quoteApprovalLimit: null, quoteMaxDiscount: null, defaultQuoteNotes: null, defaultQuoteTerms: null })).statusCode).toBe(200);
+    for (const [retainerPercent, kind, total] of [[50, 'retainer', 200484], [null, 'tax', 400967], [100, 'tax', 400967]] as const) {
+      const d = await draft(`Auto ${retainerPercent}`, 'Baner, Pune', 339802.5, { retainerPercent });
+      await post(`/api/quotations/${d.quoteId}/status`, { status: 'sent' });
+      await post(`/api/quotations/${d.quoteId}/status`, { status: 'accepted' });
+      const made = await db.select().from(invoice).where(eq(invoice.quotationId, d.quoteId));
+      expect(made.map((i) => [i.kind, Number(i.total)])).toEqual([[kind, total]]);
+    }
+    expect((await call(app, owner, 'PUT', '/api/quote-settings', { quotePrefix: 'Q', quoteNextNumber: null, quoteValidityDays: 15, quoteClientAccept: true, quoteEditAccepted: false, quoteAutoInvoice: 'none', quoteHideZero: false, quoteTemplate: 'standard', quoteAccent: 'blue', quoteApprovalLimit: null, quoteMaxDiscount: null, defaultQuoteNotes: null, defaultQuoteTerms: null })).statusCode).toBe(200);
+  });
+});
+
 describe('place of supply', () => {
   it('reads the state from an address, and says nothing when it is not clear', () => {
     const cases: Array<[string, string | null]> = [['Bopal, Ahmedabad', 'GJ'], ['Kakkanad, Kochi 682030', 'KL'], ['Navsari 396445', 'GJ'], ['12 Delhi Road, Meerut', 'UP'], ['Bareilly 243001', 'UP'], ['B-604, Mayur Colony, Kothrud', null], ['Between Pune and Surat', null], ['Villupuram 605602', null]];
@@ -141,7 +238,7 @@ describe('place of supply', () => {
     const inv = (await post('/api/invoices', { projectId: j.projectId, milestoneId: p.milestones[0].id })).invoice;
     const seen = await get(`/api/invoices/${inv.id}`);
     expect(seen.invoice).toMatchObject({ placeOfSupply: 'GJ', cgst: 0 });
-    expect(seen.place).toEqual({ site: null, quotation: null });
+    expect(seen.place).toEqual({ billing: null, site: null, quotation: null });
     expect(Number(seen.invoice.total)).toBe(p.milestones[0].due);
 
     // The site moves: the draft follows with a note, and the quotation the client has stays as it was.
@@ -151,6 +248,11 @@ describe('place of supply', () => {
     const after = await get(`/api/invoices/${inv.id}`);
     expect(after.invoice).toMatchObject({ placeOfSupply: 'MH', igst: 0 });
     expect(after.place.quotation).toMatchObject({ place: 'GJ' });
+    // Billed to the site, so the bill moves with it. Billed elsewhere, the new site is printed beside that address.
+    expect(after.invoice).toMatchObject({ clientAddress: 'Baner, Pune 411045', siteAddress: 'Baner, Pune 411045' });
+    await call(app, owner, 'PUT', `/api/invoices/${inv.id}`, { ...after.invoice, clientAddress: 'C-4, Navrangpura, Ahmedabad', items: after.items.map((i: Record<string, unknown>) => ({ ...i, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: 0, gstRate: Number(i.gstRate) })) });
+    await call(app, owner, 'PATCH', `/api/projects/${j.projectId}`, { ...project, siteAddress: 'Whitefield, Bengaluru' });
+    expect((await get(`/api/invoices/${inv.id}`)).invoice).toMatchObject({ clientAddress: 'C-4, Navrangpura, Ahmedabad', siteAddress: 'Whitefield, Bengaluru', placeOfSupply: 'KA' });
     expect(after.history.map((h: { text: string }) => h.text).join()).toContain('changed from Gujarat to Maharashtra');
     expect((await get(`/api/quotations/${j.quoteId}`)).quotation.placeOfSupply).toBe('GJ');
   });

@@ -17,7 +17,7 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
  */
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
-  'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
+  'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'client_refund', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
   'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'automation_approval', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'consent_record', 'record_summary',
 ];
 const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url', 'hook_token', 'file_key']);

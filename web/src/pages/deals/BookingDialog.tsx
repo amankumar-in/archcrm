@@ -167,9 +167,9 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
               <TextField id="bk-on" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
               <SelectField id="bk-mode" label={t.mode} options={Object.entries(t.modes).filter(([k]) => k !== 'online').map(([k, label]) => ({ key: k, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
               <TextField id="bk-ref" label={t.paymentRef} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-              <SameReference reference={v.reference} />
             </div>
           )}
+          {(v.got === 'yes' || v.got === 'other') && <SameReference reference={v.reference} />}
           {asks && <Checkbox label={b.raiseAdvance(inrFull(firstPayment(quote)))} isChecked={v.ask} onChange={(e) => setV({ ...v, ask: e.currentTarget.checked })} />}
           {quote && onLead && <Checkbox label={t.moveBooked} isChecked={v.book} onChange={(e) => setV({ ...v, book: e.currentTarget.checked })} />}
           {running ? null : has ? (

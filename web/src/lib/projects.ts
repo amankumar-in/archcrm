@@ -61,6 +61,8 @@ export interface Report {
   photos: string[];
 }
 
+export interface Refund { id: string; number: string; amount: number; refundedOn: string; mode: string; reference: string | null; byName: string | null }
+
 export interface ProjectDetail {
   project: {
     id: string;
@@ -102,6 +104,9 @@ export interface ProjectDetail {
   placeOfSupply?: string | null;
   /** Extra work agreed since booking: received, and due now. */
   extra?: { received: number; due: number } | null;
+  /** Money returned to the client, and what can be returned now. */
+  refunds?: Refund[];
+  refundable?: number;
   /** Every money figure for the project from the server's one source (GET /api/figures uses the same). */
   figures: ProjectFigures | null;
   canSeeMoney: boolean;
@@ -122,6 +127,18 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'succes
   completed: 'success',
   cancelled: 'removed',
 };
+
+/**
+ * What a project is said to be, in one word, on every page that lists it: a running job says whether it is late, on time
+ * or waiting for handover; any other job says its status.
+ */
+export function projectState(p: { status: string; overdue: boolean; lateStages: number; progress: number }, running = true) {
+  const v = labels.projectView;
+  if (p.status !== 'in_progress' || !running) return { label: labels.projects.status[p.status as ProjectStatus] ?? p.status, tone: statusAppearance[p.status] ?? 'default' };
+  if (p.overdue) return { label: labels.projects.overdue, tone: 'removed' as const };
+  if (p.lateStages > 0) return { label: labels.projects.late(p.lateStages), tone: 'removed' as const };
+  return p.progress === 100 ? { label: v.handoverPending, tone: 'moved' as const } : { label: v.onTime, tone: 'success' as const };
+}
 
 export const photoUrl = (projectId: string, photoId: string) => `${API_URL}/api/projects/${projectId}/photos/${photoId}?ws=${activeWorkspace.get() ?? ''}`;
 
@@ -183,4 +200,6 @@ export interface ProjectFigures {
   warehouseStock: number;
   margin: number | null;
   marginPct: number | null;
+  /** Returned to the client; `received` is already less this. */
+  refunded: number;
 }

@@ -65,6 +65,7 @@ interface EventData {
   dealName: string | null;
   projectName?: string | null;
   clientPhone: string | null;
+  clientName?: string | null;
   canChange: boolean;
   guestContacts?: Array<{ id: string; name: string; phone: string | null; email: string | null }>;
 }
@@ -451,7 +452,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
   const invite = () => {
     const when = d.allDay ? formatDay(start) : `${formatDay(start)}, ${formatRange(start.toISOString(), end.toISOString())}`;
     const link = googleCalendarLink({ title: d.title, start, end, allDay: d.allDay, location: d.location });
-    const text = t.inviteText(d.title, when, d.location, link);
+    const text = t.inviteText(data?.clientName ?? '', d.title, when, d.location, link);
     window.open(`https://wa.me/${clientPhone ? clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
 

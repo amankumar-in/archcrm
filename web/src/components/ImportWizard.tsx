@@ -1,3 +1,4 @@
+import { formatPhone } from '../lib/leads';
 import { FilePick } from './FilePick';
 import Button, { IconButton } from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -347,7 +348,7 @@ export function ImportWizard({ object: initial, options, onClose }: { object: Im
                       <li key={d.row} className="imp-group">
                         <button type="button" className="imp-group-head" aria-expanded={open === d.row} onClick={() => setOpen(open === d.row ? null : d.row)}>
                           <span className="imp-group-name">{d.existing.name}</span>
-                          <span className="imp-help">{[d.existing.phone, d.existing.email].filter(Boolean).join(' · ')}</span>
+                          <span className="imp-help">{[formatPhone(d.existing.phone), d.existing.email].filter(Boolean).join(' · ')}</span>
                           <span className={`imp-pill is-${choice}`}>{t.decisionWord[choice]}</span>
                         </button>
                         {open === d.row && (

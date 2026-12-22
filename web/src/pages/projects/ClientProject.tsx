@@ -10,7 +10,7 @@ import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { formatDate, formatDateTime, formatFullDate } from '../../lib/leads';
+import { formatDate, formatDateTime, formatFullDate, formatPhone } from '../../lib/leads';
 import { inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { DocumentsCard, PhotosCard, PortalHead, type Brand, type PortalDocument, type PortalPhoto } from '../portal/parts';
@@ -24,7 +24,7 @@ interface Portal {
   firm: { name: string; phone: string | null; email: string | null };
   project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
   stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
-  payments: { contract: number | null; received: number; balance: number | null; changes: number; extra: { received: number; due: number }; due: number; schedule: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }> };
+  payments: { contract: number | null; received: number; refunded: number; balance: number | null; changes: number; extra: { received: number; due: number }; due: number; schedule: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
   selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
   warranty?: { covers: Array<{ id: string; item: string; startsOn: string; endsOn: string; terms: string | null }>; claims: Array<{ id: string; number: number; title: string; status: string; resolution: string | null; createdAt: string; visitAt: string | null }> } | null;
@@ -90,7 +90,7 @@ export function ClientProject() {
     <div className="portal">
       <PortalHead firm={d.firm.name} logo={`/api/public/projects/${encodeURIComponent(token)}/logo`} brand={d.brand} title={d.project.name} sub={[d.project.number, d.project.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')} />
 
-      {d.stages.length > 0 && <section className="portal-card" aria-labelledby="pp-progress">
+      {d.stages.length > 0 && !cancelled && <section className="portal-card" aria-labelledby="pp-progress">
         <h2 id="pp-progress" className="portal-h2">{t.portalProgress}</h2>
         <div className="portal-progress">
           <span className="portal-progress-value">{`${progress}%`}</span>
@@ -205,7 +205,9 @@ export function ClientProject() {
             {!cancelled && <dd>{inr0(d.payments.contract)}</dd>}
             <dt>{t.portalReceived}</dt>
             <dd>{inr0(d.payments.received)}</dd>
-            <dt className="quote-grand">{balance < 0 ? t.portalAdvance : t.portalBalance}</dt>
+            {d.payments.refunded > 0 && <dt>{t.portalRefunded}</dt>}
+            {d.payments.refunded > 0 && <dd>{`− ${inr0(d.payments.refunded)}`}</dd>}
+            <dt className="quote-grand">{balance < 0 || cancelled ? t.portalAdvance : t.portalBalance}</dt>
             <dd className="quote-grand">{inr0(Math.abs(balance))}</dd>
             {d.payments.due > 0 && (
               <>
@@ -242,7 +244,7 @@ export function ClientProject() {
 
       <DocumentsCard documents={d.documents} />
 
-      <footer className="portal-foot muted">{[d.firm.name, d.firm.phone, d.firm.email].filter(Boolean).join(' · ')}</footer>
+      <footer className="portal-foot muted">{[d.firm.name, formatPhone(d.firm.phone), d.firm.email].filter(Boolean).join(' · ')}</footer>
 
       {pending && (
         <ModalDialog onClose={() => setPending(null)} width="small">

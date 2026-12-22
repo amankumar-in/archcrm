@@ -6,7 +6,7 @@ import { Initials } from '../../components/Initials';
 import Button, { LinkButton } from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmailModal } from '../../components/EmailModal';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
@@ -22,6 +22,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 import { RefundModal } from './InvoiceMore';
+import type { Refund } from '../../lib/projects';
 import { PaymentModal } from './InvoicePages';
 
 const t = labels.invoices;
@@ -39,6 +40,7 @@ interface ReceiptDetail {
     reference: string | null;
     depositTo: string | null;
     note: string | null;
+    refunded: number;
     clientName: string;
     invoiceId: string | null;
     invoiceNumber: string | null;
@@ -46,6 +48,7 @@ interface ReceiptDetail {
     projectName: string | null;
     byName: string | null;
   };
+  refunds?: Refund[];
   parts: Array<{ id: string; total: number; invoiceId: string | null; invoiceNumber: string | null }>;
   history: Array<{ id: string; text: string; at: string; byName: string | null }>;
   firm: InvoiceDetail['firm'];
@@ -94,7 +97,7 @@ export function ReceiptPage() {
               label={labels.common.more}
               items={[
                 ...(q.data.emailOn ? [{ label: t.emailReceipt, onClick: () => setModal('email') }] : []),
-                ...(edit && r.src === 'p' && !r.invoiceId ? [{ label: t.refund, onClick: () => setModal('refund') }] : []),
+                ...(edit && r.src === 'p' && !r.invoiceId && r.amount > r.refunded ? [{ label: t.refund, onClick: () => setModal('refund') }] : []),
                 ...(edit ? [{ label: t.deletePayment, onClick: () => setModal('delete') }] : []),
               ]}
             />
@@ -152,6 +155,12 @@ export function ReceiptPage() {
                   <dd>{inr2(r.bankCharges)}</dd>
                 </>
               )}
+              {(q.data.refunds ?? []).map((f) => (
+                <Fragment key={f.id}>
+                  <dt>{`${t.refundedLabel} ${f.number}`}</dt>
+                  <dd>{`${inr2(f.amount)} · ${[formatFullDate(f.refundedOn), t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' · ')}`}</dd>
+                </Fragment>
+              ))}
               {r.depositTo && (
                 <>
                   <dt>{t.depositTo}</dt>
@@ -198,7 +207,7 @@ export function ReceiptPage() {
           }}
         />
       )}
-      {modal === 'refund' && <RefundModal id={r.id} url={`/api/receipts/p/${r.id}/refund`} left={r.amount} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'refund' && <RefundModal id={r.id} url={`/api/receipts/p/${r.id}/refund`} left={r.amount - r.refunded} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'email' && <EmailModal url={`/api/receipts/${r.src}/${r.id}/email`} title={t.emailReceipt} to={null} subject={t.receiptSubject(label, workspace?.legalName || workspace?.name || '')} message={t.receiptMessage(r.clientName)} note={t.receiptEmailNote} onClose={() => setModal(null)} />}
       {modal === 'delete' && (
         <ModalDialog onClose={() => setModal(null)} width="small">

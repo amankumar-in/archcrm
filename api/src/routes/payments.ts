@@ -14,6 +14,7 @@ import { logPurchase, paymentMadeNo, purchaseHistory, receiptNo, rupees } from '
 import { applyProjectCredits, changeRetainerPayment, paidByInvoice, settle } from './invoices.js';
 import { paymentModes } from './projects.js';
 import { firmDetails } from './quotations.js';
+import { assertAboveRefund, refundPayment, refundsOf, removeRefund } from '../lib/refunds.js';
 import { paidThroughOptions } from '../lib/purchase-credits.js';
 import { settle as settleBill } from './purchase-bills.js';
 
@@ -43,6 +44,7 @@ type Receipt = {
   reference: string | null;
   depositTo: string | null;
   note: string | null;
+  refunded: number;
   clientName: string;
   invoiceId: string | null;
   invoiceNumber: string | null;
@@ -64,7 +66,7 @@ async function loadReceipt(ctx: WorkspaceContext, src: string, id: string): Prom
       .where(and(eq(projectPayment.id, pid.data), eq(project.workspaceId, ctx.workspace.id)));
     if (!r) throw notFound('Payment');
     const x = r.pay;
-    return { src: 'p', id: x.id, number: receiptNo(x.number), amount: x.amount, tds: x.tds, bankCharges: x.bankCharges, receivedOn: x.receivedOn, mode: x.mode, reference: x.reference, depositTo: x.depositTo, note: x.note, clientName: r.p.clientName, invoiceId: r.inv?.id ?? null, invoiceNumber: r.inv?.number ?? null, projectId: r.p.id, projectName: r.p.name, byName: r.byName };
+    return { src: 'p', id: x.id, number: receiptNo(x.number), amount: x.amount, tds: x.tds, bankCharges: x.bankCharges, receivedOn: x.receivedOn, mode: x.mode, reference: x.reference, depositTo: x.depositTo, note: x.note, refunded: x.refunded, clientName: r.p.clientName, invoiceId: r.inv?.id ?? null, invoiceNumber: r.inv?.number ?? null, projectId: r.p.id, projectName: r.p.name, byName: r.byName };
   }
   const [r] = await db
     .select({ pay: invoicePayment, inv: invoice, byName: user.name })
@@ -74,7 +76,7 @@ async function loadReceipt(ctx: WorkspaceContext, src: string, id: string): Prom
     .where(and(eq(invoicePayment.id, pid.data), eq(invoice.workspaceId, ctx.workspace.id)));
   if (!r) throw notFound('Payment');
   const x = r.pay;
-  return { src: 'i', id: x.id, number: receiptNo(x.number), amount: x.amount, tds: x.tds, bankCharges: x.bankCharges, receivedOn: x.receivedOn, mode: x.mode, reference: x.reference, depositTo: x.depositTo, note: x.note, clientName: r.inv.clientName, invoiceId: r.inv.id, invoiceNumber: r.inv.number, projectId: r.inv.projectId, projectName: null, byName: r.byName };
+  return { src: 'i', id: x.id, number: receiptNo(x.number), amount: x.amount, tds: x.tds, bankCharges: x.bankCharges, receivedOn: x.receivedOn, mode: x.mode, reference: x.reference, depositTo: x.depositTo, note: x.note, refunded: 0, clientName: r.inv.clientName, invoiceId: r.inv.id, invoiceNumber: r.inv.number, projectId: r.inv.projectId, projectName: null, byName: r.byName };
 }
 
 async function invoiceRow(id: string | null) {
@@ -118,7 +120,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     // Only this payment's own events: by its number, or (for lines logged before numbers) by its amount.
     const amountText = rupees(r.amount);
     const history = r.invoiceId ? (await purchaseHistory('invoice', r.invoiceId)).filter((h) => (r.number && h.text.includes(r.number)) || (!/PR-\d{4}/.test(h.text) && h.text.includes(amountText) && /payment|receipt|refund/i.test(h.text))) : [];
-    return { receipt: r, parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(await firmAt(ctx.workspace, at?.id)), emailOn: emailEnabled() };
+    return { receipt: r, refunds: r.src === 'p' ? await refundsOf({ paymentId: r.id }) : [], parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(await firmAt(ctx.workspace, at?.id)), emailOn: emailEnabled() };
   });
 
   /** Edit a payment (Zoho's Edit on a payment): amount, TDS, charges, date, mode and reference, within what is due. */
@@ -137,6 +139,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     }
     if (r.src === 'p') {
       if (!Number.isInteger(body.amount) || !Number.isInteger(body.tds) || !Number.isInteger(body.bankCharges)) throw badRequest('Enter the amount in whole rupees.');
+      assertAboveRefund(r, body.amount);
       await db.update(projectPayment).set(body).where(eq(projectPayment.id, r.id));
     } else {
       if (inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, body);
@@ -156,6 +159,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
     const inv = await invoiceRow(r.invoiceId);
     if (r.src === 'i' && inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, null);
+    assertAboveRefund(r, 0);
     if (r.src === 'p') await db.delete(projectPayment).where(eq(projectPayment.id, r.id));
     else await db.delete(invoicePayment).where(eq(invoicePayment.id, r.id));
     if (inv) {
@@ -173,12 +177,15 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (r.src !== 'p' || r.invoiceId) throw badRequest('Only money not yet used on an invoice can be refunded. Raise a credit note for an invoice.');
     const [held] = await db.select({ number: customerAdvance.number }).from(projectPayment).innerJoin(customerAdvance, eq(customerAdvance.id, projectPayment.advanceId)).where(eq(projectPayment.id, r.id));
     if (held) throw badRequest(`This is the same money as advance ADV-${String(held.number).padStart(4, '0')}. Refund it from there.`);
-    const body = z.object({ amount: z.number().int().positive(), refundedOn: z.iso.date(), mode: z.enum(paymentModes), reference: text(80) }).parse(request.body);
-    if (body.amount > r.amount) throw badRequest(`Only ${rupees(r.amount)} can be refunded.`);
-    const note = [r.note, `Refunded ${rupees(body.amount)} on ${body.refundedOn} (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})`].filter(Boolean).join('\n');
-    if (body.amount === r.amount && !r.tds && !r.bankCharges) await db.delete(projectPayment).where(eq(projectPayment.id, r.id));
-    else await db.update(projectPayment).set({ amount: r.amount - body.amount, note }).where(eq(projectPayment.id, r.id));
-    return { ok: true };
+    return { ok: true, refund: await refundPayment(ctx, r.id, request.body) };
+  });
+
+  /** A refund recorded by mistake is taken back. */
+  app.delete<{ Params: { id: string } }>('/api/refunds/:id', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'invoices.edit');
+    await removeRefund(ctx, request.params.id);
+    return reply.code(204).send();
   });
 
   /** Email the payment receipt to the client. */

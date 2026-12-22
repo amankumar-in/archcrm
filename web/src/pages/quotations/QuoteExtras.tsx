@@ -306,7 +306,7 @@ export function QuoteSettingsPanel() {
           <TextField id="qs-prefix" label={t.prefix} value={v.quotePrefix} onChange={(quotePrefix) => set({ quotePrefix })} hint={t.prefixHint} />
           <TextField id="qs-next" label={t.nextNumber} inputMode="numeric" value={v.quoteNextNumber} onChange={(quoteNextNumber) => set({ quoteNextNumber })} hint={t.nextNumberHint} />
           <TextField id="qs-valid" label={t.validityDays} inputMode="numeric" value={v.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
-          <SelectField id="qs-auto" label={t.autoInvoice} options={Object.entries(t.autoInvoiceOptions).map(([key, label]) => ({ key, label }))} value={v.quoteAutoInvoice} onChange={(x) => set({ quoteAutoInvoice: (x as typeof v.quoteAutoInvoice) ?? 'none' })} />
+          <SelectField id="qs-auto" label={t.autoInvoice} hint={v.quoteAutoInvoice === 'none' ? undefined : t.autoInvoiceHint} options={Object.entries(t.autoInvoiceOptions).map(([key, label]) => ({ key, label }))} value={v.quoteAutoInvoice} onChange={(x) => set({ quoteAutoInvoice: (x as typeof v.quoteAutoInvoice) ?? 'none' })} />
           <SelectField id="qs-tpl" label={t.template} options={Object.entries(t.templates).map(([key, label]) => ({ key, label }))} value={v.quoteTemplate} onChange={(x) => set({ quoteTemplate: (x as typeof v.quoteTemplate) ?? 'standard' })} />
           <SelectField id="qs-accent" label={t.accent} options={Object.entries(t.accents).map(([key, label]) => ({ key, label }))} value={v.quoteAccent} onChange={(x) => set({ quoteAccent: x ?? 'blue' })} />
           <TextField id="qs-limit" label={t.approvalLimit} inputMode="numeric" value={v.quoteApprovalLimit} onChange={(quoteApprovalLimit) => set({ quoteApprovalLimit })} />

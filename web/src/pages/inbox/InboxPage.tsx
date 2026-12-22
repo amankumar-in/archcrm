@@ -14,7 +14,7 @@ import Lozenge from '../../components/Lozenge';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { chatChannels, type ChatChannel, type Conversation, type Thread } from '../../lib/inbox';
-import { formatDateTime, labelOf, timeAgo, useLeadOptions } from '../../lib/leads';
+import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions } from '../../lib/leads';
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
@@ -196,7 +196,7 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
         <div className="inbox-head-main">
           <h2 className="inbox-head-name">{record.name}</h2>
           <span className="inbox-head-sub">
-            {[t.kinds[record.kind], record.phone, username ? `@${username}` : null].filter(Boolean).join(' · ')}
+            {[t.kinds[record.kind], formatPhone(record.phone), username ? `@${username}` : null].filter(Boolean).join(' · ')}
             {record.status && <Lozenge appearance="default">{labelOf(options?.statuses, record.status)}</Lozenge>}
           </span>
         </div>

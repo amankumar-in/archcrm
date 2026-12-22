@@ -45,6 +45,8 @@ export const invoice = pgTable(
     creditReason: text('credit_reason'),
     clientName: text('client_name').notNull(),
     clientAddress: text('client_address'),
+    /** Where the work is, printed when it is not the billing address: it explains the place of supply. */
+    siteAddress: text('site_address'),
     clientGstin: text('client_gstin'),
     clientPhone: text('client_phone'),
     clientEmail: text('client_email'),
@@ -184,6 +186,27 @@ export const customerAdvance = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('customer_advance_ws_idx').on(t.workspaceId, t.number), index('customer_advance_contact_idx').on(t.contactId)],
+);
+
+/** Money returned to a client from a project's payment or an advance, recorded like money received. One refund can come from several. */
+export const clientRefund = pgTable(
+  'client_refund',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    number: integer('number').notNull(),
+    paymentId: uuid('payment_id'),
+    advanceId: uuid('advance_id').references(() => customerAdvance.id, { onDelete: 'cascade' }),
+    amount: money('amount').notNull(),
+    refundedOn: date('refunded_on').notNull(),
+    mode: text('mode').notNull(),
+    reference: text('reference'),
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('client_refund_ws_idx').on(t.workspaceId, t.number)],
 );
 
 /** A recurring invoice profile (Zoho's Recurring Invoices): the lines and client, how often, and the next date. */

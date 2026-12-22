@@ -5,7 +5,7 @@ import { db } from '../db/client.js';
 import { deal, project, quotation } from '../db/schema/index.js';
 import { paymentSteps } from '../modules/quote-math.js';
 import { isJobQuote } from './already-billed.js';
-import { onAccount, projectReceipts, schedule } from './figures.js';
+import { dueNotBilled, onAccount, projectReceipts, schedule } from './figures.js';
 import { allocate } from './milestones.js';
 
 export interface ClientStep {
@@ -20,7 +20,9 @@ export interface ClientStep {
 }
 export interface ClientMoney {
   steps: ClientStep[];
+  /** What came in, before anything was returned. */
   received: number;
+  refunded: number;
   /** To pay now, after everything received. */
   due: number;
   cancelled: boolean;
@@ -39,7 +41,7 @@ function ask(steps: ClientStep[], received: number, account: number, cancelled =
     const got = r2(s.received + use);
     return { ...s, received: got, due: !cancelled && s.due && s.amount - got > 0.5 };
   });
-  return { steps: shown, received: r2(received + account - free), due: r2(shown.reduce((n, s) => n + (s.due ? s.amount - s.received : 0), 0)), cancelled };
+  return { steps: shown, received: r2(received + account - free), refunded: 0, due: r2(shown.reduce((n, s) => n + (s.due ? s.amount - s.received : 0), 0)), cancelled };
 }
 
 /** A project's payment schedule as its client sees it. */
@@ -48,7 +50,9 @@ export async function projectMoney(p: typeof project.$inferSelect): Promise<Clie
   const steps = await schedule(p, receipts);
   const account = p.contactId ? ((await onAccount([p.contactId], true)).get(p.contactId) ?? 0) : 0;
   const asked = (await db.execute(sql`select i.milestone_id as id, min(i.due_date)::text as by from invoice i join figures_invoice f on f.id = i.id where i.project_id = ${p.id} and i.milestone_id is not null and f.due > 0.005 group by 1`)).rows as Array<{ id: string; by: string | null }>;
-  return ask(steps.map((s) => ({ by: asked.find((a) => a.id === s.id)?.by ?? null, label: s.label, percent: s.percent, amount: s.due ?? 0, received: s.received, due: s.isDue })), receipts.filter((r) => !r.extra).reduce((n, r) => n + r.value, 0), account, p.status === 'cancelled');
+  const refunded = r2(receipts.filter((r) => !r.extra).reduce((n, r) => n + r.refunded, 0));
+  const money = ask(steps.map((s) => ({ by: asked.find((a) => a.id === s.id)?.by ?? null, label: s.label, percent: s.percent, amount: s.due ?? 0, received: s.received, due: s.isDue })), receipts.filter((r) => !r.extra).reduce((n, r) => n + r.value, 0), account, p.status === 'cancelled');
+  return { ...money, received: r2(money.received + refunded), refunded };
 }
 
 /** An accepted quotation: its steps, what has come in for each, and what is left to pay now. Null while nothing is agreed. */
@@ -105,6 +109,18 @@ export async function extraNotBilled(workspaceId: string, contactId?: string): P
     if (left > 0.5) by.set(p.id, r2((by.get(p.id) ?? 0) + left));
   }
   return by;
+}
+
+/**
+ * What a client is asked for now, over everything: unpaid invoices and steps fallen due that are on no invoice yet, less
+ * money on account. The portal's "Balance payable", and the amount a payment reminder names.
+ */
+export async function askedNow(workspaceId: string, contactId: string): Promise<{ due: number; dues: Map<string, { due: number; account: number }>; used: number }> {
+  const dues = await clientDues(contactId);
+  const used = [...dues.values()].reduce((n, x) => n + x.account, 0);
+  const notBilled = (await dueNotBilled(workspaceId, contactId)).amount;
+  const free = Math.max(0, ((await onAccount([contactId])).get(contactId) ?? 0) - used);
+  return { due: r2([...dues.values()].reduce((n, x) => n + x.due, 0) + Math.max(0, notBilled - free)), dues, used };
 }
 
 /** What is still asked on each of a client's open invoices. Money on account comes off the oldest first. */

@@ -4,6 +4,9 @@ import { db } from '../db/client.js';
 import { deal, lead, leadActivity, messageTemplate, sequence, sequenceEnrollment, user, workspace, type SequenceStep } from '../db/schema/index.js';
 import { starterTemplates } from '../routes/messages.js';
 import { now } from './clock.js';
+import { askedNow } from './client-money.js';
+import { formatPhone } from './phone.js';
+import { rupees } from './purchase-log.js';
 import { fillTemplate, sendAs } from './messages.js';
 
 /**
@@ -70,12 +73,20 @@ export async function runEnrollment(e: typeof sequenceEnrollment.$inferSelect, l
     return;
   }
   const [sender] = e.senderId ? await db.select({ name: user.name, email: user.email }).from(user).where(eq(user.id, e.senderId)) : [];
-  const vars = { name: l.name, first_name: l.name.split(/\s+/)[0], firm: w.name, organization: w.name, me: sender?.name, my_phone: w.phone };
+  const vars = { name: l.name, first_name: l.name.split(/\s+/)[0], firm: w.name, organization: w.name, me: sender?.name, my_phone: formatPhone(w.phone), amount_due: undefined as string | undefined };
   const text = await templateText(w.id, step);
+  // A payment reminder names what is really asked for now. With nothing to pay there is nothing to remind about.
+  if (/\{\{\s*amount_due\s*\}\}/.test(text.body)) {
+    const due = l.contactId ? (await askedNow(w.id, l.contactId)).due : 0;
+    if (due > 0) vars.amount_due = rupees(due);
+  }
+  const nothingDue = /\{\{\s*amount_due\s*\}\}/.test(text.body) && !vars.amount_due;
   const body = fillTemplate(text.body, vars);
   const subject = fillTemplate(text.subject ?? w.name, vars) || w.name;
   try {
-    if (step.kind === 'email') {
+    if (nothingDue) {
+      await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Sequence “${s.name}”: payment reminder skipped, nothing is due.`, createdBy: e.senderId });
+    } else if (step.kind === 'email') {
       if (l.email && sender) {
         await sendAs(sender, w.name, l.email, subject, body);
         await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'email', body: `${subject}\n\n${body}`, createdBy: e.senderId });

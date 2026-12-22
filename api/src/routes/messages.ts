@@ -2,19 +2,20 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { messageTemplate, sequence, sequenceEnrollment } from '../db/schema/index.js';
+import { contact, deal, lead, messageTemplate, sequence, sequenceEnrollment } from '../db/schema/index.js';
 import { assertCan, requireMember } from '../lib/context.js';
+import { askedNow } from '../lib/client-money.js';
 import { notFound } from '../lib/errors.js';
 
 /**
  * Ready-made messages every firm starts with (Interakt's and HubSpot's starter templates, in a design firm's words).
- * Merge fields: {{first_name}}, {{name}}, {{firm}}, {{me}}, {{my_phone}}.
+ * Merge fields: {{first_name}}, {{name}}, {{firm}}, {{me}}, {{my_phone}}, and {{amount_due}}: what the client is asked for now.
  */
 export const starterTemplates = [
   { id: 'starter-first-reply', channel: 'whatsapp', name: 'First reply to an enquiry', subject: null, body: 'Hi {{first_name}}, this is {{me}} from {{firm}}. Thank you for your enquiry. When is a good time to talk about your home? You can also call me on {{my_phone}}.' },
   { id: 'starter-visit', channel: 'whatsapp', name: 'Site visit confirmation', subject: null, body: 'Hi {{first_name}}, confirming our site visit. Please keep the floor plan handy if you have one. See you there. {{me}}, {{firm}}' },
   { id: 'starter-quote-follow', channel: 'whatsapp', name: 'Quotation follow-up', subject: null, body: 'Hi {{first_name}}, did you get a chance to look at our quotation? Happy to walk you through it or change anything. {{me}}, {{firm}}' },
-  { id: 'starter-payment', channel: 'whatsapp', name: 'Payment reminder', subject: null, body: 'Hi {{first_name}}, a gentle reminder that the next payment for your project is due. Please let me know once it is done. Thank you. {{me}}, {{firm}}' },
+  { id: 'starter-payment', channel: 'whatsapp', name: 'Payment reminder', subject: null, body: 'Hi {{first_name}}, a gentle reminder that {{amount_due}} is to be paid for your project. Please let me know once it is done. Thank you. {{me}}, {{firm}}' },
   { id: 'starter-email-intro', channel: 'email', name: 'Introduction and next steps', subject: 'Your home with {{firm}}', body: 'Hi {{first_name}},\n\nThank you for speaking with us. As a next step we would like to visit the site, take measurements and understand how you live, so the design fits you.\n\nPlease reply with a day and time that suits you.\n\nRegards,\n{{me}}\n{{firm}}\n{{my_phone}}' },
   { id: 'starter-email-quote', channel: 'email', name: 'Quotation sent', subject: 'Quotation from {{firm}}', body: 'Hi {{first_name}},\n\nPlease find our quotation shared with you. It lists every item, material and finish with its price, so you can see exactly what is included.\n\nI am happy to go through it on a call.\n\nRegards,\n{{me}}\n{{firm}}' },
 ] as const;
@@ -43,6 +44,18 @@ const sequenceFields = z.object({
 });
 
 export async function messageRoutes(app: FastifyInstance) {
+  /** What a lead or contact is asked to pay now, for a reminder to name. Null for people who do not see money. */
+  app.get('/api/amount-due', async (request) => {
+    const ctx = await requireMember(request);
+    const q = z.object({ lead: z.uuid().optional(), deal: z.uuid().optional(), contact: z.uuid().optional() }).parse(request.query);
+    if (!ctx.permissions.has('costs.view') && !ctx.permissions.has('invoices.view')) return { due: null };
+    const [l] = q.lead ? await db.select({ id: lead.contactId }).from(lead).where(and(eq(lead.id, q.lead), eq(lead.workspaceId, ctx.workspace.id))) : [];
+    const [c] = q.contact ? await db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, q.contact), eq(contact.workspaceId, ctx.workspace.id))) : [];
+    const [d] = q.deal ? await db.select({ id: deal.contactId }).from(deal).where(and(eq(deal.id, q.deal), eq(deal.workspaceId, ctx.workspace.id))) : [];
+    const id = l?.id ?? d?.id ?? c?.id;
+    return { due: id ? (await askedNow(ctx.workspace.id, id)).due : 0 };
+  });
+
   // ---------- Sequences ----------
   app.get('/api/sequences', async (request) => {
     const ctx = await requireMember(request);

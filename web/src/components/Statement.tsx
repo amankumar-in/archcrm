@@ -68,7 +68,7 @@ export function StatementCard({ period, onPeriod, error, data, party, issuer, ch
                   <td className="st-date">{formatDate(x.date)}</td>
                   <td className="st-what">{x.ref}</td>
                   <td className="num st-charged" data-label={charged}>{x.charged ? inr2(x.charged) : ''}</td>
-                  <td className="num st-paid" data-label={paid}>{x.paid ? inr2(x.paid) : ''}</td>
+                  <td className="num st-paid" data-label={paid}>{x.paid ? (x.paid < 0 ? inrSigned(x.paid) : inr2(x.paid)) : ''}</td>
                   <td className="num st-balance" data-label={t.colBalance}>{inrSigned(x.balance)}</td>
                 </tr>
               ))}
