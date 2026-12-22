@@ -151,7 +151,8 @@ export function HsRecord({
                 shouldRenderToParent
                 trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
                   <button {...props} ref={triggerRef} type="button" className="hs-section-pick">
-                    {tabs.find((x) => x.key === active)?.label}
+                    {/* "Showing:" so the menu doesn't read as a second "Activity" right under the Activity tab. */}
+                    {h.showing(tabs.find((x) => x.key === active)?.label ?? '')}
                     <ChevronDownIcon label="" size="small" color="currentColor" />
                   </button>
                 )}

@@ -252,6 +252,9 @@
   overflow-x: auto;
   scrollbar-width: none;
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+
+  /* A fade at the right edge says more column tabs scroll into view. */
+  mask-image: linear-gradient(to right, var(--ds-text) calc(100% - 2.5rem), transparent);
 }
 
 .ph-coltab {

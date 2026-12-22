@@ -113,7 +113,9 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const scope = fixedProject ? 'project' : (params.get('scope') ?? 'mine');
   const projectId = fixedProject ?? params.get('project') ?? '';
   const view = (params.get('view') ?? (scope === 'project' ? 'board' : 'list')) as (typeof VIEWS)[number];
-  const sort = (params.get('sort') ?? 'updated') as Sort;
+  // On a phone one column shows at a time, so it opens by due date with overdue work at the top (Jira mobile).
+  const defaultSort: Sort = window.matchMedia('(width < 48rem)').matches ? 'due' : 'updated';
+  const sort = (params.get('sort') ?? defaultSort) as Sort;
   const [search, setSearch] = useState(params.get('q') ?? '');
   const [editingColumns, setEditingColumns] = useState(false);
   const [insights, setInsights] = useState(false);
@@ -183,13 +185,13 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
 
   if (isMobile) {
     const members2 = members;
-    const filterCount = ['assignee', 'label', 'priority', 'due'].filter((k) => params.get(k)).length + (sort !== 'updated' ? 1 : 0);
+    const filterCount = ['assignee', 'label', 'priority', 'due'].filter((k) => params.get(k)).length + (sort !== defaultSort ? 1 : 0);
     const chips = [
       params.get('assignee') && { key: 'assignee', label: members2.find((m) => m.userId === params.get('assignee'))?.name ?? b.assignee, onRemove: () => set({ assignee: null }) },
       ...pickedLabels.map((id) => ({ key: `l${id}`, label: data?.labels.find((x) => x.id === id)?.name ?? b.label, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
       params.get('priority') && { key: 'priority', label: t.priorities[params.get('priority')!] ?? '', onRemove: () => set({ priority: null }) },
       params.get('due') && { key: 'due', label: b.dues[params.get('due')!] ?? '', onRemove: () => set({ due: null }) },
-      sort !== 'updated' && { key: 'sort', label: b.sorts[sort], onRemove: () => set({ sort: null }) },
+      sort !== defaultSort && { key: 'sort', label: b.sorts[sort], onRemove: () => set({ sort: null }) },
     ].filter(Boolean) as Array<{ key: string; label: string; onRemove: () => void }>;
     return (
       <div className="taskboard-page ph-page">
@@ -295,7 +297,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           <SheetChoices title={b.due} options={Object.entries(b.dues).map(([value, label]) => ({ value, label }))} value={params.get('due') ? [params.get('due')!] : []} onChange={(v) => set({ due: v[0] ?? null })} />
           <SheetChoices title={b.priority} options={Object.entries(t.priorities).map(([value, label]) => ({ value, label }))} value={params.get('priority') ? [params.get('priority')!] : []} onChange={(v) => set({ priority: v[0] ?? null })} />
           {(data?.labels.length ?? 0) > 0 && <SheetChoices multi title={b.label} options={data!.labels.map((x) => ({ value: x.id, label: x.name }))} value={pickedLabels} onChange={(v) => set({ label: v.join(',') || null })} />}
-          <SheetChoices title={b.sortBy} options={(Object.keys(b.sorts) as Sort[]).map((k) => ({ value: k, label: b.sorts[k] }))} value={[sort]} onChange={(v) => set({ sort: !v[0] || v[0] === 'updated' ? null : v[0] })} />
+          <SheetChoices title={b.sortBy} options={(Object.keys(b.sorts) as Sort[]).map((k) => ({ value: k, label: b.sorts[k] }))} value={[sort]} onChange={(v) => set({ sort: !v[0] || v[0] === defaultSort ? null : v[0] })} />
         </BottomSheet>
         {insights && data && (
           <BottomSheet open title={b.insights} onClose={() => setInsights(false)}>
@@ -406,7 +408,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         >
           <DropdownItemRadioGroup id="task-sort" title={b.sortBy}>
             {(Object.keys(b.sorts) as Sort[]).map((k) => (
-              <DropdownItemRadio key={k} id={k} isSelected={sort === k} onClick={() => set({ sort: k === 'updated' ? null : k })}>
+              <DropdownItemRadio key={k} id={k} isSelected={sort === k} onClick={() => set({ sort: k === defaultSort ? null : k })}>
                 {b.sorts[k]}
               </DropdownItemRadio>
             ))}
