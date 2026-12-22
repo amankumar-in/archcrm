@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { leadArrived } from '../lib/automation.js';
 import { db } from '../db/client.js';
 import { bookingPage, calendarEvent, lead, leadActivity, membership, siteVisit, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
@@ -197,14 +198,15 @@ export async function bookingRoutes(app: FastifyInstance) {
           .insert(siteVisit)
           .values({ workspaceId: p.workspaceId, number: (max?.value ?? 0) + 1, leadId, contactName: b.name, contactPhone: phone, purpose: 'measurement', scheduledAt: start, durationMinutes: p.durationMinutes, address: b.address ?? null, assignedTo: p.hostId })
           .returning();
-        return { leadId, link: `/app/site-visits/${v!.id}` };
+        return { leadId, isNew: !existing, link: `/app/site-visits/${v!.id}` };
       }
       const [ev] = await tx
         .insert(calendarEvent)
         .values({ workspaceId: p.workspaceId, title: `${p.name}: ${b.name}`, type: 'client_meeting', startAt: start, endAt: end, location: p.location ?? null, notes: [b.note, b.email ? `E-mail: ${b.email}` : null, `Phone: ${phone}`].filter(Boolean).join('\n'), leadId, ownerId: p.hostId, createdBy: p.hostId })
         .returning();
-      return { leadId, link: `/app/calendar?event=${ev!.id}` };
+      return { leadId, isNew: !existing, link: `/app/calendar?event=${ev!.id}` };
     });
+    if (result.isNew) leadArrived(p.workspaceId, result.leadId, { created: true });
     await db.update(bookingPage).set({ bookings: sql`${bookingPage.bookings} + 1` }).where(eq(bookingPage.id, p.id));
     await notify([p.hostId], { workspaceId: p.workspaceId, actorId: null, kind: 'assigned', action: 'booked a time with you', recordType: p.kind === 'site_visit' ? 'site visit' : 'meeting', recordLabel: `${b.name}, ${start.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })}`, link: result.link }).catch(() => undefined);
     return reply.code(201).send({ ok: true, start: start.toISOString(), end: end.toISOString(), host: row.hostName, firm: row.firm });

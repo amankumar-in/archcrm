@@ -18,9 +18,9 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
   'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
-  'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'consent_record', 'record_summary',
+  'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'automation_approval', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'consent_record', 'record_summary',
 ];
-const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url', 'file_key']);
+const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url', 'hook_token', 'file_key']);
 const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
 
 /** Consent lines about a contact: on the contact, on their leads, or under the same number or e-mail. */
@@ -101,6 +101,11 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null, maps_url = null, lat = null, lng = null, geo_from = null, check_in_lat = null, check_in_lng = null, check_out_lat = null, check_out_lng = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update site_visit_note set body = '[erased]' where visit_id in (select id from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id}))`);
       await tx.execute(sql`delete from record_summary where lead_id in (select id from lead where contact_id = ${c.id}) or deal_id in (select id from deal where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})) or project_id in (select id from project where contact_id = ${c.id})`);
+      // Automations: who a run was for, what they were asked about, and the last message another system sent about them.
+      const theirs = sql`(select ${c.id}::uuid union select id from lead where contact_id = ${c.id} union select id from deal where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id}) union select id from project where contact_id = ${c.id})`;
+      await tx.execute(sql`update automation_run set record_label = ${label}, message = null where record_id in ${theirs} and automation_id in (select id from automation where workspace_id = ${ctx.workspace.id})`);
+      await tx.execute(sql`update automation_approval set record_label = ${label}, message = '[erased]', comment = null where record_id in ${theirs} and workspace_id = ${ctx.workspace.id}`);
+      await tx.execute(sql`update automation set last_hook = null where workspace_id = ${ctx.workspace.id}`);
       await tx.execute(sql`update quotation set client_phone = null, client_email = null where contact_id = ${c.id}`);
       await tx.execute(sql`update project set client_phone = null, lat = null, lng = null where contact_id = ${c.id}`);
     });

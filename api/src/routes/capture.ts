@@ -1,3 +1,4 @@
+import { leadArrived } from '../lib/automation.js';
 import { keepAd } from '../lib/ads.js';
 // Public endpoints that receive leads: Meta and Google Ads webhooks, IndiaMART push, portal webhooks,
 // hosted website forms, the lead API and forwarded emails. None of these use a session; each is
@@ -368,11 +369,12 @@ export async function captureRoutes(app: FastifyInstance) {
     if (free.length) mapped.extra = [...(mapped.extra ?? []), ...free];
     const [firm] = await db.select({ wording: workspace.consentWording }).from(workspace).where(eq(workspace.id, source.workspaceId));
     const consent = readFormConsent(body, { offers: typeof c.offers === 'string' && c.offers ? c.offers : firm?.wording?.offers });
-    const result = await ingestLead(source, mapped, { payload: body, consent: { ...consent, way: 'form' } });
+    const result = await ingestLead(source, mapped, { payload: body, consent: { ...consent, way: 'form' }, hold: true });
     if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number or e-mail.' });
     if (result.outcome === 'paused') return reply.code(404).send({ message: 'This form is not available.' });
     const custom = Object.fromEntries(questions.filter((q) => q.source === 'custom' && q.key && shown(q) && answers(q.id)).map((q) => [q.key!, q.type === 'select' ? (q.optionKeys[q.options.indexOf(answers(q.id)!)] ?? answers(q.id)) : q.type === 'checkbox' ? answers(q.id) === 'yes' : q.type === 'number' ? Number(answers(q.id)) : answers(q.id)]));
     if (result.leadId && Object.keys(custom).length) await db.execute(sql`update lead set custom = custom || ${JSON.stringify(custom)}::jsonb where id = ${result.leadId}`);
+    if (result.leadId && (result.outcome === 'created' || result.outcome === 'merged')) leadArrived(source.workspaceId, result.leadId, { created: result.outcome === 'created', formId: source.id });
     if (isHtmlPost && redirect) return reply.redirect(redirect, 303);
     return done(reply, 201, { ok: true, message: c.thankYou ?? 'Thank you. We will call you shortly.' });
   });

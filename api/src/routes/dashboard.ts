@@ -430,7 +430,7 @@ export async function dashboardRoutes(app: FastifyInstance) {
     type Item = { kind: string; id: string; title: string; sub: string | null; href: string; at: string | null };
     const attention: Item[] = [];
     // Someone else is held up until I answer, so approvals come first.
-    for (const a of (await approvalsFor(ctx)).slice(0, 5)) attention.push({ kind: 'approval', id: a.id, title: a.title, sub: [a.detail ? `Move to ${a.detail}` : null, a.amount ? `₹${Math.round(a.amount).toLocaleString('en-IN')}` : null, a.byName].filter(Boolean).join(' · ') || null, href: a.link, at: new Date(a.at).toISOString() });
+    for (const a of (await approvalsFor(ctx)).slice(0, 5)) attention.push({ kind: 'approval', id: a.id, title: a.title, sub: [a.detail ? (a.kind === 'automation' ? a.detail : `Move to ${a.detail}`) : null, a.amount ? `₹${Math.round(a.amount).toLocaleString('en-IN')}` : null, a.byName].filter(Boolean).join(' · ') || null, href: a.link, at: new Date(a.at).toISOString() });
     // A client who replied on WhatsApp and nobody has read it yet (Interakt's unread chats), on records I own.
     {
       const rows = await q<{ kind: string; id: string; name: string; body: string; at: string }>(sql`

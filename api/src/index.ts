@@ -21,6 +21,7 @@ import { fillMissingSizes } from './lib/storage.js';
 import { startClientReminderJob } from './lib/client-reminders.js';
 import { startRecurringInvoiceJob } from './routes/invoices-more.js';
 import { startSupportJob } from './lib/support.js';
+import { startAutomationJob } from './lib/automation-schedule.js';
 import { startSentChangeJob } from './lib/sent-changes.js';
 
 await runMigrations();
@@ -48,6 +49,7 @@ if (!env.DISABLE_JOBS) startRecurringExpenseJob(app.log);
 if (!env.DISABLE_JOBS) startSignJob(app.log);
 if (!env.DISABLE_JOBS) startSupportJob(app.log);
 if (!env.DISABLE_JOBS) startSentChangeJob(app.log);
+if (!env.DISABLE_JOBS) startAutomationJob(app.log);
 
 const shutdown = async () => {
   await app.close();

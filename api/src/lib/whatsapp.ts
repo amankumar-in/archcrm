@@ -5,6 +5,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { leadArrived } from './automation.js';
 import { db } from '../db/client.js';
 import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount, workspace, type LeadAd } from '../db/schema/index.js';
 import { filePath } from '../routes/media.js';
@@ -276,6 +277,8 @@ export async function receiveWhatsApp(value: Record<string, unknown>, log?: { in
       const [firm] = await db.select({ name: workspace.name }).from(workspace).where(eq(workspace.id, acc.workspaceId));
       await sendWhatsAppText(acc.workspaceId, phone, `You will not get any more offers from ${firm?.name ?? 'us'} on WhatsApp. Reply START if you change your mind.`).catch((err) => log?.warn({ err }, 'Opt-out confirmation not sent'));
     }
+    // Last, so someone whose first message is STOP is never sent anything.
+    if (isNew) leadArrived(acc.workspaceId, target.id, { created: true });
   }
   return logged;
 }

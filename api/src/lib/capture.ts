@@ -1,3 +1,4 @@
+import { leadArrived } from './automation.js';
 import { linkLeadContact } from './spine.js';
 import { notify } from './notify.js';
 // The one path every captured lead takes, whatever sent it: map the fields, ignore repeat
@@ -309,7 +310,8 @@ export async function recordFailure(source: LeadSourceRow, message: string, payl
 export async function ingestLead(
   source: LeadSourceRow,
   input: CapturedLead,
-  opts: { externalId?: string | null; payload?: unknown; isTest?: boolean; consent?: FormConsent & { way: ConsentWay } } = {},
+  /** hold: the caller still has answers to save, and calls leadArrived itself. */
+  opts: { externalId?: string | null; payload?: unknown; isTest?: boolean; consent?: FormConsent & { way: ConsentWay }; hold?: boolean } = {},
 ): Promise<IngestResult> {
   const kind = kindOf(source.kind);
   const phone = firstPhone(input.phone) ?? firstPhone(input.altPhone);
@@ -480,5 +482,6 @@ export async function ingestLead(
   });
   // The enquirer becomes (or is matched to) a contact, after the lead is saved.
   if (result.leadId && (result.outcome === 'created' || result.outcome === 'merged')) await linkLeadContact(source.workspaceId, result.leadId);
+  if (result.leadId && result.outcome === 'created' && !opts.hold) leadArrived(source.workspaceId, result.leadId, { created: true });
   return result;
 }
