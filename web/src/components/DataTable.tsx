@@ -1,3 +1,6 @@
+import { ViewDialog } from './ViewDialog';
+import { useSession } from '../session/SessionProvider';
+import PeopleGroupIcon from '@atlaskit/icon/core/people-group';
 import { useBranches } from '../lib/branches';
 import { rememberList } from '../lib/list-nav';
 import Button, { IconButton } from '@atlaskit/button/new';
@@ -96,14 +99,20 @@ export interface ViewState {
   sort: { key: string; dir: 1 | -1 } | null;
   cols: string[] | null;
 }
-interface SavedView {
+export interface SavedView {
   id: string;
   name: string;
   query: string;
   shared: boolean;
+  sharedWith: string[];
+  /** Who made it. */
+  by: string | null;
   mine: boolean;
+  canEdit: boolean;
 }
 
+/** Whoever is looking, so one shared view shows each person their own records. */
+const ME = [{ value: 'me', label: labels.leads.me }];
 const EMPTY: ViewState = { filters: [], match: 'all', sort: null, cols: null };
 const opsFor = (k: FilterKind): Op[] => (Array.isArray(k) || k === 'people' ? ['is', 'not', 'empty', 'filled'] : k === 'number' ? ['gt', 'lt', 'is', 'empty', 'filled'] : k === 'date' ? ['lastDays', 'after', 'before', 'empty', 'filled'] : ['contains', 'is', 'empty', 'filled']);
 const needsValue = (op: Op) => op !== 'empty' && op !== 'filled';
@@ -154,7 +163,7 @@ export function listLink(path: string, view: Partial<ViewState>) {
   const sep = path.includes('?') ? '&' : '?';
   return `${path}${sep}dt=${encodeURIComponent(JSON.stringify({ ...EMPTY, ...view }))}`;
 }
-const decode = (q: string): ViewState => {
+export const decode = (q: string): ViewState => {
   try {
     const raw = new URLSearchParams(q).get('v');
     return raw ? { ...EMPTY, ...(JSON.parse(raw) as ViewState) } : EMPTY;
@@ -275,7 +284,7 @@ export function DataTable<R>({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [busy, setBusy] = useState(false);
-  const [naming, setNaming] = useState<string | null>(null);
+  const [viewDialog, setViewDialog] = useState<'new' | 'edit' | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const views = useQuery({ queryKey: ['views', id], queryFn: () => api<{ views: SavedView[] }>(`/api/views?module=${id}`) });
@@ -288,7 +297,8 @@ export function DataTable<R>({
     setPage(1);
     setSelected(new Set());
     setAllMatching(false);
-  };  // A link with ?dt= opened the list on that view (read in the initial state above); clean it from the address.
+  };
+  // A link with ?dt= opened the list on that view (read in the initial state above); clean it from the address.
   const [urlParams, setUrlParams] = useSearchParams();
   const linked = urlParams.get('dt');
   useEffect(() => {
@@ -308,6 +318,7 @@ export function DataTable<R>({
   };
   const people = usePeople();
   const peopleText = usePeopleText();
+  const me = useSession().user?.name ?? '';
   const byKey = new Map(columns.map((c) => [c.key, c]));
 
   const filtered = useMemo(() => {
@@ -315,7 +326,7 @@ export function DataTable<R>({
     let list = rows;
     if (active.length) {
       // "Pune sales" or "Asha and their people" stands for the people in it today.
-      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team|under|branch):/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (/^(team|under|branch):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
+      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team:|under:|branch:|me(\||$))/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (v === 'me' ? [me] : /^(team|under|branch):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
       const named = new Map(active.map((f) => [f, asNames(f)]));
       const pass = (r: R, f: Condition) => {
         const c = named.get(f)!;
@@ -471,43 +482,23 @@ export function DataTable<R>({
         ))}
         {saved.map((v) => (
           <button key={v.id} type="button" role="tab" aria-selected={viewId === v.id} className={viewId === v.id ? 'dt-view is-active' : 'dt-view'} onClick={() => openView(v)}>
-            <FilterIcon label="" size="small" color="currentColor" />
+            {v.shared || v.sharedWith.length > 0 ? <PeopleGroupIcon label={t.sharedIcon} size="small" color="currentColor" /> : <FilterIcon label="" size="small" color="currentColor" />}
             {v.name}
           </button>
         ))}
-        {naming === null && <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={t.addView} onClick={() => setNaming('')} />}
-        {naming !== null && (
-          <form
-            className="dt-name"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!naming.trim()) return;
-              try {
-                const res = await api<{ view: SavedView }>('/api/views', { method: 'POST', json: { module: id, name: naming.trim(), query: encode(state), shared: false } });
-                // Updating a view replaces it, once the new one is saved.
-                if (activeView?.mine && naming.trim() === activeView.name) await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
-                await queryClient.invalidateQueries({ queryKey: ['views', id] });
-                setViewId(res.view?.id ?? null);
-                setNaming(null);
-              } catch (err) {
-                toast((err as Error).message, { kind: 'error' });
-              }
-            }}
-          >
-            <Textfield isCompact autoFocus aria-label={t.viewName} placeholder={t.viewName} value={naming} onChange={(e) => setNaming(e.currentTarget.value)} />
-            <Button type="submit" spacing="compact" appearance="primary">
-              {labels.common.save}
-            </Button>
-            <Button spacing="compact" appearance="subtle" onClick={() => setNaming(null)}>
-              {labels.common.cancel}
-            </Button>
-          </form>
+        <IconButton appearance="subtle" spacing="compact" icon={AddIcon} label={t.addView} onClick={() => setViewDialog('new')} />
+        {activeView?.canEdit && (
+          <Button appearance="subtle" spacing="compact" onClick={() => setViewDialog('edit')}>
+            {t.shareView}
+          </Button>
         )}
-        {activeView?.mine && naming === null && (
+        {activeView && !activeView.mine && <span className="cell-sub">{t.sharedBy(activeView.by ?? t.someoneLeft)}</span>}
+        {activeView?.canEdit && (
           <Button
             appearance="subtle"
             spacing="compact"
             onClick={async () => {
+              if ((activeView.shared || activeView.sharedWith.length > 0) && !(await askConfirm({ title: t.deleteSharedTitle(activeView.name), body: t.deleteSharedBody, action: t.deleteView, danger: true }))) return;
               await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
               await queryClient.invalidateQueries({ queryKey: ['views', id] });
               openView(null);
@@ -601,6 +592,7 @@ export function DataTable<R>({
                 text={text}
                 teams
                 byName
+                extra={ME}
                 value={picked}
                 onClear={() => setQuick(key, null)}
                 onToggle={(v) => {
@@ -1029,13 +1021,38 @@ export function DataTable<R>({
             <Button iconBefore={UndoIcon} onClick={reset}>
               {t.reset}
             </Button>
-            <Button appearance="primary" onClick={() => setNaming(activeView?.mine ? activeView.name : '')}>
-              {activeView?.mine ? t.updateView : t.saveView}
+            {activeView?.canEdit && <Button onClick={() => setViewDialog('new')}>{t.saveAsNew}</Button>}
+            <Button
+              appearance="primary"
+              onClick={async () => {
+                if (!activeView?.canEdit) return setViewDialog('new');
+                try {
+                  await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
+                  await queryClient.invalidateQueries({ queryKey: ['views', id] });
+                  toast(t.viewSaved(activeView.name), { kind: 'success' });
+                } catch (err) {
+                  toast((err as Error).message, { kind: 'error' });
+                }
+              }}
+            >
+              {activeView?.canEdit ? t.updateView : t.saveView}
             </Button>
           </>
         )}
       </div>
       {confirmDialog}
+      {viewDialog && (
+        <ViewDialog
+          module={id}
+          view={viewDialog === 'edit' ? activeView : undefined}
+          query={encode(state)}
+          onClose={() => setViewDialog(null)}
+          onSaved={async (v) => {
+            await queryClient.invalidateQueries({ queryKey: ['views', id] });
+            setViewId(v.id);
+          }}
+        />
+      )}
       {exporting && (
         <ModalDialog onClose={() => setExporting(null)} width="small">
           <ModalHeader>

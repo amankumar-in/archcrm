@@ -19,7 +19,7 @@ import { BulkTaskDialog } from '../../components/BulkTaskDialog';
 import { ImportWizard } from '../../components/ImportWizard';
 import { SwipeRow } from '../../components/SwipeRow';
 import { RestoreRecordsPanel } from '../../components/RecordHistory';
-import { DataTable } from '../../components/DataTable';
+import { DataTable, decode, type SavedView } from '../../components/DataTable';
 import PhoneIcon from '@atlaskit/icon/core/phone';
 import EmailIcon from '@atlaskit/icon/core/email';
 import Lozenge from '../../components/Lozenge';
@@ -46,6 +46,7 @@ import {
 } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { usePeople } from '../../lib/people';
 import { useIsMobile } from '../../shell/use-is-mobile';
 
 const l = labels.leads;
@@ -53,14 +54,6 @@ const t = labels.leadsList;
 type Col = 'name' | 'phone' | 'source' | 'requirement' | 'city' | 'budget' | 'status' | 'priority' | 'owner' | 'followUp' | 'created';
 const FILTER_KEYS = ['q', 'status', 'source', 'owner', 'city', 'priority', 'followUp', 'created', 'service'] as const;
 
-
-interface SavedView {
-  id: string;
-  name: string;
-  query: string;
-  shared: boolean;
-  mine: boolean;
-}
 
 /** Leads: HubSpot's index layout on desktop (shared table), cards on a phone. */
 export function LeadsList() {
@@ -225,6 +218,31 @@ function groupByDay(rows: LeadSummary[]) {
   return groups;
 }
 
+/** A saved view as the phone list's address, or null when it filters in a way the phone list can't. */
+function phoneQuery(view: SavedView, options: LeadOptions | undefined, members: Array<{ userId: string; name: string }>): string | null {
+  const { filters, match } = decode(view.query);
+  if (match === 'any' && filters.length > 1) return null;
+  const lists: Record<string, Array<{ key: string; label: string }> | undefined> = { status: options?.statuses, source: options?.sources, priority: options?.priorities, requirement: options?.services };
+  const q = new URLSearchParams();
+  // The table shows every status until a view picks one; the phone list starts on open leads.
+  if (!filters.some((f) => f.col === 'status')) q.set('status', 'all');
+  for (const f of filters) {
+    const param = f.col === 'requirement' ? 'service' : f.col;
+    if (q.has(param)) return null;
+    if (f.col === 'created' && f.op === 'lastDays') {
+      const span = ({ 1: 'today', 7: '7d', 30: '30d', 90: '90d' } as Record<string, string>)[f.value];
+      if (!span) return null;
+      q.set(param, span);
+      continue;
+    }
+    if (f.op !== 'in' && f.op !== 'is') return null;
+    const value = f.col === 'owner' ? (f.value === 'me' || /^(team|under|branch):[^|]+$/.test(f.value) ? f.value : members.find((m) => m.name === f.value)?.userId) : lists[f.col]?.find((o) => o.label === f.value)?.key;
+    if (!value) return null;
+    q.set(param, value);
+  }
+  return q.toString();
+}
+
 function LeadsMobile() {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
@@ -292,7 +310,12 @@ function LeadsMobile() {
     for (const k of FILTER_KEYS) if (params.get(k)) q.set(k, params.get(k) as string);
     return q.toString();
   })();
-  const allViews = [...builtIn, ...(views.data?.views ?? [])];
+  // Saved and shared views, as far as the phone's filters can say the same thing.
+  const members = usePeople().members;
+  const allViews = [...builtIn, ...(views.data?.views ?? []).flatMap((v) => {
+    const query = phoneQuery(v, options, members);
+    return query === null ? [] : [{ id: v.id, name: v.name, query }];
+  })];
   const activeView = allViews.find((v) => new URLSearchParams(v.query).toString() === currentFilter);
 
   const opt = (list: Array<{ key: string; label: string }> | undefined, what: string) => [{ value: '', label: t.any(what) }, ...(list ?? []).map((o) => ({ value: o.key, label: o.label }))];
@@ -329,7 +352,7 @@ function LeadsMobile() {
         <span className="muted">{total ? t.countShort(total) : ''}</span>
       </div>
       <div className="ph-chips ph-scopes" role="tablist" aria-label={t.views}>
-        {builtIn.map((v) => (
+        {allViews.map((v) => (
           <button
             key={v.id}
             type="button"

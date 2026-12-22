@@ -669,13 +669,6 @@ html[data-color-mode="dark"] .avatar-initials.av-6 {
   color: var(--ds-text);
 }
 
-.dt-name {
-  display: flex;
-  align-items: center;
-  gap: var(--ds-space-050);
-  margin: 0;
-}
-
 .dt-toolbar {
   margin: 0;
   padding: var(--ds-space-150);

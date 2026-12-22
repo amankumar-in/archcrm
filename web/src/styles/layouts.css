@@ -1,0 +1,130 @@
+/* Settings, Page layouts: the page's cards on the left as they show on a record, and what is off the page beside them. */
+.lay-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 28rem) minmax(0, 22rem);
+  align-items: start;
+  gap: var(--ds-space-300);
+}
+
+.lay-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.lay-card {
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface-raised);
+}
+
+.lay-tray {
+  position: sticky;
+
+  /* Stays in reach below the top bar while a long page scrolls. */
+  inset-block-start: 4.5rem;
+  background-color: var(--ds-surface-sunken);
+}
+
+.lay-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2rem;
+}
+
+.lay-card-title {
+  flex: 1;
+  margin: 0;
+  font: var(--ds-font-heading-xsmall);
+  overflow-wrap: anywhere;
+}
+
+.lay-rename {
+  flex: 1;
+  margin: 0;
+}
+
+.lay-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: var(--ds-space-100) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lay-field {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2.5rem;
+  padding-inline: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.lay-name {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.lay-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-icon-subtle);
+  cursor: grab;
+  touch-action: none;
+}
+
+.lay-grip:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.lay-field.is-gone,
+.lay-card.is-gone {
+  opacity: var(--ds-opacity-disabled);
+}
+
+/* The line where a dragged field or card will land. */
+.lay-field.is-landing,
+.lay-card.is-landing {
+  box-shadow: 0 calc(-1 * var(--ds-space-050)) 0 calc(-1 * var(--ds-space-025)) var(--ds-border-selected);
+}
+
+.lay-fields.is-landing-end,
+.lay-page.is-landing-end {
+  box-shadow: 0 var(--ds-space-050) 0 calc(-1 * var(--ds-space-025)) var(--ds-border-selected);
+}
+
+.lay-field.is-held,
+.lay-card.is-held {
+  box-shadow: var(--ds-shadow-overlay);
+  cursor: grabbing;
+}
+
+.lay-empty {
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width, 1px) dashed var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  color: var(--ds-text-subtlest);
+}
+
+@media (max-width: 63.99rem) {
+  .lay-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lay-tray {
+    position: static;
+  }
+}

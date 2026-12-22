@@ -17,6 +17,7 @@ const audited: Array<[RegExp, string]> = [
   [/^\/api\/teams(\/|$)/, 'teams'],
   [/^\/api\/custom-fields(\/|$)/, 'fields'],
   [/^\/api\/validation-rules(\/|$)/, 'validation_rules'],
+  [/^\/api\/layouts(\/|$)/, 'layouts'],
   [/^\/api\/automations(\/|$)/, 'automations'],
   [/^\/api\/visit-checklists(\/|$)/, 'checklists'],
   [/^\/api\/lead-sources(\/|$)/, 'lead_sources'],

@@ -1,13 +1,12 @@
 import { MarketingChoiceCard } from '../campaigns/CampaignParts';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
-import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { ClientStatement } from './ClientStatement';
 import { ContactRelationsCard } from './ContactRelations';
 import { MessageComposer } from '../../components/MessageComposer';
 import { downloadPersonal, ErasePersonDialog } from './PersonalData';
-import { CustomFieldsCard } from '../../components/CustomFields';
+import { LayoutCards } from '../../components/LayoutCards';
 import Button from '@atlaskit/button/new';
 import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -120,6 +119,14 @@ function CopyBtn({ text }: { text: string }) {
   );
 }
 
+/** One row of the details card. */
+const detail = (label: string, value: ReactNode) => (
+  <>
+    <dt>{label}</dt>
+    <dd>{value || <span className="muted">—</span>}</dd>
+  </>
+);
+
 export function ContactRecord() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -143,7 +150,6 @@ export function ContactRecord() {
     requestAnimationFrame(() => document.getElementById('contact-composer')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const query = useQuery({ queryKey: ['contact', id], queryFn: () => api<Detail>(`/api/contacts/${id}`) });
-  const layoutShown = useLayout('contact');
   const allTags = useQuery({ queryKey: ['contact-tags'], queryFn: () => api<{ tags: Array<{ id: string; name: string; color: string }> }>('/api/contact-tags') });
   useRecent(query.data ? { to: `/app/contacts/${id}`, title: query.data.contact.name, sub: contactNumber(query.data.contact.number), path: '/app/contacts' } : null);
   const loaded = Boolean(query.data);
@@ -156,7 +162,6 @@ export function ContactRecord() {
   if (!query.data) return <ErrorNotice error={query.error} />;
   const d = query.data;
   const x = d.contact;
-  const shown = layoutShown;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['contact', id] });
   const setTags = async (ids: string[]) => {
     await api(`/api/contacts/${x.id}/tags`, { method: 'PUT', json: { tagIds: ids } });
@@ -253,51 +258,46 @@ export function ContactRecord() {
         }
         about={
           <>
-            <HsCard title={r.details}>
-              <dl className="details hs-props">
-                {(
-                  [
-                    ['phone', c.phone, x.phone ? formatPhone(x.phone) : ''],
-                    ['altPhone', c.altPhone, x.altPhone ? formatPhone(x.altPhone) : ''],
-                    ['email', c.email, x.email ?? ''],
-                    ['company', r.company, d.company?.name ?? x.company ?? ''],
-                    ['city', c.city, x.city ?? ''],
-                    ['address', c.address, x.address ?? ''],
-                    ['gstin', c.gstin, x.gstin ?? ''],
-                    ['owner', c.owner, x.ownerName ?? ''],
-                    ['since', r.since, formatDate(x.createdAt)],
-                    ['merged', labels.duplicates.mergedIds, (x.mergedNumbers ?? []).map(contactNumber).join(', ')],
-                  ] as Array<[string, string, string]>
-                )
-                  .filter(([key]) => shown(key))
-                  .map(([, k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v ? <>{v} {k === c.address && <MapsLink address={[v, x.city].filter(Boolean).join(', ')} />}</> : <span className="muted">—</span>}</dd>
-                  </div>
-                ))}
-              </dl>
-              {x.notes && <p className="prewrap">{x.notes}</p>}
-            </HsCard>
-            <HsCard title={r.money}>
-              <dl className="details hs-props">
-                {(
-                  [
-                    [r.contract, inrShort(d.money.contractValue)],
-                    [r.invoiced, inrShort(d.money.invoiced)],
-                    [r.received, inrShort(d.money.received)],
-                    [r.due, inrShort(d.money.due)],
-                    [r.openDeals, String(openDeals)],
-                  ] as Array<[string, string]>
-                ).map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k}</dt>
-                    <dd className={k === r.due && d.money.due > 0 ? 'text-danger' : undefined}>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-            </HsCard>
-            <CustomFieldsCard object="contact" custom={x.custom} endpoint={`/api/contacts/${x.id}`} canEdit={can('contacts.edit')} queryKey={['contact', id]} />
+            <LayoutCards
+              object="contact"
+              standard={{
+                phone: detail(c.phone, x.phone ? formatPhone(x.phone) : null),
+                altPhone: detail(c.altPhone, x.altPhone ? formatPhone(x.altPhone) : null),
+                email: detail(c.email, x.email),
+                company: detail(r.company, d.company?.name ?? x.company),
+                city: detail(c.city, x.city),
+                address: detail(c.address, x.address && <>{x.address} <MapsLink address={[x.address, x.city].filter(Boolean).join(', ')} /></>),
+                gstin: detail(c.gstin, x.gstin),
+                owner: detail(c.owner, x.ownerName),
+                since: detail(r.since, formatDate(x.createdAt)),
+              }}
+              extra={detail(labels.duplicates.mergedIds, (x.mergedNumbers ?? []).map(contactNumber).join(', '))}
+              footer={x.notes && <p className="prewrap">{x.notes}</p>}
+              after={
+                <HsCard title={r.money}>
+                  <dl className="details hs-props">
+                    {(
+                      [
+                        [r.contract, inrShort(d.money.contractValue)],
+                        [r.invoiced, inrShort(d.money.invoiced)],
+                        [r.received, inrShort(d.money.received)],
+                        [r.due, inrShort(d.money.due)],
+                        [r.openDeals, String(openDeals)],
+                      ] as Array<[string, string]>
+                    ).map(([k, v]) => (
+                      <div key={k}>
+                        <dt>{k}</dt>
+                        <dd className={k === r.due && d.money.due > 0 ? 'text-danger' : undefined}>{v}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </HsCard>
+              }
+              custom={x.custom}
+              endpoint={`/api/contacts/${x.id}`}
+              canEdit={can('contacts.edit')}
+              queryKey={['contact', id]}
+            />
           </>
         }
         tabs={[

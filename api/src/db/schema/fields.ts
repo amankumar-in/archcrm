@@ -1,9 +1,11 @@
 import { now } from '../../lib/clock.js';
 // Custom fields (HubSpot's "Properties", Salesforce's custom fields): each firm adds its own fields to any record.
 // The values live on the record itself, in its "custom" column, keyed by the field's key.
+import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
+import { pipeline } from './deals.js';
 
 export const customFieldObjects = ['lead', 'contact', 'deal', 'project', 'task', 'site_visit'] as const;
 /** A built-in record, or a firm's own object ("x_material_sample"). */
@@ -126,8 +128,16 @@ export const customRecord = pgTable(
   (t) => [index('custom_record_object_idx').on(t.objectId, t.number), index('custom_record_project_idx').on(t.projectId), index('custom_record_contact_idx').on(t.contactId)],
 );
 
+/** A card on a record page: its title (null keeps the page's own) and its fields in order; the firm's own as "custom.key". */
+export interface LayoutSection {
+  id: string;
+  title: string | null;
+  fields: string[];
+}
+
 /**
- * A page layout per role (Salesforce page layouts): on one kind of record, the fields a role doesn't need on its page.
+ * A page layout (Salesforce page layouts, HubSpot's record customization): the cards on one kind of record page, for a
+ * role or everyone, and on deals for one pipeline or all of them.
  * Display only: field-level access (hiddenFromRoles) is what keeps a value from a role.
  */
 export const recordLayout = pgTable(
@@ -138,12 +148,20 @@ export const recordLayout = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     object: text('object').$type<'lead' | 'contact' | 'deal' | 'project'>().notNull(),
+    /** A role's key, or "*" for everyone without a layout of their own. */
     roleKey: text('role_key').notNull(),
-    /** Standard field keys ("budget") and custom field keys left off the page. */
+    /** Deals only: the one pipeline it is for. */
+    pipelineId: uuid('pipeline_id').references(() => pipeline.id, { onDelete: 'cascade' }),
+    /** Null: the standard page, without the hidden fields. */
+    sections: jsonb('sections').$type<LayoutSection[]>(),
+    /** Fields left off the page: "budget", or "custom.key" for the firm's own. */
     hidden: text('hidden').array().notNull().default([]),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
-  (t) => [uniqueIndex('record_layout_idx').on(t.workspaceId, t.object, t.roleKey)],
+  (t) => [
+    uniqueIndex('record_layout_idx').on(t.workspaceId, t.object, t.roleKey).where(sql`pipeline_id is null`),
+    uniqueIndex('record_layout_pipeline_idx').on(t.workspaceId, t.object, t.roleKey, t.pipelineId).where(sql`pipeline_id is not null`),
+  ],
 );
 
 /** Files put in a file field. The record's value lists them; a file no record lists is removed after a day. */

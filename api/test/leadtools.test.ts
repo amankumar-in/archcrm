@@ -53,7 +53,7 @@ describe('lead list tools', () => {
   });
 
   it('saves views, private unless the owner shares them', async () => {
-    await call(app, sales, 'POST', '/api/views', { module: 'leads', name: 'My hot leads', query: 'priority=hot&owner=me', shared: true });
+    await call(app, sales, 'POST', '/api/views', { module: 'leads', name: 'My hot leads', query: 'priority=hot&owner=me' });
     await call(app, owner, 'POST', '/api/views', { module: 'leads', name: 'Pune', query: 'city=pune', shared: true });
     const salesViews = (await call(app, sales, 'GET', '/api/views?module=leads')).json().views.map((v: { name: string; shared: boolean }) => `${v.name}:${v.shared}`);
     expect(salesViews.sort()).toEqual(['My hot leads:false', 'Pune:true']);

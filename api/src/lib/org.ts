@@ -90,6 +90,15 @@ export class Org {
     return [...this.people.values()].filter((p) => p.branchId === branchId).map((p) => p.id);
   }
 
+  /** Whether a choice from the people list stands for this person: them, a team, a branch, or a manager's people. */
+  includes(choice: string, userId: string): boolean {
+    const [kind, id] = choice.includes(':') ? (choice.split(':') as [string, string]) : ['person', choice];
+    if (kind === 'team') return this.teamPeople(id).includes(userId);
+    if (kind === 'branch') return this.people.get(userId)?.branchId === id;
+    if (kind === 'under') return id === userId || this.chain(userId).includes(id);
+    return id === userId;
+  }
+
   /** Whether putting `managerId` over `userId` would make a circle. */
   makesCircle(userId: string, managerId: string): boolean {
     return userId === managerId || this.chain(managerId).includes(userId);

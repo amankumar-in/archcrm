@@ -1,9 +1,8 @@
 import { RecordBranch } from '../../components/Branch';
-import { useLayout } from '../../lib/layouts';
 import { SummaryCard } from '../../components/SummaryCard';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { MessageComposer } from '../../components/MessageComposer';
-import { CustomFieldsCard } from '../../components/CustomFields';
+import { LayoutCards } from '../../components/LayoutCards';
 import { plusDays } from '../leads/LeadDetail';
 import { useRecent } from '../../lib/recent';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
@@ -122,7 +121,6 @@ export function DealDetail() {
   const { id = '' } = useParams();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const shown = useLayout('deal');
   const queryClient = useQueryClient();
   const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | null>(null);
@@ -297,8 +295,11 @@ export function DealDetail() {
         }
         about={
           <>
-                <Panel title={d.summary} actions={canEdit && !edit && <Button onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })}>{labels.common.edit}</Button>}>
-                  {edit ? (
+            <LayoutCards
+              object="deal"
+              pipelineId={deal.pipelineId}
+              action={canEdit && !edit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setEdit({ value: deal.value ? String(deal.value) : '', expectedCloseDate: deal.expectedCloseDate ?? '', advance: deal.advanceAmount != null ? String(deal.advanceAmount) : '' })} />}
+              body={edit && (
                     <form
                       className="form"
                       onSubmit={async (e) => {
@@ -326,50 +327,51 @@ export function DealDetail() {
                         <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
                       </div>
                     </form>
-                  ) : (
-                    <dl className="details">
-                      {shown('value') && (
-                        <>
-                          <dt>{d.value}</dt>
-                          {/* HubSpot labels amounts; the quote total includes GST, so say which the deal value is. */}
-                          <dd>{deal.value != null ? d.valueGst(`₹${deal.value.toLocaleString('en-IN')}`, Boolean(workspace?.dealValueIncludesGst)) : '—'}</dd>
-                        </>
-                      )}
-                      {/* The deal's money as the project and invoices see it, from the one source of figures. */}
-                      {fig && shown('money') && (fig.acceptedQuote ?? fig.latestQuote) != null && (
-                        <>
-                          <dt>{fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}</dt>
-                          <dd>{`₹${Math.round(fig.acceptedQuote ?? fig.latestQuote ?? 0).toLocaleString('en-IN')}`}</dd>
-                        </>
-                      )}
-                      {fig && shown('money') && (fig.billed > 0 || fig.received > 0) && (
-                        <>
-                          <dt>{d.figBilled}</dt>
-                          <dd>{`₹${Math.round(fig.billed).toLocaleString('en-IN')}`}</dd>
-                          <dt>{d.figReceived}</dt>
-                          <dd>{`₹${Math.round(fig.received).toLocaleString('en-IN')}`}</dd>
-                          <dt>{d.figDue}</dt>
-                          <dd className={fig.due > 0 ? 'text-danger' : undefined}>{`₹${Math.round(fig.due).toLocaleString('en-IN')}`}</dd>
-                        </>
-                      )}
-                      {!deal.bookedOn && shown('expectedClose') && (
-                        <>
-                          <dt>{d.expectedClose}</dt>
-                          <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
-                        </>
-                      )}
-                      {!canEdit && (
-                        <>
-                          <dt>{d.owner}</dt>
-                          <dd>{deal.ownerName ?? labels.leads.unassigned}</dd>
-                        </>
-                      )}
-                      {deal.advanceAmount != null && shown('advance') && (
-                        <>
-                          <dt>{d.advance}</dt>
-                          <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
-                        </>
-                      )}
+              )}
+              standard={{
+                value: (
+                  <>
+                    <dt>{d.value}</dt>
+                    {/* HubSpot labels amounts; the quote total includes GST, so say which the deal value is. */}
+                    <dd>{deal.value != null ? d.valueGst(`₹${deal.value.toLocaleString('en-IN')}`, Boolean(workspace?.dealValueIncludesGst)) : '—'}</dd>
+                  </>
+                ),
+                // The deal's money as the project and invoices see it, from the one source of figures.
+                money: fig && ((fig.acceptedQuote ?? fig.latestQuote) != null || fig.billed > 0 || fig.received > 0) && (
+                  <>
+                    {(fig.acceptedQuote ?? fig.latestQuote) != null && (
+                      <>
+                        <dt>{fig.acceptedQuote != null ? d.figAccepted : d.figQuoted}</dt>
+                        <dd>{`₹${Math.round(fig.acceptedQuote ?? fig.latestQuote ?? 0).toLocaleString('en-IN')}`}</dd>
+                      </>
+                    )}
+                    {(fig.billed > 0 || fig.received > 0) && (
+                      <>
+                        <dt>{d.figBilled}</dt>
+                        <dd>{`₹${Math.round(fig.billed).toLocaleString('en-IN')}`}</dd>
+                        <dt>{d.figReceived}</dt>
+                        <dd>{`₹${Math.round(fig.received).toLocaleString('en-IN')}`}</dd>
+                        <dt>{d.figDue}</dt>
+                        <dd className={fig.due > 0 ? 'text-danger' : undefined}>{`₹${Math.round(fig.due).toLocaleString('en-IN')}`}</dd>
+                      </>
+                    )}
+                  </>
+                ),
+                expectedClose: !deal.bookedOn && (
+                  <>
+                    <dt>{d.expectedClose}</dt>
+                    <dd>{deal.expectedCloseDate ? formatDate(deal.expectedCloseDate) : '—'}</dd>
+                  </>
+                ),
+                advance: deal.advanceAmount != null && (
+                  <>
+                    <dt>{d.advance}</dt>
+                    <dd>{`₹${deal.advanceAmount.toLocaleString('en-IN')}${deal.bookedOn ? `, ${d.bookedOn.toLowerCase()} ${formatDate(deal.bookedOn)}` : ''}`}</dd>
+                  </>
+                ),
+              }}
+              extra={
+                <>
                       <dt>{d.pipeline}</dt>
                       <dd>{pipeline.name}</dd>
                       {deal.lostReason && (
@@ -398,12 +400,13 @@ export function DealDetail() {
                           </dd>
                         </>
                       )}
-                    </dl>
-                  )}
-                </Panel>
+                </>
+              }
+              after={
+                <>
                 {lead && (
-                  <Panel title={d.requirement}>
-                    <dl className="details">
+                  <HsCard title={d.requirement}>
+                    <dl className="details hs-props">
                       {[
                         [labels.leads.service, labelOf(leadOptions?.services, lead.service)],
                         [labels.leads.propertyType, labelOf(leadOptions?.propertyTypes, lead.propertyType)],
@@ -427,10 +430,10 @@ export function DealDetail() {
                     <p className="muted">
                       <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
                     </p>
-                  </Panel>
+                  </HsCard>
                 )}
-            <Panel title={labels.deals.deal}>
-              <dl className="details">
+            <HsCard title={labels.deals.deal}>
+              <dl className="details hs-props">
                 <dt>{d.owner}</dt>
                 <dd>
                   {canEdit ? (
@@ -447,8 +450,14 @@ export function DealDetail() {
                 <dt>{d.inStage}</dt>
                 <dd>{d.daysInStage(daysInStage(deal.stageChangedAt))}</dd>
               </dl>
-            </Panel>
-            <CustomFieldsCard object="deal" custom={deal.custom} endpoint={`/api/deals/${deal.id}`} canEdit={canEdit} queryKey={['deal', id]} />
+            </HsCard>
+                </>
+              }
+              custom={deal.custom}
+              endpoint={`/api/deals/${deal.id}`}
+              canEdit={canEdit}
+              queryKey={['deal', id]}
+            />
           </>
         }
         tabs={[

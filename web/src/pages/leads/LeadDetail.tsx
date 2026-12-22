@@ -3,12 +3,11 @@ import { mediaSrc } from '../../components/media/Gallery';
 import { PersonSelect } from '../../components/People';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
-import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LeadSequenceCard } from './LeadSequence';
 import { MessageComposer } from '../../components/MessageComposer';
 import { SummaryCard } from '../../components/SummaryCard';
-import { CustomFieldsCard } from '../../components/CustomFields';
+import { LayoutCards } from '../../components/LayoutCards';
 import { PropertyHistoryPanel } from '../../components/RecordHistory';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import Lozenge from '../../components/Lozenge';
@@ -140,7 +139,6 @@ export function LeadDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const newQuote = useNewQuote();
-  const shown = useLayout('lead');
   const queryClient = useQueryClient();
   const { can, workspace } = useSession();
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
@@ -385,27 +383,36 @@ export function LeadDetail() {
               {/* Salesforce's Path names the steps: where the lead is and what comes next. */}
               {stageAt >= 0 && <span className="hs-segcap">{labels.hsLead.stepCaption(stageAt + 1, stageSteps.length, stageSteps[stageAt]!.label, stageSteps[stageAt + 1]?.label ?? null)}</span>}
             </HsCard>
-            <HsCard title={labels.leadRecord.about} action={canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/leads/${lead.id}/edit`)} />}>
-              <dl className="details hs-props">
-                {shown('requirement') && <Detail label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ')}</Detail>}
-                {shown('propertyType') && <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>}
-                {shown('location') && <Detail label={labels.leadRecord.location}>{place}</Detail>}
-                {shown('source') && <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>}
-                {shown('budget') && <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>}
-                {shown('carpetArea') && <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>}
-                {shown('possessionDate') && <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>}
-                {shown('score') && <Detail label={labels.leadRecord.score}>{String(score)}</Detail>}
-                {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
-                {referredBy && (
-                  <Detail label={labels.contacts.referredBy}>
-                    <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
-                  </Detail>
-                )}
-              </dl>
-              {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-            </HsCard>
-            <SourceDetails lead={lead} />
-            <CustomFieldsCard object="lead" custom={lead.custom} endpoint={`/api/leads/${lead.id}`} canEdit={canEdit} queryKey={['lead', id]} />
+            <LayoutCards
+              object="lead"
+              action={canEdit && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/leads/${lead.id}/edit`)} />}
+              standard={{
+                requirement: <Detail label={labels.leadRecord.requirement}>{[labelOf(options?.configurations, lead.configuration), labelOf(options?.services, lead.service)].filter(Boolean).join(' ')}</Detail>,
+                propertyType: <Detail label={l.propertyType}>{labelOf(options?.propertyTypes, lead.propertyType)}</Detail>,
+                location: <Detail label={labels.leadRecord.location}>{place}</Detail>,
+                source: <Detail label={l.source}>{[labelOf(options?.sources, lead.source), lead.sourceDetail].filter(Boolean).join(': ')}</Detail>,
+                budget: <Detail label={l.budget}>{labelOf(options?.budgets, lead.budget)}</Detail>,
+                carpetArea: <Detail label={l.carpetArea}>{lead.carpetArea ? lead.carpetArea.toLocaleString('en-IN') : null}</Detail>,
+                possessionDate: <Detail label={l.possessionDate}>{lead.possessionDate && formatDate(lead.possessionDate)}</Detail>,
+                score: <Detail label={labels.leadRecord.score}>{String(score)}</Detail>,
+              }}
+              extra={
+                <>
+                  {lead.status === 'unqualified' && <Detail label={l.unqualifiedReason}>{labelOf(options?.unqualifiedReasons, lead.unqualifiedReason)}</Detail>}
+                  {referredBy && (
+                    <Detail label={labels.contacts.referredBy}>
+                      <Link to={`/app/contacts/${referredBy.id}`}>{referredBy.name}</Link>
+                    </Detail>
+                  )}
+                </>
+              }
+              footer={lead.requirements && <p className="prewrap">{lead.requirements}</p>}
+              after={<SourceDetails lead={lead} />}
+              custom={lead.custom}
+              endpoint={`/api/leads/${lead.id}`}
+              canEdit={canEdit}
+              queryKey={['lead', id]}
+            />
           </>
         }
         tabs={[

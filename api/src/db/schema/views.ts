@@ -19,7 +19,10 @@ export const savedView = pgTable(
     query: text('query').notNull(),
     /** Visible column keys, in order. */
     columns: text('columns').array(),
+    /** Everyone in the firm sees it. */
     shared: boolean('shared').notNull().default(false),
+    /** Or only some: people's ids, "team:id", "branch:id" and "under:id" (a manager and their people). */
+    sharedWith: text('shared_with').array().notNull().default([]),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('saved_view_lookup_idx').on(t.workspaceId, t.module)],

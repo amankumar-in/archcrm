@@ -1,49 +1,80 @@
-// Saved list views, shared by every list screen.
-import { and, asc, eq, or } from 'drizzle-orm';
+// Saved list views, shared by every list screen: private, for everyone, or for chosen teams and people (HubSpot, Zoho CRM).
+import { and, asc, eq, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { savedView } from '../db/schema/index.js';
-import { requireMember } from '../lib/context.js';
+import { savedView, user } from '../db/schema/index.js';
+import { requireMember, type WorkspaceContext } from '../lib/context.js';
 import { forbidden, notFound } from '../lib/errors.js';
+import { loadOrg } from '../lib/org.js';
 
 /** Any list's id (leads, purchase-bills, payments-received, expenses...): every list screen can save views. */
 const listId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Unknown list.');
+const choice = z.string().max(80);
+const fields = {
+  name: z.string().trim().min(1, 'Name the view.').max(60),
+  query: z.string().max(4000),
+  shared: z.boolean(),
+  sharedWith: z.array(choice).max(100),
+};
+
+/** Showing a view to the whole organization takes the settings permission; to a team or a person, none. */
+function assertShare(ctx: WorkspaceContext, shared?: boolean) {
+  if (shared && !ctx.permissions.has('settings.workspace')) throw forbidden('Only people who manage settings can share a view with everyone. Choose teams or people instead.');
+}
 
 export async function viewRoutes(app: FastifyInstance) {
   app.get('/api/views', async (request) => {
     const ctx = await requireMember(request);
     const { module } = z.object({ module: listId }).parse(request.query);
-    const views = await db
-      .select()
+    const rows = await db
+      .select({ view: savedView, by: user.name })
       .from(savedView)
-      .where(and(eq(savedView.workspaceId, ctx.workspace.id), eq(savedView.module, module), or(eq(savedView.userId, ctx.user.id), eq(savedView.shared, true))))
+      .leftJoin(user, eq(user.id, savedView.userId))
+      .where(and(eq(savedView.workspaceId, ctx.workspace.id), eq(savedView.module, module), or(eq(savedView.userId, ctx.user.id), eq(savedView.shared, true), sql`cardinality(${savedView.sharedWith}) > 0`)))
       .orderBy(asc(savedView.name));
-    return { views: views.map((v) => ({ ...v, mine: v.userId === ctx.user.id })) };
+    const org = rows.some((r) => r.view.sharedWith.length) ? await loadOrg(ctx.workspace.id) : null;
+    const manages = ctx.permissions.has('settings.workspace');
+    return {
+      views: rows
+        .filter(({ view: v }) => v.userId === ctx.user.id || v.shared || v.sharedWith.some((c) => org!.includes(c, ctx.user.id)))
+        .map(({ view: v, by }) => ({ ...v, by, mine: v.userId === ctx.user.id, canEdit: v.userId === ctx.user.id || manages })),
+    };
   });
 
   app.post('/api/views', async (request, reply) => {
     const ctx = await requireMember(request);
     const body = z
-      .object({
-        module: listId,
-        name: z.string().trim().min(1, 'Name the view.').max(60),
-        query: z.string().max(4000),
-        columns: z.array(z.string().max(40)).max(30).nullish(),
-        shared: z.boolean().default(false),
-      })
+      .object({ module: listId, ...fields, columns: z.array(z.string().max(40)).max(30).nullish(), shared: fields.shared.default(false), sharedWith: fields.sharedWith.default([]) })
       .parse(request.body);
-    // Only people who manage the firm can share a view with everyone.
-    const shared = body.shared && ctx.permissions.has('settings.workspace');
-    const [row] = await db.insert(savedView).values({ ...body, columns: body.columns ?? null, shared, workspaceId: ctx.workspace.id, userId: ctx.user.id }).returning();
+    assertShare(ctx, body.shared);
+    const [row] = await db.insert(savedView).values({ ...body, sharedWith: body.shared ? [] : body.sharedWith, columns: body.columns ?? null, workspaceId: ctx.workspace.id, userId: ctx.user.id }).returning();
     return reply.code(201).send({ view: row });
+  });
+
+  const own = async (ctx: WorkspaceContext, id: string) => {
+    const [v] = await db.select().from(savedView).where(and(eq(savedView.id, z.uuid().parse(id)), eq(savedView.workspaceId, ctx.workspace.id)));
+    if (!v) throw notFound('View');
+    if (v.userId !== ctx.user.id && !ctx.permissions.has('settings.workspace')) throw forbidden();
+    return v;
+  };
+
+  app.patch<{ Params: { id: string } }>('/api/views/:id', async (request) => {
+    const ctx = await requireMember(request);
+    const v = await own(ctx, request.params.id);
+    const body = z.object(fields).partial().parse(request.body);
+    if (!v.shared) assertShare(ctx, body.shared);
+    const [row] = await db
+      .update(savedView)
+      .set({ ...body, ...(body.shared ? { sharedWith: [] } : {}) })
+      .where(eq(savedView.id, v.id))
+      .returning();
+    return { view: row };
   });
 
   app.delete<{ Params: { id: string } }>('/api/views/:id', async (request, reply) => {
     const ctx = await requireMember(request);
-    const [v] = await db.select().from(savedView).where(and(eq(savedView.id, request.params.id), eq(savedView.workspaceId, ctx.workspace.id)));
-    if (!v) throw notFound('View');
-    if (v.userId !== ctx.user.id && !ctx.permissions.has('settings.workspace')) throw forbidden();
+    const v = await own(ctx, request.params.id);
     await db.delete(savedView).where(eq(savedView.id, v.id));
     return reply.code(204).send();
   });

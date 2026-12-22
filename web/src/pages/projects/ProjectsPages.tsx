@@ -1,9 +1,8 @@
 import { RecordBranch } from '../../components/Branch';
-import { useLayout } from '../../lib/layouts';
 import { ProjectWarranty } from './ProjectWarranty';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { LabourTab, MaterialsTab } from './SiteOps';
-import { CustomFieldsCard } from '../../components/CustomFields';
+import { LayoutCards } from '../../components/LayoutCards';
 import { Checkbox } from '@atlaskit/checkbox';
 import Button, { IconButton, LinkButton } from '@atlaskit/button/new';
 import EmptyState from '@atlaskit/empty-state';
@@ -306,7 +305,6 @@ export function ProjectDetailPage() {
 }
 
 function ProjectView({ data }: { data: ProjectDetail }) {
-  const shown = useLayout('project');
   const { can, workspace } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -446,56 +444,61 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         }
         about={
           <>
-            <HsCard title={t.details} action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}>
-              <dl className="details">
-                {shown('client') && (
+            <LayoutCards
+              object="project"
+              action={can('projects.edit') && <IconButton appearance="subtle" spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => navigate(`/app/projects/${p.id}/edit`)} />}
+              standard={{
+                client: (
                   <>
                     <dt>{t.client}</dt>
                     <dd>{p.clientName}{p.clientPhone ? ` · ${formatPhone(p.clientPhone)}` : ''}</dd>
                   </>
-                )}
-                {p.siteAddress && shown('siteAddress') && (
+                ),
+                siteAddress: p.siteAddress && (
                   <>
                     <dt>{t.siteAddress}</dt>
                     <dd className="prewrap-inline">
                       {p.siteAddress} <MapsLink address={p.siteAddress} />
                     </dd>
                   </>
-                )}
-                <RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />
-                {shown('manager') && (
+                ),
+                manager: (
                   <>
                     <dt>{t.manager}</dt>
                     <dd>{p.managerName ?? '—'}</dd>
                   </>
-                )}
-                {shown('supervisor') && (
+                ),
+                supervisor: (
                   <>
                     <dt>{t.supervisor}</dt>
                     <dd>{p.supervisorName ?? '—'}</dd>
                   </>
-                )}
-                {p.startDate && shown('startDate') && (
+                ),
+                startDate: p.startDate && (
                   <>
                     <dt>{t.startDate}</dt>
                     <dd>{formatFullDate(p.startDate)}</dd>
                   </>
-                )}
-                {p.targetDate && shown('targetDate') && (
+                ),
+                targetDate: p.targetDate && (
                   <>
                     <dt>{t.targetDate}</dt>
                     <dd>{formatFullDate(p.targetDate)}</dd>
                   </>
-                )}
-                {p.contractValue && shown('contractValue') ? (
+                ),
+                contractValue: p.contractValue && (
                   <>
                     <dt>{t.contractValue}</dt>
                     <dd>{inr(p.contractValue)}</dd>
                   </>
-                ) : null}
-              </dl>
-            </HsCard>
-            <CustomFieldsCard object="project" custom={p.custom} endpoint={`/api/projects/${p.id}`} canEdit={can('projects.edit')} queryKey={['project', p.id]} />
+                ),
+              }}
+              extra={<RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />}
+              custom={p.custom}
+              endpoint={`/api/projects/${p.id}`}
+              canEdit={can('projects.edit')}
+              queryKey={['project', p.id]}
+            />
           </>
         }
         tabs={(() => {
