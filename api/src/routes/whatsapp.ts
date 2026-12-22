@@ -1,13 +1,14 @@
 // An organization connects its own WhatsApp Business number (Meta Embedded Signup) and sends from it.
 import type { FastifyInstance } from 'fastify';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { whatsappAccount, workspace } from '../db/schema/index.js';
+import { membership, whatsappAccount, workspace } from '../db/schema/index.js';
 import { smsEnabled } from '../lib/sms.js';
 import { env } from '../env.js';
 import { assertCan, requireMember } from '../lib/context.js';
 import { badRequest } from '../lib/errors.js';
+import { askForTeamTemplate, teamTemplate, type TeamTemplate } from '../lib/team-whatsapp.js';
 import { connectWhatsApp, listTemplates, sendWhatsAppTemplate, sendWhatsAppText, waAccount, waSignupEnabled } from '../lib/whatsapp.js';
 
 /** Send a lead's or contact's WhatsApp from the organization's number: a template when one is chosen, else a text. */
@@ -37,6 +38,49 @@ export async function whatsappRoutes(app: FastifyInstance) {
     const settings = { ...b, hours: [...new Set(b.hours)].sort((x, y) => y - x), template: b.template ?? null };
     await db.update(workspace).set({ clientReminders: settings }).where(eq(workspace.id, ctx.workspace.id));
     return { settings };
+  });
+
+  /** WhatsApp notifications to the firm's own people (Settings > WhatsApp). */
+  const teamView = async (workspaceId: string, asked?: TeamTemplate) => {
+    const acc = await waAccount(workspaceId);
+    const [firm] = await db.select({ s: workspace.teamWhatsapp }).from(workspace).where(eq(workspace.id, workspaceId));
+    const people = await db.select({ prefs: membership.notifyPrefs, phone: membership.alertPhone }).from(membership).where(and(eq(membership.workspaceId, workspaceId), eq(membership.status, 'active')));
+    let template: TeamTemplate | null = asked ?? null;
+    let templateError: string | null = null;
+    if (acc && !template) {
+      try {
+        template = await teamTemplate(acc, true);
+      } catch (e) {
+        templateError = (e as Error).message;
+      }
+    }
+    return { connected: Boolean(acc), on: Boolean(firm?.s.on), problem: firm?.s.problem ?? null, problemAt: firm?.s.problemAt ?? null, template: template && { state: template.state, reason: template.reason, marketing: template.marketing }, templateError, people: people.filter((p) => p.phone && p.prefs.whatsapp).length, team: people.length };
+  };
+  app.get('/api/team-whatsapp', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    return teamView(ctx.workspace.id);
+  });
+  app.post('/api/team-whatsapp/template', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const acc = await waAccount(ctx.workspace.id);
+    if (!acc) throw badRequest('Connect your WhatsApp number first.');
+    return teamView(ctx.workspace.id, await askForTeamTemplate(acc));
+  });
+  app.put('/api/team-whatsapp', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const { on } = z.object({ on: z.boolean() }).parse(request.body);
+    let template: TeamTemplate | undefined;
+    if (on) {
+      const acc = await waAccount(ctx.workspace.id);
+      if (!acc) throw badRequest('Connect your WhatsApp number first.');
+      template = await teamTemplate(acc, true);
+      if (template.state !== 'approved') throw badRequest('WhatsApp has to approve the message first.');
+    }
+    await db.update(workspace).set({ teamWhatsapp: { on } }).where(eq(workspace.id, ctx.workspace.id));
+    return teamView(ctx.workspace.id, template);
   });
 
   app.get('/api/whatsapp', async (request) => {

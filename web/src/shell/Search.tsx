@@ -17,7 +17,7 @@ import { formatPhone, timeAgo, whatsappUrl } from '../lib/leads';
 import { pushRecent, recentItems } from '../lib/recent';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
-import { allNavItems, settingsItem } from './nav';
+import { allNavItems, settingsItem, seesItem } from './nav';
 import { useSettingsPages } from './SettingsLayout';
 
 const f = labels.find;
@@ -151,6 +151,7 @@ export const goKeys: Array<{ key: string; path: string; label: string; permissio
   { key: 'n', path: '/app/contacts', label: labels.nav.contacts, permission: 'contacts.view' },
   { key: 'p', path: '/app/projects', label: labels.nav.projects, permission: 'projects.view' },
   { key: 'v', path: '/app/site-visits', label: labels.nav.siteVisits, permission: 'site_visits.view' },
+  { key: 'm', path: '/app/map', label: labels.nav.map },
   { key: 'o', path: '/app/purchase', label: labels.nav.purchase, permission: 'purchase.view' },
   { key: 'f', path: '/app/documents', label: labels.nav.documents, permission: 'documents.view' },
   { key: 'i', path: '/app/invoices', label: labels.nav.invoices, permission: 'invoices.view' },
@@ -165,7 +166,7 @@ function usePageRows(term: string): Row[] {
   return useMemo(() => {
     const t = term.trim().toLowerCase();
     if (t.length < 2) return [];
-    const pages = [...allNavItems.filter((i) => !i.permission || can(i.permission)), settingsItem].map((i) => ({ key: `page${i.path}`, group: f.pages, to: i.path, title: i.label, sub: '', path: i.path }));
+    const pages = [...allNavItems.filter((i) => seesItem(i, can)), settingsItem].map((i) => ({ key: `page${i.path}`, group: f.pages, to: i.path, title: i.label, sub: '', path: i.path }));
     const set = settings.flatMap((g) => g.items.filter((i) => i.show).map((i) => ({ key: `set${i.to}`, group: f.pages, to: i.to, title: i.label, sub: `${labels.nav.settings} · ${g.title}`, path: '/app/settings' })));
     return [...pages, ...set].filter((r) => r.title.toLowerCase().includes(t)).slice(0, 6);
   }, [term, can, settings]);

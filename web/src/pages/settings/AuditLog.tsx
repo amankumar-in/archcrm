@@ -11,6 +11,8 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDateTime} from '../../lib/leads';
 import { labels } from '../../labels';
+import { useSession } from '../../session/SessionProvider';
+import { ConsentSettings } from './ConsentLog';
 
 const t = labels.audit;
 interface Entry {
@@ -62,15 +64,16 @@ export function AuditLog() {
 /** Settings > Data and privacy (DPDP Act 2023): take all the firm's data, and how person requests work. */
 export function DataPrivacy() {
   const [busy, setBusy] = useState(false);
-  const download = async () => {
+  const { can, role } = useSession();
+  const save = async (path: string, name: string) => {
     setBusy(true);
     try {
-      const res = await fetch(`${API_URL}/api/privacy/export`, { credentials: 'include', headers: { 'x-workspace-id': activeWorkspace.get() ?? '' } });
+      const res = await fetch(`${API_URL}${path}`, { credentials: 'include', headers: { 'x-workspace-id': activeWorkspace.get() ?? '' } });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? t.exportFailed);
       const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'archcrm-export.json';
+      a.download = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? name;
       a.click();
       URL.revokeObjectURL(a.href);
     } catch (e) {
@@ -87,7 +90,7 @@ export function DataPrivacy() {
           <div className="stack">
             <p>{t.exportBody}</p>
             <div>
-              <Button iconBefore={DownloadIcon} isLoading={busy} onClick={() => void download()}>{t.exportButton}</Button>
+              <Button iconBefore={DownloadIcon} isLoading={busy} onClick={() => void save('/api/privacy/export', 'archcrm-export.json')}>{t.exportButton}</Button>
             </div>
           </div>
         </Panel>
@@ -98,6 +101,11 @@ export function DataPrivacy() {
           </div>
         </Panel>
       </div>
+      {can('data.export') && role?.recordAccess === 'all' && (
+        <div className="stack consent-settings">
+          <ConsentSettings download={save} />
+        </div>
+      )}
     </>
   );
 }

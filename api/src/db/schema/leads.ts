@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Leads: enquiries before they become deals. Picklist values are keys from modules/lead-options.ts.
-import { boolean, date, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
+import { boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { branch, workspace } from './core.js';
@@ -31,6 +31,9 @@ export const lead = pgTable(
     email: text('email'),
     city: text('city'),
     locality: text('locality'),
+    /** The pin someone set on the map. Without one, the map uses the latest site visit's position. */
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
     source: text('source').notNull().default('other'),
     sourceDetail: text('source_detail'),
     service: text('service'),

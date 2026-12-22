@@ -5,7 +5,8 @@ import { db } from '../db/client.js';
 import { customField, customFieldObjects, customFile, customObject, membership, type FieldObjectKey } from '../db/schema/index.js';
 import { badRequest } from './errors.js';
 import { linkTarget } from './field-links.js';
-import { isGoogleMapsUrl, placeFrom, type Place } from './maps.js';
+import { isGoogleMapsUrl } from './geo.js';
+import { placeFrom, type Place } from './maps.js';
 
 export type FieldObject = FieldObjectKey;
 

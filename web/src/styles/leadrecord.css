@@ -750,6 +750,44 @@
   font-weight: var(--ds-font-weight-regular);
 }
 
+/* On a phone each kind takes a full line with its switches under it, so every channel fits. */
+@media (width < 40rem) {
+  .nset-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    border-block-end: var(--ds-border-width) solid var(--ds-border);
+  }
+
+  .nset-table th,
+  .nset-table td {
+    flex: 1;
+    padding-inline: 0;
+    border: 0;
+    text-align: center;
+  }
+
+  .nset-table tbody th {
+    flex: 0 0 100%;
+    padding-block-end: 0;
+    text-align: start;
+  }
+
+  .nset-table thead th:first-child {
+    display: none;
+  }
+}
+
+.nset + .nset {
+  margin-block-start: var(--ds-space-200);
+}
+
+.nset-phone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
 .nset-device {
   display: flex;
   flex-wrap: wrap;

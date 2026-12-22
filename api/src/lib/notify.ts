@@ -4,16 +4,19 @@ import { db } from '../db/client.js';
 import { membership, notification, pushSubscription, user, workspace } from '../db/schema/index.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from './mail.js';
+import { teamWhatsApp } from './team-whatsapp.js';
 
 /** Settings categories people can turn off, and the notice kinds in each. */
 export const notifyCategories = ['assignments', 'mentions', 'comments', 'moves', 'quotations', 'payments', 'enquiries', 'following'] as const;
-/** Where each kind of notice goes (HubSpot's channels): the bell always; push and e-mail per person and category. */
-export type Channel = 'bell' | 'push' | 'email';
+/** Where each kind of notice goes (HubSpot's channels): the bell always; push, e-mail and WhatsApp per person and category. */
+export type Channel = 'bell' | 'push' | 'email' | 'whatsapp';
 /** E-mail is on by default only for what needs a person's action. */
 const emailByDefault = new Set(['assignments', 'mentions', 'payments', 'enquiries']);
+/** WhatsApp is off until the person turns it on (the "whatsapp" key); then these kinds start on. */
+const whatsappByDefault = new Set(['assignments', 'payments', 'enquiries']);
 export const channelOn = (prefs: Record<string, boolean> | null | undefined, category: string, channel: Channel) => {
   const v = prefs?.[channel === 'bell' ? category : `${category}:${channel}`];
-  return v ?? (channel === 'email' ? emailByDefault.has(category) : true);
+  return v ?? (channel === 'email' ? emailByDefault.has(category) : channel === 'whatsapp' ? whatsappByDefault.has(category) : true);
 };
 export const pushConfigured = () => Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 if (pushConfigured()) webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!, env.VAPID_PRIVATE_KEY!);
@@ -106,7 +109,9 @@ async function deliver(to: string[], notice: Notice, category: string, prefsOf: 
         await sendMail({ to: p.email, subject: `${title}: ${notice.action}`.slice(0, 140), text, html }).catch(() => undefined);
       }
     }
+    const waTo = to.filter((u) => prefsOf(u)?.whatsapp === true && channelOn(prefsOf(u), category, 'whatsapp'));
+    if (waTo.length) await teamWhatsApp(waTo, notice);
   } catch {
-    // Push and e-mail are extras; the bell already has the notice.
+    // Push, e-mail and WhatsApp are extras; the bell already has the notice.
   }
 }

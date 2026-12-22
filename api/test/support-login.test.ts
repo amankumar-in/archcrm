@@ -148,6 +148,7 @@ describe('Log in as, for support', () => {
       ['POST', '/api/calendar/feed'],
       ['POST', '/api/calendar/google/connect'],
       ['POST', '/api/push/subscribe', {}],
+      ['PUT', '/api/notifications/settings', { whatsapp: true, alertPhone: '9876543210' }],
       ['POST', '/api/workspaces', { name: 'New firm', firmType: 'architecture' }],
       ['POST', '/api/invitations/by-token/abc/accept'],
     ];

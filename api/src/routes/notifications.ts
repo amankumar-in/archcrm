@@ -6,7 +6,12 @@ import { membership, notification, pushSubscription, user } from '../db/schema/i
 import { channelOn, notifyCategories, pushConfigured } from '../lib/notify.js';
 import { env } from '../env.js';
 import { emailEnabled } from '../lib/mail.js';
-import { requireMember } from '../lib/context.js';
+import { requireMember, type WorkspaceContext } from '../lib/context.js';
+import { badRequest, HttpError } from '../lib/errors.js';
+import { normalizePhone } from '../lib/phone.js';
+import { sendTeamMessage, teamTemplate } from '../lib/team-whatsapp.js';
+import { waAccount } from '../lib/whatsapp.js';
+import { rateLimit } from './public.js';
 import { now } from '../lib/clock.js';
 
 export async function notificationRoutes(app: FastifyInstance) {
@@ -48,21 +53,49 @@ export async function notificationRoutes(app: FastifyInstance) {
     return { notifications: rows, unread: { direct: unread.direct ?? 0, watching: unread.watching ?? 0, total: counts.reduce((a, c) => a + c.n, 0), fresh: fresh?.n ?? 0 } };
   });
 
-  /** Which notifications the person gets, by category. */
-  app.get('/api/notifications/settings', async (request) => {
-    const ctx = await requireMember(request);
-    const [m] = await db.select({ prefs: membership.notifyPrefs }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id)));
-    return { settings: settingsOf(m?.prefs), channels: { push: pushConfigured(), email: emailEnabled() }, vapidKey: env.VAPID_PUBLIC_KEY ?? null };
-  });
+  /** Which notifications the person gets, by category, and their WhatsApp number for them. */
+  const settingsFor = async (ctx: WorkspaceContext) => {
+    const [m] = await db.select({ prefs: membership.notifyPrefs, phone: membership.alertPhone }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id)));
+    const firmOn = ctx.workspace.teamWhatsapp.on && Boolean(await waAccount(ctx.workspace.id));
+    return {
+      settings: settingsOf(m?.prefs),
+      channels: { push: pushConfigured(), email: emailEnabled(), whatsapp: firmOn },
+      whatsapp: { on: m?.prefs?.whatsapp === true, phone: m?.phone ?? null },
+      vapidKey: env.VAPID_PUBLIC_KEY ?? null,
+    };
+  };
+  app.get('/api/notifications/settings', async (request) => settingsFor(await requireMember(request)));
 
   app.put('/api/notifications/settings', async (request) => {
     const ctx = await requireMember(request);
-    const keys = notifyCategories.flatMap((c) => [c, `${c}:push`, `${c}:email`]);
+    const keys = ['whatsapp', ...notifyCategories.flatMap((c) => [c, `${c}:push`, `${c}:email`, `${c}:whatsapp`])];
     const body = z.object(Object.fromEntries(keys.map((k) => [k, z.boolean()])) as Record<string, z.ZodBoolean>).partial().parse(request.body);
-    const [m] = await db.select({ prefs: membership.notifyPrefs }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id)));
+    const { alertPhone } = z.object({ alertPhone: z.string().trim().max(20).nullish() }).parse(request.body);
+    // The firm's notifications must not go on to a support person's phone after the session ends.
+    if (ctx.support && (alertPhone !== undefined || body.whatsapp)) throw new HttpError(403, 'support_refused', 'This can’t be done in a support session. Ask the person to do it themselves.');
+    const mine = and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id));
+    const phone = alertPhone ? normalizePhone(alertPhone) : null;
+    if (alertPhone && !phone) throw badRequest('Enter a valid mobile number, for example 98765 43210.');
+    const [m] = await db.select({ prefs: membership.notifyPrefs, phone: membership.alertPhone }).from(membership).where(mine);
+    const nextPhone = alertPhone === undefined ? m?.phone : phone;
+    if (body.whatsapp && !nextPhone) throw badRequest('Enter your WhatsApp number first.');
     const prefs = { ...(m?.prefs ?? {}), ...body } as Record<string, boolean>;
-    await db.update(membership).set({ notifyPrefs: prefs }).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id)));
-    return { settings: settingsOf(prefs), channels: { push: pushConfigured(), email: emailEnabled() }, vapidKey: env.VAPID_PUBLIC_KEY ?? null };
+    if (!nextPhone) prefs.whatsapp = false;
+    await db.update(membership).set({ notifyPrefs: prefs, alertPhone: nextPhone ?? null }).where(mine);
+    return settingsFor(ctx);
+  });
+
+  /** A real notification to the person's own WhatsApp, to see that it arrives. */
+  app.post('/api/notifications/whatsapp-test', async (request) => {
+    const ctx = await requireMember(request);
+    rateLimit(`wa-test:${ctx.user.id}`, 5);
+    const [m] = await db.select({ phone: membership.alertPhone }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ctx.user.id)));
+    const acc = await waAccount(ctx.workspace.id);
+    if (!acc || !ctx.workspace.teamWhatsapp.on) throw badRequest('WhatsApp notifications are not on for your organization.');
+    if (!m?.phone) throw badRequest('Enter your WhatsApp number first.');
+    if ((await teamTemplate(acc, true)).state !== 'approved') throw badRequest('WhatsApp has not approved the message yet.');
+    await sendTeamMessage(acc, { name: ctx.user.name, phone: m.phone }, { recordLabel: 'Test notification', action: 'WhatsApp notifications are working', link: '/app/settings/notifications' });
+    return { ok: true, phone: m.phone };
   });
 
   /** This browser or phone wants push notifications. */
@@ -93,7 +126,7 @@ export async function notificationRoutes(app: FastifyInstance) {
   });
 }
 
-/** Every category with its three channels, defaults filled in. */
+/** Every category with its four channels, defaults filled in. */
 function settingsOf(prefs: Record<string, boolean> | null | undefined) {
-  return Object.fromEntries(notifyCategories.map((c) => [c, { bell: channelOn(prefs, c, 'bell'), push: channelOn(prefs, c, 'push'), email: channelOn(prefs, c, 'email') }]));
+  return Object.fromEntries(notifyCategories.map((c) => [c, { bell: channelOn(prefs, c, 'bell'), push: channelOn(prefs, c, 'push'), email: channelOn(prefs, c, 'email'), whatsapp: channelOn(prefs, c, 'whatsapp') }]));
 }

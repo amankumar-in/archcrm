@@ -5,6 +5,7 @@ import { db } from '../db/client.js';
 import { campaignRecipient, contact, contactTagLink, lead, user, type CampaignAudience, type CampaignChannel, type CampaignGroup, type CampaignParam } from '../db/schema/index.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { now } from './clock.js';
+import { agreedToOffers } from './consent.js';
 import type { WorkspaceContext } from './context.js';
 import { contactBase, leadBase } from './counts.js';
 import { marketingAddress, optedOut } from './marketing-choice.js';
@@ -21,7 +22,7 @@ export interface Person {
   params: string[];
 }
 
-export const leftOutReasons = ['no_address', 'duplicate', 'opted_out', 'recent', 'missing_detail'] as const;
+export const leftOutReasons = ['no_address', 'duplicate', 'opted_out', 'no_consent', 'recent', 'missing_detail'] as const;
 export type LeftOut = Record<(typeof leftOutReasons)[number], number>;
 
 const groupWhere: Record<CampaignGroup, SQL> = {
@@ -112,7 +113,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
     found.push(...rows.map((r) => ({ ...r, leadId: null, service: null })));
   }
 
-  const leftOut: LeftOut = { no_address: 0, duplicate: 0, opted_out: 0, recent: 0, missing_detail: 0 };
+  const leftOut: LeftOut = { no_address: 0, duplicate: 0, opted_out: 0, no_consent: 0, recent: 0, missing_detail: 0 };
   const byAddress = new Map<string, Row>();
   for (const r of found) {
     const to = marketingAddress(r.phone);
@@ -122,6 +123,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
   }
   const all = [...byAddress.keys()];
   const stopped = await optedOut(ctx.workspace.id, channel, all);
+  const agreed = a.agreedOnly ? await agreedToOffers(ctx.workspace.id, all) : null;
   const recent = new Set<string>();
   if (a.skipRecentDays) {
     const rows = await db
@@ -134,6 +136,10 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
   for (const [to, r] of byAddress) {
     if (stopped.has(to)) {
       leftOut.opted_out++;
+      continue;
+    }
+    if (agreed && !agreed.has(to)) {
+      leftOut.no_consent++;
       continue;
     }
     if (recent.has(to)) {

@@ -1,4 +1,4 @@
-import { MarketingChoiceCard } from '../campaigns/CampaignParts';
+import { ConsentCard, StoppedNotice } from '../../components/Consent';
 import { useFirmTypes } from '../auth/fields';
 import MobileIcon from '@atlaskit/icon/core/device-mobile';
 import { useLayout } from '../../lib/layouts';
@@ -315,6 +315,7 @@ export function ContactRecord() {
         onTab={(k) => setTab(k as Tab)}
         main={
           <>
+            <StoppedNotice kind="contact" id={x.id} />
             {(tab === 'overview' || tab === 'activity') && can('contacts.edit') && (
               <div id="contact-composer">
                 <LogActivity key={`${x.id}-${composer}`} contact={x} options={leadOptions} onSaved={async () => { await refresh(); }} initialKind={composer} />
@@ -382,7 +383,7 @@ export function ContactRecord() {
             {assoc(r.visits, d.visits.length, d.visits.map((v) => ({ key: v.id, to: `/app/site-visits/${v.id}`, text: `SV-${String(v.number).padStart(4, '0')}`, sub: formatDateTime(String(v.scheduledAt)) })))}
             {assoc(r.quotes, d.quotations.length, d.quotations.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, text: `Q-${String(q.number).padStart(4, '0')} ${q.title}`, sub: rupees(q.total) })))}
             {assoc(r.documents, d.documents.length, d.documents.map((doc) => ({ key: doc.id, to: `/app/documents/${doc.id}`, text: String(doc.title), sub: formatDate(String(doc.updatedAt)) })))}
-            <MarketingChoiceCard kind="contact" id={x.id} canEdit={can('contacts.edit')} />
+            <ConsentCard kind="contact" id={x.id} canEdit={can('contacts.edit')} />
             <RelatedCustomRecords kind="contact" id={x.id} label={x.company ?? x.name} />
           </>
         }

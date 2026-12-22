@@ -39,6 +39,7 @@ const audienceBody = z.object({
   addedTo: z.iso.date().nullish(),
   from: z.object({ campaignId: z.uuid(), group: z.enum(campaignGroups as [string, ...string[]]) }).nullish(),
   skipRecentDays: z.number().int().min(1).max(365).nullish(),
+  agreedOnly: z.boolean().optional(),
 });
 const paramBody = z
   .object({ kind: z.enum(['field', 'text']), value: z.string().trim().max(500), fallback: z.string().trim().max(200).nullish() })

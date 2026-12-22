@@ -30,3 +30,4 @@ export * from './developer.js';
 export * from './social.js';
 export * from './offline.js';
 export * from './ai.js';
+export * from './consent.js';

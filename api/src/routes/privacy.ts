@@ -18,10 +18,14 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
   'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
-  'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'record_summary',
+  'custom_field', 'custom_object', 'custom_record', 'custom_file', 'validation_rule', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'consent_record', 'record_summary',
 ];
 const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url', 'file_key']);
 const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
+
+/** Consent lines about a contact: on the contact, on their leads, or under the same number or e-mail. */
+const aboutPerson = (workspaceId: string, c: typeof contact.$inferSelect) =>
+  sql`r.workspace_id = ${workspaceId} and (r.contact_id = ${c.id} or r.lead_id in (select id from lead where contact_id = ${c.id}) or (${c.phone}::text is not null and r.phone = ${c.phone}) or (${c.email}::text is not null and r.email = lower(${c.email})))`;
 
 export async function privacyRoutes(app: FastifyInstance) {
   /** Everything the firm keeps, as one JSON file (tables by name). */
@@ -63,7 +67,8 @@ export async function privacyRoutes(app: FastifyInstance) {
       invoices: await q(sql`select id, number, kind, status, client_name, client_gstin, total, invoice_date from invoice where contact_id = ${c.id}`),
       campaigns: await q(sql`select c.name as campaign, r.address, r.status, r.sent_at, r.delivered_at, r.read_at, r.replied_at from campaign_recipient r join campaign c on c.id = r.campaign_id where r.contact_id = ${c.id} or r.lead_id in (select id from lead where contact_id = ${c.id})`),
       social_accounts: await q(sql`select channel, name, username, created_at, last_received_at from social_chat where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`),
-      projects: await q(sql`select id, number, name, client_name, client_phone, site_address, status from project where contact_id = ${c.id}`),
+      consent: await q(sql`select r.purpose, r.agreed, r.way, r.place, r.page_url, r.told, r.note, r.given_at from consent_record r where ${aboutPerson(ctx.workspace.id, c)} order by r.given_at`),
+      projects: await q(sql`select id, number, name, client_name, client_phone, site_address, lat, lng, status from project where contact_id = ${c.id}`),
     };
     reply.header('content-disposition', `attachment; filename="personal-data-${c.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.json"`);
     return data;
@@ -82,20 +87,22 @@ export async function privacyRoutes(app: FastifyInstance) {
     const theirLeads = (await db.execute(sql`select id from lead where contact_id = ${c.id}`)).rows as Array<{ id: string }>;
     const label = `Erased person C-${String(c.number).padStart(4, '0')}`;
     await db.transaction(async (tx) => {
+      // What they agreed to stays as proof, without saying who: their number, e-mail and anything typed by hand go.
+      await tx.execute(sql`update consent_record r set phone = null, email = null, note = null, page_url = null, contact_id = ${c.id}, told = case when way in ('form', 'booking', 'api') then told end where ${aboutPerson(ctx.workspace.id, c)}`);
       // Which campaigns they got stays countable without saying who they were. An opt-out is kept: it stops anyone messaging them again.
       await tx.execute(sql`update campaign_recipient set name = ${label}, address = 'erased-' || id, params = '{}' where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`delete from social_chat where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact set name = ${label}, phone = null, alt_phone = null, email = null, address = null, notes = null, company = null, custom = '{}'::jsonb where id = ${c.id}`);
-      await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
+      await tx.execute(sql`update lead set name = ${label}, phone = '0000000000', alt_phone = null, email = null, requirements = null, locality = null, lat = null, lng = null, custom = '{}'::jsonb where contact_id = ${c.id}`);
       await relink(tx, ctx.workspace.id, 'contact', c.id, { id: c.id, label });
       for (const l of theirLeads) await relink(tx, ctx.workspace.id, 'lead', l.id, { id: l.id, label });
       await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact_activity set body = '[erased]' where contact_id = ${c.id}`);
-      await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
+      await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null, maps_url = null, lat = null, lng = null, geo_from = null, check_in_lat = null, check_in_lng = null, check_out_lat = null, check_out_lng = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update site_visit_note set body = '[erased]' where visit_id in (select id from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id}))`);
       await tx.execute(sql`delete from record_summary where lead_id in (select id from lead where contact_id = ${c.id}) or deal_id in (select id from deal where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})) or project_id in (select id from project where contact_id = ${c.id})`);
       await tx.execute(sql`update quotation set client_phone = null, client_email = null where contact_id = ${c.id}`);
-      await tx.execute(sql`update project set client_phone = null where contact_id = ${c.id}`);
+      await tx.execute(sql`update project set client_phone = null, lat = null, lng = null where contact_id = ${c.id}`);
     });
     for (const f of files) {
       await db.execute(sql`delete from custom_file where id = ${f.id}`);

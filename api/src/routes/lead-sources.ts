@@ -106,6 +106,8 @@ const formConfig = z.object({
   submitLabel: z.string().trim().min(1).max(40).optional(),
   thankYou: z.string().trim().min(1).max(300).optional(),
   consent: z.string().trim().max(500).nullish(),
+  /** The words beside the optional tick box for offers. Empty: the firm's own wording, if it has any. */
+  offers: z.string().trim().max(500).nullish(),
   /**
    * The form builder's extra questions (HubSpot forms): the firm's own lead fields or free questions, each on a
    * step, optionally shown only when an earlier answer matches (conditional logic).

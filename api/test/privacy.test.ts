@@ -44,8 +44,8 @@ describe('notification channels', () => {
   it('each category has bell, push and e-mail settings with sensible defaults, and a device can subscribe to push', async () => {
     const { owner } = await firmWithMember(app, 'designer');
     const s = (await call(app, owner, 'GET', '/api/notifications/settings')).json();
-    expect(s.settings.assignments).toEqual({ bell: true, push: true, email: true });
-    expect(s.settings.moves).toEqual({ bell: true, push: true, email: false });
+    expect(s.settings.assignments).toEqual({ bell: true, push: true, email: true, whatsapp: true });
+    expect(s.settings.moves).toEqual({ bell: true, push: true, email: false, whatsapp: false });
     const put = (await call(app, owner, 'PUT', '/api/notifications/settings', { 'moves:push': false, 'comments:email': true })).json();
     expect(put.settings.moves.push).toBe(false);
     expect(put.settings.comments.email).toBe(true);

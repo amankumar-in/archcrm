@@ -1,7 +1,7 @@
 import { now } from '../../lib/clock.js';
 // Projects: execution after a deal is booked. Stages (with planned and actual dates and payment
 // milestones), and daily progress reports (DPR) from site with manpower, work done, materials and photos.
-import { bigint, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, boolean } from 'drizzle-orm/pg-core';
+import { bigint, date, doublePrecision, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, boolean } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { branch, workspace } from './core.js';
@@ -29,6 +29,9 @@ export const project = pgTable(
     clientName: text('client_name').notNull(),
     clientPhone: text('client_phone'),
     siteAddress: text('site_address'),
+    /** The pin someone set on the map. Without one, the map uses the latest site visit's position. */
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
     /** planning, in_progress, on_hold, completed, cancelled */
     status: text('status').$type<'planning' | 'in_progress' | 'on_hold' | 'completed' | 'cancelled'>().notNull().default('planning'),
     /** Stage template used: full_home, modular, renovation, architecture, custom. */

@@ -1,16 +1,4 @@
-/** A Google Maps link, short or long. */
-export function isGoogleMapsUrl(value: string) {
-  try {
-    const u = new URL(value);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    if (host === 'maps.app.goo.gl' || host === 'maps.google.com') return true;
-    if (host === 'goo.gl') return u.pathname.startsWith('/maps');
-    return /^(www\.)?google\.[a-z.]+$/.test(host) && u.pathname.startsWith('/maps');
-  } catch {
-    return false;
-  }
-}
+import { isGoogleMapsUrl } from './geo.js';
 
 export type Place = { address?: string; lat?: number; lng?: number; mapsUrl?: string };
 

@@ -1,3 +1,4 @@
+import { MapPlace } from '../../components/MapPlace';
 import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
 import { VisitChecklists } from './VisitChecklists';
@@ -301,6 +302,8 @@ export function VisitDetail() {
               <dd>{visit.assignedName ?? labels.leads.unassigned}</dd>
               <dt>{v.address}</dt>
               <dd className="prewrap-inline">{visit.address ?? '—'}</dd>
+              <dt>{labels.map.title}</dt>
+              <dd><MapPlace kind="visit" id={visit.id} address={visit.address} /></dd>
               {visit.checkInAt && (
                 <>
                   <dt>{v.checkIn}</dt>

@@ -168,3 +168,15 @@
   align-self: center;
   padding-inline: var(--ds-space-150);
 }
+
+/* The words a person agreed to. */
+.consent-told {
+  padding-inline-start: var(--ds-space-100);
+  border-inline-start: var(--ds-border-width-selected) solid var(--ds-border);
+  font: var(--ds-font-body-small);
+  overflow-wrap: anywhere;
+}
+
+.consent-settings {
+  margin-block-start: var(--ds-space-200);
+}

@@ -28,6 +28,8 @@ export interface CampaignAudience {
   from?: { campaignId: string; group: CampaignGroup } | null;
   /** Leave out people who got a campaign in the last this many days. */
   skipRecentDays?: number | null;
+  /** Only people whose agreement to offers is on record. */
+  agreedOnly?: boolean;
 }
 
 /** One blank of a template: a field of the person, or the same text for everyone. */

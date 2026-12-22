@@ -21,6 +21,8 @@ export interface Audience {
   addedTo?: string | null;
   from?: { campaignId: string; group: FollowUpGroup } | null;
   skipRecentDays?: number | null;
+  /** Only people with a recorded yes to offers. */
+  agreedOnly?: boolean;
 }
 export interface Param {
   kind: 'field' | 'text';
@@ -37,7 +39,7 @@ export interface Counts {
   failed: number;
   skipped: number;
 }
-export type LeftOut = Partial<Record<'no_address' | 'duplicate' | 'opted_out' | 'recent' | 'missing_detail', number>>;
+export type LeftOut = Partial<Record<'no_address' | 'duplicate' | 'opted_out' | 'recent' | 'missing_detail' | 'no_consent', number>>;
 export interface Campaign {
   id: string;
   name: string;
@@ -121,14 +123,6 @@ export const useAudienceCount = (audience: Audience, params: Param[], enabled: b
     placeholderData: keepPreviousData,
   });
 
-export interface MarketingChoice {
-  channel: CampaignChannel;
-  address: string;
-  optedOut: boolean;
-  source: 'reply' | 'provider' | 'person' | null;
-  at: string | null;
-  by: string | null;
-}
 
 /** The message with its blanks filled. A blank without a value shows what it is for. */
 export const fillBlanks = (body: string, values: string[], name: (i: number) => string) => body.replace(/\{\{(\d+)\}\}/g, (_m, i) => values[Number(i) - 1] || `[${name(Number(i))}]`);

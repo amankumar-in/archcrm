@@ -48,6 +48,7 @@ import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, PunchList, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { MapPlace } from '../../components/MapPlace';
 import { MapsLink } from '../../components/MapsLink';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
@@ -462,6 +463,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </dd>
                   </>
                 )}
+                <dt>{labels.map.title}</dt>
+                <dd><MapPlace kind="project" id={p.id} address={p.siteAddress} /></dd>
                 <RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />
                 {shown('manager') && (
                   <>

@@ -14,6 +14,7 @@ import { filePath } from './media.js';
 import { env } from '../env.js';
 import { receiveSocial } from '../lib/social.js';
 import { receiveWhatsApp, receiveWhatsAppChoices } from '../lib/whatsapp.js';
+import { readFormConsent } from '../lib/consent.js';
 import { firstPhone, ingestLead, mapAnswers, mapRecord, recordFailure, type CapturedLead, type LeadSourceRow } from '../lib/capture.js';
 import { parseLeadEmail } from '../lib/email-leads.js';
 import { mapIndiaMart, type IndiaMartRecord } from '../lib/indiamart.js';
@@ -274,7 +275,7 @@ export async function captureRoutes(app: FastifyInstance) {
   app.get<{ Params: { token: string } }>('/api/capture/forms/:token', async (request, reply) => {
     const source = await sourceByToken(request.params.token, ['website_form']);
     if (!source || source.paused) return reply.code(404).send({ message: 'This form is not available.' });
-    const [firm] = await db.select({ name: workspace.name, phone: workspace.phone, logoKey: workspace.logoKey }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const [firm] = await db.select({ name: workspace.name, phone: workspace.phone, logoKey: workspace.logoKey, wording: workspace.consentWording }).from(workspace).where(eq(workspace.id, source.workspaceId));
     const c = source.config as Record<string, unknown>;
     const page = (c.page ?? null) as { enabled?: boolean; headline?: string | null; subheadline?: string | null; points?: string[]; photoIds?: string[]; showWhatsApp?: boolean } | null;
     const base = `/api/capture/forms/${encodeURIComponent(request.params.token)}`;
@@ -297,7 +298,8 @@ export async function captureRoutes(app: FastifyInstance) {
         fields: Array.isArray(c.fields) ? c.fields : ['email', 'city', 'service', 'message'],
         submitLabel: c.submitLabel ?? 'Send',
         thankYou: c.thankYou ?? 'Thank you. We will call you shortly.',
-        consent: c.consent ?? null,
+        consent: c.consent || firm?.wording?.notice || null,
+        offers: c.offers || firm?.wording?.offers || null,
         questions: await formQuestions(source.workspaceId, c.questions),
         stepTitles: Array.isArray(c.stepTitles) ? c.stepTitles : [],
       },
@@ -364,7 +366,9 @@ export async function captureRoutes(app: FastifyInstance) {
     if (missing.length) return reply.code(400).send({ code: 'invalid_input', message: `Answer: ${missing.map((q) => q.label).join(', ')}.` });
     const free = questions.filter((q) => q.source === 'question' && shown(q) && answers(q.id)).map((q) => ({ label: q.label, value: answers(q.id)! }));
     if (free.length) mapped.extra = [...(mapped.extra ?? []), ...free];
-    const result = await ingestLead(source, mapped, { payload: body });
+    const [firm] = await db.select({ wording: workspace.consentWording }).from(workspace).where(eq(workspace.id, source.workspaceId));
+    const consent = readFormConsent(body, { offers: typeof c.offers === 'string' && c.offers ? c.offers : firm?.wording?.offers });
+    const result = await ingestLead(source, mapped, { payload: body, consent: { ...consent, way: 'form' } });
     if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: 'Enter a valid mobile number or e-mail.' });
     if (result.outcome === 'paused') return reply.code(404).send({ message: 'This form is not available.' });
     const custom = Object.fromEntries(questions.filter((q) => q.source === 'custom' && q.key && shown(q) && answers(q.id)).map((q) => [q.key!, q.type === 'select' ? (q.optionKeys[q.options.indexOf(answers(q.id)!)] ?? answers(q.id)) : q.type === 'checkbox' ? answers(q.id) === 'yes' : q.type === 'number' ? Number(answers(q.id)) : answers(q.id)]));
@@ -387,7 +391,7 @@ export async function captureRoutes(app: FastifyInstance) {
     mapped.leadSource = typeof sourceKey === 'string' ? sourceKey : null;
     if (!mapped.name) return reply.code(400).send({ code: 'invalid_input', message: 'name is required.' });
     if (!mapped.phone && !mapped.email) return reply.code(400).send({ code: 'invalid_input', message: 'phone or email is required.' });
-    const result = await ingestLead(source, mapped, { externalId: str(external_id), payload: body, isTest: test === true });
+    const result = await ingestLead(source, mapped, { externalId: str(external_id), payload: body, isTest: test === true, consent: { ...readFormConsent(body), way: 'api' } });
     if (result.outcome === 'rejected') return reply.code(400).send({ code: 'invalid_input', message: result.message });
     if (result.outcome === 'paused') return reply.code(403).send({ code: 'paused', message: 'This lead source is paused in ArchCRM.' });
     return reply.code(result.outcome === 'created' || result.outcome === 'test' ? 201 : 200).send({ outcome: result.outcome, leadId: result.leadId ?? null, message: resultMessage(result.outcome) });

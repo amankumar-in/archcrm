@@ -1,13 +1,6 @@
-import Toggle from '@atlaskit/toggle';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ErrorNotice } from '../../components/common';
-import { HsCard } from '../../components/HsRecord';
 import Lozenge from '../../components/Lozenge';
 import { labels } from '../../labels';
-import { api } from '../../lib/api';
-import { fillBlanks, type CampaignStatus, type LeftOut, type MarketingChoice } from '../../lib/campaigns';
-import { formatDateTime } from '../../lib/leads';
-import { useState } from 'react';
+import { fillBlanks, type CampaignStatus, type LeftOut } from '../../lib/campaigns';
 
 const t = labels.campaigns;
 const appearance = { draft: 'default', scheduled: 'inprogress', sending: 'moved', sent: 'success', cancelled: 'removed' } as const;
@@ -49,39 +42,5 @@ export function LeftOutList({ leftOut }: { leftOut: LeftOut }) {
         ))}
       </dl>
     </div>
-  );
-}
-
-/** On a lead or contact: whether they get offers on each channel, who changed it, and a switch to change it. */
-export function MarketingChoiceCard({ kind, id, canEdit }: { kind: 'lead' | 'contact'; id: string; canEdit: boolean }) {
-  const key = ['marketing-choices', kind, id];
-  const queryClient = useQueryClient();
-  const q = useQuery({ queryKey: key, queryFn: () => api<{ choices: MarketingChoice[] }>(`/api/marketing-choices/${kind}/${id}`) });
-  const [error, setError] = useState<unknown>(null);
-  if (!q.data?.choices.length) return null;
-  const set = async (channel: MarketingChoice['channel'], optedOut: boolean) => {
-    setError(null);
-    try {
-      queryClient.setQueryData(key, await api(`/api/marketing-choices/${kind}/${id}`, { method: 'PUT', json: { channel, optedOut } }));
-      await queryClient.invalidateQueries({ queryKey: [kind, id] });
-    } catch (e) {
-      setError(e);
-    }
-  };
-  return (
-    <HsCard title={t.choice.title}>
-      <ErrorNotice error={error} />
-      <ul className="row-list">
-        {q.data.choices.map((c) => (
-          <li key={c.channel} className="cmp-choice">
-            <label className="cmp-choice-text" htmlFor={`choice-${c.channel}`}>
-              {t.channel[c.channel]}
-              <span className="muted">{c.at ? `${c.optedOut ? t.choice.out : t.choice.in}, ${c.source === 'person' && c.by ? t.choice.by(c.by) : t.choice.source[c.source ?? 'person']}, ${formatDateTime(c.at)}` : t.choice.never}</span>
-            </label>
-            <Toggle id={`choice-${c.channel}`} isChecked={!c.optedOut} isDisabled={!canEdit} onChange={() => void set(c.channel, !c.optedOut)} />
-          </li>
-        ))}
-      </ul>
-    </HsCard>
   );
 }
