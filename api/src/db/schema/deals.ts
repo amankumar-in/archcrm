@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 // Sales pipeline: pipelines with ordered stages, and deals that move through them.
 import { bigint, boolean, date, jsonb, index, integer, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 import { contact } from './contacts.js';
 import { lead } from './leads.js';
 
@@ -52,6 +52,8 @@ export const deal = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Short sequential number per firm, shown as D-0001. */
     number: integer('number').notNull(),
     name: text('name').notNull(),

@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { useLayout } from '../../lib/layouts';
 import { SummaryCard } from '../../components/SummaryCard';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
@@ -440,6 +441,7 @@ export function DealDetail() {
                     (deal.ownerName ?? labels.leads.unassigned)
                   )}
                 </dd>
+                <RecordBranch kind="deal" id={deal.id} value={deal.branchId} canEdit={canEdit} />
                 <dt>{d.stage}</dt>
                 <dd>{stage?.name ?? '—'}</dd>
                 <dt>{d.inStage}</dt>

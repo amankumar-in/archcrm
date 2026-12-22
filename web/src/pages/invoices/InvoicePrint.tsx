@@ -99,6 +99,7 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             {firm.hasLogo && <img className="print-logo" src={logoUrl} alt="" />}
             <div>
               <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
+              {firm.branchName && <p>{firm.branchName}</p>}
               <p>{[firm.addressLine, firm.city, stateName(firm.state), firm.pincode].filter(Boolean).join(', ')}</p>
               <p>{[firm.phone ? formatPhone(firm.phone) : null, firm.email, firm.website].filter(Boolean).join(' · ')}</p>
               {firm.gstin && <p>{`GSTIN ${firm.gstin}${firm.pan ? ` · PAN ${firm.pan}` : ''}`}</p>}

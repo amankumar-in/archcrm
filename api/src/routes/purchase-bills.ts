@@ -1,3 +1,4 @@
+import { firmAt, firmFor } from '../lib/branches.js';
 // Vendor bills and payments made (Zoho Books Bills and Payments Made): convert a purchase order into the
 // vendor's bill for what was received, pay it in parts with TDS, and see what is owed to whom.
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -39,7 +40,7 @@ function money(ctx: WorkspaceContext) {
   if (!ctx.permissions.has('costs.view')) throw forbidden('Vendor bills are for people who can see cost prices.');
 }
 
-async function loadBill(ctx: WorkspaceContext, id: string) {
+export async function loadBill(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Bill');
   const [row] = await db.select().from(purchaseBill).where(and(eq(purchaseBill.id, parsed.data), eq(purchaseBill.workspaceId, ctx.workspace.id)));
@@ -153,7 +154,7 @@ export async function billFromOrder(ctx: WorkspaceContext, orderId: string, opts
       .map(({ l, qty }) => ({ orderItemId: l.id, description: l.description, hsnSac: l.hsnSac, unit: l.unit, quantity: qty, rate: l.rate, discountPercent: Number(l.discountPercent), gstRate: Number(l.gstRate), itcEligible: true, costCode: (costCodes as readonly string[]).includes(o.costCode ?? '') ? (o.costCode as (typeof costCodes)[number]) : null }));
     if (!items.length) throw badRequest('Everything on this order has already been billed.');
     const terms = await vendorTerms(o.vendorId);
-    const { stored } = billTotals(items, ctx.workspace.state, o.vendorState, { tdsRate: terms?.tdsRate ?? null, tdsAmount: null });
+    const { stored } = billTotals(items, (await firmAt(ctx.workspace, o.branchId)).state, o.vendorState, { tdsRate: terms?.tdsRate ?? null, tdsAmount: null });
     const date = opts.billDate ?? istToday();
     const termsDays = terms?.paymentTermsDays ?? 15;
     const created = await db.transaction(async (tx) => {
@@ -201,7 +202,7 @@ export async function createBill(ctx: WorkspaceContext, raw: unknown, extra: { v
   const dueDate = dueFor(header);
   if (dueDate && dueDate < header.billDate) throw badRequest('The due date must be on or after the bill date.');
   const { items, tdsAmount: _t, ...fields } = header;
-  const { totals, stored } = billTotals(items, ctx.workspace.state, header.vendorState, header);
+  const { totals, stored } = billTotals(items, (await firmFor(ctx, extra.projectId)).state, header.vendorState, header);
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`bill:${ctx.workspace.id}`}))`);
     const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseBill.number}), 0)::int` }).from(purchaseBill).where(eq(purchaseBill.workspaceId, ctx.workspace.id));
@@ -292,6 +293,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const rows = await db
       .select({
         id: purchaseBill.id,
+        branchId: purchaseBill.branchId,
         number: purchaseBill.number,
         vendorBillNumber: purchaseBill.vendorBillNumber,
         vendorId: purchaseBill.vendorId,
@@ -359,7 +361,8 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     ]);
     const today = istToday();
     // Reverse charge: the firm owes the GST itself, shown by component as Zoho's Reverse Charge Summary.
-    const interState = Boolean(ctx.workspace.state && b.vendorState && ctx.workspace.state !== b.vendorState);
+    const { state } = await firmAt(ctx.workspace, b.branchId);
+    const interState = Boolean(state && b.vendorState && state !== b.vendorState);
     const blockedItc = r2(items.filter((i) => !i.itcEligible).reduce((s, i) => s + (i.amount * Number(i.gstRate)) / 100, 0));
     return {
       bill: b,
@@ -390,7 +393,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     const dueDate = dueFor(body);
     if (dueDate && dueDate < body.billDate) throw badRequest('The due date must be on or after the bill date.');
     const { items, tdsAmount: _t, ...header } = body;
-    const { totals, stored } = billTotals(items, ctx.workspace.state, header.vendorState, body);
+    const { totals, stored } = billTotals(items, (await firmAt(ctx.workspace, b.branchId)).state, header.vendorState, body);
     // A bill with payments can still be corrected, but not below what has been paid on it.
     if (b.paid > 0 && stored.total - stored.tdsAmount + 0.5 < b.paid) throw badRequest(`The bill cannot be less than the ${rupees(b.paid)} already paid. Delete a payment first.`);
     await db.transaction(async (tx) => {
@@ -727,8 +730,9 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
     const items = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, row.o.id)).orderBy(asc(purchaseOrderItem.position));
+    const at = await firmAt(row.w, row.o.branchId);
     const { createdBy: _c, workspaceId: _w, shareToken: _t, projectId: _p, ...order } = row.o;
-    return { order, hasProject: Boolean(row.o.projectId), brand: brand(row.w, true), updates: await vendorUpdates(row.o.id), items: items.map(({ quotationItemId: _q, ...i }) => i), firm: firmDetails(row.w), interState: Boolean(row.w.state && row.o.vendorState && row.w.state !== row.o.vendorState) };
+    return { order, hasProject: Boolean(row.o.projectId), brand: brand(row.w, true), updates: await vendorUpdates(row.o.id), items: items.map(({ quotationItemId: _q, ...i }) => i), firm: firmDetails(at), interState: Boolean(at.state && row.o.vendorState && at.state !== row.o.vendorState) };
   });
 
 }

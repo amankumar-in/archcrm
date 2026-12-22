@@ -1,3 +1,4 @@
+import { openBranch } from '../lib/branches.js';
 import { sendSms } from '../lib/sms.js';
 import { sendFromOrgNumber } from './whatsapp.js';
 import { activeEnrollments, dueAt, runEnrollment } from '../lib/sequences.js';
@@ -89,6 +90,8 @@ const leadFields = {
   nextFollowUpAt: z.iso.datetime({ offset: true }).nullish(),
   requirements: optionalText(4000),
   referredById: z.uuid().nullish(),
+  /** Left out, it is the owner's branch, or the one in the lead's city. */
+  branchId: z.uuid().optional(),
 };
 
 const createBody = z
@@ -116,6 +119,7 @@ const listQuery = z.object({
   city: z.string().trim().max(80).optional(),
   service: z.enum(k.service).optional(),
   created: z.enum(['today', '7d', '30d', '90d']).optional(),
+  branch: z.uuid().optional(),
   sort: z.union([z.enum(['newest', 'oldest', 'follow_up', 'updated', 'name', 'name_desc']), z.string().regex(/^(source|city|budget|status|priority|owner|service|phone|follow_up|created)_(asc|desc)$/)]).default('newest'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(2000).default(25),
@@ -153,6 +157,7 @@ function leadWhere(ctx: WorkspaceContext, q: z.infer<typeof listQuery>) {
     filters.push(gte(lead.nextFollowUpAt, sqlStartOfTodayIst()), lt(lead.nextFollowUpAt, sql`${sqlStartOfTodayIst()} + interval '1 day'`));
   if (q.followUp === 'none') filters.push(isNull(lead.nextFollowUpAt));
 
+  if (q.branch) filters.push(eq(lead.branchId, q.branch));
   if (q.city) filters.push(or(ilike(lead.city, `%${q.city}%`), ilike(lead.locality, `%${q.city}%`)));
   if (q.service) filters.push(eq(lead.service, q.service));
   if (q.created) {
@@ -197,7 +202,7 @@ async function findDuplicates(ctx: WorkspaceContext, who: { phones?: (string | n
   }));
 }
 
-async function loadLead(ctx: WorkspaceContext, id: string) {
+export async function loadLead(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Lead');
   const [row] = await db
@@ -272,6 +277,7 @@ export async function leadRoutes(app: FastifyInstance) {
           status: lead.status,
           priority: lead.priority,
           ownerId: lead.ownerId,
+          branchId: lead.branchId,
           ownerName: user.name,
           nextFollowUpAt: lead.nextFollowUpAt,
           createdAt: lead.createdAt,
@@ -335,7 +341,7 @@ export async function leadRoutes(app: FastifyInstance) {
     const body = z
       .object({
         ids: z.array(z.uuid()).min(1, 'Select at least one lead.').max(500),
-        action: z.enum(['owner', 'status', 'priority', 'followUp', 'delete']),
+        action: z.enum(['owner', 'branch', 'status', 'priority', 'followUp', 'delete']),
         value: z.string().nullish(),
       })
       .parse(request.body);
@@ -355,6 +361,10 @@ export async function leadRoutes(app: FastifyInstance) {
       if (body.value) await assertActiveMember(ctx, body.value);
       set = { ownerId: body.value || null };
       note = 'Owner changed (bulk)';
+    } else if (body.action === 'branch') {
+      const b = await openBranch(ctx, z.uuid().parse(body.value));
+      set = { branchId: b.id };
+      note = `Branch set to ${b.name} (bulk)`;
     } else if (body.action === 'status') {
       const v = z.enum(k.status).refine((x) => x !== 'unqualified' && x !== 'converted', 'Use the lead page to mark a lead unqualified or converted.').parse(body.value);
       set = { status: v };
@@ -461,6 +471,7 @@ export async function leadRoutes(app: FastifyInstance) {
 
     const ownerId = body.ownerId === undefined ? ctx.user.id : body.ownerId;
     if (ownerId) await assertActiveMember(ctx, ownerId);
+    if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
     if (body.status !== 'unqualified') body.unqualifiedReason = null;
     if (body.status !== 'not_now') body.reengageOn = null;
@@ -612,6 +623,7 @@ export async function leadRoutes(app: FastifyInstance) {
       throw badRequest('Use Convert to deal to convert a lead.');
     }
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
+    if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
     if (!(body.phone !== undefined ? body.phone : current.phone) && !(body.email !== undefined ? body.email : current.email)) throw badRequest(NO_WAY_TO_REACH);
 

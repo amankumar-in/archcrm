@@ -1,3 +1,4 @@
+import { firmAt, firmFor, seriesOf } from '../lib/branches.js';
 import { approvesFor, askedFor, visiblePeople } from '../lib/record-access.js';
 import { tallyExport } from '../lib/tally.js';
 import { recordNumber } from '../lib/search.js';
@@ -14,7 +15,7 @@ import { db } from '../db/client.js';
 import { invoiceFigures, projectFigures } from '../lib/figures.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
-import { contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
+import { branch, contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, quotationItem, user, workspace } from '../db/schema/index.js';
 import { logPurchase, nextReceiptNumber, ownerIds, purchaseHistory } from '../lib/purchase-log.js';
 import { notify } from '../lib/notify.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
@@ -42,7 +43,15 @@ export function financialYear(isoDate: string) {
 type Kind = 'tax' | 'proforma' | 'credit_note' | 'debit_note' | 'retainer';
 /** Documents the client pays: tax invoices and debit notes (a debit note is collected like an invoice). */
 const payable = (k: string) => k === 'tax' || k === 'debit_note';
-export const invoiceNumber = (kind: Kind, fy: string, seq: number) => `${kind === 'tax' ? 'INV' : kind === 'proforma' ? 'PI' : kind === 'retainer' ? 'RET' : kind === 'debit_note' ? 'DN' : 'CN'}/${fy}/${String(seq).padStart(4, '0')}`;
+const numberStart: Record<Kind, [string, string]> = { tax: ['INV', 'IN'], proforma: ['PI', 'PI'], retainer: ['RET', 'RT'], debit_note: ['DN', 'DN'], credit_note: ['CN', 'CN'] };
+/**
+ * INV/2026-27/0001, or BLR-IN/2627/0001 from a branch. GST allows 16 characters and any number of series, as long as each
+ * number is used once in the year (CGST Rule 46), so a branch's own series is written shorter.
+ */
+export const invoiceNumber = (kind: Kind, fy: string, seq: number, series = '') => {
+  const n = String(seq).padStart(4, '0');
+  return series ? `${series}-${numberStart[kind][1]}/${fy.slice(2, 4)}${fy.slice(5)}/${n}` : `${numberStart[kind][0]}/${fy}/${n}`;
+};
 
 export const defaultInvoiceTerms = ['Payment is due by the date shown above.', 'Please quote the invoice number when you pay.'].join('\n');
 
@@ -96,7 +105,9 @@ export async function loadInvoice(ctx: WorkspaceContext, id: string) {
   return row;
 }
 
-export async function saveItems(inv: Invoice, raw: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }>, firmState: string | null) {
+/** Save the lines and work out the tax, from the state of the branch that bills. */
+export async function saveItems(inv: Invoice, raw: Array<Omit<z.infer<typeof itemBody>, 'discountAmount'> & { discountAmount?: number | null }>, firm: typeof workspace.$inferSelect) {
+  const firmState = (await firmAt(firm, inv.branchId)).state;
   const items = raw.map((i) => ({ ...i, discountAmount: i.discountAmount ?? null }));
   const totals = quoteTotals(items, firmState, inv.placeOfSupply);
   await db.transaction(async (tx) => {
@@ -166,7 +177,7 @@ async function projectClient(ctx: WorkspaceContext, p: typeof project.$inferSele
     clientEmail: c?.email ?? null,
     clientGstin: c?.gstin ?? null,
     clientAddress: p.siteAddress,
-    placeOfSupply: c?.state ?? ctx.workspace.state,
+    placeOfSupply: c?.state ?? (await firmFor(ctx, p.id)).state,
   };
   if (p.dealId) {
     const [q] = await db.select({ pos: quotation.placeOfSupply, gstin: quotation.clientGstin, addr: quotation.clientAddress }).from(quotation).where(and(eq(quotation.dealId, p.dealId), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
@@ -179,7 +190,8 @@ async function projectClient(ctx: WorkspaceContext, p: typeof project.$inferSele
   return values;
 }
 
-export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invoice) {
+export async function invoiceView(org: typeof workspace.$inferSelect, inv: Invoice) {
+  const firm = await firmAt(org, inv.branchId);
   const [items, projectPays, ownPays, proj] = await Promise.all([
     db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position)),
     db.select({ id: projectPayment.id, number: projectPayment.number, src: sql<'p'>`'p'`, amount: projectPayment.amount, tds: projectPayment.tds, bankCharges: projectPayment.bankCharges, depositTo: projectPayment.depositTo, receivedOn: projectPayment.receivedOn, mode: projectPayment.mode, reference: projectPayment.reference, byName: user.name }).from(projectPayment).leftJoin(user, eq(user.id, projectPayment.createdBy)).where(eq(projectPayment.invoiceId, inv.id)),
@@ -237,14 +249,15 @@ export async function invoiceView(firm: typeof workspace.$inferSelect, inv: Invo
 /** Give an invoice the next number in its series for the financial year, and issue it. */
 export async function numberAndIssue(workspaceId: string, inv: Invoice) {
   const fy = financialYear(inv.invoiceDate);
+  const series = await seriesOf(inv.branchId);
   const row = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${workspaceId}:${inv.kind}:${fy}`}))`);
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice:${workspaceId}:${inv.kind}:${series}:${fy}`}))`);
     const [max] = await tx
       .select({ v: sql<number>`coalesce(max(${invoice.seq}), 0)::int` })
       .from(invoice)
-      .where(and(eq(invoice.workspaceId, workspaceId), eq(invoice.kind, inv.kind), eq(invoice.fy, fy)));
+      .where(and(eq(invoice.workspaceId, workspaceId), eq(invoice.kind, inv.kind), eq(invoice.series, series), eq(invoice.fy, fy)));
     const seq = (max?.v ?? 0) + 1;
-    const [r] = await tx.update(invoice).set({ status: 'issued', fy, seq, number: invoiceNumber(inv.kind, fy, seq), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
+    const [r] = await tx.update(invoice).set({ status: 'issued', series, fy, seq, number: invoiceNumber(inv.kind, fy, seq, series), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
     return r!;
   });
   // Money the client already paid on the project goes on the new invoice straight away.
@@ -400,13 +413,13 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
   } else if (body.contactId) {
     const [c] = await db.select().from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id)));
     if (!c) throw badRequest('That contact does not exist.');
-    values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state };
+    values = { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? (await firmFor(ctx)).state };
   }
   const [row] = await db
     .insert(invoice)
     .values({
       clientName: body.clientName ?? '',
-      placeOfSupply: ctx.workspace.state,
+      placeOfSupply: (await firmFor(ctx)).state,
       ...values,
       workspaceId: ctx.workspace.id,
       kind: body.kind,
@@ -416,7 +429,7 @@ export async function createInvoice(ctx: WorkspaceContext, input: unknown) {
       createdBy: ctx.user.id,
     })
     .returning();
-  if (items.length) await saveItems(row!, items, ctx.workspace.state);
+  if (items.length) await saveItems(row!, items, ctx.workspace);
   await logPurchase(ctx.workspace.id, 'invoice', row!.id, 'Draft created', ctx.user.id);
   return row!;
 }
@@ -440,7 +453,10 @@ export async function issueInvoice(ctx: WorkspaceContext, id: string) {
     const room = Math.round((Number(orig.total) - settled) * 100) / 100;
     if (Number(inv.total) > room + 0.005) throw badRequest(`This credit note is more than the ₹${room.toLocaleString('en-IN')} still open on ${orig.number}. Remove a payment first, or refund the extra outside ArchCRM.`);
   }
-  if (inv.kind !== 'proforma' && !ctx.workspace.gstin && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) throw badRequest('Add your organization’s GSTIN in Settings before issuing a tax invoice with GST.');
+  if (inv.kind !== 'proforma' && Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) > 0) {
+    const at = await firmAt(ctx.workspace, inv.branchId);
+    if (!at.gstin) throw badRequest(at.gstin === null && ctx.workspace.gstin ? `Add the GSTIN of ${at.branchName} in Settings > Branches before issuing a tax invoice with GST.` : 'Add your organization’s GSTIN in Settings before issuing a tax invoice with GST.');
+  };
   if (inv.invoiceDate > istToday()) throw badRequest('A tax invoice cannot be dated in the future.');
   // Approvals: an invoice above the firm's limit goes to an owner before it gets a number (Zoho's Submit for Approval).
   const limit = ctx.workspace.invoiceApprovalLimit;
@@ -516,6 +532,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       return {
         id: inv.id,
         kind: inv.kind,
+        branchId: inv.branchId,
         number: inv.number,
         status: inv.status,
         clientName: inv.clientName,
@@ -582,7 +599,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (q.contactId) {
       const [c] = await db.select().from(contact).where(and(eq(contact.id, q.contactId), eq(contact.workspaceId, ctx.workspace.id)));
       if (!c) throw notFound('Contact');
-      return { client: { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, clientAddress: c.address, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? ctx.workspace.state } };
+      return { client: { contactId: c.id, clientName: c.company ?? c.name, clientPhone: c.phone, clientEmail: c.email, clientGstin: c.gstin, clientAddress: c.address, placeOfSupply: stateFromGstin(c.gstin) ?? c.state ?? stateFromAddress(c.address) ?? (await firmFor(ctx)).state } };
     }
     throw badRequest('Choose a project or a contact.');
   });
@@ -620,11 +637,11 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.status !== 'draft') {
       // An invoice cannot drop below what was already received on it.
       const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
-      const preview = quoteTotals(items, ctx.workspace.state, header.placeOfSupply ?? null);
+      const preview = quoteTotals(items, (await firmAt(ctx.workspace, inv.branchId)).state, header.placeOfSupply ?? null);
       if (preview.total + 0.005 < paid) throw badRequest(`The invoice cannot be less than the ${inr(paid)} already received. Remove a payment or raise a credit note.`);
     }
     const [row] = await db.update(invoice).set({ ...header, placeOfSupply: header.placeOfSupply ?? null }).where(eq(invoice.id, inv.id)).returning();
-    const totals = await saveItems(row!, items, ctx.workspace.state);
+    const totals = await saveItems(row!, items, ctx.workspace);
     if (inv.status !== 'draft') {
       const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
       const [fresh] = await db.select().from(invoice).where(eq(invoice.id, inv.id));
@@ -737,7 +754,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       .returning();
     const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id));
     if (items.length) await db.insert(invoiceItem).values(items.map(({ id: _x, invoiceId: _y, ...i }) => ({ ...i, invoiceId: row!.id })));
-    await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace.state);
+    await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace);
     return reply.code(201).send({ invoice: row });
   });
 
@@ -828,7 +845,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       .insert(invoice)
       .values({ workspaceId: ctx.workspace.id, kind: inv.kind, contactId: inv.contactId, projectId: inv.projectId, dealId: inv.dealId, clientName: inv.clientName, clientAddress: inv.clientAddress, clientGstin: inv.clientGstin, clientPhone: inv.clientPhone, clientEmail: inv.clientEmail, placeOfSupply: inv.placeOfSupply, invoiceDate: date, dueDate: addDays(date, 15), notes: inv.notes, terms: inv.terms, createdBy: ctx.user.id })
       .returning();
-    if (items.length) await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace.state);
+    if (items.length) await saveItems(row!, items.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })), ctx.workspace);
     await logPurchase(ctx.workspace.id, 'invoice', row!.id, `Copied from ${inv.number ?? 'a draft'}`, ctx.user.id);
     const [fresh] = await db.select().from(invoice).where(eq(invoice.id, row!.id));
     return reply.code(201).send({ invoice: fresh });
@@ -879,7 +896,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       ...existing.map((i) => ({ description: i.description, hsnSac: i.hsnSac, unit: i.unit, quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), gstRate: Number(i.gstRate) })),
       ...rows.map((e) => ({ description: `${e.description} (${e.costCode}, ${e.date})`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Number(e.taxable), discountPercent: 0, gstRate: Number(e.gstRate) })),
     ];
-    await saveItems(inv, lines, ctx.workspace.state);
+    await saveItems(inv, lines, ctx.workspace);
     await db.update(expense).set({ invoiceId: inv.id }).where(inArray(expense.id, rows.map((r) => r.id)));
     await logPurchase(ctx.workspace.id, 'invoice', inv.id, `${rows.length} unbilled ${rows.length === 1 ? 'expense' : 'expenses'} added`, ctx.user.id);
     return { added: rows.length };
@@ -967,8 +984,9 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
     if (!ctx.permissions.has('data.export') || !ctx.permissions.has('costs.view')) throw forbidden('Your role cannot export the books. Ask the owner.');
-    const { from, to } = z.object({ from: z.iso.date(), to: z.iso.date() }).refine((x) => x.from <= x.to, 'The start date is after the end date.').parse(request.query);
-    const { xml } = await tallyExport(ctx.workspace.id, ctx.workspace.legalName || ctx.workspace.name, ctx.workspace.state, from, to);
+    const { from, to, branch: at } = z.object({ from: z.iso.date(), to: z.iso.date(), branch: z.uuid().optional() }).refine((x) => x.from <= x.to, 'The start date is after the end date.').parse(request.query);
+    const firm = await firmAt(ctx.workspace, at);
+    const { xml } = await tallyExport(ctx.workspace.id, firm.legalName || firm.name, firm.state, from, to, at);
     reply.header('Content-Type', 'application/xml; charset=utf-8');
     reply.header('Content-Disposition', `attachment; filename="archcrm-tally-${from}-to-${to}.xml"`);
     return reply.send(xml);
@@ -979,23 +997,25 @@ export async function invoiceRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
     if (!ctx.permissions.has('data.export')) throw badRequest('Your role cannot export data. Ask the owner to allow "Export data".');
-    const { from, to } = z.object({ from: z.iso.date(), to: z.iso.date() }).parse(request.query);
+    const { from, to, branch: at } = z.object({ from: z.iso.date(), to: z.iso.date(), branch: z.uuid().optional() }).parse(request.query);
+    const branches = await db.select().from(branch).where(eq(branch.workspaceId, ctx.workspace.id));
+    const billedBy = new Map(await Promise.all(branches.map(async (b) => [b.id, await firmAt(ctx.workspace, b.id)] as const)));
     const rows = await db
       .select()
       .from(invoice)
-      .where(and(eq(invoice.workspaceId, ctx.workspace.id), inArray(invoice.kind, ['tax', 'credit_note', 'debit_note']), sql`${invoice.status} <> 'draft'`, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
-      .orderBy(asc(invoice.fy), asc(invoice.seq));
+      .where(and(eq(invoice.workspaceId, ctx.workspace.id), inArray(invoice.kind, ['tax', 'credit_note', 'debit_note']), sql`${invoice.status} <> 'draft'`, at ? eq(invoice.branchId, at) : undefined, sql`${invoice.invoiceDate} between ${from}::date and ${to}::date`))
+      .orderBy(asc(invoice.fy), asc(invoice.series), asc(invoice.seq));
     const cell = (v: unknown) => {
       const s = String(v ?? '');
       const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
       return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
     };
-    const head = ['Invoice number', 'Invoice date', 'Status', 'Client', 'Client GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Type'];
+    const head = ['Invoice number', 'Invoice date', 'Status', 'Client', 'Client GSTIN', 'Place of supply', 'Taxable value', 'CGST', 'SGST', 'IGST', 'Round off', 'Invoice total', 'Type', ...(branches.length ? ['Branch', 'Our GSTIN'] : [])];
     const lines = rows.map((r) =>
       {
         const sign = r.kind === 'credit_note' ? -1 : 1;
         const money = (v: number) => (sign * Number(v)).toFixed(2);
-        return [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, money(r.taxable), money(r.cgst), money(r.sgst), money(r.igst), money(r.roundOff), money(r.total), r.kind === 'credit_note' ? (r.clientGstin ? 'Credit note B2B' : 'Credit note B2C') : r.kind === 'debit_note' ? (r.clientGstin ? 'Debit note B2B' : 'Debit note B2C') : r.clientGstin ? 'B2B' : 'B2C']
+        return [r.number, r.invoiceDate, r.status === 'void' ? 'Cancelled' : 'Active', r.clientName, r.clientGstin, r.placeOfSupply, money(r.taxable), money(r.cgst), money(r.sgst), money(r.igst), money(r.roundOff), money(r.total), r.kind === 'credit_note' ? (r.clientGstin ? 'Credit note B2B' : 'Credit note B2C') : r.kind === 'debit_note' ? (r.clientGstin ? 'Debit note B2B' : 'Debit note B2C') : r.clientGstin ? 'B2B' : 'B2C', ...(branches.length ? [billedBy.get(r.branchId ?? '')?.branchName, billedBy.get(r.branchId ?? '')?.gstin] : [])]
           .map(cell)
           .join(',');
       },

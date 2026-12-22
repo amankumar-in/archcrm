@@ -445,6 +445,7 @@ export async function projectRoutes(app: FastifyInstance) {
     return {
       projects: rows.map(({ p, managerName, cover }) => ({
         id: p.id,
+        branchId: p.branchId,
         coverUrl: cover ? `/api/projects/${p.id}/photos/${cover}` : null,
         number: p.number,
         name: p.name,

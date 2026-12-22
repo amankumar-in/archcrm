@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { KitchenPlanner, type KitchenPlan, type PlannedLine } from './KitchenPlanner';
 import { WardrobePlanner } from './WardrobePlanner';
 import { VersionsPanel } from './QuoteVersions';
@@ -711,6 +712,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <TextField id="qd-ref" label={t.reference} value={h.referenceNumber} onChange={(referenceNumber) => change({ referenceNumber })} />
             <TextField id="qd-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
+            <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
             <PersonField id="qd-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => change({ salespersonId: v ?? '' })} />
             <SelectField id="qd-pos" label={t.placeOfSupply} options={states.map((s) => ({ key: s.key, label: s.label }))} value={h.placeOfSupply || null} onChange={(v) => change({ placeOfSupply: v ?? '' })} />
           </div>

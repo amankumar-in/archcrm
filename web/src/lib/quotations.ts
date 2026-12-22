@@ -27,6 +27,7 @@ export interface QuoteItem {
 }
 
 export interface Quotation {
+  branchId?: string | null;
   id: string;
   number: number;
   version: number;
@@ -103,6 +104,7 @@ export interface QuoteDetail {
     quoteHideZero?: boolean;
     quotePrefix?: string;
     name: string;
+    branchName?: string | null;
     legalName: string | null;
     gstin: string | null;
     pan: string | null;

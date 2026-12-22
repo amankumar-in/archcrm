@@ -15,7 +15,7 @@ afterAll(async () => {
 
 describe('who reports to whom', () => {
   const org = new Org(
-    ['boss', 'lead', 'sub', 'a', 'b', 'gone', 'under'].map((id) => ({ id, active: id !== 'gone', setManagerId: id === 'under' ? 'gone' : id === 'gone' ? 'lead' : null })),
+    ['boss', 'lead', 'sub', 'a', 'b', 'gone', 'under'].map((id) => ({ id, active: id !== 'gone', branchId: null, setManagerId: id === 'under' ? 'gone' : id === 'gone' ? 'lead' : null })),
     [
       { id: 'T', name: 'Sales', parentId: null, leadId: 'boss', members: ['boss'] },
       { id: 'T1', name: 'Pune', parentId: 'T', leadId: 'lead', members: ['lead', 'a'] },

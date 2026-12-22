@@ -1,3 +1,4 @@
+import { openBranch } from '../lib/branches.js';
 // Warehouses (Zoho Inventory's locations, a contractor's godown): what each holds, what came in and went out, transfers
 // between a warehouse and a site, a minimum per material, and material requests met from stock instead of an order.
 import { and, eq, sql } from 'drizzle-orm';
@@ -23,6 +24,8 @@ const locationBody = z.object({
   name: z.string().trim().min(1, 'Name the warehouse.').max(120),
   address: z.string().trim().max(500).nullish().transform((v) => v || null),
   keeperId: z.string().nullish().transform((v) => v || null),
+  /** Left out, it is the keeper's branch. */
+  branchId: z.uuid().optional(),
 });
 
 export async function stockRoutes(app: FastifyInstance) {
@@ -51,6 +54,7 @@ export async function stockRoutes(app: FastifyInstance) {
     office(ctx);
     const b = locationBody.parse(request.body);
     if (b.keeperId) await firmMember(ctx, b.keeperId);
+    if (b.branchId) await openBranch(ctx, b.branchId);
     const [row] = await db.insert(stockLocation).values({ ...b, workspaceId: ctx.workspace.id }).returning();
     return reply.code(201).send({ location: row });
   });
@@ -61,11 +65,12 @@ export async function stockRoutes(app: FastifyInstance) {
     const l = await loadLocation(ctx, request.params.id, false);
     const b = locationBody.partial().extend({ closed: z.boolean().optional() }).parse(request.body);
     if (b.keeperId) await firmMember(ctx, b.keeperId);
+    if (b.branchId) await openBranch(ctx, b.branchId);
     if (b.closed && (await placeStock({ locationId: l.id })).some((s) => s.inStock > 0.0005)) throw badRequest('Send or count out what is left before closing this warehouse.');
     const raw = request.body as Record<string, unknown>;
     const [row] = await db
       .update(stockLocation)
-      .set({ name: b.name ?? l.name, address: 'address' in raw ? b.address : l.address, keeperId: 'keeperId' in raw ? b.keeperId : l.keeperId, closedAt: b.closed === undefined ? l.closedAt : b.closed ? now() : null })
+      .set({ name: b.name ?? l.name, address: 'address' in raw ? b.address : l.address, keeperId: 'keeperId' in raw ? b.keeperId : l.keeperId, branchId: b.branchId ?? l.branchId, closedAt: b.closed === undefined ? l.closedAt : b.closed ? now() : null })
       .where(eq(stockLocation.id, l.id))
       .returning();
     return { location: row };

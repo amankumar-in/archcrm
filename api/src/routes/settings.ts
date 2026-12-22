@@ -1,3 +1,4 @@
+import { openBranch } from '../lib/branches.js';
 import { now, nowMs } from '../lib/clock.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, count, eq, gt, isNull, ne } from 'drizzle-orm';
@@ -20,7 +21,7 @@ import { allGstRates } from '../modules/quote-math.js';
 import { GSTIN_PATTERN, IFSC_PATTERN, indianStates, isValidGstin, PAN_PATTERN, PINCODE_PATTERN, stateKeys, UPI_PATTERN } from '../modules/india.js';
 
 const INVITE_DAYS = 7;
-const recordAccessKeys = recordAccessLevels.map((r) => r.key) as ['own', 'team', 'all'];
+const recordAccessKeys = recordAccessLevels.map((r) => r.key) as ['own', 'team', 'branch', 'all'];
 
 async function activeOwnerCount(workspaceId: string) {
   const [row] = await db
@@ -161,7 +162,7 @@ export async function settingsRoutes(app: FastifyInstance) {
       .orderBy(asc(user.name));
     const { org } = ctx;
     return {
-      members: members.map((m) => ({ ...m, managerId: org.managerOf(m.userId), setManagerId: org.people.get(m.userId)?.setManagerId ?? null, teamIds: org.teamsOf(m.userId).map((t) => t.id) })),
+      members: members.map((m) => ({ ...m, managerId: org.managerOf(m.userId), setManagerId: org.people.get(m.userId)?.setManagerId ?? null, branchId: org.people.get(m.userId)?.branchId ?? null, teamIds: org.teamsOf(m.userId).map((t) => t.id) })),
       teams: [...org.teams.values()],
       sees: visiblePeople(ctx),
     };
@@ -172,6 +173,8 @@ export async function settingsRoutes(app: FastifyInstance) {
     status: z.enum(['active', 'deactivated']).optional(),
     /** Who they report to; empty means their team's lead. */
     managerId: z.string().max(80).nullish(),
+    /** The branch they work from. */
+    branchId: z.uuid().optional(),
     /** The teams they are on, replacing the ones they were on. */
     teamIds: z.array(z.uuid()).max(100).optional(),
     /** When someone leaves: who takes over their open work and the people under them. */
@@ -223,10 +226,11 @@ export async function settingsRoutes(app: FastifyInstance) {
       if (body.status !== 'deactivated' || body.handTo === person) throw badRequest('Choose someone else to take over their work.');
       if (!ctx.org.people.get(body.handTo)?.active) throw badRequest('Choose an active user to take over their work.');
     }
+    if (body.branchId) await openBranch(ctx, body.branchId);
     const updated = await db.transaction(async (tx) => {
       const [m] = await tx
         .update(membership)
-        .set({ roleId: newRole.id, ...(body.status ? { status: body.status } : {}), ...(body.managerId !== undefined ? { managerId: body.managerId } : {}) })
+        .set({ roleId: newRole.id, ...(body.status ? { status: body.status } : {}), ...(body.managerId !== undefined ? { managerId: body.managerId } : {}), ...(body.branchId ? { branchId: body.branchId } : {}) })
         .where(eq(membership.id, id))
         .returning();
       if (body.teamIds) await joinTeams(tx, ctx.workspace.id, person, body.teamIds, true);
@@ -412,7 +416,7 @@ export async function settingsRoutes(app: FastifyInstance) {
     return { invitations };
   });
 
-  const inviteBody = z.object({ email: z.email().transform((e) => e.toLowerCase()), roleId: z.uuid(), managerId: z.string().max(80).nullish(), teamIds: z.array(z.uuid()).max(100).default([]) });
+  const inviteBody = z.object({ email: z.email().transform((e) => e.toLowerCase()), roleId: z.uuid(), managerId: z.string().max(80).nullish(), branchId: z.uuid().nullish(), teamIds: z.array(z.uuid()).max(100).default([]) });
 
   app.post('/api/invitations', async (request, reply) => {
     const ctx = await requireMember(request);
@@ -457,6 +461,7 @@ export async function settingsRoutes(app: FastifyInstance) {
         email: body.email,
         roleId: targetRole.id,
         managerId: body.managerId ?? null,
+        branchId: body.branchId ? (await openBranch(ctx, body.branchId)).id : null,
         teamIds: body.teamIds.filter((t) => ctx.org.teams.has(t)),
         token: randomBytes(24).toString('base64url'),
         invitedBy: ctx.user.id,
@@ -516,10 +521,10 @@ export async function settingsRoutes(app: FastifyInstance) {
     await db.transaction(async (tx) => {
       await tx
         .insert(membership)
-        .values({ workspaceId: inv.workspaceId, userId: sessionUser.id, roleId: inv.roleId, managerId: inv.managerId })
+        .values({ workspaceId: inv.workspaceId, userId: sessionUser.id, roleId: inv.roleId, managerId: inv.managerId, branchId: inv.branchId })
         .onConflictDoUpdate({
           target: [membership.workspaceId, membership.userId],
-          set: { roleId: inv.roleId, status: 'active', managerId: inv.managerId },
+          set: { roleId: inv.roleId, status: 'active', managerId: inv.managerId, ...(inv.branchId ? { branchId: inv.branchId } : {}) },
           where: ne(membership.status, 'active'),
         });
       await joinTeams(tx, inv.workspaceId, sessionUser.id, inv.teamIds);

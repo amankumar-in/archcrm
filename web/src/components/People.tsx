@@ -6,6 +6,7 @@ import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useMemo, useState, type ReactNode } from 'react';
 import { labels } from '../labels';
+import { useBranches } from '../lib/branches';
 import { usePeople, type PeopleGroup } from '../lib/people';
 import { Wrap, type FieldProps } from './fields';
 import { Initials } from './Initials';
@@ -45,6 +46,7 @@ interface Scope {
 
 function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, keep: string[]): Group[] {
   const { groups, managers, teams, members, expand } = usePeople();
+  const { branches, several: hasBranches } = useBranches();
   return useMemo(() => {
     const out: Group[] = [];
     if (extra?.length) out.push({ label: '', options: extra.map((e) => ({ ...e, kind: 'plain', depth: 0, find: e.label })) });
@@ -63,6 +65,8 @@ function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, ke
         }));
     if (withTeams && teams.length)
       out.push({ label: t.teams, options: groups.filter((g) => g.team).map((g) => ({ value: `team:${g.team!.id}`, label: g.team!.name, sub: t.people(expand(`team:${g.team!.id}`).length), kind: 'team', depth: g.depth, find: g.path })) });
+    if (withTeams && hasBranches)
+      out.push({ label: labels.branches.title, options: branches.map((b) => ({ value: `branch:${b.id}`, label: b.name, sub: t.people(b.people), kind: 'team', depth: 0, find: [b.name, b.city].filter(Boolean).join(' ') })) });
     if (withTeams && managers.length)
       out.push({ label: t.withPeople, options: managers.map((m) => ({ value: `under:${m.userId}`, label: t.under(m.name), sub: t.people(expand(`under:${m.userId}`).length), kind: 'team', depth: 0, find: m.name })) });
     const several = groups.length > 1;
@@ -77,7 +81,7 @@ function useChoices({ extra, teams: withTeams, only, except, byName }: Scope, ke
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, managers, teams, members, expand, withTeams, byName, JSON.stringify([extra, only, except, keep])]);
+  }, [groups, managers, teams, members, expand, branches, withTeams, byName, JSON.stringify([extra, only, except, keep])]);
 }
 
 function Face({ o }: { o: Choice }) {
@@ -278,5 +282,6 @@ export function PeopleMenu({ text, className = 'dt-quick-btn', disabled, onClear
 /** The words for a filter value: a person, a team, or a manager and everyone under them. */
 export function usePeopleText() {
   const { nameOf, teams } = usePeople();
-  return (value: string) => (value.startsWith('team:') ? (teams.find((x) => x.id === value.slice(5))?.name ?? t.team) : value.startsWith('under:') ? t.under(nameOf(value.slice(6))) : value === 'me' ? labels.leads.me : value === 'unassigned' || value === 'none' ? labels.leads.unassigned : nameOf(value) || value);
+  const { nameOf: branchName } = useBranches();
+  return (value: string) => (value.startsWith('team:') ? (teams.find((x) => x.id === value.slice(5))?.name ?? t.team) : value.startsWith('branch:') ? branchName(value.slice(7)) : value.startsWith('under:') ? t.under(nameOf(value.slice(6))) : value === 'me' ? labels.leads.me : value === 'unassigned' || value === 'none' ? labels.leads.unassigned : nameOf(value) || value);
 }

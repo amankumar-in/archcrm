@@ -22,6 +22,7 @@ import { searchRoutes } from './routes/search.js';
 import { figureRoutes } from './routes/figures.js';
 import { customFieldRoutes, fieldAccessHooks } from './routes/custom-fields.js';
 import { teamRoutes } from './routes/teams.js';
+import { branchRoutes } from './routes/branches.js';
 import { checklistRoutes } from './routes/checklists.js';
 import { billingRoutes } from './routes/billing.js';
 import { payuRoutes } from './routes/payu.js';
@@ -193,6 +194,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(figureRoutes);
   await app.register(customFieldRoutes);
   await app.register(teamRoutes);
+  await app.register(branchRoutes);
   await app.register(checklistRoutes);
   await app.register(billingRoutes);
   await app.register(payuRoutes);

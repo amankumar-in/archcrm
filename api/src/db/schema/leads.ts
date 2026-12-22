@@ -3,7 +3,7 @@ import { now } from '../../lib/clock.js';
 import { boolean, date, index, integer, pgTable, text, timestamp, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 
 export interface LeadAd {
   id: string | null;
@@ -20,6 +20,8 @@ export const lead = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Short sequential number per firm, shown as L-0001. */
     number: integer('number').notNull(),
     name: text('name').notNull(),

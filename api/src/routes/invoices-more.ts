@@ -1,3 +1,4 @@
+import { firmAt, firmFor } from '../lib/branches.js';
 import { approvesFor } from '../lib/record-access.js';
 // The rest of Zoho Books' sales money, for an interior firm: Payments Received (invoice payments, customer advances,
 // retainers) with refunds and receipts; recurring invoices with a daily run; invoice approvals and the PDF template;
@@ -92,13 +93,13 @@ async function runProfile(r: typeof recurringInvoice.$inferSelect, manual: boole
       createdBy: r.createdBy,
     })
     .returning();
-  await saveItems(row!, r.items, w.state);
+  await saveItems(row!, r.items, w);
   let made = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
   await logPurchase(r.workspaceId, 'invoice', made.id, `Made by the recurring profile "${r.profileName}"${manual ? ' (made ahead of schedule)' : ''}`, null);
   // Auto-issue only when the firm can issue it (GSTIN set, nothing for an owner to approve).
   const gst = Number(made.cgst) + Number(made.sgst) + Number(made.igst);
   const needsApproval = w.invoiceApprovalLimit !== null && Number(made.total) > w.invoiceApprovalLimit;
-  if (r.autoIssue && (w.gstin || gst === 0) && !needsApproval && date <= istToday()) made = await numberAndIssue(r.workspaceId, made);
+  if (r.autoIssue && ((await firmAt(w, made.branchId)).gstin || gst === 0) && !needsApproval && date <= istToday()) made = await numberAndIssue(r.workspaceId, made);
   if (!manual) {
     const next = step(date, r.every, r.unit);
     const expired = r.endsOn !== null && next > r.endsOn;
@@ -298,7 +299,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       clientName = c.company ?? c.name;
     }
     if (!clientName) throw badRequest('Choose the client.');
-    const row = await addAdvance(ctx, { contactId: body.contactId ?? null, clientName, projectId: body.projectId ?? null, receivedOn: body.receivedOn, amount: r2(body.amount), mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, description: body.description });
+    const row = await addAdvance(ctx, { contactId: body.contactId ?? null, clientName, projectId: body.projectId ?? null, receivedOn: body.receivedOn, amount: r2(body.amount), mode: body.mode, reference: body.reference, depositTo: body.depositTo, placeOfSupply: body.placeOfSupply ?? (await firmFor(ctx, body.projectId)).state, description: body.description });
     return reply.code(201).send({ advance: row });
   });
 
@@ -377,7 +378,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     if (!a) throw notFound('Payment');
     const used = await db.select({ amount: invoicePayment.amount, receivedOn: invoicePayment.receivedOn, invoiceId: invoice.id, number: invoice.number }).from(invoicePayment).innerJoin(invoice, eq(invoice.id, invoicePayment.invoiceId)).where(eq(invoicePayment.advanceId, a.id));
     const usedSum = used.reduce((s, u) => s + Number(u.amount), 0);
-    return { advance: { ...a, number: advanceNumber(a.number) }, used, balance: r2(a.amount - a.refunded - usedSum), firm: firmDetails(ctx.workspace) };
+    return { advance: { ...a, number: advanceNumber(a.number) }, used, balance: r2(a.amount - a.refunded - usedSum), firm: firmDetails(await firmFor(ctx, a.projectId)) };
   });
 
   /** Use advances on an invoice (Zoho's Credits/Retainers Available > Apply). */
@@ -464,7 +465,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     if (body.endsOn && body.endsOn < body.startOn) throw badRequest('The end date must be after the start date.');
     const [row] = await db
       .insert(recurringInvoice)
-      .values({ ...body, placeOfSupply: body.placeOfSupply ?? ctx.workspace.state, workspaceId: ctx.workspace.id, nextOn: body.startOn, createdBy: ctx.user.id })
+      .values({ ...body, placeOfSupply: body.placeOfSupply ?? (await firmFor(ctx, body.projectId)).state, workspaceId: ctx.workspace.id, nextOn: body.startOn, createdBy: ctx.user.id })
       .returning();
     return reply.code(201).send({ profile: row });
   });
@@ -739,13 +740,14 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.view');
     const { ids } = z.object({ ids: z.string().min(1) }).parse(request.query);
     const list = ids.split(',').filter((x) => z.uuid().safeParse(x).success).slice(0, 100);
-    if (!ctx.workspace.gstin) throw badRequest('Add your organization’s GSTIN in Settings first.');
     const out = [];
     for (const id of list) {
       const inv = await loadInvoice(ctx, id);
       if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'pending_approval' || (inv.kind !== 'tax' && inv.kind !== 'credit_note' && inv.kind !== 'debit_note')) continue;
       const items = await db.select().from(invoiceItem).where(eq(invoiceItem.invoiceId, inv.id)).orderBy(asc(invoiceItem.position));
-      out.push(einvoiceJson(ctx.workspace, inv, items));
+      const firm = await firmAt(ctx.workspace, inv.branchId);
+      if (!firm.gstin) throw badRequest(firm.branchName && ctx.workspace.gstin ? `Add the GSTIN of ${firm.branchName} in Settings > Branches first.` : 'Add your organization’s GSTIN in Settings first.');
+      out.push(einvoiceJson(firm, inv, items));
     }
     if (!out.length) throw badRequest('Choose issued tax invoices or credit notes.');
     reply.header('Content-Disposition', `attachment; filename="einvoice-${istToday()}.json"`);

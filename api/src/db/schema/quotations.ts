@@ -4,7 +4,7 @@ import { project } from './projects.js';
 import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 import { deal } from './deals.js';
 import { lead } from './leads.js';
 
@@ -17,6 +17,8 @@ export const quotation = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Shared by all versions of the same quotation, shown as Q-0001. */
     number: integer('number').notNull(),
     version: integer('version').notNull().default(1),

@@ -120,6 +120,7 @@ const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => 
 const RolesSettings = lazy(() => import('./pages/settings/RolesSettings').then((m) => ({ default: m.RolesSettings })));
 import { SettingsLayout } from './shell/SettingsLayout';
 const SettingsHome = lazy(() => import('./pages/settings/SettingsHome').then((m) => ({ default: m.SettingsHome })));
+const BranchesSettings = lazy(() => import('./pages/settings/BranchesSettings').then((m) => ({ default: m.BranchesSettings })));
 const UsersSettings = lazy(() => import('./pages/settings/UsersSettings').then((m) => ({ default: m.UsersSettings })));
 const AppShell = lazy(() => import('./shell/AppShell').then((m) => ({ default: m.AppShell })));
 const LeadSources = lazy(() => import('./pages/settings/LeadSources').then((m) => ({ default: m.LeadSources })));
@@ -326,6 +327,7 @@ const router = createBrowserRouter([
             children: [
               { path: '/app/settings', element: <SettingsHome /> },
               { path: '/app/settings/firm', element: <FirmSettings /> },
+              { path: '/app/settings/branches', element: <BranchesSettings /> },
               { path: '/app/settings/users', element: <UsersSettings /> },
               { path: '/app/settings/roles', element: <RolesSettings /> },
               { path: '/app/settings/roles/:id', element: <RoleEditor /> },

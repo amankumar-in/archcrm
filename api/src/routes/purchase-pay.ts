@@ -1,3 +1,4 @@
+import { firmAt } from '../lib/branches.js';
 import { approvesFor } from '../lib/record-access.js';
 // The rest of Zoho Books' Purchases for an interior firm: vendors with their payables and statement, advances and
 // vendor credits, site expenses with their receipt (petty cash), comments on purchase records, and the approval limit.
@@ -351,6 +352,7 @@ export async function purchasePayRoutes(app: FastifyInstance) {
     // A credit note with lines: its amount is the lines with GST, split CGST/SGST or IGST by the vendor's state.
     let gstPart: { billId: string | null; reason: typeof body.reason | null; items: NonNullable<typeof body.items> | null; taxable: number; cgst: number; sgst: number; igst: number } = { billId: null, reason: body.reason ?? null, items: null, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
     if (body.kind === 'credit_note' && (body.billId || body.items?.length)) {
+      let branchId: string | null = null;
       let vendorState: string | null = null;
       if (body.billId) {
         const [b] = await db.select().from(purchaseBill).where(and(eq(purchaseBill.id, body.billId), eq(purchaseBill.workspaceId, ctx.workspace.id)));
@@ -358,13 +360,15 @@ export async function purchasePayRoutes(app: FastifyInstance) {
         if (body.vendorId && b.vendorId && b.vendorId !== body.vendorId) throw badRequest('That bill is from another vendor.');
         body.vendorId = body.vendorId ?? b.vendorId;
         vendorState = b.vendorState;
+        branchId = b.branchId;
       } else if (body.vendorId) {
         const [c] = await db.select({ state: contact.state }).from(contact).where(eq(contact.id, body.vendorId));
         vendorState = c?.state ?? null;
       }
       if (body.items?.length) {
         const lines = body.items.map((i) => ({ ...i, discountPercent: 0 }));
-        const tot = quoteTotals(lines, ctx.workspace.state, vendorState ?? ctx.workspace.state);
+        const { state } = await firmAt(ctx.workspace, branchId);
+        const tot = quoteTotals(lines, state, vendorState ?? state);
         body.amount = tot.total;
         gstPart = { billId: body.billId ?? null, reason: body.reason ?? null, items: body.items, taxable: tot.taxable, cgst: tot.cgst, sgst: tot.sgst, igst: tot.igst };
       } else gstPart = { ...gstPart, billId: body.billId ?? null };

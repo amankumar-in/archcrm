@@ -4,7 +4,7 @@ import { now } from '../../lib/clock.js';
 import { bigint, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid, boolean } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 import { deal } from './deals.js';
 import { lead } from './leads.js';
 
@@ -15,6 +15,8 @@ export const project = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Short sequential number per firm, shown as P-0001. */
     number: integer('number').notNull(),
     name: text('name').notNull(),

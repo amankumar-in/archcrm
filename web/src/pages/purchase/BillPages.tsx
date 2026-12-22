@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 // Vendor bills and payments made, after Zoho Books Bills (current UI): list with views, ageing and MSME limits, bulk
 // payment; New Bill with source of supply, payment terms, cost heads, ITC per line, reverse charge and TDS; and the bill
 // page with What's next, Record Payment, Use Credits, Expected Payment Date, Clone, Void and Comments & History.
@@ -44,6 +45,7 @@ export const costHeads = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbin
 export const modeOptions = Object.entries(labels.quotes.modes).map(([key, label]) => ({ key, label }));
 
 interface BillRow {
+  branchId?: string | null;
   id: string;
   number: number;
   vendorBillNumber: string | null;
@@ -811,6 +813,7 @@ export function BillPage() {
                     </dd>
                   </>
                 )}
+                <RecordBranch kind="bill" id={b.id} value={b.branchId} canEdit={can('purchase.edit') && b.status !== 'void'} />
                 <dt>{t.terms}</dt>
                 <dd>{t.termsDays(b.paymentTermsDays)}</dd>
                 <dt>{t.dueDate}</dt>

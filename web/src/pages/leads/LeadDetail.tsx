@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { mediaSrc } from '../../components/media/Gallery';
 import { PersonSelect } from '../../components/People';
 import { useFirmTypes } from '../auth/fields';
@@ -326,6 +327,7 @@ export function LeadDetail() {
                     (lead.ownerName ?? l.unassigned)
                   )}
                 </dd>
+                <RecordBranch kind="lead" id={lead.id} value={lead.branchId} canEdit={canEdit} />
                 <dt>{l.status}</dt>
                 <dd>
                   {canEdit && lead.status !== 'converted' && options ? (

@@ -1,3 +1,4 @@
+import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
@@ -329,6 +330,8 @@ function ExportModal({ onClose }: { onClose: () => void }) {
   })();
   const [from, setFrom] = useState(fyStart);
   const [to, setTo] = useState(today);
+  const [branch, setBranch] = useState<string | null>(null);
+  const only = branch ? `&branch=${branch}` : '';
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
@@ -340,6 +343,7 @@ function ExportModal({ onClose }: { onClose: () => void }) {
           <div className="form-grid">
             <TextField id="ex-from" label={t.from} type="date" value={from} onChange={setFrom} />
             <TextField id="ex-to" label={t.to} type="date" value={to} onChange={setTo} />
+            <BranchField id="ex-branch" value={branch} onChange={setBranch} placeholder={labels.branches.all} clearable />
           </div>
           {can('costs.view') && <p className="muted">{t.tallyBody}</p>}
         </div>
@@ -349,11 +353,11 @@ function ExportModal({ onClose }: { onClose: () => void }) {
           {labels.common.cancel}
         </Button>
         {can('costs.view') && (
-          <a className="btn-link" href={`${API_URL}/api/exports/tally?from=${from}&to=${to}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
+          <a className="btn-link" href={`${API_URL}/api/exports/tally?from=${from}&to=${to}${only}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
             {t.downloadTally}
           </a>
         )}
-        <a className="btn-link btn-link-primary" href={`${API_URL}/api/invoices/export?from=${from}&to=${to}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
+        <a className="btn-link btn-link-primary" href={`${API_URL}/api/invoices/export?from=${from}&to=${to}${only}&ws=${activeWorkspace.get() ?? ''}`} onClick={() => setTimeout(onClose, 300)}>
           {t.download}
         </a>
       </ModalFooter>
@@ -685,6 +689,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   <dd>{inv.clientGstin}</dd>
                 </>
               )}
+              <RecordBranch kind="invoice" id={inv.id} value={inv.branchId} canEdit={editable} />
               <dt>{t.col.date}</dt>
               <dd>{formatFullDate(inv.invoiceDate)}</dd>
               {inv.dueDate && (

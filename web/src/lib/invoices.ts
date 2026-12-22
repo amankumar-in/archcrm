@@ -39,6 +39,7 @@ export interface InvoiceDetail {
   canApprove: boolean;
   invoice: {
     id: string;
+    branchId?: string | null;
     kind: InvoiceKind;
     number: string | null;
     status: InvoiceStatus;
@@ -101,6 +102,7 @@ export interface InvoiceDetail {
   firm: {
     name: string;
     invoiceTemplate?: 'standard' | 'compact' | 'detailed';
+    branchName?: string | null;
     legalName: string | null;
     gstin: string | null;
     pan: string | null;

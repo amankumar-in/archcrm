@@ -51,7 +51,7 @@ check('filters from a drill-down link do not stick to the main list', !(await p.
 
 // Lead record [17]: the stage bar is named, the WhatsApp number says so, the lead score is out of 100.
 await p.goto(`${APP}/app/leads`);
-await p.locator('.dt-view', { hasText: /^All leads$/ }).click();
+await p.locator('.dt-view', { hasText: /^All open leads$/ }).click();
 await p.locator('tbody tr a').first().click();
 await p.locator('.hs-segcap').waitFor({ timeout: 20000 }).catch(() => {});
 check('the lead stage bar names the step and the next one', /^Step \d+ of \d+: /.test((await p.locator('.hs-segcap').first().innerText().catch(() => '')) ?? ''));

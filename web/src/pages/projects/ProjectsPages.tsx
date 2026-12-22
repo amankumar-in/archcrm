@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { useLayout } from '../../lib/layouts';
 import { ProjectWarranty } from './ProjectWarranty';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
@@ -461,6 +462,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </dd>
                   </>
                 )}
+                <RecordBranch kind="project" id={p.id} value={p.branchId} canEdit={can('projects.edit')} />
                 {shown('manager') && (
                   <>
                     <dt>{t.manager}</dt>

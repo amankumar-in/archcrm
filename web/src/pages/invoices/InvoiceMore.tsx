@@ -482,6 +482,7 @@ export function AdvanceReceipt() {
             {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}
             <div>
               <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
+              {firm.branchName && <p>{firm.branchName}</p>}
               <p>{[firm.addressLine, firm.city, firm.pincode].filter(Boolean).join(', ')}</p>
               {firm.gstin && <p>{`GSTIN ${firm.gstin}`}</p>}
             </div>

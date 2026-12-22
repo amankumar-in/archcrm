@@ -1,3 +1,4 @@
+import { useBranches } from '../lib/branches';
 import { rememberList } from '../lib/list-nav';
 import Button, { IconButton } from '@atlaskit/button/new';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -170,7 +171,7 @@ const decode = (q: string): ViewState => {
 export function DataTable<R>({
   id,
   rows,
-  columns,
+  columns: ownColumns,
   rowKey,
   rowHref,
   onRowClick,
@@ -181,7 +182,7 @@ export function DataTable<R>({
   rowActions,
   noun,
   views: builtIn = [],
-  quick = [],
+  quick: ownQuick = [],
   search,
   expand,
   groupBy = [],
@@ -219,6 +220,14 @@ export function DataTable<R>({
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // Every list whose records belong to a branch gets the Branch column and filter, once there is more than one.
+  const { branches, several, nameOf: branchName } = useBranches();
+  const branchOf = (r: R) => branchName((r as { branchId?: string | null }).branchId) || null;
+  const byBranch = several && rows.some((r) => 'branchId' in (r as object));
+  const columns: Array<Column<R>> = byBranch
+    ? [...ownColumns, { key: 'branch', label: labels.branches.one, value: branchOf, filter: branches.map((b) => ({ value: b.name, label: b.name })), render: (r) => branchOf(r) ?? '—' }]
+    : ownColumns;
+  const quick = byBranch ? [...ownQuick, 'branch'] : ownQuick;
   const [askConfirm, confirmDialog] = useConfirm();
   const storeKey = `archcrm.table.${id}`;
   const [state, setState] = useState<ViewState>(() => {
@@ -306,7 +315,7 @@ export function DataTable<R>({
     let list = rows;
     if (active.length) {
       // "Pune sales" or "Asha and their people" stands for the people in it today.
-      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team|under):/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (/^(team|under):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
+      const asNames = (f: Condition): Condition => (byKey.get(f.col)!.filter === 'people' && /(^|\|)(team|under|branch):/.test(f.value) ? { ...f, op: f.op === 'is' ? 'in' : f.op, value: f.value.split('|').flatMap((v) => (/^(team|under|branch):/.test(v) ? people.expand(v).map(people.nameOf) : [v])).join('|') } : f);
       const named = new Map(active.map((f) => [f, asNames(f)]));
       const pass = (r: R, f: Condition) => {
         const c = named.get(f)!;

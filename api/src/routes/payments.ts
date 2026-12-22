@@ -1,3 +1,4 @@
+import { firmAt } from '../lib/branches.js';
 // Payment detail pages (Zoho's Payments Received receipt and Payments Made page): one payment with its number, what it
 // paid, the receipt, Edit, Delete, Refund of money not yet on an invoice, and Email. Client payments live on projects
 // (project_payment) or invoices (invoice_payment); vendor payments on bills (purchase_bill_payment).
@@ -89,6 +90,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.view');
     if (!ctx.permissions.has('costs.view')) throw forbidden('Payments are for people who can see money.');
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
+    const [at] = (await db.execute(sql`select coalesce((select branch_id from invoice where id = ${r.invoiceId}::uuid), (select branch_id from project where id = ${r.projectId}::uuid)) as id`)).rows as Array<{ id: string | null }>;
     // Other parts of the same payment (a payment split across invoices keeps one number).
     const parts =
       r.src === 'p' && r.number
@@ -101,7 +103,7 @@ export async function paymentRoutes(app: FastifyInstance) {
     // Only this payment's own events: by its number, or (for lines logged before numbers) by its amount.
     const amountText = rupees(r.amount);
     const history = r.invoiceId ? (await purchaseHistory('invoice', r.invoiceId)).filter((h) => (r.number && h.text.includes(r.number)) || (!/PR-\d{4}/.test(h.text) && h.text.includes(amountText) && /payment|receipt|refund/i.test(h.text))) : [];
-    return { receipt: r, parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(ctx.workspace), emailOn: emailEnabled() };
+    return { receipt: r, parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(await firmAt(ctx.workspace, at?.id)), emailOn: emailEnabled() };
   });
 
   /** Edit a payment (Zoho's Edit on a payment): amount, TDS, charges, date, mode and reference, within what is due. */

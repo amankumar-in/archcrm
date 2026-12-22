@@ -93,8 +93,9 @@ export function usePeople() {
   const sees = q.data?.sees ?? null;
   return useMemo(() => {
     const byId = new Map(members.map((m) => [m.userId, m]));
-    /** The people a filter value stands for: a person, "team:<id>" with the teams under it, or "under:<id>" with everyone below. */
+    /** The people a filter value stands for: a person, "team:<id>" with the teams under it, "under:<id>" with everyone below, or "branch:<id>" with everyone who works there. */
     const expand = (value: string): string[] => {
+      if (value.startsWith('branch:')) return members.filter((m) => m.branchId === value.slice(7)).map((m) => m.userId);
       if (value.startsWith('under:')) return [value.slice(6), ...under(members, value.slice(6))];
       if (!value.startsWith('team:')) return [value];
       const ids = [value.slice(5)];

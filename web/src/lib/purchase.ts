@@ -55,6 +55,7 @@ export interface PoDetail {
     vendorId: string | null;
     vendorName: string;
     vendorGstin: string | null;
+    branchId?: string | null;
     vendorPhone: string | null;
     vendorState: string | null;
     status: PoStatus;

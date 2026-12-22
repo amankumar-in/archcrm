@@ -75,6 +75,7 @@ export interface ProjectDetail {
     completedOn: string | null;
     contractValue: number | null;
     managerId: string | null;
+    branchId?: string | null;
     supervisorId: string | null;
     managerName: string | null;
     supervisorName: string | null;

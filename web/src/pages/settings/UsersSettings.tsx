@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
+import { BranchField } from '../../components/Branch';
 import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
 import { SelectField, TextField, Wrap } from '../../components/fields';
@@ -20,6 +21,7 @@ import { RecordTabs } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
+import { useBranches } from '../../lib/branches';
 import { under, usePeople, type OrgTeam } from '../../lib/people';
 import type { Invitation, Member, Role } from '../../lib/types';
 import { useSession } from '../../session/SessionProvider';
@@ -77,11 +79,12 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
   const queryClient = useQueryClient();
   const { role: myRole, has } = useSession();
   const { teams } = usePeople();
+  const { branches } = useBranches();
   const [created, setCreated] = useState<(Invitation & { emailed: boolean }) | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const options = roles.filter((r) => r.key !== 'owner' || myRole?.key === 'owner').map((r) => ({ key: r.id, label: r.name }));
-  const [v, setV] = useState({ email: '', roleId: roles.find((r) => r.key === 'sales')?.id ?? options[0]?.key ?? '', managerId: null as string | null, teamIds: [] as string[] });
+  const [v, setV] = useState({ email: '', roleId: roles.find((r) => r.key === 'sales')?.id ?? options[0]?.key ?? '', managerId: null as string | null, branchId: null as string | null, teamIds: [] as string[] });
   const badEmail = Boolean(error) && !/.+@.+\..+/.test(v.email);
   return (
     <CreatePanel title={s.inviteUser} onClose={onClose}>
@@ -120,6 +123,7 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
             <TextField id="inv-email" label={labels.auth.email} type="email" inputMode="email" required value={v.email} onChange={(email) => setV({ ...v, email })} error={badEmail ? t.badEmail : undefined} />
             <SelectField id="inv-role" label={s.role} required options={options} value={v.roleId} onChange={(roleId) => setV({ ...v, roleId: roleId ?? '' })} />
             {has('teams') && teams.length > 0 && <TeamsPick id="inv-teams" label={t.colTeams} value={v.teamIds} onChange={(teamIds) => setV({ ...v, teamIds })} />}
+            <BranchField id="inv-branch" value={v.branchId ?? branches.find((b) => b.isPrimary)?.id} onChange={(branchId) => setV({ ...v, branchId })} />
             <PersonField id="inv-manager" label={t.reportsTo} hint={t.reportsToHelp} clearable placeholder={t.teamLeadDefault} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} />
             <div className="form-actions create-panel-foot">
               <Button appearance="primary" type="submit" isLoading={busy}>{s.inviteUser}</Button>
@@ -194,7 +198,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
   const queryClient = useQueryClient();
   const { user, has } = useSession();
   const { members, teams, nameOf } = usePeople();
-  const [v, setV] = useState({ roleId: member.roleId, managerId: member.setManagerId, teamIds: member.teamIds });
+  const [v, setV] = useState({ roleId: member.roleId, managerId: member.setManagerId, branchId: member.branchId, teamIds: member.teamIds });
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const self = member.userId === user?.id;
@@ -220,7 +224,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
           className="stack create-form"
           onSubmit={(e) => {
             e.preventDefault();
-            void send({ roleId: v.roleId, managerId: v.managerId, ...(has('teams') ? { teamIds: v.teamIds } : {}) }, t.saved(member.name));
+            void send({ roleId: v.roleId, managerId: v.managerId, ...(v.branchId ? { branchId: v.branchId } : {}), ...(has('teams') ? { teamIds: v.teamIds } : {}) }, t.saved(member.name));
           }}
         >
           <div className="org-person">
@@ -233,6 +237,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
           <ErrorNotice error={error} />
           <SelectField id="mem-role" label={s.role} options={roles.map((r) => ({ key: r.id, label: r.name }))} value={v.roleId} onChange={(roleId) => roleId && setV({ ...v, roleId })} />
           {has('teams') && teams.length > 0 && <TeamsPick id="mem-teams" label={t.colTeams} value={v.teamIds} onChange={(teamIds) => setV({ ...v, teamIds })} />}
+          <BranchField id="mem-branch" value={v.branchId} onChange={(branchId) => setV({ ...v, branchId })} />
           <PersonField
             id="mem-manager"
             label={t.reportsTo}
@@ -482,6 +487,7 @@ export function UsersSettings() {
   const { members, teams, nameOf, loading, error } = usePeople();
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<{ roles: Role[] }>('/api/roles'), enabled: manage });
   const invites = useQuery({ queryKey: ['invitations'], queryFn: () => api<{ invitations: Invitation[] }>('/api/invitations'), enabled: manage });
+  const { several, nameOf: branchName } = useBranches();
   const teamsOf = (m: Member) => m.teamIds.map((id) => teams.find((x) => x.id === id)?.name).filter(Boolean).join(', ');
   const status = (m: Member) => (m.status === 'active' ? s.active : s.deactivated);
   const columns: Array<Column<Member>> = [
@@ -576,7 +582,7 @@ export function UsersSettings() {
                     <Initials name={m.name} image={m.image} title={false} />
                     <span className="person-opt-text">
                       <span className="person-opt-name">{m.userId === user?.id ? `${m.name} (${s.you})` : m.name}</span>
-                      <span className="person-opt-sub">{[m.roleName, nameOf(m.managerId) && t.reports(nameOf(m.managerId)), teamsOf(m)].filter(Boolean).join(' · ')}</span>
+                      <span className="person-opt-sub">{[m.roleName, nameOf(m.managerId) && t.reports(nameOf(m.managerId)), teamsOf(m), several && branchName(m.branchId)].filter(Boolean).join(' · ')}</span>
                     </span>
                     {m.status !== 'active' && <Lozenge appearance="default">{s.deactivated}</Lozenge>}
                   </>

@@ -4,30 +4,30 @@ import ArrowRightIcon from '@atlaskit/icon/core/arrow-right';
 import { Link } from 'react-router';
 import { PageHeader, Panel } from '../../components/common';
 import { labels } from '../../labels';
-import { useSession } from '../../session/SessionProvider';
+import { useSettingsPages } from '../../shell/SettingsLayout';
 
 const s = labels.settings;
 
 export function SettingsHome() {
-  const { can } = useSession();
   const isMobile = useIsMobile();
-  const firm = [
-    { to: '/app/settings/firm', title: s.firm, body: 'Name, type of firm and city.', show: true },
-    { to: '/app/settings/users', title: s.users, body: 'Invite people, set their role, teams and manager, and see who reports to whom.', show: true },
-    { to: '/app/settings/lead-sources', title: labels.capture.title, body: labels.capture.summary, show: can('settings.workspace') },
-    { to: '/app/settings/lead-assignment', title: labels.capture.assignment, body: labels.capture.assignmentSummary, show: can('settings.workspace') },
-    { to: '/app/settings/roles', title: s.roles, body: 'What each role can see and do.', show: can('settings.roles') || can('settings.users') },
-  ].filter((i) => i.show);
-  const personal = [{ to: '/app/settings/profile', title: s.profile, body: 'Your name, password and theme.' }];
+  const about: Record<string, string> = {
+    '/app/settings/firm': 'Name, type of firm and city.',
+    '/app/settings/users': 'Invite people, set their role, teams and manager, and see who reports to whom.',
+    '/app/settings/lead-sources': labels.capture.summary,
+    '/app/settings/lead-assignment': labels.capture.assignmentSummary,
+    '/app/settings/roles': 'What each role can see and do.',
+    '/app/settings/profile': 'Your name, password and theme.',
+  };
+  const groups = useSettingsPages();
 
-  const list = (items: Array<{ to: string; title: string; body: string }>) => (
+  const list = (items: Array<{ to: string; label: string }>) => (
     <ul className="link-list">
       {items.map((item) => (
         <li key={item.to}>
           <Link to={item.to} className="link-list-item">
             <span className="link-list-text">
-              <span className="link-list-title">{item.title}</span>
-              <span className="link-list-body">{item.body}</span>
+              <span className="link-list-title">{item.label}</span>
+              {about[item.to] && <span className="link-list-body">{about[item.to]}</span>}
             </span>
             <ArrowRightIcon label="" color="currentColor" />
           </Link>
@@ -42,8 +42,7 @@ export function SettingsHome() {
     <>
       <PageHeader title={s.title} />
       <div className="stack">
-        <Panel title="Firm">{list(firm)}</Panel>
-        <Panel title="You">{list(personal)}</Panel>
+        {groups.map((g) => <Panel key={g.title} title={g.title}>{list(g.items.filter((i) => i.show))}</Panel>)}
       </div>
     </>
   );

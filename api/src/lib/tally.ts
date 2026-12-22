@@ -57,29 +57,31 @@ const q = async (query: ReturnType<typeof sql>) => (await db.execute(query)).row
 const n = (v: unknown) => Number(v ?? 0);
 const s = (v: unknown) => (v == null ? '' : String(v));
 
-export async function tallyExport(workspaceId: string, companyName: string, firmState: string | null, from: string, to: string) {
+export async function tallyExport(workspaceId: string, companyName: string, firmState: string | null, from: string, to: string, branchId?: string) {
+  /** One branch's books: a branch with its own GSTIN files its own returns. */
+  const only = (col: string) => (branchId ? sql`and ${sql.raw(col)} = ${branchId}` : sql``);
   const firmCode = indianStates.find((x) => x.key === firmState)?.code ?? '';
   const [invoices, bills, received, paidBills, expenses, advances, debitNotes] = await Promise.all([
     q(sql`select i.kind, i.number, i.invoice_date as date, i.client_name as party, i.client_gstin as gstin, i.place_of_supply as state, i.taxable, i.cgst, i.sgst, i.igst, i.round_off, i.total, (select number from invoice c where c.id = i.credit_for_id) as against
       from invoice i where i.workspace_id = ${workspaceId} and i.kind in ('tax', 'credit_note', 'debit_note') and i.number is not null and i.status not in ('draft', 'void', 'pending_approval')
-        and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
+        ${only('i.branch_id')} and i.invoice_date between ${from} and ${to} order by i.invoice_date, i.number`),
     q(sql`select b.number, b.vendor_bill_number, b.bill_date as date, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.taxable, b.cgst, b.sgst, b.igst, b.round_off, b.total, b.tds_amount
-      from purchase_bill b where b.workspace_id = ${workspaceId} and b.status <> 'void' and b.bill_date between ${from} and ${to} order by b.bill_date, b.number`),
+      from purchase_bill b where b.workspace_id = ${workspaceId} and b.status <> 'void' ${only('b.branch_id')} and b.bill_date between ${from} and ${to} order by b.bill_date, b.number`),
     // Money received: project payments, and invoice payments that are not project payments (as the figures count it).
     q(sql`select * from (
         select x.number, x.received_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, (x.bank_charges)::float as charges, coalesce(c.company, c.name, p.name) as party, c.gstin, c.state, p.name as project
-        from project_payment x join project p on p.id = x.project_id left join contact c on c.id = p.contact_id where p.workspace_id = ${workspaceId}
+        from project_payment x join project p on p.id = x.project_id left join contact c on c.id = p.contact_id where p.workspace_id = ${workspaceId} ${only('coalesce((select i.branch_id from invoice i where i.id = x.invoice_id), p.branch_id)')}
         union all
         select x.number, x.received_on, x.mode, x.reference, (x.amount)::float, (x.tds)::float, (x.bank_charges)::float, i.client_name, i.client_gstin, i.place_of_supply, i.number
-        from invoice_payment x join invoice i on i.id = x.invoice_id where i.workspace_id = ${workspaceId} and x.advance_id is null
+        from invoice_payment x join invoice i on i.id = x.invoice_id where i.workspace_id = ${workspaceId} ${only('i.branch_id')} and x.advance_id is null
       ) r where r.date between ${from} and ${to} order by r.date`),
     q(sql`select x.number, x.paid_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, b.vendor_name as party, b.vendor_gstin as gstin, b.vendor_state as state, b.number as bill
-      from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null and x.paid_on between ${from} and ${to} order by x.paid_on`),
-    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin, (select name from "user" where id = e.holder_id) as holder from expense e where e.workspace_id = ${workspaceId} and e.approval = 'approved' and e.date between ${from} and ${to} order by e.date`),
-    q(sql`select c.kind, c.date, c.amount, c.mode, c.reference, c.note, u.name as person from cash_advance c join "user" u on u.id = c.user_id where c.workspace_id = ${workspaceId} and c.date between ${from} and ${to} order by c.date`),
+      from purchase_bill_payment x join purchase_bill b on b.id = x.bill_id where b.workspace_id = ${workspaceId} and x.credit_id is null ${only('b.branch_id')} and x.paid_on between ${from} and ${to} order by x.paid_on`),
+    q(sql`select e.number, e.date, e.description, e.vendor_name as party, e.amount, e.taxable, e.gst, e.itc_eligible, e.mode, e.reference, e.vendor_gstin as gstin, (select name from "user" where id = e.holder_id) as holder from expense e where e.workspace_id = ${workspaceId} and e.approval = 'approved' ${only('e.branch_id')} and e.date between ${from} and ${to} order by e.date`),
+    q(sql`select c.kind, c.date, c.amount, c.mode, c.reference, c.note, u.name as person from cash_advance c join "user" u on u.id = c.user_id where c.workspace_id = ${workspaceId} ${only('(select m.branch_id from membership m where m.workspace_id = c.workspace_id and m.user_id = c.user_id)')} and c.date between ${from} and ${to} order by c.date`),
     // Vendor credit notes (returned material, a rate cut) are Debit Notes in Tally: they reduce the purchase and its input GST.
     q(sql`select v.number, v.date, v.vendor_name as party, c.gstin, c.state, v.amount, v.taxable, v.cgst, v.sgst, v.igst, v.reason, (select b.vendor_bill_number from purchase_bill b where b.id = v.bill_id) as against
-      from vendor_credit v left join contact c on c.id = v.vendor_id where v.workspace_id = ${workspaceId} and v.kind = 'credit_note' and v.voided_at is null and v.date between ${from} and ${to} order by v.date, v.number`),
+      from vendor_credit v left join contact c on c.id = v.vendor_id where v.workspace_id = ${workspaceId} and v.kind = 'credit_note' and v.voided_at is null ${only('coalesce((select b.branch_id from purchase_bill b where b.id = v.bill_id), (select id from branch where workspace_id = v.workspace_id and is_primary))')} and v.date between ${from} and ${to} order by v.date, v.number`),
   ]);
 
   const parties = new Map<string, { parent: string; gstin: string | null; state: string | null }>();

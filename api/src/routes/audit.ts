@@ -23,6 +23,7 @@ const audited: Array<[RegExp, string]> = [
   [/^\/api\/close-reasons(\/|$)/, 'close_reasons'],
   [/^\/api\/contact-tags(\/|$)/, 'contact_tags'],
   [/^\/api\/workspace(\/|$)/, 'firm'],
+  [/^\/api\/branches(\/[0-9a-f-]{36})?$/, 'branches'],
   [/^\/api\/billing\/checkout$/, 'billing'],
   [/^\/api\/records\/[a-z]+\/restore$/, 'restore'],
   [/^\/api\/privacy\//, 'privacy'],
@@ -32,6 +33,7 @@ const audited: Array<[RegExp, string]> = [
 /** For a deletion, the name of what is being deleted, read before it goes (the response has no body). */
 const nameOf: Array<[RegExp, string, string]> = [
   [/^\/api\/teams\/([0-9a-f-]{36})$/, 'team', 'name'],
+  [/^\/api\/branches\/([0-9a-f-]{36})$/, 'branch', 'name'],
   [/^\/api\/custom-fields\/([0-9a-f-]{36})$/, 'custom_field', 'label'],
   [/^\/api\/automations\/([0-9a-f-]{36})$/, 'automation', 'name'],
   [/^\/api\/visit-checklists\/([0-9a-f-]{36})$/, 'visit_checklist', 'name'],

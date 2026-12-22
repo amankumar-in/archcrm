@@ -10,6 +10,7 @@ import { ownerIds } from './purchase-log.js';
 /**
  * Whose records this person sees, from their role's record access:
  * - all: everyone's (null).
+ * - branch: their own, and those of everyone who works from their branch.
  * - team: their own, those of everyone on their teams and the teams under them, and of everyone who reports to them.
  * - own: their own, and those of everyone who reports to them.
  */
@@ -37,7 +38,7 @@ export const recordScope = (ctx: WorkspaceContext, columns: { ownerId: AnyColumn
 export const canSeeRecord = (ctx: WorkspaceContext, record: { ownerId: string | null; createdBy: string | null }) => sees(ctx, record.ownerId, record.createdBy);
 
 /**
- * The people an owner filter names: "me", a user id, "team:<id>" (the team and the teams under it) or "under:<user id>"
+ * The people an owner filter names: "me", a user id, "team:<id>" (the team and the teams under it), "branch:<id>" (everyone who works from it) or "under:<user id>"
  * (that person and everyone who reports to them). Undefined when there is no filter.
  */
 export function peopleFor(ctx: WorkspaceContext, value: string | null | undefined): string[] | undefined {
@@ -48,6 +49,7 @@ export function peopleFor(ctx: WorkspaceContext, value: string | null | undefine
     if (!ctx.org.teams.has(id)) throw badRequest('That team does not exist.');
     return ctx.org.teamPeople(id);
   }
+  if (value.startsWith('branch:')) return ctx.org.branchPeople(value.slice(7));
   if (value.startsWith('under:')) {
     const id = value.slice(6);
     return [id, ...ctx.org.below(id)];

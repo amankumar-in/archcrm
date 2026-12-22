@@ -50,6 +50,7 @@ export function isPermission(value: string): value is Permission {
 export const recordAccessLevels = [
   { key: 'own', label: 'Own records', description: 'Records they own or are assigned to, and those of everyone who reports to them' },
   { key: 'team', label: 'Team records', description: 'Also the records of everyone on their teams and the teams under them' },
+  { key: 'branch', label: 'Branch records', description: 'Also the records of everyone who works from their branch' },
   { key: 'all', label: 'All records', description: 'Every record in the firm' },
 ] as const;
 export type RecordAccess = (typeof recordAccessLevels)[number]['key'];

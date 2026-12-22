@@ -9,6 +9,7 @@ interface OrgPerson {
   active: boolean;
   /** Chosen for this person, if anyone was. */
   setManagerId: string | null;
+  branchId: string | null;
 }
 interface OrgTeam {
   id: string;
@@ -84,6 +85,11 @@ export class Org {
     return [...new Set(this.teamsOf(userId).flatMap((t) => this.teamPeople(t.id)))];
   }
 
+  /** Everyone who works from a branch. */
+  branchPeople(branchId: string | null): string[] {
+    return [...this.people.values()].filter((p) => p.branchId === branchId).map((p) => p.id);
+  }
+
   /** Whether putting `managerId` over `userId` would make a circle. */
   makesCircle(userId: string, managerId: string): boolean {
     return userId === managerId || this.chain(managerId).includes(userId);
@@ -93,7 +99,7 @@ export class Org {
 export async function loadOrg(workspaceId: string): Promise<Org> {
   const { rows } = await db.execute(sql`
     select
-      (select coalesce(json_agg(json_build_object('id', m.user_id, 'active', m.status = 'active', 'setManagerId', m.manager_id)), '[]') from membership m where m.workspace_id = ${workspaceId}) as people,
+      (select coalesce(json_agg(json_build_object('id', m.user_id, 'active', m.status = 'active', 'setManagerId', m.manager_id, 'branchId', m.branch_id)), '[]') from membership m where m.workspace_id = ${workspaceId}) as people,
       (select coalesce(json_agg(json_build_object('id', t.id, 'name', t.name, 'parentId', t.parent_id, 'leadId', t.lead_id,
         'members', (select coalesce(json_agg(x.user_id), '[]') from team_member x where x.team_id = t.id)) order by t.name), '[]') from team t where t.workspace_id = ${workspaceId}) as teams`);
   const r = rows[0] as unknown as { people: OrgPerson[]; teams: OrgTeam[] };

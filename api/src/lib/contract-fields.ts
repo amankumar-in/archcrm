@@ -1,3 +1,4 @@
+import { firmAt, firmFor } from './branches.js';
 // The merge fields a contract can use, filled from the project, deal or lead it is made for (PandaDoc's variables).
 // Money is written the Indian way and amounts in words, so a contract never carries a bare number.
 import { and, asc, desc, eq, or } from 'drizzle-orm';
@@ -48,12 +49,14 @@ export function indianWords(n: number): string {
 
 export async function contractValues(ctx: WorkspaceContext, input: { projectId?: string | null; dealId?: string | null; leadId?: string | null }) {
   const links = await resolveLinks(ctx.workspace.id, input);
-  const ws = ctx.workspace;
   const [[p], [d], [l]] = await Promise.all([
     links.projectId ? db.select().from(project).where(eq(project.id, links.projectId)) : Promise.resolve([]),
-    links.dealId ? db.select().from(deal).where(and(eq(deal.id, links.dealId), eq(deal.workspaceId, ws.id))) : Promise.resolve([]),
-    links.leadId ? db.select().from(lead).where(and(eq(lead.id, links.leadId), eq(lead.workspaceId, ws.id))) : Promise.resolve([]),
+    links.dealId ? db.select().from(deal).where(and(eq(deal.id, links.dealId), eq(deal.workspaceId, ctx.workspace.id))) : Promise.resolve([]),
+    links.leadId ? db.select().from(lead).where(and(eq(lead.id, links.leadId), eq(lead.workspaceId, ctx.workspace.id))) : Promise.resolve([]),
   ]);
+  // The branch that does the work signs, with its own address and GSTIN.
+  const from = (p ?? d ?? l)?.branchId;
+  const ws = from ? await firmAt(ctx.workspace, from) : await firmFor(ctx);
   const contactId = p?.contactId ?? l?.contactId ?? null;
   const [c] = contactId ? await db.select().from(contact).where(eq(contact.id, contactId)) : [];
   // The quotation agreed, else the latest one sent.

@@ -63,7 +63,7 @@ export interface MyRole {
   id: string;
   key: string;
   name: string;
-  recordAccess: 'own' | 'team' | 'all';
+  recordAccess: 'own' | 'team' | 'branch' | 'all';
 }
 
 export interface Member {
@@ -80,6 +80,7 @@ export interface Member {
   managerId: string | null;
   setManagerId: string | null;
   teamIds: string[];
+  branchId: string | null;
 }
 
 export interface Role {
@@ -89,7 +90,7 @@ export interface Role {
   description: string;
   isSystem: boolean;
   permissions: string[];
-  recordAccess: 'own' | 'team' | 'all';
+  recordAccess: 'own' | 'team' | 'branch' | 'all';
   memberCount: number;
 }
 
@@ -97,7 +98,7 @@ export interface PermissionCatalog {
   actions: string[];
   modules: Array<{ key: string; label: string; actions: string[] }>;
   admin: Array<{ key: string; label: string }>;
-  recordAccess: Array<{ key: 'own' | 'team' | 'all'; label: string; description: string }>;
+  recordAccess: Array<{ key: 'own' | 'team' | 'branch' | 'all'; label: string; description: string }>;
 }
 
 export interface Invitation {

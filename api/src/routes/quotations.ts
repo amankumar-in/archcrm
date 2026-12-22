@@ -1,3 +1,4 @@
+import { firmAt, firmFor, type FirmAt } from '../lib/branches.js';
 import { among, approvesFor, sees } from '../lib/record-access.js';
 import { notify } from '../lib/notify.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -383,6 +384,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const quotations = await db
       .select({
         id: quotation.id,
+        branchId: quotation.branchId,
         number: quotation.number,
         version: quotation.version,
         title: quotation.title,
@@ -468,7 +470,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     let clientPhone: string | null = null;
     let clientEmail: string | null = null;
     let siteAddress: string | null = null;
-    let placeOfSupply: string | null = ctx.workspace.state;
+    let placeOfSupply: string | null = (await firmFor(ctx, body.projectId)).state;
     let contactId = body.contactId ?? null;
     let title = body.title ?? '';
     let dealId = body.dealId ?? null;
@@ -600,7 +602,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     }
     const roomLines = coLines.length ? coLines : !fromTemplate && !packageLine ? ctxInfo.rooms : [];
     const lines = fromTemplate?.items ?? (packageLine ? [packageLine] : roomLines);
-    if (lines.length) await saveItems(created.id, lines, ctx.workspace.state, created.placeOfSupply);
+    if (lines.length) await saveItems(created.id, lines, (await firmAt(ctx.workspace, created.branchId)).state, created.placeOfSupply);
     if (dealId) {
       await db.insert(dealActivity).values({ workspaceId: ctx.workspace.id, dealId, type: 'note', body: `Quotation ${quoteNumber(created.number, 1)} started`, createdBy: ctx.user.id });
     }
@@ -683,7 +685,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const badRate = items.findIndex((i) => !rates.includes(i.gstRate));
     if (badRate >= 0) throw badRequest(`Item ${badRate + 1}: your organization uses GST rates ${rates.join(', ')}%. Change the rate, or turn the rate on in Organization settings.`);
     await db.update(quotation).set(header).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, items, ctx.workspace.state, header.placeOfSupply ?? null, quoteOpts(header));
+    const totals = await saveItems(q.id, items, (await firmAt(ctx.workspace, q.branchId)).state, header.placeOfSupply ?? null, quoteOpts(header));
     return { totals };
   });
 
@@ -807,7 +809,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const existing = body.mode === 'append' ? await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)) : [];
     const kept = existing.map(({ id: _i, quotationId: _q, position: _p, amount: _a, ...i }) => i);
     await db.update(quotation).set({ ...header, workTypeId, tierId, area }).where(eq(quotation.id, q.id));
-    const totals = await saveItems(q.id, [...kept, ...lines], ctx.workspace.state, q.placeOfSupply, quoteOpts(q));
+    const totals = await saveItems(q.id, [...kept, ...lines], (await firmAt(ctx.workspace, q.branchId)).state, q.placeOfSupply, quoteOpts(q));
     return { totals };
   });
 
@@ -861,7 +863,7 @@ export async function quotationRoutes(app: FastifyInstance) {
 /** Recalculates and stores a quotation's totals from its saved lines (after the client picks optional lines). */
 export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect) {
   const items = await db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id));
-  const totals = quoteTotals(items, w.state, q.placeOfSupply, quoteOpts(q));
+  const totals = quoteTotals(items, (await firmAt(w, q.branchId)).state, q.placeOfSupply, quoteOpts(q));
   const { interState: _i, taxBreakup: _b, docDiscount: _d, ...stored } = totals;
   const [row] = await db.update(quotation).set(stored).where(eq(quotation.id, q.id)).returning();
   return row!;
@@ -913,7 +915,8 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
 }
 
 /** Everything the quotation page, print page and client link show. */
-export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelect) {
+export async function quoteView(org: Workspace, q: typeof quotation.$inferSelect) {
+  const firm = await firmAt(org, q.branchId);
   const [items, [wt], [tier]] = await Promise.all([
     db.select().from(quotationItem).where(eq(quotationItem.quotationId, q.id)).orderBy(asc(quotationItem.position)),
     q.workTypeId ? db.select({ name: quoteWorkType.name, areaBasis: quoteWorkType.areaBasis }).from(quoteWorkType).where(eq(quoteWorkType.id, q.workTypeId)) : Promise.resolve([]),
@@ -929,8 +932,9 @@ export async function quoteView(firm: Workspace, q: typeof quotation.$inferSelec
 }
 
 /** The firm's details printed on quotations, purchase orders and invoices. */
-export function firmDetails(firm: Workspace) {
+export function firmDetails(firm: FirmAt) {
   return {
+      branchName: firm.branchName ?? null,
       name: firm.name,
       legalName: firm.legalName,
       gstin: firm.gstin,
@@ -1053,3 +1057,4 @@ export async function quoteLibraryRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 }
+

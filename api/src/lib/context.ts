@@ -110,10 +110,10 @@ export function assertCan(ctx: WorkspaceContext, permission: Permission): void {
 }
 
 /** Whose records the person reaches, and who reports to them. */
-async function reach(workspaceId: string, userId: string, access: 'own' | 'team' | 'all'): Promise<Pick<WorkspaceContext, 'org' | 'team' | 'below'>> {
+async function reach(workspaceId: string, userId: string, access: 'own' | 'team' | 'branch' | 'all'): Promise<Pick<WorkspaceContext, 'org' | 'team' | 'below'>> {
   const org = await loadOrg(workspaceId);
   const below = org.below(userId);
-  return { org, below, team: [...new Set([userId, ...below, ...(access === 'team' ? org.teammates(userId) : [])])] };
+  return { org, below, team: [...new Set([userId, ...below, ...(access === 'team' ? org.teammates(userId) : access === 'branch' ? org.branchPeople(org.people.get(userId)?.branchId ?? null) : [])])] };
 }
 
 /** The member an API key stands for, with its read-only limit. Keys never manage keys or people. */

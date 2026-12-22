@@ -111,6 +111,36 @@ export const workspace = pgTable('workspace', {
     .$onUpdate(() => now()),
 });
 
+/**
+ * A branch or office of the firm (Zoho Books' Locations). There are none until the firm adds its second office; then the
+ * first one, marked primary, stands for the firm itself and prints the organization's own details. Every other branch has
+ * its own address, GSTIN and invoice numbers.
+ */
+export const branch = pgTable(
+  'branch',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Two or three letters that start this branch's invoice numbers (BLR-IN/2627/0001). Empty on the primary. */
+    code: text('code').notNull().default(''),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    addressLine: text('address_line'),
+    city: text('city'),
+    state: text('state'),
+    pincode: text('pincode'),
+    phone: text('phone'),
+    email: text('email'),
+    gstin: text('gstin'),
+    /** Closed branches keep their records and leave the pickers. */
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [uniqueIndex('branch_code_idx').on(t.workspaceId, t.code), uniqueIndex('branch_primary_idx').on(t.workspaceId).where(sql`is_primary`)],
+);
+
 export const role = pgTable(
   'role',
   {
@@ -128,7 +158,7 @@ export const role = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::text[]`),
-    recordAccess: text('record_access').$type<'own' | 'team' | 'all'>().notNull().default('own'),
+    recordAccess: text('record_access').$type<'own' | 'team' | 'branch' | 'all'>().notNull().default('own'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),
     updatedAt: timestamp('updated_at', { withTimezone: true })
@@ -156,6 +186,8 @@ export const membership = pgTable(
     status: text('status').$type<'active' | 'deactivated'>().notNull().default('active'),
     /** Who this person reports to. Empty means their team's lead (Settings > Users and teams). */
     managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
+    /** The branch they work from; their new records start there. */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** Which notifications this person wants, by category (false turns one off). Missing means on. */
     notifyPrefs: jsonb('notify_prefs').$type<Record<string, boolean>>().notNull().default({}),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -185,6 +217,7 @@ export const invitation = pgTable(
       .references(() => role.id, { onDelete: 'cascade' }),
     /** Where they will sit once they join: who they report to and their teams. */
     managerId: text('manager_id').references(() => user.id, { onDelete: 'set null' }),
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     teamIds: uuid('team_ids').array().notNull().default(sql`'{}'::uuid[]`),
     token: text('token').notNull().unique(),
     invitedBy: text('invited_by')

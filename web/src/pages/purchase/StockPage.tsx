@@ -1,3 +1,4 @@
+import { BranchField } from '../../components/Branch';
 // Warehouses (Zoho Inventory's Locations): what the firm keeps outside its sites, what is low, what is on the way, and
 // every movement in and out. Material goes to a site, another warehouse, or is used up; a site can send it back.
 import Button from '@atlaskit/button/new';
@@ -28,7 +29,7 @@ const t = labels.stock;
 export const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? key;
 const unitOptions = units.map((u) => ({ key: u.key, label: u.label }));
 
-export interface Warehouse { id: string; name: string; address: string | null; keeperId: string | null; keeperName: string | null; closedAt: string | null; materials: number; low: number; value: number | null }
+export interface Warehouse { branchId?: string | null; id: string; name: string; address: string | null; keeperId: string | null; keeperName: string | null; closedAt: string | null; materials: number; low: number; value: number | null }
 export interface WarehouseRow { material: string; unit: string; inStock: number; received: number; movedIn: number; used: number; movedOut: number; minimum: number | null; low: boolean; rate: number | null; value: number | null }
 export interface StockMove { id: string; date: string; material: string; unit: string; quantity: number; kind: string; otherName: string | null; note: string | null; byName: string | null; charge: number | null }
 interface Detail { location: Warehouse; stock: WarehouseRow[]; moves: StockMove[]; incoming: Array<{ id: string; number: number; vendorName: string; expectedDate: string | null }> }
@@ -189,7 +190,7 @@ export function MoveList({ moves }: { moves: StockMove[] }) {
 }
 
 function WarehouseModal({ warehouse, onClose, onDone }: { warehouse: Warehouse | null; onClose: () => void; onDone: (id: string) => Promise<unknown> }) {
-  const [v, setV] = useState({ name: warehouse?.name ?? '', address: warehouse?.address ?? '', keeperId: warehouse?.keeperId ?? null });
+  const [v, setV] = useState({ name: warehouse?.name ?? '', address: warehouse?.address ?? '', keeperId: warehouse?.keeperId ?? null, branchId: warehouse?.branchId ?? undefined });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   return (
@@ -203,6 +204,7 @@ function WarehouseModal({ warehouse, onClose, onDone }: { warehouse: Warehouse |
           <TextField id="wh-name" label={t.name} required value={v.name} onChange={(name) => setV({ ...v, name })} hint={t.nameHint} />
           <TextAreaField id="wh-address" label={t.address} value={v.address} onChange={(address) => setV({ ...v, address })} rows={2} />
           <PersonField id="wh-keeper" label={t.keeper} value={v.keeperId} onChange={(keeperId) => setV({ ...v, keeperId })} clearable hint={t.keeperHint} />
+          <BranchField id="wh-branch" value={v.branchId} onChange={(branchId) => setV({ ...v, branchId: branchId ?? undefined })} placeholder={labels.branches.ofKeeper} />
         </div>
       </ModalBody>
       <ModalFooter>

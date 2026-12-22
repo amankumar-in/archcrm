@@ -22,6 +22,7 @@ export interface LeadOptions {
 }
 
 export interface LeadSummary {
+  branchId?: string | null;
   /** The firm's custom field values (Settings > Fields). */
   custom?: Record<string, unknown> | null;
   id: string;

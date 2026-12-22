@@ -4,7 +4,7 @@ import { now } from '../../lib/clock.js';
 import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 import { deal } from './deals.js';
 import { project, projectMilestone } from './projects.js';
 import { quotation } from './quotations.js';
@@ -18,11 +18,15 @@ export const invoice = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     /** tax: GST tax invoice. proforma: a request for payment, not a tax document. credit_note: reduces a tax invoice after issue. */
     kind: text('kind').$type<'tax' | 'proforma' | 'credit_note' | 'debit_note' | 'retainer'>().notNull().default('tax'),
     /** Financial year of the number, for example 2026-27. Set when issued. */
     fy: text('fy'),
     /** Running number inside the financial year and kind. Set when issued; drafts have none. */
+    /** The branch code its number starts with; empty for the primary branch. */
+    series: text('series').notNull().default(''),
     seq: integer('seq'),
     /** As printed: INV/2026-27/0001 or PI/2026-27/0001. */
     number: text('number'),
@@ -96,7 +100,7 @@ export const invoice = pgTable(
   (t) => [
     index('invoice_workspace_idx').on(t.workspaceId, t.status),
     index('invoice_project_idx').on(t.projectId),
-    uniqueIndex('invoice_number_unique').on(t.workspaceId, t.kind, t.fy, t.seq),
+    uniqueIndex('invoice_number_unique').on(t.workspaceId, t.kind, t.series, t.fy, t.seq),
   ],
 );
 

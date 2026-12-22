@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
@@ -551,6 +552,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
                     <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
                     <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
+                    <RecordBranch field kind="order" id={o.id} value={o.branchId} canEdit={editable} />
                     <TextField id="po-ref" label={labels.pay.referenceNumber} value={h.referenceNumber} onChange={(referenceNumber) => setH({ ...h, referenceNumber })} />
                     <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
                     <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
@@ -969,6 +971,7 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
             {firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} alt="" />}
             <div>
               <h1 className="print-firm-name">{firm.legalName || firm.name}</h1>
+              {firm.branchName && <p>{firm.branchName}</p>}
               <p>{[firm.addressLine, firm.city, stateName(firm.state), firm.pincode].filter(Boolean).join(', ')}</p>
               <p>{[firm.phone ? formatPhone(firm.phone) : null, firm.email].filter(Boolean).join(' · ')}</p>
               {firm.gstin && <p>{`GSTIN ${firm.gstin}`}</p>}

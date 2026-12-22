@@ -1,3 +1,4 @@
+import { RecordBranch } from '../../components/Branch';
 import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
 import Button, { LinkButton } from '@atlaskit/button/new';
@@ -494,6 +495,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                     <TextField id="q-date" label={t.quoteDate} type="date" value={h.quoteDate} onChange={(v) => setH({ ...h, quoteDate: v })} error={errors.quoteDate} />
                     <TextField id="q-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(v) => setH({ ...h, validUntil: v })} error={errors.validUntil} />
                     <TextField id="q-ref" label={t.reference} value={h.referenceNumber} onChange={(v) => setH({ ...h, referenceNumber: v })} error={errors.referenceNumber} />
+                    <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit={editable} />
                     <PersonField id="q-sales" label={t.salesperson} value={h.salespersonId || null} onChange={(v) => setH({ ...h, salespersonId: v ?? '' })} />
                   </div>
                   <TextAreaField id="q-address" label={t.clientAddress} value={h.clientAddress} onChange={(v) => setH({ ...h, clientAddress: v })} />
@@ -763,6 +765,7 @@ function Editor({ data }: { data: QuoteDetail }) {
                       <dd>{q.salespersonName}</dd>
                     </>
                   )}
+                  <RecordBranch kind="quotation" id={q.id} value={q.branchId} canEdit={false} />
                   <dt>{t.quoteDate}</dt>
                   <dd>{formatDate(q.quoteDate)}</dd>
                   <dt>{t.validUntil}</dt>

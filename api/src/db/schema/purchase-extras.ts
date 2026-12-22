@@ -4,7 +4,7 @@ import { now } from '../../lib/clock.js';
 import { boolean, date, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
-import { workspace } from './core.js';
+import { branch, workspace } from './core.js';
 import { project } from './projects.js';
 import { purchaseOrder } from './purchase.js';
 
@@ -90,6 +90,8 @@ export const expense = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
+    /** The branch it belongs to; filled in by the database when left out (see the fill_branch trigger). */
+    branchId: uuid('branch_id').references(() => branch.id, { onDelete: 'set null' }),
     number: integer('number').notNull(),
     date: date('date').notNull(),
     projectId: uuid('project_id').references(() => project.id, { onDelete: 'set null' }),

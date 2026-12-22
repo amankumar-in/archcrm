@@ -1,3 +1,4 @@
+import { firmAt, firmFor } from '../lib/branches.js';
 // Purchase orders: what was ordered from which vendor for which project, at what rate and GST,
 // and what has reached site (goods received against each line).
 import { among, approvesFor, askedFor, sees } from '../lib/record-access.js';
@@ -61,7 +62,7 @@ export async function vendorContact(ctx: WorkspaceContext, v: { name: string; ph
   });
 }
 
-async function loadOrder(ctx: WorkspaceContext, id: string) {
+export async function loadOrder(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Purchase order');
   const [row] = await db.select().from(purchaseOrder).where(and(eq(purchaseOrder.id, parsed.data), eq(purchaseOrder.workspaceId, ctx.workspace.id)));
@@ -153,6 +154,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const rows = await db
       .select({
         id: purchaseOrder.id,
+        branchId: purchaseOrder.branchId,
         number: purchaseOrder.number,
         vendorName: purchaseOrder.vendorName,
         projectId: purchaseOrder.projectId,
@@ -229,7 +231,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           vendorName: v ? (v.company ?? v.name) : 'Vendor',
           vendorGstin: v?.gstin ?? null,
           vendorPhone: v?.phone ?? null,
-          vendorState: v?.state ?? ctx.workspace.state,
+          vendorState: v?.state ?? (await firmFor(ctx, body.projectId)).state,
           orderDate: istToday(),
           deliveryAddress: loc ? [loc.name, loc.address].filter(Boolean).join(', ') : (p?.siteAddress ?? null),
           locationId: loc?.id ?? null,
@@ -257,7 +259,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           return { ...item, orderId: row!.id, position, amount: lineAmount(item) };
         });
         await tx.insert(purchaseOrderItem).values(items);
-        const totals = quoteTotals(items, ctx.workspace.state, row!.vendorState);
+        const totals = quoteTotals(items, (await firmAt(ctx.workspace, row!.branchId)).state, row!.vendorState);
         const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
         const first = lines.find((r) => r.i.id === body.fromQuote![0]!.quotationItemId)!;
         const notes = estimated.length ? [row!.notes, `Estimated at the quoted rate less 25% (no purchase rate in the catalogue): ${estimated.join('; ')}. Confirm with the vendor.`].filter(Boolean).join('\n') : row!.notes;
@@ -301,6 +303,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
         .where(and(eq(vendorCredit.orderId, o.id), eq(vendorCredit.kind, 'advance'))),
       o.approvedBy ? db.select({ name: user.name }).from(user).where(eq(user.id, o.approvedBy)) : Promise.resolve([]),
     ]);
+    const at = await firmAt(ctx.workspace, o.branchId);
     // Rates are cost prices: roles without "See cost prices" get quantities only (enough to receive goods).
     const seeCosts = ctx.permissions.has('costs.view');
     const money = ['subtotal', 'discountTotal', 'taxable', 'cgst', 'sgst', 'igst', 'roundOff', 'total'] as const;
@@ -311,8 +314,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       updates: await vendorUpdates(o.id),
       project: proj ?? null,
       location: location ?? null,
-      firm: firmDetails(ctx.workspace),
-      interState: Boolean(ctx.workspace.state && o.vendorState && ctx.workspace.state !== o.vendorState),
+      firm: firmDetails(at),
+      interState: Boolean(at.state && o.vendorState && at.state !== o.vendorState),
       seeCosts,
       vendorEmail: o.vendorId ? ((await db.select({ email: contact.email }).from(contact).where(eq(contact.id, o.vendorId)))[0]?.email ?? null) : null,
       history,
@@ -348,7 +351,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     if (!header.vendorId && header.vendorName && header.vendorName.trim().toLowerCase() !== 'vendor') {
       header.vendorId = await vendorContact(ctx, { name: header.vendorName.trim(), phone: header.vendorPhone ?? null, gstin: header.vendorGstin ?? null, state: header.vendorState ?? null });
     }
-    const totals = quoteTotals(items, ctx.workspace.state, header.vendorState ?? null);
+    const totals = quoteTotals(items, (await firmAt(ctx.workspace, o.branchId)).state, header.vendorState ?? null);
     const { interState: _i, taxBreakup: _b, docDiscount: _d, adjustment: _a, shipping: _s, ...stored } = totals;
     await db.transaction(async (tx) => {
       await tx.update(purchaseOrder).set({ ...header, ...stored }).where(eq(purchaseOrder.id, o.id));

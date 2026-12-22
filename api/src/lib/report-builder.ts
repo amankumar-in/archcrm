@@ -32,6 +32,7 @@ interface Source {
 
 const month = (col: SQL): Group => ({ label: 'Month', expr: sql`to_char(${col} at time zone 'Asia/Kolkata', 'YYYY-MM')` });
 const person = (col: SQL): Group => ({ label: 'Person', expr: sql`(select name from "user" u where u.id = ${col})` });
+const branchOf: Group = { label: 'Branch', expr: sql`(select b.name from branch b where b.id = r.branch_id)` };
 const count = { label: 'How many', expr: sql`count(*)`, money: false };
 
 export const sources: Record<string, Source> = {
@@ -52,6 +53,7 @@ export const sources: Record<string, Source> = {
       propertyType: { label: 'Property type', expr: sql`r.property_type`, labels: propertyTypes },
       configuration: { label: 'Configuration', expr: sql`r.configuration`, labels: configurations },
       owner: person(sql`r.owner_id`),
+      branch: branchOf,
       month: month(sql`r.created_at`),
     },
   },
@@ -70,6 +72,7 @@ export const sources: Record<string, Source> = {
       campaign: { label: 'Campaign', expr: sql`(select coalesce(nullif(l.campaign, ''), nullif(l.utm_campaign, '')) from lead l where l.id = r.lead_id)` },
       lostReason: { label: 'Lost reason', expr: sql`r.lost_reason` },
       owner: person(sql`r.owner_id`),
+      branch: branchOf,
       month: month(sql`r.created_at`),
       closeMonth: { label: 'Expected close month', expr: sql`to_char(r.expected_close_date, 'YYYY-MM')` },
     },
@@ -89,6 +92,7 @@ export const sources: Record<string, Source> = {
     groups: {
       status: { label: 'Status', expr: sql`r.status`, labels: [{ key: 'planning', label: 'Planning' }, { key: 'in_progress', label: 'In progress' }, { key: 'on_hold', label: 'On hold' }, { key: 'completed', label: 'Completed' }, { key: 'cancelled', label: 'Cancelled' }] },
       manager: person(sql`r.manager_id`),
+      branch: branchOf,
       month: month(sql`r.created_at`),
     },
   },
@@ -106,6 +110,7 @@ export const sources: Record<string, Source> = {
     groups: {
       status: { label: 'Status', expr: sql`r.status`, labels: [{ key: 'issued', label: 'Unpaid' }, { key: 'partly_paid', label: 'Part paid' }, { key: 'paid', label: 'Paid' }, { key: 'written_off', label: 'Written off' }, { key: 'pending_approval', label: 'Pending approval' }] },
       client: { label: 'Client', expr: sql`r.client_name` },
+      branch: branchOf,
       month: { label: 'Month', expr: sql`to_char(r.invoice_date, 'YYYY-MM')` },
     },
   },

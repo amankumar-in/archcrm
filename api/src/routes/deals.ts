@@ -59,7 +59,7 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string, message
   if (!m) throw badRequest(message);
 }
 
-async function loadDeal(ctx: WorkspaceContext, id: string) {
+export async function loadDeal(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Deal');
   const [row] = await db.select().from(deal).where(and(eq(deal.id, parsed.data), eq(deal.workspaceId, ctx.workspace.id)));
@@ -220,6 +220,7 @@ const dealQuery = z.object({
   closed: z.enum(['recent', 'all', 'none', 'month', 'quarter', 'year']).default('recent'),
   /** The Archive view: only archived deals. Otherwise archived deals are left out. */
   archived: z.enum(['0', '1']).default('0'),
+  branch: z.uuid().optional(),
 });
 
 function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof dealQuery>) {
@@ -232,6 +233,7 @@ function dealWhere(ctx: WorkspaceContext, pipelineId: string, q: z.infer<typeof 
   }
   if (q.owner === 'unassigned') filters.push(isNull(deal.ownerId));
   else if (q.owner) filters.push(inArray(deal.ownerId, peopleFor(ctx, q.owner)!));
+  if (q.branch) filters.push(eq(deal.branchId, q.branch));
   if (q.source) filters.push(eq(lead.source, q.source));
   const today = sql`(${sqlNow()} at time zone 'Asia/Kolkata')::date`;
   if (q.close === 'overdue') filters.push(sql`${deal.expectedCloseDate} < ${today} and ${deal.closedAt} is null`);
@@ -279,6 +281,7 @@ export async function dealRoutes(app: FastifyInstance) {
         revisitOn: deal.revisitOn,
         createdAt: deal.createdAt,
         ownerId: deal.ownerId,
+        branchId: deal.branchId,
         ownerName: user.name,
         /** The stage it is waiting for approval to enter. */
         waitingFor: sql<string | null>`(select st.name from deal_approval a join pipeline_stage st on st.id = a.stage_id where a.deal_id = ${deal.id} and a.status = 'pending' limit 1)`,
@@ -326,6 +329,7 @@ export async function dealRoutes(app: FastifyInstance) {
         probability: pipelineStage.probability,
         stageName: pipelineStage.name,
         ownerId: deal.ownerId,
+        branchId: deal.branchId,
         ownerName: user.name,
       })
       .from(deal)

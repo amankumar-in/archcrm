@@ -1,3 +1,4 @@
+import { firmAt } from '../lib/branches.js';
 // The rest of Zoho Books Quotes and PandaDoc for an interior firm: approvals (total or discount above the firm's limit),
 // Send Email, Convert to Invoice, attachments, the activity log and comments, link controls, what happens on
 // acceptance (retainer invoice, automatic invoice) and the firm's quote preferences.
@@ -78,9 +79,9 @@ async function makeInvoice(w: Workspace, q: Quote, userId: string | null, issue:
     .insert(invoice)
     .values({ workspaceId: w.id, kind: 'tax', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientGstin: q.clientGstin, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 15), notes: q.notes, terms: q.paymentTerms, createdBy: userId ?? q.createdBy })
     .returning();
-  await saveItems(row!, await invoiceLines(q), w.state);
+  await saveItems(row!, await invoiceLines(q), w);
   let inv = (await db.select().from(invoice).where(eq(invoice.id, row!.id)))[0]!;
-  if (issue && (w.gstin || Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) === 0) && (w.invoiceApprovalLimit === null || Number(inv.total) <= w.invoiceApprovalLimit)) inv = await numberAndIssue(w.id, inv);
+  if (issue && ((await firmAt(w, inv.branchId)).gstin || Number(inv.cgst) + Number(inv.sgst) + Number(inv.igst) === 0) && (w.invoiceApprovalLimit === null || Number(inv.total) <= w.invoiceApprovalLimit)) inv = await numberAndIssue(w.id, inv);
   await db.update(quotation).set({ invoicedAt: now() }).where(eq(quotation.id, q.id));
   await logPurchase(w.id, 'quotation', q.id, `Converted to invoice ${inv.number ?? '(draft)'}`, userId);
   return inv;
@@ -95,7 +96,7 @@ export async function afterAccepted(w: Workspace, q: Quote, userId: string | nul
       .insert(invoice)
       .values({ workspaceId: w.id, kind: 'retainer', contactId: q.contactId, projectId: q.projectId, dealId: q.dealId, quotationId: q.id, clientName: q.clientName, clientAddress: q.clientAddress, clientPhone: q.clientPhone, clientEmail: q.clientEmail, placeOfSupply: q.placeOfSupply ?? w.state, invoiceDate: istToday(), dueDate: addDays(istToday(), 7), createdBy: userId ?? q.createdBy })
       .returning();
-    await saveItems(ret!, [{ description: `Booking advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w.state);
+    await saveItems(ret!, [{ description: `Booking advance: ${Number(q.retainerPercent)}% of quotation ${quoteNumber(q.number, q.version, w.quotePrefix)}`, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: amount, discountPercent: 0, gstRate: 0 }], w);
     const issued = await numberAndIssue(w.id, (await db.select().from(invoice).where(eq(invoice.id, ret!.id)))[0]!);
     await logPurchase(w.id, 'quotation', q.id, `Retainer invoice ${issued.number} raised for ${rupees(amount)}`, userId);
   }
