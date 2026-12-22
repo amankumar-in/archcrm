@@ -26,7 +26,7 @@ interface Visual {
   url: string;
 }
 
-const asItem = (v: Visual): MediaItem => ({ id: v.id, photoId: null, url: v.url, kind: v.kind, source: v.source, room: v.room, stage: null, stageId: null, phase: null, caption: v.caption, fileName: v.fileName, takenAt: v.takenAt, byName: null, editable: false });
+const asItem = (v: Visual): MediaItem => ({ id: v.id, photoId: null, url: v.url, kind: v.kind, source: v.source, room: v.room, stage: null, stageId: null, phase: null, caption: v.caption, fileName: v.fileName, takenAt: v.takenAt, byName: null, editable: false, shared: false });
 
 function Strip({ items, title, action, card }: { items: Visual[]; title: string; action?: React.ReactNode; card?: boolean }) {
   const [open, setOpen] = useState<number | null>(null);

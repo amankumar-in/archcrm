@@ -18,7 +18,7 @@ import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { quoteTotals, units } from '../../lib/quote-math';
 import { inr2, inrSigned } from '../../lib/quotations';
-import { poNumber, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
+import { poNumber, type VendorUpdate, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
 import { toast } from '../../components/Toast';
@@ -32,6 +32,7 @@ import { DateNoteModal, HistoryPanel, nowIst } from './pickers';
 import { mediaSrc } from '../../components/media/Gallery';
 import { CreditModal } from './VendorPages';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
+import { DeclineModal, UpdateModal, VendorUpdates } from './VendorProgress';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { MoreActions } from '../../components/Record';
 import { DataTable } from '../../components/DataTable';
@@ -123,7 +124,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { secondary: true, key: 'project', label: labels.linked.col, value: (o) => linkedName(o), filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => <LinkedTo record={o} /> },
         { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '—' },
         { secondary: true, key: 'expected', label: t.expectedDate, value: (o) => o.expectedDate, filter: 'date', render: (o) => (o.expectedDate ? formatDate(o.expectedDate) : '—') },
-        { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge> },
+        { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <OrderStatus o={o} /> },
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' ? labels.pay.billedStatus[o.billedStatus] : '—') },
         { key: 'amount', label: t.colAmount, align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr2(o.total) : '—') },
       ]}
@@ -142,7 +143,7 @@ function OrderList({ orders }: { orders: PoRow[] }) {
               <span className="doc-title">{`${poNumber(o.number)} · ${o.vendorName}`}</span>
               <span className="doc-meta">{[o.projectName, formatDate(o.orderDate), o.expectedDate ? `${t.expectedDate}: ${formatDate(o.expectedDate)}` : null, o.total !== null ? inr2(o.total) : null].filter(Boolean).join(' · ')}</span>
             </span>
-            <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
+            <OrderStatus o={o} />
           </Link>
         </li>
       ))}
@@ -466,6 +467,12 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         </SectionMessage>
       )}
       <ErrorNotice error={error} />
+      {o.status === 'sent' && o.declinedAt && (
+        <SectionMessage appearance="warning" title={pt.declinedBanner}>
+          <p>{o.declineReason}</p>
+          <p>{pt.declinedBody}</p>
+        </SectionMessage>
+      )}
       {o.status === 'pending_approval' && (
         <SectionMessage appearance="warning" title={labels.pay.pendingApproval}>
           <p>{labels.pay.pendingBody(inr2(data.approval.limit ?? 0))}</p>
@@ -759,6 +766,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           </ul>
         </Panel>
       )}
+      {(data.updates ?? []).length > 0 && <VendorUpdates title={pt.vendorUpdates} updates={data.updates!} src={(id) => (o.projectId ? photoUrl(o.projectId, id) : '')} />}
       {data.seeCosts && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
       <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />
           </div>
@@ -1069,18 +1077,34 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
   );
 }
 
+const pt = labels.portal;
+const vb = labels.vendorBills;
+
+/** An order's status, with the vendor's no or how far along they say it is. */
+function OrderStatus({ o }: { o: { status: string; declinedAt?: string | null; percent?: number | null } }) {
+  if (o.status === 'sent' && o.declinedAt) return <Lozenge appearance="removed">{pt.declinedShort}</Lozenge>;
+  return (
+    <span className="title-with-tag">
+      <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
+      {(o.status === 'sent' || o.status === 'partly_received') && o.percent != null && <span className="muted">{pt.orderDone(o.percent)}</span>}
+    </span>
+  );
+}
+
 /** The vendor's view of a purchase order, opened from WhatsApp: acknowledge with a delivery date, or print it. */
 export function SharedPurchase() {
   const { token = '' } = useParams();
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [declining, setDeclining] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const query = useQuery({
     queryKey: ['shared-po', token],
     queryFn: async () => {
       const res = await fetch(`${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}`);
       if (!res.ok) throw new Error(res.status === 404 ? labels.quotes.linkNotFound : labels.common.errorGeneric);
-      return (await res.json()) as Omit<PoDetail, 'receipts' | 'project' | 'seeCosts'> & { order: PoDetail['order'] & { acknowledgedAt: string | null; acknowledgedBy: string | null; vendorDeliveryDate: string | null } };
+      return (await res.json()) as Omit<PoDetail, 'receipts' | 'project' | 'seeCosts'> & { order: PoDetail['order'] & { acknowledgedAt: string | null; acknowledgedBy: string | null; vendorDeliveryDate: string | null }; hasProject: boolean; brand: { accent: string }; updates: VendorUpdate[] };
     },
     retry: false,
   });
@@ -1093,19 +1117,48 @@ export function SharedPurchase() {
         {o.acknowledgedAt ? (
           <span className="print-decided">{t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '')}</span>
         ) : (
-          <Button appearance="primary" onClick={() => setOpen(true)}>{t.acknowledge}</Button>
+          o.status !== 'cancelled' && <Button appearance="primary" onClick={() => setOpen(true)}>{o.declinedAt ? pt.acceptAfterAll : t.acknowledge}</Button>
         )}
+        {o.status !== 'cancelled' && !o.declinedAt && <Button appearance={o.acknowledgedAt ? 'primary' : 'default'} onClick={() => setUpdating(true)}>{pt.update}</Button>}
         {o.status !== 'cancelled' && <Button onClick={() => setSending(true)}>{labels.vendorBills.send}</Button>}
+        {o.status === 'sent' && !o.declinedAt && <Button appearance="subtle" onClick={() => setDeclining(true)}>{pt.decline}</Button>}
         <Button onClick={() => window.print()}>{t.print}</Button>
       </div>
+      {o.declinedAt && (
+        <div className="po-progress">
+          <SectionMessage appearance="warning" title={pt.declined}>
+            <p>{o.declineReason}</p>
+          </SectionMessage>
+        </div>
+      )}
       {sent && (
-        <SectionMessage appearance="success">
-          <p>{labels.vendorBills.sent}</p>
-        </SectionMessage>
+        <div className="po-progress">
+          <SectionMessage appearance="success">
+            <p>{sent}</p>
+          </SectionMessage>
+        </div>
+      )}
+      {query.data.updates.length > 0 && (
+        <div className="po-progress">
+          <VendorUpdates title={pt.updates} updates={query.data.updates} src={(id) => `${API_URL}/api/public/purchase-orders/${encodeURIComponent(token)}/photos/${id}`} />
+        </div>
       )}
       <PoSheet data={{ ...query.data, receipts: [], project: null, seeCosts: true }} />
       {open && <AckModal token={token} onClose={() => setOpen(false)} onDone={() => void query.refetch()} />}
-      {sending && <SendBillModal token={token} onClose={() => setSending(false)} onDone={() => setSent(true)} />}
+      {sending && <SendBillModal token={token} onClose={() => setSending(false)} onDone={() => setSent(labels.vendorBills.sent)} />}
+      {declining && <DeclineModal token={token} onClose={() => setDeclining(false)} onDone={() => void query.refetch()} />}
+      {updating && (
+        <UpdateModal
+          token={token}
+          percent={query.data.updates[0]?.percent ?? null}
+          photos={query.data.hasProject}
+          onClose={() => setUpdating(false)}
+          onDone={(failed) => {
+            setSent(failed ? pt.photosFailed(failed) : pt.updateSent);
+            void query.refetch();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1246,7 +1299,6 @@ function CancelItemsModal({ data, onClose, onDone }: { data: PoDetail; onClose: 
   );
 }
 
-const vb = labels.vendorBills;
 
 /** The vendor sends their bill from the order link (vendor portal): the file with its number, date and amount. */
 function SendBillModal({ token, onClose, onDone }: { token: string; onClose: () => void; onDone: () => void }) {

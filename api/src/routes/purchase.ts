@@ -20,6 +20,7 @@ import { isValidGstin, stateKeys } from '../modules/india.js';
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { firmDetails } from './quotations.js';
 import { loadLocation } from '../lib/stock.js';
+import { vendorUpdates } from '../lib/portal.js';
 
 export const poNumber = (n: number) => `PO-${String(n).padStart(4, '0')}`;
 const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
@@ -158,6 +159,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         orderDate: purchaseOrder.orderDate,
         expectedDate: purchaseOrder.expectedDate,
         vendorDeliveryDate: purchaseOrder.vendorDeliveryDate,
+        declinedAt: purchaseOrder.declinedAt,
+        percent: sql<number | null>`(select u.percent from vendor_update u where u.order_id = "purchase_order"."id" order by u.created_at desc limit 1)`,
         referenceNumber: purchaseOrder.referenceNumber,
         billedStatus: sql<'unbilled' | 'partly' | 'billed'>`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`,
         total: purchaseOrder.total,
@@ -303,6 +306,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       order: seeCosts ? o : { ...o, ...Object.fromEntries(money.map((k) => [k, null])) },
       items: seeCosts ? items : items.map((i) => ({ ...i, rate: null, amount: null, discountPercent: null })),
       receipts: receipts.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.receiptId === r.id).map((ph) => ph.id) })),
+      updates: await vendorUpdates(o.id),
       project: proj ?? null,
       location: location ?? null,
       firm: firmDetails(ctx.workspace),

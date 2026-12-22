@@ -21,6 +21,7 @@ import { vendorContact } from './purchase.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
+import { brand, vendorUpdates } from '../lib/portal.js';
 import { notify } from '../lib/notify.js';
 import { rateLimit } from './public.js';
 import { filePath } from './media.js';
@@ -709,7 +710,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     if (!o || o.status === 'draft' || o.status === 'cancelled') throw notFound('Purchase order');
     const body = z.object({ name: z.string().trim().min(1, 'Enter your name.').max(120), deliveryDate: z.iso.date() }).parse(request.body);
     if (body.deliveryDate < istToday()) throw badRequest('Choose a delivery date from today on.');
-    await db.update(purchaseOrder).set({ acknowledgedAt: now(), acknowledgedBy: body.name, vendorDeliveryDate: body.deliveryDate }).where(eq(purchaseOrder.id, o.id));
+    await db.update(purchaseOrder).set({ acknowledgedAt: now(), acknowledgedBy: body.name, vendorDeliveryDate: body.deliveryDate, declinedAt: null, declineReason: null }).where(eq(purchaseOrder.id, o.id));
     await notify([o.createdBy], { workspaceId: o.workspaceId, actorId: null, channel: 'watching', kind: 'accepted', action: 'acknowledged by the vendor', recordType: 'purchase order', recordLabel: `PO-${String(o.number).padStart(4, '0')} ${o.vendorName}`, link: `/app/purchase/${o.id}`, snippet: `${body.name}, delivery ${body.deliveryDate}` });
     return { ok: true };
   });
@@ -722,7 +723,7 @@ export async function purchaseBillRoutes(app: FastifyInstance) {
     reply.header('X-Robots-Tag', 'noindex');
     const items = await db.select().from(purchaseOrderItem).where(eq(purchaseOrderItem.orderId, row.o.id)).orderBy(asc(purchaseOrderItem.position));
     const { createdBy: _c, workspaceId: _w, shareToken: _t, projectId: _p, ...order } = row.o;
-    return { order, items: items.map(({ quotationItemId: _q, ...i }) => i), firm: firmDetails(row.w), interState: Boolean(row.w.state && row.o.vendorState && row.w.state !== row.o.vendorState) };
+    return { order, hasProject: Boolean(row.o.projectId), brand: brand(row.w, true), updates: await vendorUpdates(row.o.id), items: items.map(({ quotationItemId: _q, ...i }) => i), firm: firmDetails(row.w), interState: Boolean(row.w.state && row.o.vendorState && row.w.state !== row.o.vendorState) };
   });
 
 }

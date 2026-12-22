@@ -28,7 +28,7 @@ export interface MediaItem {
   photoId: string | null;
   url: string;
   kind: 'photo' | 'render' | 'pano' | 'model' | 'video' | 'audio';
-  source: 'upload' | 'report' | 'delivery' | 'visit' | 'document';
+  source: 'upload' | 'report' | 'delivery' | 'vendor' | 'visit' | 'document';
   room: string | null;
   stage: string | null;
   stageId: string | null;
@@ -38,6 +38,8 @@ export interface MediaItem {
   takenAt: string;
   byName: string | null;
   editable: boolean;
+  /** On the client's project page. */
+  shared: boolean;
 }
 
 /** An API file as a browser URL (images cannot send the workspace header, so it goes in ?ws=). */
@@ -54,6 +56,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
   const [uploadKind, setUploadKind] = useState<'photo' | 'render' | 'pano'>('photo');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
@@ -66,7 +69,8 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
     { key: 'renders', label: t.albums.renders, match: (i) => i.kind === 'render' },
     { key: '3d', label: t.albums.threeD, match: (i) => i.kind === 'model' || i.kind === 'pano' },
     { key: 'site', label: t.albums.site, match: (i) => i.source === 'visit' },
-    { key: 'progress', label: t.albums.progress, match: (i) => i.source === 'report' || i.source === 'delivery' },
+    { key: 'progress', label: t.albums.progress, match: (i) => i.source === 'report' || i.source === 'delivery' || i.source === 'vendor' },
+    { key: 'shared', label: labels.portal.sharedAlbum, match: (i) => i.shared },
     ...rooms.map((r) => ({ key: `room:${r}`, label: r, match: (i: MediaItem) => i.room === r })),
     ...stagesUsed.map((s) => ({ key: `stage:${s}`, label: s, match: (i: MediaItem) => i.stage === s })),
   ];
@@ -93,6 +97,21 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
       if (input.current) input.current.value = '';
     }
   };
+  // Only the project's own pictures can go to the client; site-visit media and documents have their own sharing.
+  const share = async (photoIds: string[], shared: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { changed } = await api<{ changed: number }>(`/api/projects/${projectId}/photos/share`, { method: 'POST', json: { photoIds, shared }, quiet: true });
+      await refresh();
+      setPicked(null);
+      toast((shared ? labels.portal.shareDone : labels.portal.unshareDone)(changed));
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+    }
+  };
   const pairs = rooms
     .map((room) => ({ room, before: items.find((i) => i.room === room && i.phase === 'before' && i.kind === 'photo'), after: items.find((i) => i.room === room && i.phase === 'after' && (i.kind === 'photo' || i.kind === 'render')) }))
     .filter((p): p is { room: string; before: MediaItem; after: MediaItem } => Boolean(p.before && p.after));
@@ -111,6 +130,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
               ))}
             </span>
             <input ref={input} type="file" multiple accept="image/*,.glb,model/gltf-binary" className="visually-hidden" aria-label={t.upload} onChange={(e) => e.currentTarget.files?.length && void upload(e.currentTarget.files)} />
+            {items.some((i) => i.photoId) && <Button isSelected={picked !== null} onClick={() => { setPicked(picked ? null : []); setView('grid'); }}>{labels.portal.pick}</Button>}
             <Button appearance="primary" isLoading={busy} onClick={() => input.current?.click()}>{t.upload}</Button>
           </span>
         )
@@ -133,6 +153,15 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
           </span>
         )}
       </div>
+      {picked && (
+        <div className="gallery-pick" role="toolbar" aria-label={labels.portal.pick}>
+          <span className="muted" role="status">{picked.length ? labels.portal.pickCount(picked.length) : labels.portal.pickHint}</span>
+          <Button spacing="compact" onClick={() => setPicked(shown.map((i) => i.photoId).filter((x): x is string => Boolean(x)))}>{labels.portal.pickAll}</Button>
+          <Button spacing="compact" appearance="primary" isDisabled={!picked.length || busy} onClick={() => void share(picked, true)}>{labels.portal.share}</Button>
+          <Button spacing="compact" isDisabled={!picked.length || busy} onClick={() => void share(picked, false)}>{labels.portal.unshare}</Button>
+          <Button spacing="compact" appearance="subtle" onClick={() => setPicked(null)}>{labels.portal.pickDone}</Button>
+        </div>
+      )}
       {view === 'compare' ? (
         <div className="ba-grid">
           {pairs.map((p) => (
@@ -144,11 +173,12 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
       ) : (
         <ul className="gallery-grid">
           {shown.map((i, n) => (
-            <li key={i.id} className="gallery-cell">
-              <button type="button" className="gallery-thumb" onClick={() => setOpen(n)} aria-label={i.caption ?? i.fileName}>
+            <li key={i.id} className={`gallery-cell${picked && i.photoId && picked.includes(i.photoId) ? ' is-picked' : ''}`}>
+              <button type="button" className="gallery-thumb" aria-pressed={picked ? Boolean(i.photoId && picked.includes(i.photoId)) : undefined} disabled={Boolean(picked && !i.photoId)} onClick={() => (picked ? i.photoId && setPicked(picked.includes(i.photoId) ? picked.filter((x) => x !== i.photoId) : [...picked, i.photoId]) : setOpen(n))} aria-label={i.caption ?? i.fileName}>
                 <Thumb item={i} />
                 <span className="gallery-badges">
                   {i.id === q.data.coverId && <span className="gallery-badge is-cover">{t.cover}</span>}
+                  {i.shared && <span className="gallery-badge is-shared">{labels.portal.shared}</span>}
                   {i.kind !== 'photo' && <span className="gallery-badge">{t.kinds[i.kind]}</span>}
                   {i.phase && <span className="gallery-badge">{t.phases[i.phase]}</span>}
                 </span>
@@ -343,6 +373,16 @@ export function Lightbox({
             <SelectField id="lb-room" label={t.room} options={[...new Set([...rooms, ...labels.visits.roomSuggestions])].map((r) => ({ key: r, label: r }))} value={item.room} onChange={(room) => void patch({ room })} />
             <SelectField id="lb-stage" label={t.stage} options={stages.map((s) => ({ key: s.id, label: s.name }))} value={item.stageId} onChange={(stageId) => void patch({ stageId })} />
             <SelectField id="lb-phase" label={t.phase} options={[{ key: 'before', label: t.phases.before }, { key: 'after', label: t.phases.after }]} value={item.phase} onChange={(phase) => void patch({ phase })} />
+            <Button
+              isSelected={item.shared}
+              onClick={async () => {
+                await api(`/api/projects/${projectId}/photos/share`, { method: 'POST', json: { photoIds: [item.photoId], shared: !item.shared }, quiet: true });
+                await onChanged();
+                toast((item.shared ? labels.portal.unshareDone : labels.portal.shareDone)(1));
+              }}
+            >
+              {item.shared ? labels.portal.unshare : labels.portal.share}
+            </Button>
             {item.kind !== 'model' && item.id !== coverId && (
               <Button
                 onClick={async () => {
@@ -363,7 +403,7 @@ export function Lightbox({
 }
 
 /** Before and after of one room with a slider (Houzz's before-and-after). */
-function BeforeAfter({ room, before, after }: { room: string; before: MediaItem; after: MediaItem }) {
+export function BeforeAfter({ room, before, after }: { room: string; before: MediaItem; after: MediaItem }) {
   const [pos, setPos] = useState(50);
   return (
     <figure className="ba">

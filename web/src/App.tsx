@@ -21,7 +21,8 @@ const AdvanceReceipt = lazy(() => import('./pages/invoices/InvoiceMore').then((m
 const RecurringList = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.RecurringList })));
 const RecurringPage = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.RecurringPage })));
 const RecurringEditorPage = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.RecurringEditorPage })));
-const ClientPortal = lazy(() => import('./pages/invoices/InvoiceMore').then((m) => ({ default: m.ClientPortal })));
+const PortalSettings = lazy(() => import('./pages/settings/PortalSettings').then((m) => ({ default: m.PortalSettings })));
+const ClientPortal = lazy(() => import('./pages/portal/PortalPage').then((m) => ({ default: m.PortalPage })));
 const InvoiceAgeing = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoiceAgeing })));
 const InvoicePage = lazy(() => import('./pages/invoices/InvoicePages').then((m) => ({ default: m.InvoicePage })));
 const InvoicePrint = lazy(() => import('./pages/invoices/InvoicePrint').then((m) => ({ default: m.InvoicePrint })));
@@ -332,6 +333,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/billing', element: <RequirePermission permission="settings.workspace"><BillingSettings /></RequirePermission> },
               { path: '/app/settings/layouts', element: <RequirePermission permission="settings.workspace">{withSuspense(<LayoutsSettings />)}</RequirePermission> },
               { path: '/app/settings/objects', element: <RequirePermission permission="settings.workspace">{withSuspense(<CustomObjectsSettings />)}</RequirePermission> },
+              { path: '/app/settings/portal', element: <RequirePermission permission="settings.workspace">{withSuspense(<PortalSettings />)}</RequirePermission> },
               { path: '/app/settings/setup', element: <RequirePermission permission="settings.workspace"><SetupTemplates /></RequirePermission> },
               { path: '/app/settings/developer', element: <RequirePermission permission="settings.workspace"><DeveloperSettings /></RequirePermission> },
               { path: '/app/settings/whatsapp', element: <RequirePermission permission="settings.workspace"><WhatsAppSettings /></RequirePermission> },

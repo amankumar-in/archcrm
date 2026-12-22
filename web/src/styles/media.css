@@ -35,6 +35,10 @@
   min-inline-size: 0;
 }
 
+.gallery-grid > .gallery-cell {
+  margin: 0;
+}
+
 .gallery-thumb {
   position: relative;
   display: block;

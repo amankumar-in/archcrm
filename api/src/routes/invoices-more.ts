@@ -19,6 +19,7 @@ import { logPurchase } from '../lib/purchase-log.js';
 import { step } from '../lib/recurrence.js';
 import { indianStates, stateKeys } from '../modules/india.js';
 import { allGstRates, units } from '../modules/quote-math.js';
+import { brand, clientDocuments, clientQuotes, shows, vendorPortal } from '../lib/portal.js';
 import { invoiceCheckout } from './payu.js';
 import { loadInvoice, numberAndIssue, paidByInvoice, recordInvoicePayment, saveItems, settle, type Invoice } from './invoices.js';
 import { paymentModes } from './projects.js';
@@ -226,6 +227,13 @@ const recurringBody = z.object({
     .min(1, 'Add at least one line.')
     .max(100),
 });
+
+/** Their page is a vendor's when they are filed as one, or when we order from them and never sell to them. */
+async function isVendor(c: { id: string; type: string }) {
+  if (c.type === 'vendor' || c.type === 'contractor') return true;
+  const [r] = (await db.execute(sql`select exists (select 1 from purchase_order where vendor_id = ${c.id}) and not exists (select 1 from project where contact_id = ${c.id}) and not exists (select 1 from invoice where contact_id = ${c.id}) and not exists (select 1 from quotation where contact_id = ${c.id}) as v`)).rows as Array<{ v: boolean }>;
+  return Boolean(r?.v);
+}
 
 export async function invoiceMoreRoutes(app: FastifyInstance) {
   // ---------- Payments received ----------
@@ -640,12 +648,15 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
   /** The client's own link: create it, or turn it off. */
   app.post<{ Params: { id: string } }>('/api/contacts/:id/portal', async (request) => {
     const ctx = await requireMember(request);
-    assertCan(ctx, 'invoices.view');
     const id = z.uuid().safeParse(request.params.id);
     if (!id.success) throw notFound('Contact');
     const { enabled } = z.object({ enabled: z.boolean().default(true) }).parse(request.body ?? {});
     const [c] = await db.select().from(contact).where(and(eq(contact.id, id.data), eq(contact.workspaceId, ctx.workspace.id)));
     if (!c) throw notFound('Contact');
+    // A vendor's page shows orders and bills; a client's, invoices.
+    const vendor = await isVendor(c);
+    assertCan(ctx, vendor ? 'purchase.view' : 'invoices.view');
+    if (vendor && !ctx.permissions.has('costs.view')) throw forbidden('A vendor’s page shows prices, so someone who can see them has to share it.');
     const [existing] = await db.select().from(clientPortal).where(eq(clientPortal.contactId, c.id));
     if (existing) {
       const [row] = await db.update(clientPortal).set({ enabled }).where(eq(clientPortal.contactId, c.id)).returning();
@@ -661,8 +672,11 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     if (!row || !row.p.enabled) throw notFound('Page');
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
-    await db.update(clientPortal).set({ lastSeenAt: now() }).where(eq(clientPortal.id, row.p.id));
-    const invs = await db
+    // The team's own look at the page (Open the page, ?preview=1) is not the client's visit.
+    if ((request.query as { preview?: string }).preview !== '1') await db.update(clientPortal).set({ lastSeenAt: now() }).where(eq(clientPortal.id, row.p.id));
+    if (await isVendor(row.c)) return { kind: 'vendor' as const, firm: { ...firmDetails(row.w), bank: { name: null, number: null, ifsc: null, bank: null, branch: null, upi: null } }, brand: brand(row.w, true), client: { name: row.c.company ?? row.c.name }, vendor: await vendorPortal(row.w, row.c.id) };
+    const money = shows(row.w, 'invoices');
+    const invs = !money ? [] : await db
       .select()
       .from(invoice)
       .where(and(eq(invoice.workspaceId, row.w.id), eq(invoice.contactId, row.c.id), sql`${invoice.status} in ('issued', 'partly_paid', 'paid', 'written_off')`, inArray(invoice.kind, ['tax', 'retainer', 'credit_note', 'debit_note'])))
@@ -683,7 +697,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     // Money the client paid that is not on an invoice yet counts towards what they owe (one source of figures).
     const cf = (await contactFigures([row.c.id])).get(row.c.id);
     const credit = r2((cf?.advanceUnused ?? 0) + (cf?.unapplied ?? 0));
-    const payments = (
+    const payments = !money ? [] : (
       await db.execute(sql`select * from (
         select pp.number, pp.received_on as date, pp.mode, (pp.amount + pp.tds + pp.bank_charges)::float as amount from project_payment pp join project p on p.id = pp.project_id where p.contact_id = ${row.c.id}
         union all
@@ -701,10 +715,15 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     }
     const due = r2(list.filter((i) => i.kind !== 'credit_note').reduce((s, i) => s + i.balance, 0));
     return {
+      kind: 'client' as const,
+      brand: brand(row.w),
+      quotes: await clientQuotes(row.w, row.c.id),
+      documents: await clientDocuments(row.w, { contactId: row.c.id }),
+      showsMoney: money,
       firm: firmDetails(row.w),
       client: { name: row.c.company ?? row.c.name },
-      payable: Math.max(0, r2(due - credit)),
-      credit,
+      payable: !money ? 0 : Math.max(0, r2(due - credit)),
+      credit: money ? credit : 0,
       payments: payments.map((p) => ({ number: p.number ? `PR-${String(p.number).padStart(4, '0')}` : null, date: p.date, mode: p.mode, amount: Number(p.amount) })),
       invoices: list,
       projects: projects.map((p) => ({ name: p.name, status: p.status, token: p.clientToken })),

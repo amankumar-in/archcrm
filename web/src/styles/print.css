@@ -346,3 +346,43 @@
   max-inline-size: 22rem;
   margin-inline-start: auto;
 }
+
+/* The organization's quotation colour (Settings, Organization, Quotations): its name, the title and the table head. */
+.print-accent-blue {
+  --print-accent: var(--ds-text-accent-blue);
+  --print-accent-line: var(--ds-border-accent-blue);
+}
+
+.print-accent-teal {
+  --print-accent: var(--ds-text-accent-teal);
+  --print-accent-line: var(--ds-border-accent-teal);
+}
+
+.print-accent-green {
+  --print-accent: var(--ds-text-accent-green);
+  --print-accent-line: var(--ds-border-accent-green);
+}
+
+.print-accent-orange {
+  --print-accent: var(--ds-text-accent-orange);
+  --print-accent-line: var(--ds-border-accent-orange);
+}
+
+.print-accent-red {
+  --print-accent: var(--ds-text-accent-red);
+  --print-accent-line: var(--ds-border-accent-red);
+}
+
+.print-accent-gray {
+  --print-accent: var(--ds-text-accent-gray);
+  --print-accent-line: var(--ds-border-accent-gray);
+}
+
+.print-sheet[class*='print-accent-'] .print-firm-name,
+.print-sheet[class*='print-accent-'] .print-meta h2 {
+  color: var(--print-accent);
+}
+
+.print-sheet[class*='print-accent-'] .print-table th {
+  border-block-end-color: var(--print-accent-line);
+}

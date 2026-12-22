@@ -26,6 +26,7 @@ import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { billNumber, creditNumber, modeOptions, PurchaseTabs } from './BillPages';
 import { RateCard } from './RateCard';
+import { PortalLinkCard } from '../portal/PortalLinkCard';
 import { nowIst, num, PaidThroughField, tdsKey, VendorSelect } from './pickers';
 
 const t = labels.pay;
@@ -186,6 +187,7 @@ export function VendorPage() {
             />
           </span>}
         about={
+          <div className="stack">
           <Panel title={t.profile} actions={can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
             <dl className="details">
               <dt>{t.gstTreatment}</dt>
@@ -207,6 +209,8 @@ export function VendorPage() {
             </dl>
             <Link to={`/app/contacts/${v.id}`}>{t.openContact}</Link>
           </Panel>
+          <PortalLinkCard contactId={v.id} vendor />
+          </div>
         }
         tabs={[]}
         active=""

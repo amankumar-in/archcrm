@@ -3,7 +3,7 @@
 import Button from '@atlaskit/button/new';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { ErrorNotice, Loading } from '../../components/common';
@@ -12,10 +12,14 @@ import { API_URL } from '../../config';
 import { formatDate, formatDateTime, formatFullDate } from '../../lib/leads';
 import { inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { DocumentsCard, PhotosCard, PortalHead, type Brand, type PortalDocument, type PortalPhoto } from '../portal/parts';
 
 const t = labels.ptools;
 
 interface Portal {
+  brand: Brand;
+  photos: PortalPhoto[];
+  documents: PortalDocument[];
   firm: { name: string; phone: string | null; email: string | null };
   project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
   stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
@@ -45,6 +49,10 @@ export function ClientProject() {
   const [note, setNote] = useState('');
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const title = query.data ? `${query.data.firm.name} · ${query.data.project.name}` : null;
+  useEffect(() => {
+    if (title) document.title = title;
+  }, [title]);
   if (query.isPending) return <Loading />;
   if (!query.data) {
     return (
@@ -76,14 +84,11 @@ export function ClientProject() {
     }
   };
   return (
+    <main className={`portal-page portal-accent-${d.brand.accent}`}>
     <div className="portal">
-      <header className="portal-head">
-        <span className="portal-firm">{d.firm.name}</span>
-        <h1 className="portal-title">{d.project.name}</h1>
-        <p className="muted">{[d.project.number, d.project.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')}</p>
-      </header>
+      <PortalHead firm={d.firm.name} logo={`/api/public/projects/${encodeURIComponent(token)}/logo`} brand={d.brand} title={d.project.name} sub={[d.project.number, d.project.siteAddress?.split('\n')[0]].filter(Boolean).join(' · ')} />
 
-      <section className="portal-card" aria-labelledby="pp-progress">
+      {d.stages.length > 0 && <section className="portal-card" aria-labelledby="pp-progress">
         <h2 id="pp-progress" className="portal-h2">{t.portalProgress}</h2>
         <div className="portal-progress">
           <span className="portal-progress-value">{`${progress}%`}</span>
@@ -102,7 +107,7 @@ export function ClientProject() {
             </li>
           ))}
         </ol>
-      </section>
+      </section>}
 
       {d.warranty && <PortalWarranty base={base} warranty={d.warranty} onSent={() => query.refetch()} />}
 
@@ -149,6 +154,8 @@ export function ClientProject() {
           </ol>
         </section>
       )}
+
+      <PhotosCard photos={d.photos} src={(id) => `/api/public/projects/${encodeURIComponent(token)}/photos/${id}`} />
 
       {d.selections.length > 0 && (
         <section className="portal-card" aria-labelledby="pp-sel">
@@ -211,6 +218,8 @@ export function ClientProject() {
         </section>
       )}
 
+      <DocumentsCard documents={d.documents} />
+
       <footer className="portal-foot muted">{[d.firm.name, d.firm.phone, d.firm.email].filter(Boolean).join(' · ')}</footer>
 
       {pending && (
@@ -234,6 +243,7 @@ export function ClientProject() {
         </ModalDialog>
       )}
     </div>
+    </main>
   );
 }
 

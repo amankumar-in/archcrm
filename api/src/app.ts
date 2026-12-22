@@ -44,6 +44,7 @@ import { purchasePayRoutes } from './routes/purchase-pay.js';
 import { invoiceMoreRoutes } from './routes/invoices-more.js';
 import { moneyFileRoutes } from './routes/money-files.js';
 import { snagShareRoutes } from './routes/snag-share.js';
+import { portalRoutes } from './routes/portals.js';
 import { customObjectRoutes } from './routes/custom-objects.js';
 import { layoutRoutes } from './routes/layouts.js';
 import { aiRoutes } from './routes/ai.js';
@@ -224,6 +225,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(invoiceMoreRoutes);
   await app.register(moneyFileRoutes);
   await app.register(snagShareRoutes);
+  await app.register(portalRoutes);
   await app.register(customObjectRoutes);
   await app.register(layoutRoutes);
   await app.register(aiRoutes);

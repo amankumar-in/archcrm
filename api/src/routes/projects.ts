@@ -822,12 +822,15 @@ export async function projectRoutes(app: FastifyInstance) {
         throw badRequest('That delivery is not on this project.');
       }
     }
+    // Photos added to a report the client sees are shown with it.
+    let sharedWithClient = false;
     if (reportId) {
-      const [r] = await db.select({ id: projectReport.id }).from(projectReport).where(and(eq(projectReport.id, reportId), eq(projectReport.projectId, p.id)));
+      const [r] = await db.select({ id: projectReport.id, shared: projectReport.sharedWithClient }).from(projectReport).where(and(eq(projectReport.id, reportId), eq(projectReport.projectId, p.id)));
       if (!r) {
         file.file.resume();
         throw badRequest('That report is not part of this project.');
       }
+      sharedWithClient = r.shared;
     }
     const key = path.join(ctx.workspace.id, 'projects', `${randomUUID()}.${ext}`);
     const target = filePath(key);
@@ -840,7 +843,7 @@ export async function projectRoutes(app: FastifyInstance) {
     }
     const [row] = await db
       .insert(projectPhoto)
-      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, receiptId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: isModel ? 'model/gltf-binary' : file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, kind, room, phase, createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, projectId: p.id, reportId, receiptId, fileName: file.filename.slice(0, 200) || `photo.${ext}`, mimeType: isModel ? 'model/gltf-binary' : file.mimetype, sizeBytes: size, storageKey: key, caption: fields.caption?.value?.slice(0, 300) || null, kind, room, phase, sharedWithClient, createdBy: ctx.user.id })
       .returning();
     return reply.code(201).send({ photo: row });
   });

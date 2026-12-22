@@ -151,6 +151,10 @@ export const projectPhoto = pgTable(
     stageId: uuid('stage_id'),
     /** before / after pairs (Houzz Pro's before-and-after). */
     phase: text('phase').$type<'before' | 'after'>(),
+    /** On the client's project page. Off until the team chooses it. */
+    sharedWithClient: boolean('shared_with_client').notNull().default(false),
+    /** Sent by the vendor with a progress update on their order (vendor_update). */
+    vendorUpdateId: uuid('vendor_update_id'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },

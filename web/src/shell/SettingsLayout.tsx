@@ -20,6 +20,7 @@ export function useSettingsPages() {
         { to: '/app/settings/teams', label: labels.teams.title, show: can('settings.users') && has('teams') },
         { to: '/app/settings/fields', label: labels.fields.title, show: can('settings.workspace') && has('customFields') },
         { to: '/app/settings/automations', label: labels.automations.title, show: can('settings.workspace') && has('automations') },
+        { to: '/app/settings/portal', label: labels.portal.settingsTitle, show: can('settings.workspace') },
         { to: '/app/settings/contracts', label: labels.contracts.settingsTitle, show: can('settings.workspace') },
         { to: '/app/settings/messages', label: labels.messages.title, show: can('settings.workspace') },
         { to: '/app/settings/sequences', label: labels.sequences.title, show: can('settings.workspace') },

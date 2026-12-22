@@ -1,0 +1,245 @@
+/* The client's page, the vendor's page and the client's project page. */
+.portal {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-200);
+  inline-size: min(100%, 56rem);
+  margin-inline: auto;
+  padding: var(--ds-space-300) var(--ds-space-200);
+}
+
+.portal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-200);
+}
+
+.portal-head-text {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+}
+
+.portal-logo {
+  max-inline-size: 9rem;
+  max-block-size: var(--ds-space-800);
+  object-fit: contain;
+}
+
+.portal-firm {
+  color: var(--portal-accent-text, var(--ds-text-brand));
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.portal-welcome {
+  margin: var(--ds-space-050) 0 0;
+  white-space: pre-line;
+}
+
+/* The organization's colour: a bar across the top of the page, its name, links and progress. */
+.portal-page {
+  min-block-size: 100vh;
+  border-block-start: var(--ds-space-075) solid var(--portal-accent, var(--ds-background-brand-bold));
+  background: var(--ds-surface);
+  color: var(--ds-text);
+}
+
+.portal-page .tool-main a {
+  color: var(--portal-accent-text, var(--ds-link));
+}
+
+.portal-page .budget-bar-fill {
+  fill: var(--portal-accent, var(--ds-background-brand-bold));
+}
+
+.portal-preview {
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-background-information);
+  color: var(--ds-text-information);
+}
+
+.portal-sample {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-block-start: var(--ds-space-075) solid var(--portal-accent);
+  border-radius: var(--ds-radius-medium);
+}
+
+.portal-title {
+  margin: 0;
+  font: var(--ds-font-heading-large);
+}
+
+.portal-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  padding: var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background: var(--ds-surface);
+}
+
+.portal-h2 {
+  margin: 0;
+  font: var(--ds-font-heading-small);
+}
+
+.portal-progress {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.portal-progress-value {
+  font: var(--ds-font-heading-medium);
+}
+
+.portal-progress-bar {
+  inline-size: 100%;
+  block-size: var(--ds-space-100);
+}
+
+.portal-stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-075);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portal-stage {
+  display: grid;
+  grid-template-columns: var(--ds-space-150) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.portal-stage-dot {
+  inline-size: var(--ds-space-100);
+  block-size: var(--ds-space-100);
+  border: var(--ds-border-width-selected) solid var(--ds-border-bold);
+  border-radius: var(--ds-radius-full);
+}
+
+.portal-stage-done .portal-stage-dot {
+  border-color: var(--ds-border-success);
+  background: var(--ds-icon-success);
+}
+
+.portal-stage-in_progress .portal-stage-dot {
+  border-color: var(--ds-border-brand);
+  background: var(--ds-icon-brand);
+}
+
+.portal-stage-in_progress .portal-stage-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.portal-foot {
+  text-align: center;
+}
+
+
+.portal-accent-blue {
+  --portal-accent: var(--ds-background-accent-blue-bolder);
+  --portal-accent-text: var(--ds-text-accent-blue);
+}
+
+.portal-accent-teal {
+  --portal-accent: var(--ds-background-accent-teal-bolder);
+  --portal-accent-text: var(--ds-text-accent-teal);
+}
+
+.portal-accent-green {
+  --portal-accent: var(--ds-background-accent-green-bolder);
+  --portal-accent-text: var(--ds-text-accent-green);
+}
+
+.portal-accent-orange {
+  --portal-accent: var(--ds-background-accent-orange-bolder);
+  --portal-accent-text: var(--ds-text-accent-orange);
+}
+
+.portal-accent-red {
+  --portal-accent: var(--ds-background-accent-red-bolder);
+  --portal-accent-text: var(--ds-text-accent-red);
+}
+
+.portal-accent-gray {
+  --portal-accent: var(--ds-background-accent-gray-bolder);
+  --portal-accent-text: var(--ds-text-accent-gray);
+}
+
+/* Progress a vendor posted, on the order. */
+.vupdates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vupdate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  padding-block: var(--ds-space-100);
+}
+
+.vupdate + .vupdate {
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.vupdate-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-100);
+}
+
+.vupdate-photos img {
+  display: block;
+  inline-size: 6rem;
+  block-size: 6rem;
+  border-radius: var(--ds-radius-medium);
+  object-fit: cover;
+}
+
+.po-progress {
+  box-sizing: border-box;
+  inline-size: min(100%, 56rem);
+  margin: 0 auto var(--ds-space-200);
+}
+
+@media print {
+  .po-progress {
+    display: none;
+  }
+}
+
+/* Choosing the photos a client sees. */
+.gallery-badge.is-shared {
+  background: var(--ds-background-success-bold);
+  color: var(--ds-text-inverse);
+}
+
+.gallery-cell.is-picked .gallery-thumb {
+  outline: var(--ds-border-width-focused) solid var(--ds-border-selected);
+  outline-offset: var(--ds-space-025);
+}
+
+.gallery-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-150);
+}

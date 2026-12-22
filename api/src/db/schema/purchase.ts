@@ -54,6 +54,9 @@ export const purchaseOrder = pgTable(
     deliveryAddress: text('delivery_address'),
     /** Delivered to a warehouse, not to the site: what arrives is that warehouse's stock. */
     locationId: uuid('location_id').references(() => stockLocation.id, { onDelete: 'set null' }),
+    /** The vendor said no on their link, and why (Zoho's Decline); cleared when they accept or it is sent again. */
+    declinedAt: timestamp('declined_at', { withTimezone: true }),
+    declineReason: text('decline_reason'),
     /** Secret for the vendor's view of the order, shared on WhatsApp. */
     shareToken: text('share_token').unique(),
     /** The vendor confirmed the order on their link, with the date they will deliver. */
@@ -239,4 +242,23 @@ export const purchaseBillPayment = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },
   (t) => [index('purchase_bill_payment_idx').on(t.billId), index('purchase_bill_payment_credit_idx').on(t.creditId)],
+);
+
+/** Progress a vendor posts on their order's link: how far along it is, a note and photos (project_photo). */
+export const vendorUpdate = pgTable(
+  'vendor_update',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => purchaseOrder.id, { onDelete: 'cascade' }),
+    percent: integer('percent').notNull(),
+    note: text('note'),
+    byName: text('by_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('vendor_update_order_idx').on(t.orderId, t.createdAt)],
 );

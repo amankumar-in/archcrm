@@ -4,6 +4,13 @@ import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid , numeric } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 
+export type PortalPart = 'quotes' | 'documents' | 'invoices' | 'photos' | 'value';
+export interface PortalSetting {
+  welcome?: string | null;
+  accent?: string | null;
+  hide?: PortalPart[];
+}
+
 export const workspace = pgTable('workspace', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
@@ -68,6 +75,8 @@ export const workspace = pgTable('workspace', {
   quoteAutoInvoice: text('quote_auto_invoice').$type<'none' | 'draft' | 'issue'>().notNull().default('none'),
   quoteHideZero: boolean('quote_hide_zero').notNull().default(false),
   quoteTemplate: text('quote_template').$type<'standard' | 'compact' | 'detailed'>().notNull().default('standard'),
+  /** The client and vendor pages: a welcome line, their colour (the quotation colour until chosen) and what is left off. */
+  portal: jsonb('portal').$type<PortalSetting>().notNull().default({}),
   quoteAccent: text('quote_accent').notNull().default('blue'),
   /** Quotes above this total, or with a discount above this percent, wait for an owner's approval before sending. */
   quoteApprovalLimit: integer('quote_approval_limit'),

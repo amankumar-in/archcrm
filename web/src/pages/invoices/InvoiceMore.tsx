@@ -1,5 +1,4 @@
 import { MoneyFiles } from '../../components/MoneyFiles';
-import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
 // the GST e-invoice panel on an invoice; invoice settings; and the client portal page.
@@ -13,7 +12,7 @@ import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message'
 import Textfield from '@atlaskit/textfield';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Lozenge from '../../components/Lozenge';
 import { DataTable } from '../../components/DataTable';
@@ -762,7 +761,7 @@ export async function sharePortal(contactId: string, firmName: string) {
   try {
     const res = await api<{ token: string; phone: string | null }>(`/api/contacts/${contactId}/portal`, { method: 'POST', json: { enabled: true } });
     const link = `${window.location.origin}/portal/${res.token}`;
-    const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(t.portalText(firmName, link))}`;
+    const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(labels.portal.textClient(firmName, link))}`;
     if (win) win.location.href = target;
     else window.open(target, '_blank', 'noopener');
   } catch (e) {
@@ -1198,153 +1197,6 @@ export function PayuSettingsPanel() {
           {done && <span className="muted">{t.payuSaved}</span>}
         </span>
       </div>
-    </Panel>
-  );
-}
-
-// ---------- Client portal (public) ----------
-
-interface Portal {
-  firm: InvoiceDetail['firm'];
-  client: { name: string };
-  payable: number;
-  credit: number;
-  payments: Array<{ number: string | null; date: string; mode: string; amount: number }>;
-  invoices: Array<{ number: string | null; kind: string; invoiceDate: string; dueDate: string | null; status: string; total: number; balance: number; token: string }>;
-  projects: Array<{ name: string; status: string; token: string | null }>;
-  online: boolean;
-}
-
-/** The client's own page: what is due, every invoice with Pay, and their projects (Zoho's customer portal). */
-export function ClientPortal() {
-  const { token = '' } = useParams();
-  usePaperTheme();
-  const q = useQuery({ queryKey: ['portal', token], queryFn: () => api<Portal>(`/api/public/portal/${token}`) });
-  useEffect(() => {
-    if (q.data) document.title = `${q.data.firm.legalName || q.data.firm.name} · ${q.data.client.name}`;
-  }, [q.data]);
-  if (q.isPending) return <Loading />;
-  if (!q.data) return <ErrorNotice error={q.error} />;
-  const d = q.data;
-  const today = todayIst();
-  return (
-    <main className="portal-page" {...PAPER}>
-      <header className="portal-head">
-        {d.firm.hasLogo && <img className="print-logo" src={`${API_URL}/api/public/invoices/${d.invoices[0]?.token ?? ''}/logo`} alt="" />}
-        <div>
-          <h1 className="print-firm-name">{d.firm.legalName || d.firm.name}</h1>
-          <p className="muted">{t.portalFor(d.client.name)}</p>
-        </div>
-      </header>
-      <section className="kpi-grid">
-        <div className="kpi">
-          <span className="kpi-label">{t.portalPayable}</span>
-          <span className="kpi-value">{inr2(d.payable)}</span>
-        </div>
-        {d.credit > 0 && (
-          <div className="kpi">
-            <span className="kpi-label">{t.portalCredit}</span>
-            <span className="kpi-value">{inr2(d.credit)}</span>
-          </div>
-        )}
-        <div className="kpi">
-          <span className="kpi-label">{t.portalInvoices}</span>
-          <span className="kpi-value">{d.invoices.filter((i) => i.kind !== 'credit_note').length}</span>
-        </div>
-      </section>
-      {d.payable > 0 && (d.firm.bank.upi || d.firm.bank.number) && (
-        <Panel title={t.portalHowToPay}>
-          <dl className="details">
-            {d.firm.bank.upi && (
-              <>
-                <dt>UPI</dt>
-                <dd className="strong">{d.firm.bank.upi}</dd>
-              </>
-            )}
-            {d.firm.bank.number && (
-              <>
-                <dt>{t.portalBank}</dt>
-                <dd>{[d.firm.bank.name, d.firm.bank.number, d.firm.bank.ifsc ? `IFSC ${d.firm.bank.ifsc}` : null].filter(Boolean).join(' · ')}</dd>
-              </>
-            )}
-          </dl>
-        </Panel>
-      )}
-      <PortalMessages token={token} />
-      <Panel title={t.portalInvoices}>
-        {d.invoices.length === 0 ? (
-          <p className="muted">{t.empty}</p>
-        ) : (
-          <ul className="card-list">
-            {d.invoices.map((i) => {
-              const late = i.balance > 0 && i.dueDate && i.dueDate < today;
-              const credit = i.kind === 'credit_note';
-              return (
-                <li key={i.token} className="lead-card-item">
-                  <a href={`/inv/${i.token}`} className="lead-card">
-                    <span className="lead-card-top">
-                      <span className="lead-card-name">{i.number ?? ''}</span>
-                      {credit ? <Lozenge appearance="default">{t.portalCreditNote}</Lozenge> : <Lozenge appearance={late ? 'removed' : i.balance > 0 ? 'inprogress' : 'success'}>{late ? t.overdue : i.balance > 0 ? t.portalDue : t.status[i.status] ?? i.status}</Lozenge>}
-                    </span>
-                    <span className="lead-card-sub">{[formatDate(i.invoiceDate), i.dueDate && i.balance > 0 ? `${t.col.due} ${formatDate(i.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
-                    <span className="lead-card-meta">
-                      <span className="print-strong">{credit ? `− ${inr2(i.total)}` : inr2(i.total)}</span>
-                      {!credit && i.balance > 0 && <span className={late ? 'text-danger' : undefined}>{`${t.balance} ${inr2(i.balance)} · ${t.portalPay}`}</span>}
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Panel>
-      {d.payments.length > 0 && (
-        <Panel title={t.portalPayments}>
-          <ul className="tool-list">
-            {d.payments.map((p, n) => (
-              <li key={`${p.number ?? n}-${p.date}-${p.amount}`} className="tool-row">
-                <span className="tool-main">
-                  <span className="strong">{p.number ?? t.paymentTypes.advance}</span>
-                  <span className="muted">{[formatDate(p.date), t.modes[p.mode] ?? p.mode].join(' · ')}</span>
-                </span>
-                <span>{inr2(p.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-      {d.projects.some((p) => p.token) && (
-        <Panel title={t.portalProjects}>
-          <ul className="tool-list">
-            {d.projects
-              .filter((p) => p.token)
-              .map((p) => (
-                <li key={p.token} className="tool-row">
-                  <a href={`/p/${p.token}`} className="strong">{p.name}</a>
-                </li>
-              ))}
-          </ul>
-        </Panel>
-      )}
-    </main>
-  );
-}
-
-/** The client's messages to the firm, on their portal page. */
-function PortalMessages({ token }: { token: string }) {
-  const q = useQuery({ queryKey: ['portal-messages', token], queryFn: () => api<{ messages: PortalMessage[] }>(`/api/public/portal/${token}/messages`) });
-  return (
-    <Panel title={labels.portalMessages.title}>
-      <p className="muted">{labels.portalMessages.intro}</p>
-      <ErrorNotice error={q.error} />
-      <PortalThread
-        messages={q.data?.messages ?? []}
-        side="client"
-        onSend={async (body) => {
-          await api(`/api/public/portal/${token}/messages`, { method: 'POST', json: { body } });
-          await q.refetch();
-        }}
-      />
     </Panel>
   );
 }

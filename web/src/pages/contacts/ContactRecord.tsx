@@ -4,7 +4,6 @@ import { useLayout } from '../../lib/layouts';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { ClientStatement } from './ClientStatement';
 import { ContactRelationsCard } from './ContactRelations';
-import { PortalThread, type PortalMessage } from '../../components/PortalThread';
 import { MessageComposer } from '../../components/MessageComposer';
 import { downloadPersonal, ErasePersonDialog } from './PersonalData';
 import { CustomFieldsCard } from '../../components/CustomFields';
@@ -25,6 +24,7 @@ import { ErrorNotice, Loading } from '../../components/common';
 import { Initials } from '../../components/Initials';
 import Lozenge from '../../components/Lozenge';
 import { MoreActions } from '../../components/Record';
+import { PortalLinkCard } from '../portal/PortalLinkCard';
 import { MergeReview } from './Duplicates';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
@@ -368,7 +368,7 @@ export function ContactRecord() {
             {assoc(r.leadsTitle, d.leads.length, d.leads.map((l) => ({ key: l.id, to: `/app/leads/${l.id}`, text: `${leadNumber(l.number)} ${l.name}`, sub: labelOf(leadOptions?.statuses, l.status) })), can('leads.create') ? { label: r.newLead, to: `/app/leads/new?name=${encodeURIComponent(x.name)}&phone=${encodeURIComponent(x.phone ?? '')}` } : undefined)}
             {assoc(r.dealsTitle, d.deals.length, d.deals.map((dl) => ({ key: dl.id, to: `/app/pipeline/${dl.id}`, text: `${dealNumber(dl.number)} ${dl.name}`, sub: [inrShort(dl.value), dl.closedAt ? r.closed : r.open].join(' · ') })))}
             <ContactRelationsCard contactId={x.id} canEdit={can('contacts.edit')} />
-            <ContactPortalMessages contactId={x.id} />
+            <PortalLinkCard contactId={x.id} vendor={x.type === 'vendor' || x.type === 'contractor'} />
             {can('tasks.view') && (
               <HsCard title={labels.tasks.title}>
                 <RecordTasks contactId={x.id} />
@@ -448,29 +448,3 @@ function Timeline({ items }: { items: Detail['activity'] }) {
 
 /** Contacts that look like the same person, with Merge (HubSpot's Manage duplicates). */
 
-/** The client's portal messages on their contact, with a reply box (Zoho's customer portal comments). */
-function ContactPortalMessages({ contactId }: { contactId: string }) {
-  const { can } = useSession();
-  const q = useQuery({ queryKey: ['contact-portal-messages', contactId], queryFn: () => api<{ messages: PortalMessage[]; portal: { enabled: boolean } | null }>(`/api/contacts/${contactId}/portal-messages`) });
-  const list = q.data?.messages ?? [];
-  if (!q.data?.portal && !list.length) return null;
-  const unread = list.filter((m) => m.from === 'client' && !m.readAt).length;
-  return (
-    <HsCard title={labels.portalMessages.firmTitle} count={unread || undefined}>
-      <ErrorNotice error={q.error} />
-      {!q.data?.portal?.enabled && <p className="muted">{labels.portalMessages.off}</p>}
-      <PortalThread
-        messages={list}
-        side="firm"
-        onSend={
-          q.data?.portal?.enabled && can('contacts.edit')
-            ? async (body) => {
-                await api(`/api/contacts/${contactId}/portal-messages`, { method: 'POST', json: { body } });
-                await q.refetch();
-              }
-            : undefined
-        }
-      />
-    </HsCard>
-  );
-}

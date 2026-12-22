@@ -32,6 +32,7 @@ import './styles/project-tools.css';
 import './styles/purchase.css';
 import './styles/client-quote.css';
 import './styles/media.css';
+import './styles/portal.css';
 
 import AppProvider from '@atlaskit/app-provider';
 import { QueryClient } from '@tanstack/react-query';

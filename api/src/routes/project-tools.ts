@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
+import { brand, clientDocuments, clientPhotos, shows } from '../lib/portal.js';
 import { projectFigures } from '../lib/figures.js';
 import {
   changeOrder,
@@ -983,7 +984,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
         photoId: ph.id,
         url: `/api/projects/${p.id}/photos/${ph.id}`,
         kind: ph.kind,
-        source: ph.receiptId ? 'delivery' : ph.reportId ? 'report' : 'upload',
+        source: ph.vendorUpdateId ? 'vendor' : ph.receiptId ? 'delivery' : ph.reportId ? 'report' : 'upload',
         room: ph.room,
         stage: stages.find((st) => st.id === ph.stageId)?.name ?? null,
         stageId: ph.stageId,
@@ -993,6 +994,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
         takenAt: reportDate ? `${reportDate}T12:00:00.000Z` : ph.createdAt.toISOString(),
         byName,
         editable: true,
+        shared: ph.sharedWithClient,
       })),
       ...visitMedia.map(({ m, room, visitAt }) => ({
         id: `visit:${m.id}`,
@@ -1009,6 +1011,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
         takenAt: (visitAt ?? m.createdAt).toISOString(),
         byName: null,
         editable: false,
+        shared: false,
       })),
       ...docs.map(({ d, rev }) => ({
         id: `doc:${d.id}`,
@@ -1025,6 +1028,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
         takenAt: rev.createdAt.toISOString(),
         byName: null,
         editable: false,
+        shared: false,
       })),
     ].sort((a, b) => b.takenAt.localeCompare(a.takenAt));
     const cover = p.coverPhotoId ? items.find((i) => i.photoId === p.coverPhotoId) : items.find((i) => i.kind === 'photo' || i.kind === 'render');
@@ -1134,12 +1138,15 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const contract = p.contractValue === null ? null : p.contractValue + approved;
     return {
       firm: { name: w.legalName || w.name, phone: w.phone, email: w.email },
+      brand: brand(w),
+      photos: await clientPhotos(w, p.id),
+      documents: await clientDocuments(w, { projectId: p.id, contactId: p.contactId }),
       project: { name: p.name, number: projectNumber(p.number), clientName: p.clientName, siteAddress: p.siteAddress, status: p.status, startDate: p.startDate, targetDate: p.targetDate },
       stages,
       payments: {
-        contract,
-        received: (await projectFigures([p.id])).get(p.id)?.received ?? payments.reduce((s, x) => s + x.amount + x.tds, 0),
-        schedule: milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
+        contract: shows(w, 'value') ? contract : null,
+        received: !shows(w, 'value') ? 0 : (await projectFigures([p.id])).get(p.id)?.received ?? payments.reduce((s, x) => s + x.amount + x.tds, 0),
+        schedule: !shows(w, 'value') ? [] : milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),

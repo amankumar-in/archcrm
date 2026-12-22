@@ -51,6 +51,7 @@ export interface Workspace {
   quoteHideZero?: boolean;
   quoteTemplate?: 'standard' | 'compact' | 'detailed';
   quoteAccent?: string;
+  portal?: { welcome?: string | null; accent?: string | null; hide?: string[] };
   quoteApprovalLimit?: number | null;
   quoteMaxDiscount?: number | null;
   defaultQuoteNotes?: string | null;

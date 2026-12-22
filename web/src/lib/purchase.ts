@@ -1,4 +1,7 @@
 export interface PoRow {
+  declinedAt?: string | null;
+  /** What the vendor last said is done. */
+  percent?: number | null;
   id: string;
   number: number;
   vendorName: string;
@@ -33,6 +36,16 @@ export interface PoItem {
   quotationItemId?: string | null;
 }
 
+/** Progress the vendor posted on their link. */
+export interface VendorUpdate {
+  id: string;
+  percent: number;
+  note: string | null;
+  byName: string;
+  createdAt: string;
+  photos: string[];
+}
+
 export interface PoDetail {
   vendorEmail?: string | null;
   order: {
@@ -62,10 +75,13 @@ export interface PoDetail {
     acknowledgedAt?: string | null;
     acknowledgedBy?: string | null;
     vendorDeliveryDate?: string | null;
+    declinedAt?: string | null;
+    declineReason?: string | null;
     referenceNumber?: string | null;
     approvedAt?: string | null;
   };
   items: Array<PoItem & { id: string; receivedQty: number }>;
+  updates?: VendorUpdate[];
   receipts: Array<{ id: string; receivedOn: string; challanNumber: string | null; vehicleNumber?: string | null; ewayBillNumber?: string | null; lines: Array<{ itemId: string; quantity: number; rejected?: number }>; notes: string | null; byName: string | null; photos: string[] }>;
   project: { id: string; name: string; number: number } | null;
   location?: { id: string; name: string } | null;

@@ -61,7 +61,7 @@ export async function portalMessageRoutes(app: FastifyInstance) {
     const c = await loadContact(ctx, request.params.id);
     const messages = await listFor(c.id);
     await db.update(portalMessage).set({ readAt: now() }).where(and(eq(portalMessage.contactId, c.id), eq(portalMessage.from, 'client'), isNull(portalMessage.readAt)));
-    const [portal] = await db.select({ enabled: clientPortal.enabled, token: clientPortal.token }).from(clientPortal).where(eq(clientPortal.contactId, c.id));
+    const [portal] = await db.select({ enabled: clientPortal.enabled, token: clientPortal.token, lastSeenAt: clientPortal.lastSeenAt }).from(clientPortal).where(eq(clientPortal.contactId, c.id));
     return { messages, portal: portal ?? null };
   });
 
