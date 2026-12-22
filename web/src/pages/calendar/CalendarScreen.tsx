@@ -1264,7 +1264,7 @@ export function CalendarPage() {
         // As in week view, several project stages in a week fold into one "N project stages" bar (Google draws a
         // multi-day item once and lighter), so stages no longer push every day's meetings behind "+N more".
         const stagesW = [...seen.values()].filter((p) => p.item.kind === 'stage');
-        const groupW = !stagesOpen && stagesW.length > 1 ? { start: Math.min(...stagesW.map((p) => p.start)), end: Math.max(...stagesW.map((p) => p.end)), n: stagesW.length } : null;
+        const groupW = stagesW.length > 1 ? { start: Math.min(...stagesW.map((p) => p.start)), end: Math.max(...stagesW.map((p) => p.end)), n: stagesW.length } : null;
         // Meetings, visits and tasks first; project stages after them, so a busy month still shows what you have to attend.
         const placedW = [...seen.values()].filter((p) => !groupW || p.item.kind !== 'stage').sort((x, y) => rank(x.item) - rank(y.item) || x.start - y.start || Number(y.item.allDay) - Number(x.item.allDay) || y.end - y.start - (x.end - x.start) || x.item.start.localeCompare(y.item.start));
         const lanesW: Array<typeof placedW> = [];

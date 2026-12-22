@@ -110,6 +110,23 @@ try {
   for (const it of list.filter((x) => x.title.startsWith('REGRESSION'))) await call('DELETE', `/api/calendar/events/${it.id}`);
 }
 
+// 5b. Click-through review [13]: in month view a week with several project stages shows one "N project stages" bar,
+// not one bar per stage pushing every day behind "+N more".
+await p.goto(`${APP}/app/calendar?view=month`, { waitUntil: 'networkidle' });
+await p.waitForTimeout(1500);
+{
+  const weeks = await p.evaluate(() =>
+    [...document.querySelectorAll('.gc-mweek')].map((w) => ({ sums: w.querySelectorAll('.gc-stage-sum').length, bars: w.querySelectorAll('.gc-mbar.cal-kind-stage:not(.gc-stage-sum)').length })),
+  );
+  check('month view shows at most one project-stage bar per week', weeks.every((w) => w.sums <= 1 && (w.sums === 0 || w.bars === 0)), JSON.stringify(weeks));
+  const sum = p.locator('.gc-stage-sum').first();
+  if (await sum.count()) {
+    await sum.click();
+    await p.waitForTimeout(1000);
+    check('the stage bar opens that week with the stages listed', p.url().includes('view=week') && (await p.locator('.gc-stage-bar:not(.gc-stage-sum)').count()) > 1, p.url());
+  }
+}
+
 // 6. On a phone the calendar shows one + (its floating button), not a second one in the top bar.
 const phone = await b.newContext({ viewport: { width: 390, height: 844 }, storageState: STATE });
 const pp = await phone.newPage();
