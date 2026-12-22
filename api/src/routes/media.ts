@@ -23,7 +23,7 @@ import { loadVisit } from './visits.js';
 const PHOTO_MAX = 20 * 1024 * 1024; // 20 MB
 const VIDEO_MAX = 200 * 1024 * 1024; // 200 MB, about two minutes of phone video
 
-const types: Record<string, { kind: 'photo' | 'video'; ext: string }> = {
+const types: Record<string, { kind: 'photo' | 'video' | 'audio'; ext: string }> = {
   'image/jpeg': { kind: 'photo', ext: 'jpg' },
   'image/png': { kind: 'photo', ext: 'png' },
   'image/webp': { kind: 'photo', ext: 'webp' },
@@ -33,6 +33,13 @@ const types: Record<string, { kind: 'photo' | 'video'; ext: string }> = {
   'video/quicktime': { kind: 'video', ext: 'mov' },
   'video/webm': { kind: 'video', ext: 'webm' },
   'video/3gpp': { kind: 'video', ext: '3gp' },
+  // Voice notes recorded in the browser (Chrome and Android: WebM/Opus; Safari and iPhone: MP4/AAC).
+  'audio/webm': { kind: 'audio', ext: 'webm' },
+  'audio/ogg': { kind: 'audio', ext: 'ogg' },
+  'audio/mp4': { kind: 'audio', ext: 'm4a' },
+  'audio/x-m4a': { kind: 'audio', ext: 'm4a' },
+  'audio/aac': { kind: 'audio', ext: 'aac' },
+  'audio/mpeg': { kind: 'audio', ext: 'mp3' },
 };
 
 export const root = path.resolve(env.UPLOAD_DIR);
@@ -64,14 +71,14 @@ export async function sharedQuote(token: string) {
 }
 
 export async function mediaRoutes(app: FastifyInstance) {
-  await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 4 } });
+  await app.register(multipart, { limits: { fileSize: VIDEO_MAX, files: 1, fields: 8 } });
 
   app.get<{ Params: { id: string } }>('/api/site-visits/:id/media', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'site_visits.view');
     const visit = await loadVisit(ctx, request.params.id);
     const media = await db
-      .select({ id: siteMedia.id, kind: siteMedia.kind, fileName: siteMedia.fileName, mimeType: siteMedia.mimeType, sizeBytes: siteMedia.sizeBytes, caption: siteMedia.caption, roomId: siteMedia.roomId, createdAt: siteMedia.createdAt })
+      .select({ id: siteMedia.id, kind: siteMedia.kind, fileName: siteMedia.fileName, mimeType: siteMedia.mimeType, sizeBytes: siteMedia.sizeBytes, caption: siteMedia.caption, roomId: siteMedia.roomId, sketchOf: siteMedia.sketchOf, createdAt: siteMedia.createdAt })
       .from(siteMedia)
       .where(eq(siteMedia.visitId, visit.id))
       .orderBy(asc(siteMedia.createdAt));
@@ -87,10 +94,20 @@ export async function mediaRoutes(app: FastifyInstance) {
     const type = types[file.mimetype];
     if (!type) {
       file.file.resume();
-      throw badRequest('Only photos (JPG, PNG, WebP, HEIC) and videos (MP4, MOV, WebM) can be added.');
+      throw badRequest('Only photos (JPG, PNG, WebP, HEIC), videos (MP4, MOV, WebM) and voice notes can be added.');
     }
     const fields = file.fields as Record<string, { value?: string } | undefined>;
     const roomId = fields.roomId?.value || null;
+    // A 360 photo is an ordinary image marked as a panorama; a sketch is a marked-up copy of a photo on this visit.
+    const pano = fields.pano?.value === '1' && type.kind === 'photo';
+    const sketchOf = fields.sketchOf?.value || null;
+    if (sketchOf) {
+      const [orig] = await db.select({ id: siteMedia.id }).from(siteMedia).where(and(eq(siteMedia.id, sketchOf), eq(siteMedia.visitId, visit.id)));
+      if (!orig) {
+        file.file.resume();
+        throw badRequest('That photo is not part of this visit.');
+      }
+    }
     if (roomId) {
       const [room] = await db.select({ id: siteRoom.id }).from(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
       if (!room) {
@@ -102,11 +119,11 @@ export async function mediaRoutes(app: FastifyInstance) {
     const target = filePath(key);
     await mkdir(path.dirname(target), { recursive: true });
     await pipeline(file.file, createWriteStream(target));
-    const max = type.kind === 'photo' ? PHOTO_MAX : VIDEO_MAX;
+    const max = type.kind === 'photo' ? (pano ? 3 * PHOTO_MAX : PHOTO_MAX) : VIDEO_MAX;
     const { size } = await stat(target);
     if (file.file.truncated || size > max) {
       await rm(target, { force: true });
-      throw new HttpError(413, 'too_large', type.kind === 'photo' ? 'Photos can be up to 20 MB.' : 'Videos can be up to 200 MB. Record a shorter clip.');
+      throw new HttpError(413, 'too_large', type.kind === 'photo' ? (pano ? '360 photos can be up to 60 MB.' : 'Photos can be up to 20 MB.') : type.kind === 'audio' ? 'Voice notes can be up to 200 MB.' : 'Videos can be up to 200 MB. Record a shorter clip.');
     }
     const [created] = await db
       .insert(siteMedia)
@@ -114,7 +131,8 @@ export async function mediaRoutes(app: FastifyInstance) {
         workspaceId: ctx.workspace.id,
         visitId: visit.id,
         roomId,
-        kind: type.kind,
+        kind: pano ? 'pano' : type.kind,
+        sketchOf,
         fileName: file.filename.slice(0, 200) || `${type.kind}.${type.ext}`,
         mimeType: file.mimetype,
         sizeBytes: size,

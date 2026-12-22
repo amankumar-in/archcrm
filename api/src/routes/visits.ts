@@ -3,13 +3,13 @@ import { resolveLinks } from '../lib/spine.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { notify } from '../lib/notify.js';
 import { now, nowMs, sqlStartOfTodayIst } from '../lib/clock.js';
-import { ilike, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
+import { ilike, inArray, or, and, asc, desc, eq, gte, lt, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { deal, lead, leadActivity, membership, siteRoom, siteVisit, user } from '../db/schema/index.js';
+import { deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, user } from '../db/schema/index.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
@@ -283,7 +283,16 @@ export async function visitRoutes(app: FastifyInstance) {
     // Areas from the measured rooms: carpet area (rooms that count under RERA) and the total measured floor.
     const area = (r: typeof siteRoom.$inferSelect) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0);
     const areas = { carpetSqft: Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + area(r), 0)), floorSqft: Math.round(rooms.reduce((x, r) => x + area(r), 0)) };
-    return { visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null }, rooms, areas, lead: linkedLead ?? null, deal: linkedDeal ?? null };
+    const features = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))).orderBy(asc(siteRoomFeature.position), asc(siteRoomFeature.createdAt)) : [];
+    // How far apart check-in and check-out were, in metres (Buildertrend's time clock with GPS).
+    const moved = visit.checkInLat != null && visit.checkInLng != null && visit.checkOutLat != null && visit.checkOutLng != null ? Math.round(metres(visit.checkInLat, visit.checkInLng, visit.checkOutLat, visit.checkOutLng)) : null;
+    return {
+      visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null, checkMovedM: moved },
+      rooms: rooms.map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id) })),
+      areas,
+      lead: linkedLead ?? null,
+      deal: linkedDeal ?? null,
+    };
   });
 
   app.patch<{ Params: { id: string } }>('/api/site-visits/:id', async (request) => {
@@ -340,12 +349,14 @@ export async function visitRoutes(app: FastifyInstance) {
         outcome: z.string().trim().min(1, 'Write what happened at the visit.').max(4000),
         nextStep: text(1000),
         rescheduleAt: z.iso.datetime({ offset: true }).nullish(),
+        lat: z.number().min(-90).max(90).optional(),
+        lng: z.number().min(-180).max(180).optional(),
       })
       .parse(request.body ?? {});
     if (body.result === 'rescheduled' && !body.rescheduleAt) throw badRequest('Pick the new date and time for the visit.');
     const [updated] = await db
       .update(siteVisit)
-      .set({ status: body.result === 'cancelled' ? 'cancelled' : body.result === 'client_absent' ? 'no_show' : 'completed', result: body.result, checkOutAt: now(), checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
+      .set({ status: body.result === 'cancelled' ? 'cancelled' : body.result === 'client_absent' ? 'no_show' : 'completed', result: body.result, checkOutAt: now(), checkOutLat: body.lat ?? null, checkOutLng: body.lng ?? null, checkInAt: current.checkInAt ?? now(), outcome: body.outcome ?? current.outcome, nextStep: body.nextStep ?? current.nextStep })
       .where(eq(siteVisit.id, current.id))
       .returning();
     const rooms = await db.select({ id: siteRoom.id }).from(siteRoom).where(eq(siteRoom.visitId, current.id));
@@ -366,7 +377,7 @@ export async function visitRoutes(app: FastifyInstance) {
     let next: typeof siteVisit.$inferSelect | null = null;
     if (body.result === 'rescheduled' && body.rescheduleAt) {
       const [max] = await db.select({ n: sql<number>`coalesce(max(${siteVisit.number}), 0)::int` }).from(siteVisit).where(eq(siteVisit.workspaceId, ctx.workspace.id));
-      const { id: _i, number: _n, createdAt: _c, updatedAt: _u, checkInAt: _ci, checkOutAt: _co, checkInLat: _la, checkInLng: _lo, outcome: _o, result: _r, status: _s, ...copy } = current;
+      const { id: _i, number: _n, createdAt: _c, updatedAt: _u, checkInAt: _ci, checkOutAt: _co, checkInLat: _la, checkInLng: _lo, checkOutLat: _xa, checkOutLng: _xo, outcome: _o, result: _r, status: _s, ...copy } = current;
       const [row] = await db.insert(siteVisit).values({ ...copy, number: (max?.n ?? 0) + 1, scheduledAt: new Date(body.rescheduleAt), status: 'scheduled', createdBy: ctx.user.id }).returning();
       next = row ?? null;
     }
@@ -410,4 +421,63 @@ export async function visitRoutes(app: FastifyInstance) {
     await db.delete(siteRoom).where(and(eq(siteRoom.id, roomId), eq(siteRoom.visitId, visit.id)));
     return reply.code(204).send();
   });
+
+  // ---------- Openings, structure and service points on a room's walls (magicplan) ----------
+  const featureBody = z.object({
+    kind: z.enum(featureKinds),
+    wall: z.number().int().min(1).max(4).nullish(),
+    widthFt: z.number().min(0).max(500).nullish(),
+    heightFt: z.number().min(0).max(500).nullish(),
+    levelFt: z.number().min(0).max(500).nullish(),
+    offsetFt: z.number().min(0).max(500).nullish(),
+    count: z.number().int().min(1).max(500).default(1),
+    notes: z.string().trim().max(500).nullish().transform((v) => v || null),
+  });
+  const loadRoom = async (visitId: string, roomId: string) => {
+    const [room] = await db.select().from(siteRoom).where(and(eq(siteRoom.id, z.uuid().parse(roomId)), eq(siteRoom.visitId, visitId)));
+    if (!room) throw notFound('Room');
+    return room;
+  };
+
+  app.post<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId/features', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    const body = featureBody.parse(request.body);
+    const [max] = await db.select({ value: sql<number>`coalesce(max(${siteRoomFeature.position}), -1)::int` }).from(siteRoomFeature).where(eq(siteRoomFeature.roomId, room.id));
+    const [feature] = await db.insert(siteRoomFeature).values({ ...body, roomId: room.id, position: (max?.value ?? -1) + 1 }).returning();
+    return reply.code(201).send({ feature });
+  });
+
+  app.patch<{ Params: { id: string; roomId: string; featureId: string } }>('/api/site-visits/:id/rooms/:roomId/features/:featureId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    const body = featureBody.partial().parse(request.body);
+    const [feature] = await db.update(siteRoomFeature).set(body).where(and(eq(siteRoomFeature.id, z.uuid().parse(request.params.featureId)), eq(siteRoomFeature.roomId, room.id))).returning();
+    if (!feature) throw notFound('Opening');
+    return { feature };
+  });
+
+  app.delete<{ Params: { id: string; roomId: string; featureId: string } }>('/api/site-visits/:id/rooms/:roomId/features/:featureId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    await db.delete(siteRoomFeature).where(and(eq(siteRoomFeature.id, z.uuid().parse(request.params.featureId)), eq(siteRoomFeature.roomId, room.id)));
+    return reply.code(204).send();
+  });
+}
+
+/** What can sit on a room's walls: openings, structure and service points. */
+export const featureKinds = ['door', 'window', 'opening', 'niche', 'beam', 'column', 'electrical', 'switchboard', 'plumbing', 'ac', 'gas'] as const;
+
+/** Distance between two points on the earth, in metres (haversine). */
+export function metres(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const r = 6371000;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(a));
 }

@@ -24,6 +24,8 @@ export interface Visit extends VisitSummary {
   checkInAt: string | null;
   checkInLat: number | null;
   checkInLng: number | null;
+  checkOutLat?: number | null;
+  checkMovedM?: number | null;
   checkOutAt: string | null;
   outcome: string | null;
   nextStep: string | null;
@@ -43,7 +45,14 @@ export interface Room {
   heightFt: number | null;
   notes: string | null;
   inCarpet: boolean;
+  features?: RoomFeature[];
 }
+
+/** An opening, beam or service point on one of a room's walls (magicplan). Walls 1-4 clockwise from the entrance. */
+export interface RoomFeature { id: string; roomId: string; kind: string; wall: number | null; widthFt: number | null; heightFt: number | null; levelFt: number | null; offsetFt: number | null; count: number; notes: string | null }
+export const featureKinds = ['door', 'window', 'opening', 'niche', 'beam', 'column', 'electrical', 'switchboard', 'plumbing', 'ac', 'gas'] as const;
+/** Where the third size goes: a window's sill, a beam's drop below the ceiling. */
+export const featureLevel: Record<string, 'sill' | 'drop' | 'height' | undefined> = { window: 'sill', niche: 'sill', beam: 'drop', electrical: 'height', switchboard: 'height', plumbing: 'height', ac: 'height', gas: 'height' };
 
 export const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
 

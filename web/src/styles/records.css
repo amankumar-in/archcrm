@@ -1222,3 +1222,174 @@ dl.qdoc-totals dd {
   border-radius: var(--ds-radius-medium);
   background: var(--ds-background-neutral-subtle-hovered);
 }
+
+/* Site visit capture: openings under each room, voice notes, and the photo sketch tools. */
+.room-features-row > td {
+  padding-top: 0;
+  background-color: var(--ds-background-neutral-subtle);
+}
+
+.room-features {
+  display: grid;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-050) 0 var(--ds-space-100);
+}
+
+.room-feature-list {
+  display: grid;
+  gap: var(--ds-space-050);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-feature {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-height: 32px;
+}
+
+.room-feature-kind {
+  padding: 0 var(--ds-space-075);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.room-feature-kind.k-beam,
+.room-feature-kind.k-column {
+  background-color: var(--ds-background-warning);
+  color: var(--ds-text-warning);
+}
+
+.room-feature-kind.k-electrical,
+.room-feature-kind.k-switchboard,
+.room-feature-kind.k-plumbing,
+.room-feature-kind.k-ac,
+.room-feature-kind.k-gas {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.room-feature-line {
+  flex: 1 1 200px;
+  font: var(--ds-font-body);
+}
+
+.feature-form {
+  display: grid;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface);
+}
+
+.feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--ds-space-100);
+}
+
+.voice-list {
+  display: grid;
+  gap: var(--ds-space-100);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.voice-item audio {
+  flex: 1 1 240px;
+  max-width: 100%;
+}
+
+.voice-label {
+  flex: 1 1 100%;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.voice-live {
+  align-self: center;
+  color: var(--ds-text-danger);
+  font: var(--ds-font-body-small);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.sketch-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-075);
+  margin-bottom: var(--ds-space-100);
+}
+
+.sketch-tool {
+  min-height: 32px;
+  padding: 0 var(--ds-space-150);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.sketch-tool.is-on {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.sketch-sep {
+  width: var(--ds-border-width);
+  height: 24px;
+  background-color: var(--ds-border);
+}
+
+.sketch-colour {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--ds-border);
+  border-radius: var(--ds-radius-full);
+  cursor: pointer;
+}
+
+.sketch-colour.c-red {
+  background-color: var(--ds-background-danger-bold);
+}
+
+.sketch-colour.c-yellow {
+  background-color: var(--ds-background-warning-bold);
+}
+
+.sketch-colour.c-white {
+  background-color: var(--ds-surface);
+}
+
+.sketch-colour.is-on {
+  outline: 3px solid var(--ds-border-focused);
+  outline-offset: 1px;
+}
+
+.sketch-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  object-fit: contain;
+  touch-action: none;
+  cursor: crosshair;
+}

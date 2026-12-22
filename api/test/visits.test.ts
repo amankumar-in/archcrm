@@ -125,4 +125,47 @@ describe('visit results and carpet area', () => {
     expect(res.next).toMatchObject({ status: 'scheduled', contactName: 'Mrs. Rao', landmark: 'Opposite the petrol pump' });
     expect(new Date(res.next.scheduledAt).toISOString()).toBe(later);
   });
+
+  it('records openings, beams and service points per room, voice notes, 360 photos, sketches and the check-out location', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { contactName: 'Survey client', scheduledAt: new Date(Date.now() + 600_000).toISOString() })).json().visit;
+    await call(app, owner, 'POST', `/api/site-visits/${v.id}/check-in`, { lat: 18.5590, lng: 73.7868 });
+    const room = (await call(app, owner, 'POST', `/api/site-visits/${v.id}/rooms`, { name: 'Living', lengthFt: 16, widthFt: 12, heightFt: 10 })).json().room;
+    const add = (body: object) => call(app, owner, 'POST', `/api/site-visits/${v.id}/rooms/${room.id}/features`, body);
+    expect((await add({ kind: 'window', wall: 2, widthFt: 6, heightFt: 4, levelFt: 3, offsetFt: 2 })).statusCode).toBe(201);
+    expect((await add({ kind: 'beam', wall: 1, widthFt: 1, levelFt: 1.5 })).statusCode).toBe(201);
+    expect((await add({ kind: 'switchboard', wall: 3, count: 2, notes: 'Next to the door' })).statusCode).toBe(201);
+    expect((await add({ kind: 'staircase' })).statusCode).toBe(400);
+    expect((await add({ kind: 'door', wall: 5 })).statusCode).toBe(400);
+    const detail = (await call(app, owner, 'GET', `/api/site-visits/${v.id}`)).json();
+    expect(detail.rooms[0].features.map((f: { kind: string }) => f.kind)).toEqual(['window', 'beam', 'switchboard']);
+    expect(detail.rooms[0].features[0]).toMatchObject({ wall: 2, widthFt: 6, heightFt: 4, levelFt: 3, offsetFt: 2 });
+
+    const boundary = '----archcrm';
+    const up = (fields: Record<string, string>, name: string, type: string, data: Buffer) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/site-visits/${v.id}/media`,
+        headers: { cookie: owner.cookie, 'x-workspace-id': owner.workspaceId!, 'content-type': `multipart/form-data; boundary=${boundary}` },
+        payload: Buffer.concat([
+          ...Object.entries(fields).map(([k, val]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${val}\r\n`)),
+          Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`),
+          data,
+          Buffer.from(`\r\n--${boundary}--\r\n`),
+        ]),
+      });
+    const voice = await up({ roomId: room.id, caption: 'Client wants a TV wall here' }, 'note.webm', 'audio/webm', Buffer.from('webm voice note'));
+    expect(voice.json().media).toMatchObject({ kind: 'audio', roomId: room.id });
+    const photo = (await up({}, 'wall.jpg', 'image/jpeg', Buffer.from('jpeg'))).json().media;
+    expect((await up({ pano: '1' }, 'living-360.jpg', 'image/jpeg', Buffer.from('jpeg 360'))).json().media.kind).toBe('pano');
+    expect((await up({ sketchOf: photo.id }, 'wall-marked.png', 'image/png', Buffer.from('png'))).json().media).toMatchObject({ kind: 'photo', sketchOf: photo.id });
+    expect((await up({ sketchOf: '00000000-0000-4000-8000-000000000000' }, 'x.png', 'image/png', Buffer.from('png'))).statusCode).toBe(400);
+
+    // Checking out about 1.1 km away is recorded and the distance shown.
+    await call(app, owner, 'POST', `/api/site-visits/${v.id}/complete`, { result: 'measured', outcome: 'Measured the living room', lat: 18.5690, lng: 73.7868 });
+    const done = (await call(app, owner, 'GET', `/api/site-visits/${v.id}`)).json().visit;
+    expect(done.checkOutLat).toBe(18.569);
+    expect(done.checkMovedM).toBeGreaterThan(1050);
+    expect(done.checkMovedM).toBeLessThan(1150);
+  });
 });

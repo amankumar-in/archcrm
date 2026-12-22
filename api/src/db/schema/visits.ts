@@ -39,6 +39,8 @@ export const siteVisit = pgTable(
     checkInLat: doublePrecision('check_in_lat'),
     checkInLng: doublePrecision('check_in_lng'),
     checkOutAt: timestamp('check_out_at', { withTimezone: true }),
+    checkOutLat: doublePrecision('check_out_lat'),
+    checkOutLng: doublePrecision('check_out_lng'),
     outcome: text('outcome'),
     /** What the visit achieved (research §9): measured, partly measured, client away, rescheduled, site not ready. */
     result: text('result').$type<'measured' | 'partly_measured' | 'client_absent' | 'rescheduled' | 'site_not_ready' | 'cancelled'>(),
@@ -99,7 +101,10 @@ export const siteMedia = pgTable(
       .notNull()
       .references(() => siteVisit.id, { onDelete: 'cascade' }),
     roomId: uuid('room_id').references(() => siteRoom.id, { onDelete: 'set null' }),
-    kind: text('kind').$type<'photo' | 'video'>().notNull(),
+    /** photo, video, audio (a voice note) or pano (a 360 photo). */
+    kind: text('kind').$type<'photo' | 'video' | 'audio' | 'pano'>().notNull(),
+    /** A marked-up copy of this photo (CompanyCam's annotate keeps the original). */
+    sketchOf: uuid('sketch_of'),
     fileName: text('file_name').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
@@ -110,4 +115,31 @@ export const siteMedia = pgTable(
       .$defaultFn(() => now()),
   },
   (t) => [index('site_media_visit_idx').on(t.visitId, t.createdAt)],
+);
+
+/**
+ * Openings, structure and service points on a room's walls (magicplan's doors and windows, a site survey's existing
+ * conditions). Walls are numbered 1-4 clockwise from the entrance; sizes in feet.
+ */
+export const siteRoomFeature = pgTable(
+  'site_room_feature',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => siteRoom.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    wall: integer('wall'),
+    widthFt: numeric('width_ft', { precision: 8, scale: 2, mode: 'number' }),
+    heightFt: numeric('height_ft', { precision: 8, scale: 2, mode: 'number' }),
+    /** Sill height for a window, drop below the ceiling for a beam. */
+    levelFt: numeric('level_ft', { precision: 8, scale: 2, mode: 'number' }),
+    /** Distance from the wall's left corner. */
+    offsetFt: numeric('offset_ft', { precision: 8, scale: 2, mode: 'number' }),
+    count: integer('count').notNull().default(1),
+    notes: text('notes'),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('site_room_feature_room_idx').on(t.roomId, t.position)],
 );

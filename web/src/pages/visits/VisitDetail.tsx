@@ -21,6 +21,7 @@ import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
+import { RoomFeatures } from './RoomFeatures';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
 
@@ -293,6 +294,19 @@ export function VisitDetail() {
                   <dd>{`${formatDateTime(visit.checkInAt)}${visit.checkInLat != null ? ` · ${v.gps}` : ''}`}</dd>
                 </>
               )}
+              {visit.checkOutAt && (
+                <>
+                  <dt>{v.checkOut}</dt>
+                  <dd>
+                    {`${formatDateTime(visit.checkOutAt)}${visit.checkOutLat != null ? ` · ${v.gps}` : ''}`}
+                    {visit.checkMovedM != null && (
+                      <span className={visit.checkMovedM > 300 ? 'cell-sub text-warning' : 'cell-sub'}>
+                        {visit.checkMovedM > 300 ? v.movedFar(visit.checkMovedM >= 1000 ? `${(visit.checkMovedM / 1000).toFixed(1)} km` : `${visit.checkMovedM} m`) : v.movedNear}
+                      </span>
+                    )}
+                  </dd>
+                </>
+              )}
               {lead && (
                 <>
                   <dt>{labels.deals.fromLead}</dt>
@@ -390,7 +404,13 @@ export function VisitDetail() {
                           )}
                         </tr>
                       ),
-                    )}
+                    ).flatMap((row, i) => {
+                      const r = rooms[i]!;
+                      // Each room's doors, windows, beams and points sit under it.
+                      return editingRoom === r.id || (!canEdit && !(r.features ?? []).length)
+                        ? [row]
+                        : [row, <tr key={`${r.id}-f`} className="room-features-row"><td colSpan={canEdit ? 7 : 6}><RoomFeatures visitId={visit.id} room={r} canEdit={canEdit} /></td></tr>];
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -427,9 +447,14 @@ export function VisitDetail() {
                 onClick={async () => {
                   let next: { id: string } | null = null;
                   const ok = await run(async () => {
+                    // Check-out records where it happened too (optional, like check-in).
+                    const pos = await new Promise<GeolocationPosition | null>((resolve) => {
+                      if (!navigator.geolocation) return resolve(null);
+                      navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
+                    });
                     const res = await api<{ next: { id: string } | null }>(`/api/site-visits/${visit.id}/complete`, {
                       method: 'POST',
-                      json: { result: completing.result, outcome: completing.outcome || null, nextStep: completing.nextStep || null, rescheduleAt: completing.result === 'rescheduled' ? fromLocalInput(completing.rescheduleAt) : null },
+                      json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: completing.result, outcome: completing.outcome || null, nextStep: completing.nextStep || null, rescheduleAt: completing.result === 'rescheduled' ? fromLocalInput(completing.rescheduleAt) : null },
                     });
                     next = res.next;
                   });
