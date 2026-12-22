@@ -585,3 +585,167 @@ details.linked-line > summary {
 .rec .hs-tags {
   justify-content: flex-start;
 }
+
+/* ---------- Deal stage card ---------- */
+.stage-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+  padding: var(--ds-space-150) var(--ds-space-200);
+}
+
+.stage-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--ds-space-100) var(--ds-space-150);
+}
+
+.stage-steps {
+  display: flex;
+  flex: 1;
+  gap: var(--ds-space-075);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stage-cell {
+  display: flex;
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.stage-btn {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0;
+  min-block-size: 3rem;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: 0;
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-control-small);
+  text-align: center;
+  cursor: pointer;
+}
+
+.stage-btn:hover:enabled {
+  background-color: var(--ds-background-neutral-hovered);
+  color: var(--ds-text);
+}
+
+.stage-btn.is-done {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.stage-btn.is-now {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+  cursor: default;
+}
+
+.stage-days {
+  font: var(--app-font-group);
+  font-weight: var(--ds-font-weight-medium);
+  opacity: 0.85;
+}
+
+.stage-ends {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  padding-inline-start: var(--ds-space-150);
+  border-inline-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+.stage-won {
+  border-color: var(--ds-border-success);
+  color: var(--ds-text-success);
+}
+
+.stage-won.is-on {
+  background-color: var(--ds-background-success);
+}
+
+.next-card,
+.log-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+@media (width < 48rem) {
+  .stage-steps {
+    flex-wrap: wrap;
+  }
+
+  .stage-cell {
+    flex: 1 1 30%;
+  }
+
+  .stage-ends {
+    flex-basis: 100%;
+    padding-inline-start: 0;
+    border: 0;
+  }
+
+  .stage-ends > .btn {
+    flex: 1;
+  }
+}
+
+.rec-acts > :last-child:not(.btn-primary) {
+  order: 9;
+}
+
+/* What is planned on a record: plain rows, not coloured calendar blocks. */
+.rec .cal-agenda-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec .cal-item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ds-space-150);
+  inline-size: 100%;
+  padding: var(--ds-space-100) 0;
+  border: 0;
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+  cursor: pointer;
+}
+
+.rec .cal-agenda-items > li:first-child .cal-item {
+  border-block-start: 0;
+}
+
+.rec .cal-item-time {
+  flex: none;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.rec .cal-item-title {
+  display: block;
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.rec .cal-item-meta {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}

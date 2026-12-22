@@ -185,7 +185,7 @@ export function RecordSchedule({ leadId, dealId, contactId, title }: { leadId?: 
   const query = useQuery({
     queryKey: ['calendar', 'record', key],
     queryFn: async () => {
-      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&${key}&kinds=${contactId ? 'event,visit' : 'event'}`);
+      const res = await api<{ items: CalendarItem[] }>(`/api/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}&${key}&kinds=event,visit,task`);
       const now = Date.now();
       // A repeating meeting shows once: its next date, marked as repeating.
       const seen = new Set<string>();
@@ -199,7 +199,7 @@ export function RecordSchedule({ leadId, dealId, contactId, title }: { leadId?: 
         <ul className="cal-agenda-items">
           {upcoming.map((item) => (
             <li key={item.id}>
-              <button type="button" className={`cal-item cal-kind-${item.kind}`} onClick={() => navigate(`/app/calendar?date=${dayKey(new Date(item.start))}&day=${dayKey(new Date(item.start))}&event=${item.id}${item.repeats ? `&occ=${encodeURIComponent(item.start)}` : ''}`)}>
+              <button type="button" className={`cal-item cal-kind-${item.kind}`} onClick={() => navigate(item.kind === 'visit' ? `/app/site-visits/${item.id}` : item.kind === 'task' ? `/app/tasks?task=${item.id}` : `/app/calendar?date=${dayKey(new Date(item.start))}&day=${dayKey(new Date(item.start))}&event=${item.id}${item.repeats ? `&occ=${encodeURIComponent(item.start)}` : ''}`)}>
                 <span className="cal-item-time">{`${formatShortDay(new Date(item.start))}, ${item.allDay ? t.allDay : formatTime(item.start)}`}</span>
                 <span className="cal-item-main">
                   <span className="cal-item-title">{item.title}</span>

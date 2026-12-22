@@ -54,23 +54,26 @@ export function DealProgress({
     return ms === undefined ? '' : t.days(Math.floor(ms / DAY));
   };
 
+  const open_ = steps.filter((x) => x.kind === 'open');
+  const won = steps.find((x) => x.kind === 'won');
+  const lost = pipeline.stages.find((x) => x.kind === 'lost');
+  const stageBtn = (st: (typeof steps)[number], i: number) => {
+    const state = st.id === currentId ? 'is-now' : i < at ? 'is-done' : '';
+    return (
+      <li key={st.id} className="stage-cell">
+        <button type="button" className={`stage-btn ${state}`} disabled={!onSelect || st.id === currentId} aria-current={st.id === currentId ? 'step' : undefined} onClick={() => onSelect?.(st.id)}>
+          <span className="stage-name">{st.name}</span>
+          <span className="stage-days">{dayText(st.name) || '\u00a0'}</span>
+        </button>
+      </li>
+    );
+  };
   return (
-    <div className="pd-progress-wrap">
-      <ol className={`pd-progress${current?.kind === 'lost' ? ' is-lost' : ''}`} aria-label={t.label}>
-        {steps.map((s, i) => {
-          const state = i < at ? 'is-done' : i === at ? 'is-current' : '';
-          const text = dayText(s.name);
-          return (
-            <li key={s.id} className={`pd-step ${state}`}>
-              <button type="button" disabled={!onSelect || s.id === currentId} title={text ? `${text} · ${s.name}` : s.name} aria-current={s.id === currentId ? 'step' : undefined} onClick={() => onSelect?.(s.id)}>
-                <span className="pd-step-days">{text || '\u00a0'}</span>
-                <span className="pd-step-name">{s.name}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      {onSelect ? (
+    <section className="card stage-card" aria-label={t.label}>
+      <div className="hstack stage-head">
+        <h2 className="card-title">{t.stage}</h2>
+        {onSelect && <span className="t-detail fill">{t.hint}</span>}
+        {onSelect && pipeline.stages.length > 0 && (
         <Popup
           isOpen={open}
           onClose={() => setOpen(false)}
@@ -101,14 +104,28 @@ export function DealProgress({
             </div>
           )}
           trigger={(props) => (
-            <button {...props} type="button" className="pd-crumb" onClick={() => setOpen(!open)}>
-              {`${pipeline.name} → ${current?.name ?? ''}`}
+            <button {...props} type="button" className="lk" onClick={() => setOpen(!open)}>
+              {t.change}
             </button>
           )}
         />
-      ) : (
-        <span className="pd-crumb">{`${pipeline.name} → ${current?.name ?? ''}`}</span>
-      )}
-    </div>
+        )}
+      </div>
+      <div className="stage-row">
+        <ol className="stage-steps">{open_.map((st) => stageBtn(st, steps.indexOf(st)))}</ol>
+        <span className="stage-ends">
+          {won && (
+            <button type="button" className={won.id === currentId ? 'btn btn-sm stage-won is-on' : 'btn btn-sm stage-won'} disabled={!onSelect || won.id === currentId} onClick={() => onSelect?.(won.id)}>
+              {won.name}
+            </button>
+          )}
+          {lost && (
+            <button type="button" className={lost.id === currentId ? 'btn btn-sm is-selected' : 'btn btn-sm'} disabled={!onSelect || lost.id === currentId} onClick={() => onSelect?.(lost.id)}>
+              {lost.name}
+            </button>
+          )}
+        </span>
+      </div>
+    </section>
   );
 }

@@ -18,13 +18,16 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { daysInStage, dealNumber, inrShort, usePipelines, type Deal, type Pipeline } from '../../lib/deals';
-import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, whatsappUrl } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions } from '../../lib/leads';
 import { useNewQuote } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
-import { HsCard, HsRecord } from '../../components/HsRecord';
+import { HsCard, HsRecord, useSideColumn } from '../../components/HsRecord';
+import { Journey } from '../../components/Journey';
+import { BookVisit } from '../visits/BookVisit';
+import { inr } from '../../lib/money';
+import { ArrowRightIcon } from '../../ui/icons';
 import { EditIcon } from '../../ui/icons';
-import { CalendarIcon } from '../../ui/icons';
 import { CommentIcon } from '../../ui/icons';
 import { LocationIcon } from '../../ui/icons';
 import { DealProgress } from '../../components/DealProgress';
@@ -39,10 +42,6 @@ import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
 import { AddIcon } from '../../ui/icons';
 import { PhoneIcon } from '../../ui/icons';
-import { EmailIcon } from '../../ui/icons';
-import { ChevronLeftIcon } from '../../ui/icons';
-import { ChevronRightIcon } from '../../ui/icons';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { DealProject } from '../projects/ProjectsPages';
 import { BookingDialog } from './BookingDialog';
 import { DealApproval } from './DealApproval';
@@ -127,11 +126,9 @@ export function DealDetail() {
   const lostReasons = usePipelines().data?.lostReasons ?? [];
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState('');
-  const [composer, setComposer] = useState<'note' | 'activity'>('note');
   const [historyTab, setHistoryTab] = useState<'all' | 'notes' | 'changes'>('all');
   const [askConfirm, confirmDialog] = useConfirm();
   const [tab, setTab] = useState<'overview' | 'site' | 'design' | 'quotations' | 'tasks' | 'activity' | 'documents'>('overview');
-  const isMobile = useIsMobile();
   const [lostReason, setLostReason] = useState<string | null>(null);
   const [lostTo, setLostTo] = useState('');
   const [lostComment, setLostComment] = useState('');
@@ -139,6 +136,8 @@ export function DealDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [edit, setEdit] = useState<{ value: string; expectedCloseDate: string; advance: string } | null>(null);
   const [booking, setBooking] = useState<'book' | 'start' | null>(null);
+  const [visiting, setVisiting] = useState(false);
+  const [sideOpen, setSideOpen] = useSideColumn();
   const leadOptions = useLeadOptions().data;
 
   const query = useQuery({ queryKey: ['deal', id], queryFn: () => api<DealResponse>(`/api/deals/${id}`) });
@@ -183,16 +182,23 @@ export function DealDetail() {
     await queryClient.invalidateQueries({ queryKey: ['deals'] });
     await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
   };
-  const update = async (body: Record<string, unknown>) => {
+  const update = async (body: Record<string, unknown>, quiet = false) => {
     setError(null);
     try {
-      await api(`/api/deals/${deal.id}`, { method: 'PATCH', json: body });
+      await api(`/api/deals/${deal.id}`, { method: 'PATCH', quiet, json: body });
+      await queryClient.invalidateQueries({ queryKey: ['journey'] });
       await refresh();
       return true;
     } catch (e) {
       setError(e as Error);
       return false;
     }
+  };
+  const reopen = async () => {
+    const first = pipeline.stages.find((s2) => s2.kind === 'open');
+    if (!first) return;
+    const ok = stage?.kind === 'won' ? await askConfirm({ title: d.reopenTitle, body: d.reopenBody(deal.advanceAmount != null ? inrShort(deal.advanceAmount) : null), action: d.reopen }) : true;
+    if (ok) void update({ stageId: [...stagesVisited].reverse().map((sid) => pipeline.stages.find((x) => x.id === sid)).find((x) => x?.kind === 'open')?.id ?? first.id, reopen: true });
   };
   const openLose = () => {
     const next = new URLSearchParams(params);
@@ -225,73 +231,118 @@ export function DealDetail() {
             {stage?.kind === 'won' && <Lozenge appearance="success">{d.wonPill}</Lozenge>}
             {stage?.kind === 'lost' && <Lozenge appearance="removed">{d.lostPill}</Lozenge>}
             </span>
-            <span className="hs-sub">{[dealNumber(deal.number), deal.value != null ? inrShort(deal.value) : null, lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : null].filter(Boolean).join(' · ')}</span>
-            <span className="hs-line">
-            {/* Pipedrive's deal header: the owner, then Won and Lost (or Reopen once closed), then more. */}
-            {deal.ownerName && (
-              <span className="pd-owner">
-                <Initials name={deal.ownerName} small title={false} />
-                <span>
-                  <strong>{deal.ownerName}</strong>
-                  <span className="muted">{d.owner}</span>
-                </span>
-              </span>
-            )}
+            <span className="hs-sub">
+              {[dealNumber(deal.number), deal.value != null ? `${inr(deal.value)} ${workspace?.dealValueIncludesGst ? d.withGst : d.beforeGst}` : null, lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : null].filter(Boolean).join(' · ')}
+              {lead?.phone && (
+                <>
+                  {' · '}
+                  <a className="lk" href={`tel:${lead.phone}`}>{formatPhone(lead.phone)}</a>
+                </>
+              )}
+              {deal.ownerName && ` · ${d.owner} ${deal.ownerName}`}
             </span>
           </>
         }
         buttons={[
-          { key: 'note', label: d.noteBtn, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); } },
-          { key: 'activity', label: d.activityBtn, icon: CalendarIcon, onClick: () => { setTab('overview'); setComposer('activity'); } },
           { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: lead?.phone ? `tel:${lead.phone}` : undefined, disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
           { key: 'wa', label: labels.leads.whatsapp, icon: CommentIcon, onClick: () => setMessage('whatsapp'), disabled: !lead?.phone, disabledReason: labels.hsRecord.noPhone },
-          { key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email'), disabled: !lead?.email, disabledReason: labels.hsRecord.noEmail },
-          ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => navigate(`/app/site-visits/new?dealId=${deal.id}`) }] : []),
+          ...(can('site_visits.create') ? [{ key: 'visit', label: d.visitBtn, icon: LocationIcon, onClick: () => setVisiting(true) }] : []),
         ]}
         more={
-            <DropdownMenu<HTMLButtonElement>
-              placement="bottom-end"
-              shouldRenderToParent
-              trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
-            >
-              <DropdownItemGroup>
-                {lead?.phone && <DropdownItem href={`tel:${lead.phone}`}>{`${labels.leads.call} ${formatPhone(lead.phone)}`}</DropdownItem>}
-                {lead?.phone && <DropdownItem href={whatsappUrl(lead.phone)} target="_blank">{labels.leads.whatsapp}</DropdownItem>}
-                {can('site_visits.create') && <DropdownItem onClick={() => navigate(`/app/site-visits/new?dealId=${deal.id}`)}>{labels.visits.schedule}</DropdownItem>}
-                {can('deals.delete') && <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>}
+          <DropdownMenu<HTMLButtonElement>
+            placement="bottom-end"
+            shouldRenderToParent
+            trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} appearance="subtle" icon={ShowMoreHorizontalIcon} label={labels.invoices.more} />}
+          >
+            <DropdownItemGroup>
+              <DropdownItem isDisabled={!lead?.email} description={lead?.email ? undefined : labels.hsRecord.noEmail} onClick={() => setMessage('email')}>{labels.leadRecord.email}</DropdownItem>
+              {canEdit && stage?.kind !== 'open' && <DropdownItem onClick={() => void reopen()}>{d.reopen}</DropdownItem>}
+              <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>
+            </DropdownItemGroup>
+            {can('deals.delete') && (
+              <DropdownItemGroup hasSeparator>
+                <DropdownItem onClick={() => setConfirmDelete(true)}>{d.deleteDeal}</DropdownItem>
               </DropdownItemGroup>
-            </DropdownMenu>
+            )}
+          </DropdownMenu>
         }
         primary={
-          <span className="quick-actions">
-            {canEdit && stage?.kind === 'open' && wonStage && (
-              <button type="button" className="pd-won-btn" onClick={() => startBooking()}>
-                {d.wonButton}
-              </button>
+          // One blue button, the next step: a quotation while the deal is open, the project once it is booked.
+          stage?.kind === 'open' && can('quotations.create') ? (
+            <Button appearance="primary" iconAfter={ArrowRightIcon} onClick={() => void createQuote()}>{labels.quotes.create}</Button>
+          ) : null
+        }
+        strip={
+          <>
+            <Journey from="deal" id={deal.id} here="deal" />
+            <DealProgress
+              pipeline={pipeline}
+              currentId={deal.stageId}
+              enteredAt={deal.stageChangedAt}
+              moves={activities.filter((a) => /^Moved from /.test(a.body)).map((a) => ({ body: a.body, at: a.createdAt }))}
+              createdAt={deal.createdAt}
+              onSelect={
+                canEdit
+                  ? async (v) => {
+                      if (v === lostStage?.id) openLose();
+                      else if (v === wonStage?.id) startBooking();
+                      else if (stage?.kind === 'won') {
+                        const ok = await askConfirm({ title: d.reopenTitle, body: d.reopenBody(deal.advanceAmount != null ? inrShort(deal.advanceAmount) : null), action: d.reopen });
+                        if (ok) void update({ stageId: v, reopen: true });
+                      } else {
+                        // A stage move says what happened and can be taken back.
+                        const from = deal.stageId;
+                        const to = pipeline.stages.find((x) => x.id === v)?.name ?? '';
+                        if (await update({ stageId: v }, true)) toast(d.movedTo(to), { actions: [{ label: labels.home.t.undo, run: () => void update({ stageId: from }, true) }] });
+                      }
+                    }
+                  : undefined
+              }
+            />
+          </>
+        }
+        lead={
+          <>
+            {!edit && !booking && <ErrorNotice error={error} />}
+            {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
+            {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
+            {can('calendar.view') && (
+              <section className="card next-card">
+                <h2 className="card-title">{d.next}</h2>
+                <RecordSchedule dealId={deal.id} title={deal.name} />
+              </section>
             )}
-            {canEdit && stage?.kind === 'open' && lostStage && (
-              <button type="button" className="pd-lost-btn" onClick={() => openLose()}>
-                {d.lostButton}
-              </button>
-            )}
-            {canEdit && stage?.kind !== 'open' && (
-              <Button
-                onClick={async () => {
-                  const first = pipeline.stages.find((s2) => s2.kind === 'open');
-                  if (!first) return;
-                  const ok = stage?.kind === 'won' ? await askConfirm({ title: d.reopenTitle, body: d.reopenBody(deal.advanceAmount != null ? inrShort(deal.advanceAmount) : null), action: d.reopen }) : true;
-                  if (ok) void update({ stageId: [...stagesVisited].reverse().map((sid) => pipeline.stages.find((x) => x.id === sid)).find((x) => x?.kind === 'open')?.id ?? first.id, reopen: true });
+            {/* The same box as on a lead: one place to write down what happened or plan what comes next. */}
+            <section className="card log-card">
+              <h2 className="card-title">{labels.leadRecord.logActivity}</h2>
+              <form
+                className="vstack"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!note.trim()) return;
+                  try {
+                    await api(`/api/deals/${deal.id}/activities`, { method: 'POST', quiet: true, json: { body: note } });
+                    setNote('');
+                    toast(d.noteAdded);
+                    await refresh();
+                  } catch (err) {
+                    setError(err as Error);
+                  }
                 }}
               >
-                {d.reopen}
-              </Button>
-            )}
-            {can('quotations.create') && (
-              <Button appearance="primary" onClick={() => void createQuote()}>
-                {labels.quotes.create}
-              </Button>
-            )}
-          </span>
+                <TextArea aria-label={d.addNote} placeholder={labels.leads.notePlaceholder} value={note} minimumRows={2} resize="vertical" onChange={(e) => setNote(e.currentTarget.value)} />
+                <div className="lform-foot">
+                  <span className="chips">
+                    {can('calendar.create') && <Button spacing="compact" onClick={() => navigate(`/app/calendar?new=1&dealId=${deal.id}&client=${encodeURIComponent(deal.name)}`)}>{d.scheduleMeeting}</Button>}
+                    {can('site_visits.create') && <Button spacing="compact" onClick={() => setVisiting(true)}>{labels.visits.schedule}</Button>}
+                    {can('tasks.create') && <Button spacing="compact" onClick={() => setTab('tasks')}>{labels.tasks.add}</Button>}
+                  </span>
+                  <Button type="submit" appearance="default" isDisabled={!note.trim()}>{d.addNote}</Button>
+                </div>
+              </form>
+            </section>
+            <SummaryCard record={{ dealId: deal.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
+          </>
         }
         about={
           <>
@@ -427,9 +478,6 @@ export function DealDetail() {
                         ))}
                     </dl>
                     {lead.requirements && <p className="prewrap">{lead.requirements}</p>}
-                    <p className="muted">
-                      <Link to={`/app/leads/${lead.id}`}>{d.leadHistory}</Link>
-                    </p>
                   </HsCard>
                 )}
             <HsCard title={labels.deals.deal}>
@@ -461,114 +509,31 @@ export function DealDetail() {
           </>
         }
         tabs={[
-          { key: 'overview', label: labels.leads.tabOverview },
-          ...(can('site_visits.view') ? [{ key: 'site' as const, label: d.tabSite }] : []),
+          { key: 'overview', label: d.activity, count: activities.length },
+          ...(can('site_visits.view') ? [{ key: 'site' as const, label: labels.nav.siteVisits }] : []),
           ...(can('documents.view') ? [{ key: 'design' as const, label: d.tabDesign }] : []),
           ...(can('quotations.view') ? [{ key: 'quotations' as const, label: labels.quotes.title }] : []),
           ...(can('tasks.view') ? [{ key: 'tasks' as const, label: labels.tasks.title }] : []),
-          { key: 'activity', label: d.activity, count: activities.length },
-          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.documents.title }] : []),
+          ...(can('documents.view') ? [{ key: 'documents' as const, label: labels.nav.documents }] : []),
         ]}
-        active={tab}
+        active={tab === 'activity' ? 'overview' : tab}
         onTab={(k: string) => setTab(k as typeof tab)}
         main={
           <>
-      {isMobile && (
-        <PhoneStageStepper
-          pipeline={pipeline}
-          currentId={deal.stageId}
-          onMove={
-            canEdit && stage?.kind === 'open'
-              ? (v) => {
-                  if (v === lostStage?.id) openLose();
-                  else if (v === wonStage?.id) startBooking();
-                  else void update({ stageId: v });
-                }
-              : undefined
-          }
-        />
-      )}
-      {!isMobile && (
-      <DealProgress
-        pipeline={pipeline}
-        currentId={deal.stageId}
-        enteredAt={deal.stageChangedAt}
-        moves={activities.filter((a) => /^Moved from /.test(a.body)).map((a) => ({ body: a.body, at: a.createdAt }))}
-        createdAt={deal.createdAt}
-        onSelect={
-          canEdit
-            ? async (v) => {
-                if (v === lostStage?.id) openLose();
-                else if (v === wonStage?.id) startBooking();
-                else if (stage?.kind === 'won') {
-                  const ok = await askConfirm({ title: d.reopenTitle, body: d.reopenBody(deal.advanceAmount != null ? inrShort(deal.advanceAmount) : null), action: d.reopen });
-                  if (ok) void update({ stageId: v, reopen: true });
-                } else void update({ stageId: v });
-              }
-            : undefined
-        }
-      />
-      )}
-            {!edit && !booking && <ErrorNotice error={error} />}
-            {query.data.approval && <DealApproval dealId={deal.id} approval={query.data.approval} />}
-            {stage?.kind === 'won' && can('projects.create') && <NoProjectYet dealId={deal.id} onStart={() => setBooking('start')} />}
-            {tab === 'overview' && (
+            {(tab === 'overview' || tab === 'activity') && (
               <>
-                <SummaryCard record={{ dealId: deal.id }} version={`${activities.length}-${activities[0]?.id ?? ''}`} />
-                {/* Pipedrive's main column: a composer, Focus (what is planned) and History. */}
-                <Panel title={d.composer}>
-                  <div className="pd-composer">
-                    <div className="seg" role="tablist" aria-label={d.composer}>
-                      {(['note', 'activity'] as const).map((k) => (
-                        <button key={k} type="button" role="tab" aria-selected={composer === k} className={composer === k ? 'is-on' : undefined} onClick={() => setComposer(k)}>
-                          {d.composerTabs[k]}
-                        </button>
-                      ))}
-                    </div>
-                    {composer === 'note' ? (
-                      <form
-                        className="form"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          if (!note.trim()) return;
-                          try {
-                            await api(`/api/deals/${deal.id}/activities`, { method: 'POST', json: { body: note } });
-                            setNote('');
-                            await refresh();
-                          } catch (err) {
-                            setError(err as Error);
-                          }
-                        }}
-                      >
-                        <TextArea aria-label={d.addNote} placeholder={labels.leads.notePlaceholder} value={note} minimumRows={2} resize="vertical" onChange={(e) => setNote(e.currentTarget.value)} />
-                        <div>
-                          <Button type="submit" appearance="primary" isDisabled={!note.trim()}>{d.addNote}</Button>
-                        </div>
-                      </form>
-                    ) : (
-                      <span className="quick-actions">
-                        {can('calendar.create') && <Button onClick={() => navigate(`/app/calendar?new=1&dealId=${deal.id}&client=${encodeURIComponent(deal.name)}`)}>{d.scheduleMeeting}</Button>}
-                        {can('site_visits.create') && <Button onClick={() => navigate(`/app/site-visits/new?dealId=${deal.id}`)}>{labels.visits.schedule}</Button>}
-                        {can('tasks.create') && <Button onClick={() => setTab('tasks')}>{labels.tasks.add}</Button>}
-                      </span>
-                    )}
-                  </div>
-                </Panel>
-                {can('calendar.view') && (
-                  <Panel title={d.focus}>
-                    <RecordSchedule dealId={deal.id} title={deal.name} />
-                  </Panel>
-                )}
-                <Panel title={d.history}>
-                  <div className="seg" role="tablist" aria-label={d.history}>
+                <div className="vstack">
+                  <div className="chips" role="tablist" aria-label={d.history}>
                     {(['all', 'notes', 'changes'] as const).map((k) => (
-                      <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'is-on' : undefined} onClick={() => setHistoryTab(k)}>
+                      <button key={k} type="button" role="tab" aria-selected={historyTab === k} className={historyTab === k ? 'chip chip-sm is-on' : 'chip chip-sm'} onClick={() => setHistoryTab(k)}>
                         {d.historyTabs[k](k === 'all' ? activities.length : k === 'notes' ? activities.filter((x) => x.type === 'note').length : activities.filter((x) => x.type !== 'note').length)}
                       </button>
                     ))}
                   </div>
                   <ol className="timeline">
                     {activities
+                      // One conversion wrote two lines (on the lead and on the deal); the deal's own line is enough.
+                      .filter((x) => !(x.asLead && /^Converted to deal /.test(x.body)))
                       .filter((x) => historyTab === 'all' || (historyTab === 'notes') === ['note', 'whatsapp', 'instagram', 'messenger', 'email'].includes(x.type))
                       .map((x) => {
                         const moved = /^Moved from (.+?) to (.+?)(?: \(|,|$)/.exec(x.body);
@@ -587,7 +552,7 @@ export function DealDetail() {
                         );
                       })}
                   </ol>
-                </Panel>
+                </div>
               </>
             )}
             {tab === 'quotations' && (
@@ -598,39 +563,6 @@ export function DealDetail() {
             {tab === 'tasks' && (
               <Panel title={labels.tasks.title}>
                 <RecordTasks dealId={deal.id} />
-              </Panel>
-            )}
-            {tab === 'activity' && (
-              <Panel title={d.activity}>
-                <div className="stack">
-            <form
-              className="form"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!note.trim()) return;
-                try {
-                  await api(`/api/deals/${deal.id}/activities`, { method: 'POST', json: { body: note } });
-                  setNote('');
-                  await refresh();
-                } catch (err) {
-                  setError(err as Error);
-                }
-              }}
-            >
-              <TextArea aria-label={d.addNote} placeholder={labels.leads.notePlaceholder} value={note} minimumRows={2} resize="vertical" onChange={(e) => setNote(e.currentTarget.value)} />
-              <div>
-                <Button type="submit" appearance="primary" isDisabled={!note.trim()}>{d.addNote}</Button>
-              </div>
-            </form>
-            <ol className="timeline">
-              {activities.map((a) => (
-                <li key={a.id} className={`timeline-item timeline-${a.type}`}>
-                  <span className="timeline-meta">{[a.asLead ? d.asLead : null, a.authorName, formatDateTime(a.createdAt)].filter(Boolean).join(' · ')}</span>
-                  <span className="timeline-body">{a.body}</span>
-                </li>
-              ))}
-            </ol>
-                </div>
               </Panel>
             )}
             {tab === 'documents' && (
@@ -644,51 +576,49 @@ export function DealDetail() {
         }
         right={
           <>
-            {lead && (
-              <HsCard title={labels.leads.title} count={1}>
-                <Link to={`/app/leads/${lead.id}`}>{`${leadNumber(lead.number)} ${lead.name}`}</Link>
-                <span className="cell-sub">{formatPhone(lead.phone) || lead.email}</span>
-              </HsCard>
-            )}
-            {lead?.contactId && (
-              <HsCard title={labels.contacts.title} count={1}>
-                <Link to={`/app/contacts/${lead.contactId}`}>{lead.name}</Link>
-              </HsCard>
-            )}
+            <section className="card linked" aria-label={labels.leadTop.linked}>
+              {lead && (
+                <div className="item item-sm linked-line">
+                  <span className="t-title fill">{labels.journey.steps.enquiry}</span>
+                  <span className="t-detail">{`${leadNumber(lead.number)} ${lead.name}`}</span>
+                  <Link className="lk" to={`/app/leads/${lead.id}`}>{labels.home.t.open}</Link>
+                </div>
+              )}
+              {lead?.contactId && (
+                <div className="item item-sm linked-line">
+                  <span className="t-title fill">{labels.leadRecord.contact}</span>
+                  <span className="t-detail">{lead.name}</span>
+                  <Link className="lk" to={`/app/contacts/${lead.contactId}`}>{labels.home.t.open}</Link>
+                </div>
+              )}
+              {can('quotations.view') && (
+                <div className="item item-sm linked-line">
+                  <span className="t-title fill">{labels.quotes.title}</span>
+                  <button type="button" className="lk" onClick={() => setTab('quotations')}>{labels.home.t.open}</button>
+                  {can('quotations.create') && stage?.kind === 'open' && <button type="button" className="lk" onClick={() => void createQuote()}>{labels.leadTop.create}</button>}
+                </div>
+              )}
+              {can('tasks.view') && (
+                <details className="linked-line">
+                  <summary className="item item-sm">
+                    <span className="t-title fill">{labels.tasks.title}</span>
+                    <span className="lk">{labels.home.t.open}</span>
+                  </summary>
+                  <div className="linked-body"><RecordTasks dealId={deal.id} /></div>
+                </details>
+              )}
+            </section>
             {can('projects.view') && (
               <HsCard title={labels.projects.title}>
                 <DealProject dealId={deal.id} onStart={() => setBooking(stage?.kind === 'won' ? 'start' : 'book')} />
               </HsCard>
             )}
             <CommissionCard dealId={deal.id} />
-            {can('tasks.view') && (
-              <HsCard title={labels.tasks.title}>
-                <RecordTasks dealId={deal.id} />
-              </HsCard>
-            )}
             <RelatedCustomRecords kind="deal" id={deal.id} label={deal.name} />
           </>
         }
       />
-      {/* Pipedrive's floating pill on a phone: add a note, call, e-mail. */}
-      {isMobile && (
-        <div className="pd-phone-pill" role="group" aria-label={d.quickActions}>
-          <button type="button" aria-label={d.phoneAddNote} onClick={() => { setTab('overview'); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.pd-composer textarea')?.focus()); }}>
-            <AddIcon label="" color="currentColor" />
-          </button>
-          {lead?.phone && (
-            <a href={`tel:${lead.phone}`} aria-label={`${labels.leads.call} ${formatPhone(lead.phone)}`}>
-              <PhoneIcon label="" color="currentColor" />
-            </a>
-          )}
-          {lead?.email && (
-            <a href={`mailto:${lead.email}`} aria-label={labels.leadRecord.email}>
-              <EmailIcon label="" color="currentColor" />
-            </a>
-          )}
-        </div>
-      )}
-
+      {visiting && <BookVisit target={{ dealId: deal.id, name: deal.name, ref: dealNumber(deal.number), phone: formatPhone(lead?.phone ?? null), area: lead ? [lead.locality, lead.city].filter(Boolean).join(', ') : undefined, configuration: lead?.configuration }} onClose={() => setVisiting(false)} />}
       <ModalTransition>
         {losing && lostStage && (
           <ModalDialog onClose={closeLose} width="small">
@@ -981,25 +911,3 @@ function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, label
 }
 
 /** Pipedrive's phone stage stepper: ‹ the current stage (n of N, pipeline) ›. The arrows move the deal one stage. */
-function PhoneStageStepper({ pipeline, currentId, onMove }: { pipeline: Pipeline; currentId: string; onMove?: (stageId: string) => void }) {
-  const open = pipeline.stages.filter((s) => s.kind === 'open');
-  const i = open.findIndex((s) => s.id === currentId);
-  const current = pipeline.stages.find((s) => s.id === currentId);
-  const prev = i > 0 ? open[i - 1] : undefined;
-  const next = i >= 0 && i < open.length - 1 ? open[i + 1] : undefined;
-  return (
-    <div className="pd-stepper">
-      <IconButton appearance="subtle" icon={ChevronLeftIcon} label={prev ? d.moveBackTo(prev.name) : d.firstStage} isDisabled={!onMove || !prev} onClick={() => prev && onMove?.(prev.id)} />
-      <span className="pd-stepper-mid">
-        <strong>{current?.name}</strong>
-        <span className="muted">{i >= 0 ? d.stageOf(i + 1, open.length, pipeline.name) : pipeline.name}</span>
-        <span className="pd-stepper-bar" aria-hidden="true">
-          {open.map((s, k) => (
-            <span key={s.id} className={k <= i || current?.kind === 'won' ? 'is-on' : ''} />
-          ))}
-        </span>
-      </span>
-      <IconButton appearance="subtle" icon={ChevronRightIcon} label={next ? d.moveOnTo(next.name) : d.lastStage} isDisabled={!onMove || !next} onClick={() => next && onMove?.(next.id)} />
-    </div>
-  );
-}
