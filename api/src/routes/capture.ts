@@ -186,9 +186,11 @@ export async function captureRoutes(app: FastifyInstance) {
     const all = (Array.isArray(body.entry) ? body.entry : [])
       .flatMap((e) => (Array.isArray(asRecord(e).changes) ? (asRecord(e).changes as unknown[]) : []))
       .map(asRecord);
+    // What Meta sent, without personal data: object and fields, so a missing delivery can be told from a failed one.
+    request.log.info({ object: body.object, fields: all.map((c) => c.field) }, 'Meta webhook');
     // Clients' replies to an organization's WhatsApp number.
     for (const c of all.filter((x) => x.field === 'messages')) {
-      await receiveWhatsApp(asRecord(c.value)).catch((err) => request.log.error({ err }, 'WhatsApp message failed'));
+      await receiveWhatsApp(asRecord(c.value), request.log).catch((err) => request.log.error({ err }, 'WhatsApp message failed'));
     }
     const changes = all.filter((c) => c.field === 'leadgen').map((c) => asRecord(c.value));
     // Answer Meta at once; reading each lead from the Graph API happens after.

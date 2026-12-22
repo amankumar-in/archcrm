@@ -1,10 +1,17 @@
 // WhatsApp Cloud API for each organization's own number (connected through Meta's Embedded Signup, ArchCRM being the
 // tech provider): connect, send a text inside the 24-hour customer service window, send an approved template outside it,
 // and log the client's replies on their lead or contact.
-import { randomInt } from 'node:crypto';
-import { and, eq, or } from 'drizzle-orm';
+import { randomInt, randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { and, desc, eq, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { contact, contactActivity, lead, leadActivity, whatsappAccount } from '../db/schema/index.js';
+import { contact, contactActivity, document, documentRevision, lead, leadActivity, whatsappAccount } from '../db/schema/index.js';
+import { filePath } from '../routes/media.js';
+import { now } from './clock.js';
+import { pickOwner } from './capture.js';
+import { notify } from './notify.js';
+import { linkLeadContact } from './spine.js';
 import { env } from '../env.js';
 import { badRequest, HttpError } from './errors.js';
 import { metaFetch } from './meta.js';
@@ -118,28 +125,101 @@ export async function sendWhatsAppTemplate(workspaceId: string, phone: string, t
 /** The filled-in text of a template, for the activity log. */
 export const fillTemplate = (body: string, params: string[]) => body.replace(/\{\{(\d+)\}\}/g, (_m, i) => params[Number(i) - 1] ?? '');
 
-/** A client's message arriving on an organization's number: log it on their lead, or their contact. */
-export async function receiveWhatsApp(value: Record<string, unknown>) {
+/** A client's message arriving on an organization's number (Zoho CRM, Interakt): it goes on their lead or contact; a
+ * number the organization doesn't know yet becomes a new WhatsApp lead. Photos, documents and voice notes are saved in
+ * the record's Files. Returns how many messages were logged. */
+export async function receiveWhatsApp(value: Record<string, unknown>, log?: { info: (o: object, m: string) => void; warn: (o: object, m: string) => void }) {
   const phoneNumberId = String((value.metadata as { phone_number_id?: string } | undefined)?.phone_number_id ?? '');
   const [acc] = phoneNumberId ? await db.select().from(whatsappAccount).where(eq(whatsappAccount.phoneNumberId, phoneNumberId)) : [];
+  const messages = Array.isArray(value.messages) ? (value.messages as WaInbound[]) : [];
+  log?.info({ phoneNumberId, known: Boolean(acc), messages: messages.length, statuses: Array.isArray(value.statuses) ? value.statuses.length : 0 }, 'WhatsApp webhook');
   if (!acc) return 0;
-  const messages = Array.isArray(value.messages) ? (value.messages as Array<{ from?: string; type?: string; text?: { body?: string }; button?: { text?: string }; interactive?: { button_reply?: { title?: string } } }>) : [];
+  const names = new Map((Array.isArray(value.contacts) ? (value.contacts as Array<{ wa_id?: string; profile?: { name?: string } }>) : []).map((c) => [c.wa_id ?? '', c.profile?.name ?? '']));
   let logged = 0;
   for (const m of messages) {
     const phone = m.from ? normalizePhone(`+${m.from}`) : null;
     if (!phone) continue;
-    const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? `(${m.type ?? 'message'})`;
-    const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, acc.workspaceId), or(eq(lead.phone, phone), eq(lead.altPhone, phone))));
-    if (l) {
-      await db.insert(leadActivity).values({ workspaceId: acc.workspaceId, leadId: l.id, type: 'whatsapp', outcome: 'received', body: text });
-      logged++;
-      continue;
+    const media = m.image ?? m.document ?? m.audio ?? m.video ?? m.sticker ?? null;
+    const text = m.text?.body ?? m.button?.text ?? m.interactive?.button_reply?.title ?? m.interactive?.list_reply?.title ?? media?.caption ?? (media ? '' : `(${m.type ?? 'message'})`);
+    let target = await findRecord(acc.workspaceId, phone);
+    if (!target) target = { kind: 'lead', id: await newWhatsAppLead(acc.workspaceId, phone, names.get(m.from ?? '') || null, text) };
+    let saved: string | null = null;
+    if (media?.id) {
+      try {
+        saved = await saveMedia(acc, media, m.type ?? 'file', target);
+      } catch (err) {
+        log?.warn({ err, type: m.type }, 'WhatsApp media not saved');
+      }
     }
-    const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, acc.workspaceId), eq(contact.phone, phone)));
-    if (c) {
-      await db.insert(contactActivity).values({ workspaceId: acc.workspaceId, contactId: c.id, type: 'whatsapp', outcome: 'received', body: text });
-      logged++;
-    }
+    const body = [text, saved ? `${mediaWord(m.type)} saved in Files: ${saved}` : media ? `(${mediaWord(m.type).toLowerCase()} could not be saved)` : null].filter(Boolean).join('\n');
+    if (target.kind === 'lead') await db.insert(leadActivity).values({ workspaceId: acc.workspaceId, leadId: target.id, type: 'whatsapp', outcome: 'received', body });
+    else await db.insert(contactActivity).values({ workspaceId: acc.workspaceId, contactId: target.id, type: 'whatsapp', outcome: 'received', body });
+    logged++;
   }
   return logged;
+}
+
+interface WaMedia { id?: string; mime_type?: string; caption?: string; filename?: string }
+interface WaInbound {
+  from?: string;
+  type?: string;
+  text?: { body?: string };
+  button?: { text?: string };
+  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+  image?: WaMedia;
+  document?: WaMedia;
+  audio?: WaMedia;
+  video?: WaMedia;
+  sticker?: WaMedia;
+}
+
+const mediaWord = (type?: string) => ({ image: 'Photo', document: 'Document', audio: 'Voice note', video: 'Video', sticker: 'Sticker' })[type ?? ''] ?? 'File';
+
+async function findRecord(workspaceId: string, phone: string): Promise<{ kind: 'lead' | 'contact'; id: string } | null> {
+  const [l] = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, workspaceId), or(eq(lead.phone, phone), eq(lead.altPhone, phone)))).orderBy(desc(lead.createdAt)).limit(1);
+  if (l) return { kind: 'lead', id: l.id };
+  const [c] = await db.select({ id: contact.id }).from(contact).where(and(eq(contact.workspaceId, workspaceId), eq(contact.phone, phone))).limit(1);
+  return c ? { kind: 'contact', id: c.id } : null;
+}
+
+/** A number the organization doesn't know: a new lead from WhatsApp, assigned by the organization's rules. */
+async function newWhatsAppLead(workspaceId: string, phone: string, profileName: string | null, firstMessage: string) {
+  const id = await db.transaction(async (tx) => {
+    const owner = await pickOwner(tx, workspaceId, { source: 'whatsapp', city: null, service: null });
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
+    const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, workspaceId));
+    const [row] = await tx
+      .insert(lead)
+      .values({ workspaceId, number: (max?.value ?? 0) + 1, name: profileName?.trim().slice(0, 120) || phone, phone, source: 'whatsapp', status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null })
+      .returning({ id: lead.id, number: lead.number, name: lead.name });
+    await tx.insert(leadActivity).values({ workspaceId, leadId: row!.id, type: 'created', body: 'Wrote in on WhatsApp' });
+    await notify([owner?.userId], { workspaceId, actorId: null, kind: 'new_lead', action: 'New enquiry on WhatsApp', recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: firstMessage.slice(0, 200) });
+    return row!.id;
+  });
+  await linkLeadContact(workspaceId, id);
+  return id;
+}
+
+const extByMime: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'video/3gpp': '3gp' };
+
+/** Downloads a WhatsApp photo, document or voice note and keeps it in Documents on the client's record. */
+async function saveMedia(acc: typeof whatsappAccount.$inferSelect, media: WaMedia, type: string, target: { kind: 'lead' | 'contact'; id: string }) {
+  const token = decrypt(acc.tokenEnc);
+  const meta = await call<{ url: string; mime_type?: string; file_size?: number }>(graph(media.id!), token);
+  const res = await metaFetch(meta.url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new Error(`Media download ${res.status}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const mime = (meta.mime_type ?? media.mime_type ?? 'application/octet-stream').split(';')[0]!.trim();
+  const ext = extByMime[mime] ?? (media.filename?.split('.').pop()?.toLowerCase() || 'bin');
+  const key = path.join(acc.workspaceId, 'documents', `${randomUUID()}.${ext}`);
+  await mkdir(path.dirname(filePath(key)), { recursive: true });
+  await writeFile(filePath(key), bytes);
+  const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+  const title = (media.filename?.slice(0, 120) || `${mediaWord(type)} on WhatsApp, ${day}`);
+  const [doc] = await db
+    .insert(document)
+    .values({ workspaceId: acc.workspaceId, title, category: type === 'image' ? 'site_photo' : 'other', leadId: target.kind === 'lead' ? target.id : null, contactId: target.kind === 'contact' ? target.id : null, notes: media.caption?.slice(0, 500) ?? null })
+    .returning({ id: document.id });
+  await db.insert(documentRevision).values({ documentId: doc!.id, revision: 0, fileName: media.filename?.slice(0, 200) || `whatsapp-${type}.${ext}`, mimeType: mime, sizeBytes: bytes.length, storageKey: key, note: 'Received on WhatsApp' });
+  return title;
 }

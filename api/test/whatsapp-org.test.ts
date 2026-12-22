@@ -60,6 +60,19 @@ describe('Each organization sends WhatsApp from its own number', () => {
       expect(hook.statusCode).toBe(200);
       const acts = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().activities as Array<{ type: string; body: string; outcome: string | null }>;
       expect(acts.find((a) => a.body === 'Friday works, thanks')).toMatchObject({ type: 'whatsapp', outcome: 'received' });
+
+      // A number the organization doesn't know becomes a new WhatsApp lead, and a photo is kept in its Files.
+      const payload2 = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: '222', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: '111' }, contacts: [{ wa_id: '919876594599', profile: { name: 'Neel Kapoor' } }], messages: [{ from: '919876594599', id: 'wamid.in2', type: 'image', image: { id: 'MEDIA1', mime_type: 'image/jpeg', caption: 'My living room' } }] } }] }] });
+      const sig2 = `sha256=${createHmac('sha256', 'secret1').update(payload2).digest('hex')}`;
+      expect((await app.inject({ method: 'POST', url: '/api/capture/meta/webhook', payload: payload2, headers: { 'content-type': 'application/json', 'x-hub-signature-256': sig2 } })).statusCode).toBe(200);
+      const found = (await call(app, owner, 'GET', '/api/leads?q=9876594599')).json().leads;
+      expect(found).toHaveLength(1);
+      expect(found[0]).toMatchObject({ name: 'Neel Kapoor', source: 'whatsapp' });
+      const newActs = (await call(app, owner, 'GET', `/api/leads/${found[0].id}`)).json().activities as Array<{ type: string; body: string }>;
+      expect(newActs.find((a) => a.type === 'whatsapp')?.body).toContain('My living room');
+      expect(newActs.find((a) => a.type === 'whatsapp')?.body).toContain('Photo saved in Files');
+      const docs = (await call(app, owner, 'GET', `/api/documents?leadId=${found[0].id}`)).json();
+      expect(JSON.stringify(docs)).toContain('Photo on WhatsApp');
     } finally {
       setMetaFetch((i, init) => fetch(i, init));
       Object.assign(env, saved);
@@ -74,6 +87,8 @@ describe('Each organization sends WhatsApp from its own number', () => {
         if (url.includes('/WABA1/subscribed_apps') || url.includes('/PN1/register')) return json({ success: true });
         if (url.includes('/PN1?fields')) return json({ display_phone_number: '+91 98200 00001', verified_name: 'Studio Ishaan' });
         if (url.includes('/WABA1/message_templates')) return json({ data: [{ name: 'site_visit', language: 'en', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'BODY', text: 'Hi {{1}}, your site visit is on {{2}}.' }] }, { name: 'draft_one', language: 'en', status: 'PENDING', category: 'MARKETING', components: [] }] });
+        if (url.includes('/MEDIA1')) return json({ url: 'https://lookaside.example/m1', mime_type: 'image/jpeg' });
+        if (url.startsWith('https://lookaside.example/m1')) return new Response(new Uint8Array([255, 216, 255, 0, 1, 2]), { status: 200 });
         if (url.includes('/PN1/messages')) return outside && JSON.parse(String(init?.body)).type === 'text' ? json({ error: { code: 131047, message: 'Re-engagement message' } }, 400) : json({ messages: [{ id: 'wamid.1' }] });
         return json({ error: { message: `unexpected ${url}` } }, 400);
       });
