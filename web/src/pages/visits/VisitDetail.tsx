@@ -1,6 +1,10 @@
 import { MapPlace } from '../../components/MapPlace';
-import { Initials } from '../../components/Initials';
 import { HsRecord } from '../../components/HsRecord';
+import { Journey } from '../../components/Journey';
+import { WhenChips } from '../../components/WhenChips';
+import { ConvertDeal } from '../deals/ConvertDeal';
+import { toast } from '../../components/Toast';
+import { ArrowRightIcon, LocationIcon, PhoneIcon } from '../../ui/icons';
 import { VisitChecklists } from './VisitChecklists';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -10,13 +14,13 @@ import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTran
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ErrorNotice, Loading, Panel } from '../../components/common';
-import { TextAreaField, TextField, SelectField } from '../../components/fields';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
+import { TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { dealNumber } from '../../lib/deals';
 import { MenuButton } from '../../components/MenuButton';
-import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, useLeadOptions, whatsappUrl } from '../../lib/leads';
+import { formatDateTime, fromLocalInput, leadNumber, toLocalInput, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
@@ -35,6 +39,7 @@ import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
 
 const v = labels.visits;
+const whenFmt = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** True from 30 minutes before the visit time. */
 function startsSoon(when: string) {
@@ -136,7 +141,9 @@ export function VisitDetail() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editingRoom, setEditingRoom] = useState<string | null>(null);
-  const [completing, setCompleting] = useState<{ outcome: string; nextStep: string; result: string; rescheduleAt: string } | null>(null);
+  const [finish, setFinish] = useState({ outcome: '', nextStep: '', result: 'measured', rescheduleAt: '' });
+  const [converting, setConverting] = useState(false);
+  const [askConfirm, confirmDialog] = useConfirm();
   const [rescheduling, setRescheduling] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -190,68 +197,126 @@ export function VisitDetail() {
       await saveAtVisit(ref, { kind: 'checkin', method: 'POST', path: '/check-in', json: pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}, key: `visit:${visit.id}` }, at);
     });
 
+  const done = query.data.visit.status === 'completed';
+  // Calling a visit off asks first, and the confirmation offers Undo: one click used to change it with no way back.
+  const callOff = async (status: 'no_show' | 'cancelled') => {
+    if (!(await askConfirm({ title: status === 'no_show' ? v.askNoShow : v.askCancel, body: v.askBody, action: status === 'no_show' ? v.noShow : v.cancelVisit }))) return;
+    if (await run(() => setStatus(status))) {
+      toast(status === 'no_show' ? v.markedNoShow : v.markedCancelled, { actions: [{ label: labels.home.t.undo, run: () => void run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', quiet: true, json: { status: 'scheduled' } })) }] });
+    }
+  };
+  const completeVisit = async () => {
+    let next: { id: string } | null = null;
+    const ok = await run(async () => {
+      const at = Date.now();
+      // Check-out records where it happened too (optional, like check-in).
+      const pos = await new Promise<GeolocationPosition | null>((resolve) => {
+        if (!navigator.geolocation) return resolve(null);
+        navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
+      });
+      const res = await saveAtVisit<{ next: { id: string } | null }>(ref, {
+        kind: 'complete',
+        method: 'POST',
+        path: '/complete',
+        key: `visit:${visit.id}`,
+        json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: finish.result, outcome: finish.outcome || null, nextStep: finish.nextStep || null, rescheduleAt: finish.result === 'rescheduled' ? fromLocalInput(finish.rescheduleAt) : null },
+      }, at);
+      next = res.result?.next ?? null;
+    });
+    if (ok) {
+      await queryClient.invalidateQueries({ queryKey: ['journey'] });
+      toast(v.completed);
+      window.scrollTo({ top: 0 });
+      document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (next) navigate(`/app/site-visits/${(next as { id: string }).id}`);
+  };
+
   return (
     <>
+      {confirmDialog}
       {/* The same record shell as leads, deals and projects: details on the left, rooms and photos in the middle. */}
       <HsRecord
         back={{ to: '/app/site-visits', label: v.title }}
         highlight={
           <>
             <span className="hs-avatar">
-              <Initials name={visit.contactName} title={false} />
+              <span className="ic"><LocationIcon label="" /></span>
             </span>
-            <h1 className="hs-name"><span className="title-with-tag">
-            {visit.contactName}
-            <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
-            <SendMark mark={visit.mark} />
-          </span></h1>
-            <span className="hs-line">{[visitNumber(visit.number), formatDateTime(visit.scheduledAt), oneLineAddress(visit.address)].filter(Boolean).join(' · ')}</span>
+            <h1 className="hs-name">{v.titleFor(visit.contactName)}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
+              <SendMark mark={visit.mark} />
+            </span>
+            <span className="hs-sub">{[visitNumber(visit.number), whenFmt.format(new Date(visit.scheduledAt)), v.lengthOf(visit.durationMinutes), oneLineAddress(visit.address)].filter(Boolean).join(' · ')}</span>
           </>
         }
-        buttons={[]}
-        primary={// One primary for the next step (check in, complete, quote), Send ▾ and Directions, the rest in More.
-          <span className="quick-actions">
-            {(visit.contactPhone || dir) && (
+        buttons={[
+          ...(visit.contactPhone ? [{ key: 'call', label: v.call, icon: PhoneIcon, href: `tel:${visit.contactPhone}` }] : []),
+          ...(dir ? [{ key: 'dir', label: v.directions, icon: LocationIcon, href: dir, external: true }] : []),
+        ]}
+        more={
+          <>
+            {visit.contactPhone && (
               <MenuButton
-                label={v.contact}
+                label={labels.leads.whatsapp}
                 items={[
-                  visit.contactPhone && open && {
+                  open && {
                     label: v.sendInvite,
-                    onClick: () =>
-                      window.open(
-                        `${whatsappUrl(visit.contactPhone!)}?text=${encodeURIComponent(v.inviteText(visit.contactName, formatDateTime(visit.scheduledAt), oneLineAddress(visit.address) ?? '', visit.landmark, dir, workspace?.name ?? ''))}`,
-                        '_blank',
-                        'noopener',
-                      ),
+                    onClick: () => window.open(`${whatsappUrl(visit.contactPhone!)}?text=${encodeURIComponent(v.inviteText(visit.contactName, formatDateTime(visit.scheduledAt), oneLineAddress(visit.address) ?? '', visit.landmark, dir, workspace?.name ?? ''))}`, '_blank', 'noopener'),
                   },
-                  visit.contactPhone && { label: labels.leads.whatsapp, onClick: () => window.open(whatsappUrl(visit.contactPhone!), '_blank', 'noopener') },
-                  visit.contactPhone && { label: `${v.call} ${formatPhone(visit.contactPhone)}`, onClick: () => window.location.assign(`tel:${visit.contactPhone}`) },
+                  { label: v.openChat, onClick: () => window.open(whatsappUrl(visit.contactPhone!), '_blank', 'noopener') },
                 ]}
               />
             )}
-            {dir && (
-              <LinkButton href={dir} target="_blank">
-                {v.directions}
-              </LinkButton>
-            )}
-            {canEdit && visit.status === 'scheduled' && (
-              <Button appearance="primary" onClick={checkIn} isLoading={busy}>
-                {v.checkIn}
-              </Button>
-            )}
-            {canEdit && open && canComplete && (
-              <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} onClick={() => setCompleting({ outcome: visit.outcome ?? '', nextStep: visit.nextStep ?? '', result: 'measured', rescheduleAt: '' })}>
-                {v.complete}
-              </Button>
-            )}
-            {can('quotations.create') && query.data.visit.status === 'completed' && online && (
-              <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>
-                {labels.quotes.fromVisit}
-              </Button>
-            )}
-            {can('quotations.create') && aiEnabled && query.data.visit.status === 'completed' && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
             <MoreActions label={labels.invoices.more} items={[can('site_visits.delete') && { label: v.deleteVisit, onClick: () => setConfirmDelete(true) }]} />
-          </span>}
+          </>
+        }
+        primary={
+          // One blue button: the next step. Check in, then Complete visit, then on to the deal or the quotation.
+          canEdit && visit.status === 'scheduled' ? (
+            <Button appearance="primary" onClick={checkIn} isLoading={busy}>{v.checkIn}</Button>
+          ) : canEdit && visit.status === 'checked_in' ? (
+            <Button appearance="primary" onClick={() => document.getElementById('visit-complete')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>{v.complete}</Button>
+          ) : done && lead && !deal && can('deals.create') ? (
+            <Button appearance="primary" iconAfter={ArrowRightIcon} onClick={() => setConverting(true)}>{labels.deals.convert}</Button>
+          ) : done && can('quotations.create') && online ? (
+            <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>
+          ) : null
+        }
+        strip={
+          <>
+            <Journey from="visit" id={visit.id} here="visit" />
+            {/* The three steps of a visit, visible before it starts. */}
+            {visit.status !== 'cancelled' && visit.status !== 'no_show' && (
+              <ol className="card jsteps onsite" aria-label={v.onSite}>
+                <li className={visit.checkInAt ? 'jstep is-done' : visit.status === 'scheduled' ? 'jstep is-now' : 'jstep'}>{v.steps.checkIn}</li>
+                <li className={done ? 'jstep is-done' : visit.status === 'checked_in' ? 'jstep is-now' : 'jstep'}>{v.steps.record}<span className="jstep-sub">{v.recorded(rooms.length)}</span></li>
+                <li className={done ? 'jstep is-done' : 'jstep'}>{v.steps.complete}</li>
+              </ol>
+            )}
+          </>
+        }
+        lead={
+          <>
+            <ErrorNotice error={error} />
+            {done && (
+              <section className="card card-next whats-next">
+                <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
+                <span className="item-main">
+                  <span className="item-title">{labels.next.title}</span>
+                  <span className="item-detail">{deal ? v.nextQuote : lead ? v.nextDeal : v.nextQuote}</span>
+                </span>
+                <span className="item-acts">
+                  {lead && !deal && can('deals.create') && <Button appearance="primary" onClick={() => setConverting(true)}>{labels.deals.convert}</Button>}
+                  {deal && <LinkButton href={`/app/pipeline/${deal.id}`}>{labels.deals.openDeal(dealNumber(deal.number))}</LinkButton>}
+                  {can('quotations.create') && online && <Button appearance={deal || !lead ? 'primary' : 'default'} onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
+                  {can('quotations.create') && aiEnabled && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
+                </span>
+              </section>
+            )}
+          </>
+        }
         about={
           <>
           <Panel title={v.details}>
@@ -358,11 +423,14 @@ export function VisitDetail() {
           <VisitChecklists visit={ref} purpose={visit.purpose} saved={visit.checklists ?? {}} canEdit={canEdit} />
           <CustomFieldsCard object="site_visit" custom={visit.custom} endpoint={`/api/site-visits/${visit.id}`} canEdit={canEdit} queryKey={['visit', id]} />
           {canEdit && open && (
-            <div className="form-actions">
-              <Button onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>
-              <Button appearance="subtle" onClick={() => run(() => setStatus('no_show'))}>{v.noShow}</Button>
-              <Button appearance="subtle" onClick={() => run(() => setStatus('cancelled'))}>{v.cancelVisit}</Button>
-            </div>
+            <section className="card">
+              <h2 className="card-title">{v.notGoing}</h2>
+              <div className="chips visit-off">
+                <Button spacing="compact" onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>
+                <Button spacing="compact" onClick={() => void callOff('no_show')}>{v.noShow}</Button>
+                <Button spacing="compact" onClick={() => void callOff('cancelled')}>{v.cancelVisit}</Button>
+              </div>
+            </section>
           )}
           </>
         }
@@ -371,7 +439,6 @@ export function VisitDetail() {
         onTab={() => undefined}
         main={
           <div className="stack-sm">
-      <ErrorNotice error={error} />
 
         <Panel title={v.media}>
           <VisitMedia visit={ref} canEdit={canEdit && visit.status !== 'cancelled'} />
@@ -437,60 +504,34 @@ export function VisitDetail() {
             {total > 0 && <p className="muted">{v.totalArea(fmt(total))}</p>}
           </div>
         </Panel>
-        
+        {canEdit && open && (
+          <section className="card visit-complete" id="visit-complete" aria-disabled={!canComplete || undefined}>
+            <h2 className="card-title">{v.complete}</h2>
+            {!canComplete && <p className="t-detail">{v.completeLater}</p>}
+            <div className="field" role="group" aria-labelledby="c-result">
+              <span className="field-label" id="c-result">{v.result} <span className="required" aria-hidden="true">*</span></span>
+              <span className="chips">
+                {Object.entries(v.results).map(([key, label]) => (
+                  <button key={key} type="button" className="chip" disabled={!canComplete} aria-pressed={finish.result === key} onClick={() => setFinish({ ...finish, result: key })}>{label}</button>
+                ))}
+              </span>
+            </div>
+            {finish.result === 'rescheduled' && <WhenChips id="c-new" label={v.newTime} value={finish.rescheduleAt} onChange={(rescheduleAt) => setFinish({ ...finish, rescheduleAt })} />}
+            <TextAreaField id="c-outcome" label={v.outcome} required rows={2} value={finish.outcome} onChange={(outcome) => setFinish({ ...finish, outcome })} />
+            <TextField id="c-next" label={v.nextStep} value={finish.nextStep} onChange={(nextStep) => setFinish({ ...finish, nextStep })} />
+            <div className="create-foot">
+              <Button appearance={visit.status === 'checked_in' ? 'primary' : 'default'} isLoading={busy} isDisabled={!canComplete || !finish.outcome.trim() || (finish.result === 'rescheduled' && !finish.rescheduleAt)} onClick={() => void completeVisit()}>{v.complete}</Button>
+            </div>
+          </section>
+        )}
           </div>
         }
         right={null}
       />
 
       <ModalTransition>
-        {completing && (
-          <ModalDialog onClose={() => setCompleting(null)}>
-            <ModalHeader>
-              <ModalTitle>{v.complete}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <div className="form">
-                <SelectField id="c-result" label={v.result} required options={Object.entries(v.results).map(([key, label]) => ({ key, label }))} value={completing.result} onChange={(result) => setCompleting({ ...completing, result: result ?? 'measured' })} />
-                {completing.result === 'rescheduled' && <TextField id="c-new" label={v.newTime} type="datetime-local" required value={completing.rescheduleAt} onChange={(rescheduleAt) => setCompleting({ ...completing, rescheduleAt })} />}
-                <TextAreaField id="c-outcome" label={v.outcome} required value={completing.outcome} onChange={(outcome) => setCompleting({ ...completing, outcome })} />
-                <TextField id="c-next" label={v.nextStep} value={completing.nextStep} onChange={(nextStep) => setCompleting({ ...completing, nextStep })} />
-              </div>
-            </ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => setCompleting(null)}>{labels.common.cancel}</Button>
-              <Button
-                appearance="primary"
-                isLoading={busy}
-                isDisabled={!completing.outcome.trim() || (completing.result === 'rescheduled' && !completing.rescheduleAt)}
-                onClick={async () => {
-                  let next: { id: string } | null = null;
-                  const ok = await run(async () => {
-                    const at = Date.now();
-                    // Check-out records where it happened too (optional, like check-in).
-                    const pos = await new Promise<GeolocationPosition | null>((resolve) => {
-                      if (!navigator.geolocation) return resolve(null);
-                      navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
-                    });
-                    const res = await saveAtVisit<{ next: { id: string } | null }>(ref, {
-                      kind: 'complete',
-                      method: 'POST',
-                      path: '/complete',
-                      key: `visit:${visit.id}`,
-                      json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: completing.result, outcome: completing.outcome || null, nextStep: completing.nextStep || null, rescheduleAt: completing.result === 'rescheduled' ? fromLocalInput(completing.rescheduleAt) : null },
-                    }, at);
-                    next = res.result?.next ?? null;
-                  });
-                  if (ok) setCompleting(null);
-                  if (next) navigate(`/app/site-visits/${(next as { id: string }).id}`);
-                }}
-              >
-                {v.complete}
-              </Button>
-            </ModalFooter>
-          </ModalDialog>
-        )}
         {aiDraft && <AiDraftDialog visitId={visit.id} onClose={() => setAiDraft(false)} />}
+        {converting && lead && <ConvertDeal leadId={lead.id} onClose={() => setConverting(false)} />}
         {rescheduling !== null && (
           <ModalDialog onClose={() => setRescheduling(null)} width="small">
             <ModalHeader>

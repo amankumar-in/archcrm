@@ -5,7 +5,8 @@ import TimePicker from '@atlaskit/datetime-picker/time-picker';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { amountInWords, parseAmount } from '../lib/money';
 import type { Option } from '../lib/leads';
 
 export interface FieldProps {
@@ -220,19 +221,36 @@ function groupIn(raw: string) {
 }
 
 /** A rupee amount: ₹ in front, Indian commas while typing; the value handed back has digits and a dot only. */
+/**
+ * Every rupee amount in the app is typed here. It takes "12 lakh", "1.5 cr" or "85k" as well as digits, and says the
+ * amount back under the box ("= ₹12,00,000, 12 lakh") so a slipped zero is seen before saving.
+ */
 export function MoneyField({ value, onChange, ...common }: FieldProps & { value: string; onChange: (v: string) => void }) {
+  // While words are being typed ("12 la") the box shows them as typed; the value given back is always digits.
+  const [words, setWords] = useState<string | null>(null);
+  const n = Number(value);
+  const said = value && Number.isFinite(n) && n >= 1000 ? `= ₹${n.toLocaleString('en-IN')}${amountInWords(n) ? `, ${amountInWords(n)}` : ''}` : undefined;
   return (
-    <Wrap {...common}>
+    <Wrap {...common} hint={said ?? common.hint}>
       <Textfield
         id={common.id}
-        value={groupIn(value)}
-        inputMode="decimal"
+        value={words ?? groupIn(value)}
+        inputMode="text"
         isCompact
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
         elemBeforeInput={<span className="input-prefix">₹</span>}
+        onBlur={() => setWords(null)}
         onChange={(e) => {
-          const clean = e.currentTarget.value.replace(/[^\d.]/g, '');
+          const raw = e.currentTarget.value;
+          if (/[a-z]/i.test(raw)) {
+            setWords(raw);
+            const amount = parseAmount(raw);
+            if (amount !== null) onChange(String(amount));
+            return;
+          }
+          setWords(null);
+          const clean = raw.replace(/[^\d.]/g, '');
           const [int = '', ...rest] = clean.split('.');
           onChange(rest.length ? `${int}.${rest.join('').slice(0, 2)}` : int);
         }}

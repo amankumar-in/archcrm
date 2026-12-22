@@ -466,3 +466,97 @@ details.linked-line > summary {
     flex: 1 1 100%;
   }
 }
+
+/* ---------- Site visit ---------- */
+.onsite {
+  padding: var(--ds-space-125, 0.625rem) var(--ds-space-200);
+}
+
+.whats-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem) var(--ds-space-150);
+}
+
+.whats-next > .item-acts {
+  flex-wrap: wrap;
+}
+
+.visit-complete {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+}
+
+.visit-complete[aria-disabled="true"] > :not(.card-title, .t-detail) {
+  opacity: 0.55;
+}
+
+.visit-off {
+  margin-block-start: var(--ds-space-125, 0.625rem);
+}
+
+.cv-value {
+  max-inline-size: 20rem;
+}
+
+.cv-follow {
+  margin: 0;
+}
+
+/* Older "panel" boxes on record pages are the same card as everything else. */
+.rec .panel,
+.rec-side > .panel {
+  margin: 0;
+  padding: var(--ds-space-200) var(--ds-space-225, 1.125rem);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+}
+
+.rec-card .panel {
+  padding: 0;
+  border: 0;
+}
+
+.rec-card .panel + .panel,
+.rec-card .panel + .card,
+.rec-card .card {
+  margin-block-start: var(--ds-space-200);
+}
+
+.rec-card .panel + .panel {
+  padding-block-start: var(--ds-space-200);
+  border-block-start: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
+}
+
+.rec-side .details {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--ds-space-075) var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  font: var(--app-font-detail);
+}
+
+.rec-side .details dt {
+  color: var(--ds-text-subtle);
+  font: inherit;
+}
+
+.rec-side .details dd {
+  margin: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+/* The blue next step is always the last button before the "more" menu. */
+.rec-acts > .btn-primary {
+  order: 8;
+}
+
+.rec-acts > .btn-icon.btn-subtle:last-child {
+  order: 9;
+}

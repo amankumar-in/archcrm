@@ -11,3 +11,27 @@ const trim = (x: number) => (Math.round(x * 10) / 10).toLocaleString('en-IN', { 
 export function inr(n: number | null | undefined) {
   return `₹${Math.round(Number(n ?? 0)).toLocaleString('en-IN')}`;
 }
+
+/**
+ * Read an amount the way people type it: "12 lakh", "12L", "1.5 cr", "85k", "12,00,000", "₹6.5 lakhs".
+ * Returns rupees, or null when it is not an amount.
+ */
+export function parseAmount(text: string): number | null {
+  const t = text.toLowerCase().replace(/[₹,\s]|rs\.?|inr/g, '');
+  const m = /^(\d+(?:\.\d+)?)(k|thousand|l|lac|lacs|lakh|lakhs|cr|crore|crores)?$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const unit = m[2] ?? '';
+  const times = unit === 'k' || unit === 'thousand' ? 1_000 : unit.startsWith('l') ? 1_00_000 : unit.startsWith('c') ? 1_00_00_000 : 1;
+  return Math.round(n * times * 100) / 100;
+}
+
+/** An amount said back in words of scale, so zeros are not miscounted: 1200000 reads "12 lakh". */
+export function amountInWords(n: number): string {
+  const v = Math.abs(n);
+  const trim = (x: number) => (Math.round(x * 100) / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  if (v >= 1_00_00_000) return `${trim(v / 1_00_00_000)} crore`;
+  if (v >= 1_00_000) return `${trim(v / 1_00_000)} lakh`;
+  if (v >= 1_000) return `${trim(v / 1_000)} thousand`;
+  return '';
+}

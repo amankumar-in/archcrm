@@ -28,13 +28,12 @@ import {
   useLeadOptions,
   type Duplicate,
   type Lead,
-  type LeadOptions,
   type LeadActivity,
   timeAgo,
 } from '../../lib/leads';
 import { MapPlace } from '../../components/MapPlace';
 import { MapsLink } from '../../components/MapsLink';
-import { dealNumber, usePipelines } from '../../lib/deals';
+import { dealNumber } from '../../lib/deals';
 import { RecordTasks } from '../tasks/TaskParts';
 import { RecordSchedule } from '../calendar/CalendarPage';
 import { RecordDocuments } from '../documents/DocumentsPages';
@@ -51,6 +50,7 @@ import { ActivityTimeline, LogActivity, RecordCard, SitePhotos, leadScore, type 
 import { HsRecord, useSideColumn } from '../../components/HsRecord';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
+import { ConvertDeal } from '../deals/ConvertDeal';
 import { ClockIcon, LocationIcon } from '../../ui/icons';
 import { ConsentCard, StoppedNotice } from '../../components/Consent';
 import { CopyIcon } from '../../ui/icons';
@@ -646,7 +646,7 @@ export function LeadDetail() {
           />
         )}
         {history && <PropertyHistoryPanel object="leads" recordId={lead.id} name={lead.name} onClose={() => setHistory(false)} onRestored={() => void refresh()} />}
-        {converting && options && <ConvertModal lead={lead} options={options} onClose={() => setConverting(false)} />}
+        {converting && <ConvertDeal leadId={lead.id} onClose={() => setConverting(false)} />}
         {reasonFor && options && (
           <ReasonModal
             options={options.unqualifiedReasons}
@@ -659,68 +659,6 @@ export function LeadDetail() {
         )}
       </ModalTransition>
     </>
-  );
-}
-
-function ConvertModal({ lead, options, onClose }: { lead: Lead; options: LeadOptions; onClose: () => void }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const pipelines = usePipelines().data?.pipelines ?? [];
-  const detail = [labelOf(options.configurations, lead.configuration), labelOf(options.services, lead.service)].filter(Boolean).join(' ');
-  const [name, setName] = useState(detail ? `${lead.name}, ${detail}` : lead.name);
-  const [pipelineId, setPipelineId] = useState<string | null>(null);
-  const [stageId, setStageId] = useState<string | null>(null);
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<Error | null>(null);
-  const [busy, setBusy] = useState(false);
-  const pipeline = pipelines.find((p) => p.id === pipelineId) ?? pipelines[0];
-  const openStages = (pipeline?.stages ?? []).filter((s) => s.kind === 'open');
-  const stage = openStages.find((s) => s.id === stageId) ?? openStages[0];
-  return (
-    <ModalDialog onClose={onClose}>
-      <ModalHeader>
-        <ModalTitle>{labels.deals.convertTitle}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        <div className="form">
-          <p className="muted">{labels.deals.convertBody}</p>
-          <ErrorNotice error={error} />
-          <TextField id="cv-name" label={labels.deals.name} required value={name} onChange={setName} hint={labels.deals.nameHint} />
-          <div className="form-grid">
-            <SelectField id="cv-pipeline" label={labels.deals.pipeline} options={pipelines.map((p) => ({ key: p.id, label: p.name }))} value={pipeline?.id ?? null} onChange={(v) => { setPipelineId(v); setStageId(null); }} />
-            <SelectField id="cv-stage" label={labels.deals.stage} options={openStages.map((s) => ({ key: s.id, label: s.name }))} value={stage?.id ?? null} onChange={setStageId} />
-          </div>
-          <TextField id="cv-value" label={labels.deals.value} inputMode="numeric" value={value} onChange={setValue} hint={lead.budget ? `${labels.leads.budget}: ${labelOf(options.budgets, lead.budget)}` : undefined} />
-        </div>
-      </ModalBody>
-      <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button
-          appearance="primary"
-          isLoading={busy}
-          isDisabled={!name.trim() || !stage}
-          onClick={async () => {
-            setBusy(true);
-            setError(null);
-            try {
-              const res = await api<{ deal: { id: string } }>(`/api/leads/${lead.id}/convert`, {
-                method: 'POST',
-                json: { name: name.trim(), stageId: stage!.id, value: value ? Number(value.replace(/[^\d]/g, '')) || null : null },
-              });
-              await queryClient.invalidateQueries({ queryKey: ['leads'] });
-              await queryClient.invalidateQueries({ queryKey: ['deals'] });
-              await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-              navigate(`/app/pipeline/${res.deal.id}`);
-            } catch (e) {
-              setError(e as Error);
-              setBusy(false);
-            }
-          }}
-        >
-          {labels.deals.convert}
-        </Button>
-      </ModalFooter>
-    </ModalDialog>
   );
 }
 

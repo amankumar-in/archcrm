@@ -1,3 +1,4 @@
+import { addTaskFor } from './tasks.js';
 import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { reasonLabel, reasonsFor } from '../lib/reasons.js';
 import { carryLeadToDeal } from '../lib/spine.js';
@@ -183,6 +184,11 @@ async function markConverted(ctx: WorkspaceContext, leadId: string, dealNo: numb
   const contactId = source
     ? (source.contactId ?? (await findOrCreateClient(ctx, { name: source.name, phone: source.phone, email: source.email, city: source.city, ownerId: source.ownerId })))
     : null;
+  // A follow-up planned on the lead must not vanish with it: it becomes a task on the deal, due at the same time, so it
+  // stays on the calendar, in My work and on the deal's page.
+  if (source?.nextFollowUpAt && dealId) {
+    await addTaskFor(ctx.workspace.id, ctx.user.id, { title: `Follow up with ${source.name}`, dueAt: source.nextFollowUpAt, assignedTo: source.ownerId ?? ctx.user.id, dealId, contactId });
+  }
   await db.update(lead).set({ status: 'converted', unqualifiedReason: null, nextFollowUpAt: null, contactId }).where(eq(lead.id, leadId));
   if (dealId && contactId) await db.update(deal).set({ contactId }).where(eq(deal.id, dealId));
   if (dealId) await carryLeadToDeal(db, ctx.workspace.id, leadId, dealId);

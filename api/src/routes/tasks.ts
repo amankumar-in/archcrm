@@ -146,6 +146,26 @@ async function endOfColumn(workspaceId: string, statusId: string) {
 }
 
 /**
+ * A task the app adds for someone (a follow-up carried from a lead to its deal): numbered and placed like any other.
+ */
+export async function addTaskFor(workspaceId: string, by: string, input: { title: string; dueAt: Date | null; assignedTo: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null }) {
+  const statuses = await boardStatuses(workspaceId);
+  const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+  const position = await endOfColumn(workspaceId, column.id);
+  const created = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`tasks:${workspaceId}`}))`);
+    const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, workspaceId));
+    const [row] = await tx
+      .insert(task)
+      .values({ title: input.title, priority: 'normal', labels: [], assignedTo: input.assignedTo, dealId: input.dealId ?? null, leadId: input.leadId ?? null, contactId: input.contactId ?? null, statusId: column.id, status: 'open', position, number: (max?.n ?? 0) + 1, dueAt: input.dueAt, workspaceId, createdBy: by })
+      .returning();
+    return row!;
+  });
+  await logTask(created.id, 'created this task', by);
+  return created;
+}
+
+/**
  * Clean a task's blockers: tasks of this firm, not itself, and no loop (A waits for B, B waits for A), as Jira refuses.
  */
 async function checkBlockers(ctx: WorkspaceContext, id: string, ids: string[]): Promise<string[]> {
