@@ -47,7 +47,7 @@ import { PersonField } from '../../components/People';
 import { SameReference } from '../invoices/SameReference';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
-import { Activity, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCosts } from './ProjectHub';
+import { Activity, type Closeout, Overview, ProjectTiles, Quotes, StageList, Visits, ProjectCosts } from './ProjectHub';
 import { StageModal } from './StageModal';
 import { Upcoming } from '../../components/Upcoming';
 import { SummaryCard } from '../../components/SummaryCard';
@@ -131,7 +131,7 @@ export function ProjectsList() {
                       <span className="project-card-head">
                         <span className="project-card-title">{p.name}</span>
                         {p.status !== 'in_progress' && <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>}
-                        {p.status === 'in_progress' && (p.overdue || p.lateStages > 0) && <Lozenge appearance="removed">{p.overdue ? t.overdue : t.late(p.lateStages)}</Lozenge>}
+                        {p.status === 'in_progress' && (p.overdue || p.lateStages > 0) ? <Lozenge appearance="removed">{p.overdue ? t.overdue : t.late(p.lateStages)}</Lozenge> : p.status === 'in_progress' && p.progress === 100 && <Lozenge appearance="moved">{labels.projectView.handoverPending}</Lozenge>}
                       </span>
                       <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
                       <span className="project-card-meta">
@@ -171,7 +171,7 @@ export function ProjectsList() {
                   </span>
                 ),
               },
-              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge> },
+              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => (p.status === 'in_progress' && p.progress === 100 ? <Lozenge appearance="moved">{labels.projectView.handoverPending}</Lozenge> : <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>) },
               {
                 key: 'stage',
                 label: t.colStage,
@@ -389,7 +389,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         quiet: true,
         json: { name: s.name, status, plannedStart: s.plannedStart, plannedEnd: s.plannedEnd },
       });
-      await refresh();
+      // The stage's trade tasks are ticked or unticked with it.
+      await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: ['tasks'] })]);
       if (undo && status !== 'not_started') toast(status === 'done' ? pv.done(s.name) : pv.started(s.name), { actions: [{ label: labels.home.t.undo, run: () => void setStageStatus(s, s.status, false) }] });
     } catch (e) {
       setError(e as Error);
@@ -397,6 +398,19 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   };
   const stageName = (id: string | null) => data.stages.find((s) => s.id === id)?.name ?? null;
   const todaysReport = data.reports.find((r) => r.reportDate === data.today);
+  // The end of a job has its own next step: close the snags, collect what is left, then complete the project.
+  const workDone = p.status !== 'completed' && p.status !== 'cancelled' && data.stages.length > 0 && data.stages.every((s) => s.status === 'done');
+  const closeout = useQuery({ queryKey: ['project', p.id, 'closeout'], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`), enabled: workDone }).data;
+  const snagsOpen = snags.filter((x) => x.status !== 'closed').length;
+  const closing = !workDone || !can('projects.edit') || !closeout
+    ? null
+    : snagsOpen
+      ? { tab: 'punch' as Tab, label: pv.closeSnags(snagsOpen), go: () => setTab('punch') }
+      : data.canSeeMoney && closeout.balance
+        ? { tab: 'money' as Tab, label: pv.collect(inr(closeout.balance)), go: () => setTab('money') }
+        : data.canSeeMoney
+          ? { tab: null, label: labels.hub.complete, go: () => navigate(`${base}?do=complete`) }
+          : null;
   const workersText = (r: Report) => r.manpower.map((m) => `${m.trade} × ${m.count}`).join(', ');
   const share = (r: Report) => {
     const text = t.reportText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.nextPlan ?? '');
@@ -430,7 +444,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             <span className="hs-tags">
               {/* One tag: a running job says whether it is late, any other job says its status. */}
               {p.status === 'in_progress' && data.stages.length > 0 ? (
-                <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : 'success'}>{data.overdue ? t.overdue : data.lateStages > 0 ? t.late(data.lateStages) : pv.onTime}</Lozenge>
+                <Lozenge appearance={data.lateStages > 0 || data.overdue ? 'removed' : workDone ? 'moved' : 'success'}>{data.overdue ? t.overdue : data.lateStages > 0 ? t.late(data.lateStages) : workDone ? pv.handoverPending : pv.onTime}</Lozenge>
               ) : (
                 <Lozenge appearance={statusAppearance[p.status] ?? 'default'}>{t.status[p.status]}</Lozenge>
               )}
@@ -449,7 +463,9 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         ] : []}
         primary={
           <>
-            {can('projects.edit') && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
+            {closing
+              ? closing.tab !== tab && <Button appearance="primary" onClick={closing.go}>{closing.label}</Button>
+              : can('projects.edit') && p.status !== 'completed' && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
           </>
         }
         more={
@@ -469,6 +485,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
+                  (Boolean(closing) || p.status === 'completed') && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
                   can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
                   can('projects.edit') && p.status !== 'completed' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   can('projects.edit') && {
@@ -766,7 +783,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           return (
                             <tr key={m.id}>
                               <th scope="row">
-                                {m.canBill && (!m.isDue || paid) && can('invoices.create') ? (
+                                {m.canBill && !m.isDue && !paid && can('invoices.create') ? (
                                   <MenuButton label={m.label} appearance="subtle" spacing="compact" items={[
                                     { label: labels.hub.raiseInvoice, onClick: () => createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e)) },
                                     !paid && can('projects.edit') && { label: t.recordPayment, onClick: () => setPaying(m.id) },
@@ -780,10 +797,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
                               </td>
                               <td>
-                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? pm.paid : m.isDue ? pm.dueNow : pm.notDue}</span>
+                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : pm.notDue}</span>
                                 {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
-                                {m.canBill && m.isDue && !paid && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
+                                {m.canBill && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
                               </td>
                             </tr>
                           );
@@ -828,7 +845,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
                               <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
                               <td className="wide-only">{pay.byName ?? '—'}</td>
-                              <td className="r">{pay.src === 'p' && can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
+                              <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
                             </tr>
                           ))}
                         </tbody>

@@ -13,7 +13,8 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { invoiceFigures, projectFigures } from '../lib/figures.js';
+import { invoiceFigures, projectFigures, projectReceipts, schedule } from '../lib/figures.js';
+import { stepDues } from '../lib/milestones.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
 import { branch, contact, customerAdvance, expense, invoice, invoiceItem, invoicePayment, project, projectMilestone, projectPayment, quotation, user, workspace } from '../db/schema/index.js';
@@ -27,7 +28,7 @@ import { isValidGstin, stateKeys, stateFromAddress, stateFromGstin } from '../mo
 import { allGstRates, lineAmount, quoteTotals, units } from '../modules/quote-math.js';
 import { filePath } from './media.js';
 import { firmDetails, quoteNumber } from './quotations.js';
-import { assertNotBilled, startedFrom } from '../lib/already-billed.js';
+import { assertNotBilled, invoiceFor, startedFrom } from '../lib/already-billed.js';
 
 export type Invoice = typeof invoice.$inferSelect;
 const paymentModes = ['upi', 'neft', 'rtgs', 'imps', 'cheque', 'cash', 'card'] as const;
@@ -87,9 +88,9 @@ const headerBody = z.object({
 });
 
 /** Money received against an invoice, from both payment tables. */
-export async function paidByInvoice(ids: string[]) {
+export async function paidByInvoice(ids: string[], on: Pick<typeof db, 'execute'> = db) {
   // What has settled each invoice (money, TDS, bank charges and credit notes), from the one source of figures.
-  const f = await invoiceFigures(ids);
+  const f = await invoiceFigures(ids, on);
   return new Map([...f.values()].map((x) => [x.id, x.received + x.credited]));
 }
 
@@ -122,21 +123,21 @@ export async function saveItems(inv: Invoice, raw: Array<Omit<z.infer<typeof ite
 }
 
 /** Status after payments: paid in full, part paid, or issued. */
-export async function settle(inv: Invoice) {
+export async function settle(inv: Invoice, on: Pick<typeof db, 'execute' | 'update'> = db) {
   if (inv.status === 'draft' || inv.status === 'void' || inv.status === 'written_off' || (!payable(inv.kind) && inv.kind !== 'retainer')) return;
-  const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
-  const [cr] = (await db.execute(sql`select coalesce(sum(total), 0)::float as credited from invoice where credit_for_id = ${inv.id} and kind = 'credit_note' and status not in ('draft', 'void')`)).rows as Array<{ credited: number }>;
+  const settled = (await paidByInvoice([inv.id], on)).get(inv.id) ?? 0;
+  const [cr] = (await on.execute(sql`select coalesce(sum(total), 0)::float as credited from invoice where credit_for_id = ${inv.id} and kind = 'credit_note' and status not in ('draft', 'void')`)).rows as Array<{ credited: number }>;
   const cash = settled - Number(cr?.credited ?? 0);
   // Paid once money and credit notes cover it; part paid only when real money has come in.
   const status = settled + 0.005 >= Number(inv.total) ? 'paid' : cash > 0.005 ? 'partly_paid' : 'issued';
-  if (status !== inv.status) await db.update(invoice).set({ status }).where(eq(invoice.id, inv.id));
+  if (status !== inv.status) await on.update(invoice).set({ status }).where(eq(invoice.id, inv.id));
 }
 
 /**
  * Items for billing one payment-schedule step. With an accepted quotation, the step's share is split by
  * GST rate so each line carries the right tax; otherwise one line at 18%.
  */
-async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectMilestone.$inferSelect) {
+async function stepLines(p: typeof project.$inferSelect, m: typeof projectMilestone.$inferSelect) {
   const pct = Number(m.percent);
   const label = `${m.label} (${pct}% of the contract for ${p.name})`;
   const [accepted] = await db.select().from(quotation).where(and(eq(quotation.workspaceId, p.workspaceId), startedFrom(p), eq(quotation.status, 'accepted'))).orderBy(desc(quotation.version)).limit(1);
@@ -162,7 +163,21 @@ async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectM
     }));
   }
   const due = p.contractValue ? (p.contractValue * pct) / 100 : 0;
-  return [{ description: label, hsnSac: '998391', unit: 'lumpsum', quantity: 1, rate: Math.round((due / 1.18) * 100) / 100, discountPercent: 0, gstRate: 18 }];
+  return [{ description: label, hsnSac: '998391' as string | null, unit: 'lumpsum', quantity: 1, rate: Math.round((due / 1.18) * 100) / 100, discountPercent: 0, gstRate: 18 }];
+}
+
+/** The same lines, made to come to exactly what the schedule says the step is: a rupee lost in rounding would leave it part paid. */
+async function milestoneItems(p: typeof project.$inferSelect, m: typeof projectMilestone.$inferSelect) {
+  const items = await stepLines(p, m);
+  const steps = await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position));
+  const due = stepDues(p.contractValue, steps)[steps.findIndex((s) => s.id === m.id)] ?? null;
+  const big = [...items].sort((a, b) => b.rate - a.rate)[0];
+  for (let turn = 0; due !== null && big && turn < 3; turn++) {
+    const off = due - quoteTotals(items.map((i) => ({ ...i, discountAmount: null })), null, null).total;
+    if (Math.abs(off) < 0.005 || Math.abs(off) > 5) break;
+    big.rate = Math.round((big.rate + off / (1 + big.gstRate / 100)) * 100) / 100;
+  }
+  return items;
 }
 
 /** Client details for an invoice on a project: from the project, its contact, and the accepted quotation's place of supply. */
@@ -221,13 +236,13 @@ export async function invoiceView(org: typeof workspace.$inferSelect, inv: Invoi
   const credited = fig?.credited ?? 0;
   const paid = fig?.received ?? 0;
   // How much of the project's contract is already billed, so a new invoice can warn before going past it.
-  let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null = null;
+  let projectBilling: { contract: number | null; invoicedOther: number; received: number; unapplied: number; held: Array<{ label: string | null; amount: number }> } | null = null;
   if (inv.projectId) {
     // From the one source of figures: the project's contract, what else is billed on it, and money not yet on an invoice.
     const pf = (await projectFigures([inv.projectId])).get(inv.projectId);
     const own = fig && inv.kind === 'tax' ? fig.billed - fig.credited : 0;
     const pb = pf ? { contract: pf.contract, invoiced_other: pf.billed - pf.credited - own, received: pf.received, unapplied: pf.unapplied } : null;
-    if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received), unapplied: Number(pb.unapplied) };
+    if (pb) projectBilling = { contract: pb.contract == null ? null : Number(pb.contract), invoicedOther: Number(pb.invoiced_other), received: Number(pb.received), unapplied: Number(pb.unapplied), held: pf && pf.unapplied > 0 ? await heldOn(inv.projectId) : [] };
   }
   const { shareToken: _t, ...rest } = inv;
   const totals = quoteTotals(
@@ -269,9 +284,9 @@ export async function numberAndIssue(workspaceId: string, inv: Invoice) {
     const [r] = await tx.update(invoice).set({ status: 'issued', series, fy, seq, number: invoiceNumber(inv.kind, fy, seq, series), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
     return r!;
   });
-  // Money the client already paid on the project goes on the new invoice straight away.
+  // Money the client already paid for what this invoice bills goes on it straight away.
   if (row.kind === 'tax' && row.projectId) {
-    await applyProjectCredits(row.projectId, row.id);
+    await applyProjectCredits(row.projectId, { invoiceId: row.id });
     return (await db.select().from(invoice).where(eq(invoice.id, row.id)))[0]!;
   }
   return row;
@@ -327,6 +342,8 @@ export async function recordInvoicePayment(workspaceId: string, userId: string |
     });
   }
   await settle(inv);
+  // Paid after the step was billed: the step's tax invoice takes it.
+  if (inv.kind === 'retainer' && inv.projectId) await applyProjectCredits(inv.projectId);
   await logPurchase(workspaceId, 'invoice', inv.id, `Payment PR-${String(receiptNumber).padStart(4, '0')} of ₹${body.amount.toLocaleString('en-IN')} received (${body.mode.toUpperCase()}${body.reference ? `, ${body.reference}` : ''})${body.tds ? `, TDS ₹${body.tds.toLocaleString('en-IN')}` : ''}${body.bankCharges ? `, bank charges ₹${body.bankCharges.toLocaleString('en-IN')}` : ''}`, userId);
 }
 
@@ -351,55 +368,102 @@ export async function changeRetainerPayment(inv: Invoice, paymentId: string, nex
 }
 
 /**
- * Money received on a project but not yet on an invoice (an advance) settles its open tax invoices, oldest first, as
- * Zoho applies a customer's credits. A payment bigger than what is due is split: the applied part goes on the invoice
- * (cash first, then TDS and bank charges), the rest stays free for the next invoice. Returns the amount applied.
+ * Puts money already received on a project on its open tax invoices, as an accountant keeps it: money received for one
+ * payment step belongs to that step until the step is billed. So a step's invoice takes only what the schedule says that
+ * step has received (its own payments, and what an earlier step was overpaid by); an invoice for another step stays
+ * unpaid. An invoice that names no step takes only money that names none. An invoice for the whole job, or a job with no payment steps, takes what is held. Extra work takes only the
+ * advance paid for it. With `choose`, someone pressed "Use advances": the money moves to this invoice and its step.
+ * A payment bigger than what is needed is split, cash first, then TDS and bank charges. Returns the amount applied.
  */
-export async function applyProjectCredits(projectId: string, onlyInvoiceId?: string) {
-  const open = await db
-    .select()
-    .from(invoice)
-    .where(and(eq(invoice.projectId, projectId), eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), onlyInvoiceId ? eq(invoice.id, onlyInvoiceId) : undefined))
-    .orderBy(asc(invoice.invoiceDate), asc(invoice.createdAt));
-  if (!open.length) return 0;
-  let applied = 0;
-  for (const inv of open) {
-    const settled = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
-    let left = Math.floor(Number(inv.total) - settled);
-    if (left <= 0) continue;
-    const free = await db.select().from(projectPayment).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null and ${projectPayment.advanceId} is null`)).orderBy(asc(projectPayment.receivedOn), asc(projectPayment.createdAt));
-    if (!free.length) break;
-    await db.transaction(async (tx) => {
-      for (const pay of free) {
-        if (left <= 0) break;
+export async function applyProjectCredits(projectId: string, only?: { invoiceId: string; choose?: boolean }) {
+  const logs: Array<{ inv: Invoice; amount: number }> = [];
+  await db.transaction(async (tx) => {
+    // Two invoices issued together must not both take the same money.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`credits:${projectId}`}))`);
+    const [p] = await tx.select().from(project).where(eq(project.id, projectId));
+    if (!p) return;
+    const steps = await tx.select().from(projectMilestone).where(eq(projectMilestone.projectId, projectId)).orderBy(asc(projectMilestone.position));
+    const open = (
+      await tx
+        .select()
+        .from(invoice)
+        .where(and(eq(invoice.projectId, projectId), eq(invoice.kind, 'tax'), inArray(invoice.status, ['issued', 'partly_paid']), only ? eq(invoice.id, only.invoiceId) : undefined))
+        .orderBy(asc(invoice.invoiceDate), asc(invoice.createdAt))
+    ).sort((a, b) => (steps.findIndex((s) => s.id === a.milestoneId) + 1 || 99) - (steps.findIndex((s) => s.id === b.milestoneId) + 1 || 99));
+    for (const inv of open) {
+      const what = await invoiceFor(tx, p, inv);
+      const fig = (await invoiceFigures([inv.id], tx)).get(inv.id);
+      let left = Math.round((fig?.due ?? 0) * 100) / 100;
+      if (what === 'step' && !only?.choose) {
+        const receipts = await projectReceipts(projectId, tx);
+        const step = (await schedule(p, receipts, tx)).find((s) => s.id === inv.milestoneId);
+        // A step with no amount of its own (no contract value) holds what was marked for it.
+        const holds = step?.due == null ? receipts.filter((r) => r.milestoneId === inv.milestoneId).reduce((sum, r) => sum + r.value, 0) : step.received;
+        left = Math.min(left, Math.round((holds - (fig?.received ?? 0)) * 100) / 100);
+      }
+      // An invoice that names no step takes only money that names none either.
+      const unnamed = what === 'other' && steps.length > 0 && !only?.choose;
+      if (left <= 0) continue;
+      const wanted = left;
+      const free = what === 'extra' && !only?.choose ? [] : await tx.select().from(projectPayment).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null and ${projectPayment.advanceId} is null`)).orderBy(asc(projectPayment.receivedOn), asc(projectPayment.createdAt));
+      // Advances held for this job. One paid on an advance invoice for extra work is kept for that work.
+      const held = (
+        await tx.execute(sql`select a.id, a.number, a.mode, b.balance::float as balance, coalesce(q.created_at > ${p.createdAt.toISOString()}::timestamptz, false) as extra, q.number as quote
+          from customer_advance a join advance_balance b on b.id = a.id left join invoice r on r.id = a.retainer_id left join quotation q on q.id = r.quotation_id
+          where coalesce(a.project_id, r.project_id) = ${projectId} and b.balance > 0.005 order by a.received_on, a.created_at`)
+      ).rows as Array<{ id: string; number: number | null; mode: string; balance: number; extra: boolean; quote: number | null }>;
+      const [forQuote] = what === 'extra' ? await tx.select({ number: quotation.number }).from(quotation).where(eq(quotation.id, inv.quotationId!)) : [];
+      const advances = unnamed ? [] : held.filter((a) => (what === 'extra' ? a.extra && a.quote === forQuote?.number : !a.extra));
+      const rank = (x: { milestoneId: string | null }) => (x.milestoneId && x.milestoneId === inv.milestoneId ? 0 : x.milestoneId ? 3 : 1);
+      const sources = [...free.filter((pay) => !unnamed || !pay.milestoneId).map((pay) => ({ rank: rank(pay), pay, adv: null })), ...advances.map((adv) => ({ rank: 2, pay: null, adv }))].sort((a, b) => a.rank - b.rank);
+      for (const { pay, adv } of sources) {
+        if (left <= 0.005) break;
+        if (adv) {
+          const amount = Math.round(Math.min(left, adv.balance) * 100) / 100;
+          await tx.insert(invoicePayment).values({ invoiceId: inv.id, amount, tds: 0, receivedOn: istToday(), mode: adv.mode, reference: `ADV-${String(adv.number ?? 0).padStart(4, '0')}`, note: 'From advance', advanceId: adv.id, createdBy: inv.createdBy });
+          left = Math.round((left - amount) * 100) / 100;
+          continue;
+        }
+        const take = Math.floor(left);
+        if (!pay || take <= 0) continue;
+        // The money now belongs to what it paid for, so the schedule and the invoice say the same.
+        const goes = { invoiceId: inv.id, milestoneId: what === 'step' ? inv.milestoneId : what === 'extra' ? null : pay.milestoneId };
         const value = pay.amount + pay.tds + pay.bankCharges;
         // A part of the same payment already on this invoice takes the new money, so one payment stays one row.
         const [same] = pay.number ? await tx.select().from(projectPayment).where(and(eq(projectPayment.invoiceId, inv.id), eq(projectPayment.projectId, projectId), eq(projectPayment.number, pay.number))) : [];
-        if (value <= left) {
+        if (value <= take) {
           if (same) {
             await tx.update(projectPayment).set({ amount: same.amount + pay.amount, tds: same.tds + pay.tds, bankCharges: same.bankCharges + pay.bankCharges }).where(eq(projectPayment.id, same.id));
             await tx.delete(projectPayment).where(eq(projectPayment.id, pay.id));
-          } else await tx.update(projectPayment).set({ invoiceId: inv.id }).where(eq(projectPayment.id, pay.id));
+          } else await tx.update(projectPayment).set(goes).where(eq(projectPayment.id, pay.id));
           left -= value;
-          applied += value;
         } else {
-          const cashPart = Math.min(pay.amount, left);
-          const tdsPart = Math.min(pay.tds, left - cashPart);
-          const chargesPart = left - cashPart - tdsPart;
+          const cashPart = Math.min(pay.amount, take);
+          const tdsPart = Math.min(pay.tds, take - cashPart);
+          const chargesPart = take - cashPart - tdsPart;
           const { id: _i, createdAt: _c, number: _n, ...rest } = pay;
           await tx.update(projectPayment).set({ amount: pay.amount - cashPart, tds: pay.tds - tdsPart, bankCharges: pay.bankCharges - chargesPart }).where(eq(projectPayment.id, pay.id));
           if (same) await tx.update(projectPayment).set({ amount: same.amount + cashPart, tds: same.tds + tdsPart, bankCharges: same.bankCharges + chargesPart }).where(eq(projectPayment.id, same.id));
-          else await tx.insert(projectPayment).values({ ...rest, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, invoiceId: inv.id, number: pay.number });
-          applied += left;
-          left = 0;
+          else await tx.insert(projectPayment).values({ ...rest, ...goes, amount: cashPart, tds: tdsPart, bankCharges: chargesPart, number: pay.number });
+          left -= take;
         }
       }
-    });
-    await settle(inv);
-    const here = Math.round((Number(inv.total) - settled - left) * 100) / 100;
-    if (here > 0) await logPurchase(inv.workspaceId, 'invoice', inv.id, `${inr(here)} already received on the project was applied to this invoice`, null);
-  }
-  return applied;
+      const amount = Math.round((wanted - left) * 100) / 100;
+      if (amount <= 0) continue;
+      await settle(inv, tx);
+      logs.push({ inv, amount });
+    }
+  });
+  for (const { inv, amount } of logs) await logPurchase(inv.workspaceId, 'invoice', inv.id, only?.choose ? `${inr(amount)} used from advances held on the project` : `${inr(amount)} already received on the project was applied to this invoice`, null);
+  return Math.round(logs.reduce((sum, x) => sum + x.amount, 0) * 100) / 100;
+}
+
+/** Money held on a project and what each part is held for, shown on an invoice that could use it. */
+async function heldOn(projectId: string) {
+  const held = await db.select({ milestoneId: projectPayment.milestoneId, label: projectMilestone.label, amount: sql<number>`(${projectPayment.amount} + ${projectPayment.tds} + ${projectPayment.bankCharges})::float` }).from(projectPayment).leftJoin(projectMilestone, eq(projectMilestone.id, projectPayment.milestoneId)).where(and(eq(projectPayment.projectId, projectId), sql`${projectPayment.invoiceId} is null and ${projectPayment.advanceId} is null`));
+  const by = new Map<string | null, number>();
+  for (const h of held) by.set(h.label, (by.get(h.label) ?? 0) + Number(h.amount));
+  return [...by].filter(([, amount]) => amount > 0).map(([label, amount]) => ({ label, amount }));
 }
 
 /** Its invoice voided or deleted, a quotation can be converted again. */
@@ -676,7 +740,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
       const paid = (await paidByInvoice([inv.id])).get(inv.id) ?? 0;
       const [fresh] = await db.select().from(invoice).where(eq(invoice.id, inv.id));
       if (fresh) await settle(fresh);
-      if (fresh?.projectId) await applyProjectCredits(fresh.projectId, fresh.id);
+      if (fresh?.projectId) await applyProjectCredits(fresh.projectId, { invoiceId: fresh.id });
       await logPurchase(ctx.workspace.id, 'invoice', inv.id, Math.abs(Number(inv.total) - totals.total) > 0.005 ? `Edited after issue: total ${inr(Number(inv.total))} → ${inr(totals.total)}` : 'Edited after issue', ctx.user.id);
     }
     return { invoice: row, totals };
@@ -763,7 +827,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
   });
 
   /**
-   * Apply money already received on the project (not yet tied to an invoice) to this invoice, oldest first.
+   * "Use advances": put money held on the project, whatever step it was received for, on this invoice.
    * A payment larger than what is left is split, so the rest stays free for the next invoice.
    */
   app.post<{ Params: { id: string } }>('/api/invoices/:id/apply-payments', async (request) => {
@@ -771,7 +835,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     assertCan(ctx, 'invoices.edit');
     const inv = await loadInvoice(ctx, request.params.id);
     if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void' || !inv.projectId) throw badRequest('Issue a tax invoice on a project before applying its payments.');
-    const applied = await applyProjectCredits(inv.projectId, inv.id);
+    const applied = await applyProjectCredits(inv.projectId, { invoiceId: inv.id, choose: true });
     if (!applied) throw badRequest('There are no project payments left to apply, or the invoice is settled.');
     return { applied };
   });

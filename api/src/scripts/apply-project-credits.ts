@@ -1,6 +1,6 @@
 /**
- * One-off after the payments fix: money received on a project before it was applied automatically now settles the
- * project's open tax invoices (oldest first), as recording it today would. Safe to run again.
+ * Money held on a project settles the open tax invoice of the payment step it was received for, as recording it today
+ * would. Safe to run again.
  *   node dist/scripts/apply-project-credits.js            (every firm)
  *   node dist/scripts/apply-project-credits.js --firm "TEST DATA - Reviewer Interiors"
  */

@@ -192,6 +192,12 @@
 }
 
 /* Phones: the client opens the link from WhatsApp, so the sheet reflows instead of being cut off. */
+@media screen {
+  .print-sheet {
+    container: sheet / inline-size;
+  }
+}
+
 @media screen and (width < 40rem) {
   .print-page {
     padding: var(--ds-space-100);
@@ -204,7 +210,10 @@
   .print-sheet {
     padding: var(--ds-space-200);
   }
+}
 
+/* A narrow sheet, on a phone or inside a page: lines are stacked, so no column is ever cut off. */
+@container sheet (width < 34rem) {
   .print-head {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--ds-space-200);
@@ -268,6 +277,10 @@
   /* CGST and SGST are beside it; their sum would only be reached by scrolling. */
   .print-tax :is(th, td):nth-child(5) {
     display: none;
+  }
+
+  .print-tax .print-table .num {
+    white-space: normal;
   }
 
   .print-tax :is(th, td) {

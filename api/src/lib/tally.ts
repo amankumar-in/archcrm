@@ -69,14 +69,18 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
       from purchase_bill b where b.workspace_id = ${workspaceId} and b.status <> 'void' ${only('b.branch_id')} and b.bill_date between ${from} and ${to} order by b.bill_date, b.number`),
     // Money received: project payments, and invoice payments that are not project payments (as the figures count it).
     q(sql`select * from (
-        select concat('PR-', lpad(x.number::text, 4, '0')) as number, x.received_on as date, x.mode, x.reference, (x.amount)::float as amount, (x.tds)::float as tds, (x.bank_charges)::float as charges, coalesce(c.company, c.name, p.name) as party, c.gstin, c.state, p.name as project
-        from project_payment x join project p on p.id = x.project_id left join contact c on c.id = p.contact_id where p.workspace_id = ${workspaceId} and x.advance_id is null ${only('coalesce((select i.branch_id from invoice i where i.id = x.invoice_id), p.branch_id)')}
+        -- One payment is one receipt, however it is shared between invoices and steps; the narration says what it is for.
+        select concat('PR-', lpad(min(x.number)::text, 4, '0')) as number, x.received_on as date, x.mode, x.reference, sum(x.amount)::float as amount, sum(x.tds)::float as tds, sum(x.bank_charges)::float as charges, coalesce(c.company, c.name, p.name) as party, c.gstin, c.state, p.name as project,
+          string_agg(distinct i.number, ', ') as against, sum(case when i.id is null then x.amount + x.tds + x.bank_charges else 0 end)::float as held
+        from project_payment x join project p on p.id = x.project_id left join contact c on c.id = p.contact_id left join invoice i on i.id = x.invoice_id
+        where p.workspace_id = ${workspaceId} and x.advance_id is null ${only('coalesce(i.branch_id, p.branch_id)')}
+        group by p.id, c.id, coalesce(x.number::text, x.id::text), x.received_on, x.mode, x.reference
         union all
-        select concat('PR-', lpad(x.number::text, 4, '0')), x.received_on, x.mode, x.reference, (x.amount)::float, (x.tds)::float, (x.bank_charges)::float, i.client_name, i.client_gstin, i.place_of_supply, i.number
+        select concat('PR-', lpad(x.number::text, 4, '0')), x.received_on, x.mode, x.reference, (x.amount)::float, (x.tds)::float, (x.bank_charges)::float, i.client_name, i.client_gstin, i.place_of_supply, null, i.number, 0
         from invoice_payment x join invoice i on i.id = x.invoice_id where i.workspace_id = ${workspaceId} ${only('i.branch_id')} and x.advance_id is null
         union all
         -- An advance with no retainer invoice (a retainer's payment is already in the lines above).
-        select concat('ADV-', lpad(a.number::text, 4, '0')), a.received_on, a.mode, a.reference, (a.amount - a.refunded)::float, 0, 0, a.client_name, c.gstin, coalesce(a.place_of_supply, c.state), p.name
+        select concat('ADV-', lpad(a.number::text, 4, '0')), a.received_on, a.mode, a.reference, (a.amount - a.refunded)::float, 0, 0, a.client_name, c.gstin, coalesce(a.place_of_supply, c.state), p.name, null, (a.amount - a.refunded)::float
         from customer_advance a left join contact c on c.id = a.contact_id left join project p on p.id = a.project_id
         where a.workspace_id = ${workspaceId} and a.retainer_id is null and a.amount > a.refunded ${only('coalesce(p.branch_id, (select id from branch where workspace_id = a.workspace_id and is_primary))')}
       ) r where r.date between ${from} and ${to} order by r.date`),
@@ -175,7 +179,7 @@ export async function tallyExport(workspaceId: string, companyName: string, firm
         number: s(r.number).endsWith('-') ? '' : s(r.number),
         party: name,
         reference: r.reference ? s(r.reference) : null,
-        narration: `Received ${s(r.mode)}${r.project ? ` for ${s(r.project)}` : ''}`,
+        narration: `Received ${s(r.mode)}${r.project ? ` for ${s(r.project)}` : ''}${r.against ? ` against ${s(r.against)}` : ''}${n(r.held) > 0.005 ? `${r.against ? ', ' : ' '}advance ${n(r.held).toLocaleString('en-IN')}` : ''}`,
         entries: [
           { ledger: moneyLedger(s(r.mode)), debit: n(r.amount) },
           { ledger: L.tdsReceivable.name, debit: n(r.tds) },

@@ -2,10 +2,11 @@ import { among, sees } from '../lib/record-access.js';
 import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
 import { nextReceiptNumber } from '../lib/purchase-log.js';
-import { applyProjectCredits } from './invoices.js';
+import { applyProjectCredits, paidByInvoice, settle } from './invoices.js';
 import { mayEnter } from './deals.js';
 import { recordAdvance } from '../lib/advance.js';
 import { startProject } from '../lib/booking.js';
+import { asksForQuotation, completeTasks, finishStageTasks, reopenStageTasks } from './tasks.js';
 import { contractFromLead, leadValueFromContract } from '../lib/lead-value.js';
 import { stepInvoices } from '../lib/already-billed.js';
 // Projects: execution after a deal is booked, with stages, payment milestones and daily progress reports.
@@ -20,9 +21,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
-import { bookDealForProject, projectFigures, projectReceipts, type ProjectReceipt } from '../lib/figures.js';
-import { allocate } from '../lib/milestones.js';
-import { contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, user } from '../db/schema/index.js';
+import { bookDealForProject, projectFigures, projectReceipts, schedule, type ProjectReceipt } from '../lib/figures.js';
+import { invoice, contact, contactTag, contactTagLink, deal, pipelineStage, dealActivity, lead, membership, project, projectMilestone, projectPayment, projectPhoto, projectReport, projectStage, quotation, siteVisit, task, user } from '../db/schema/index.js';
 import { serviceTypes } from '../modules/lead-options.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
@@ -415,6 +415,15 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
     if (fromDeal.dealId) await bookDealForProject(tx, fromDeal.dealId, row!.number, row!.contractValue === null ? null : leadValueFromContract(ctx.workspace, row!.contractValue), ctx.user.id);
     return row!;
   });
+  // What was only to get the booking is finished by it, not carried into the job: the follow-up call and the quotation.
+  if (fromDeal.dealId || leadId) {
+    const call = or(
+      ilike(task.title, 'Follow up with %'),
+      leadId ? sql`${task.title} = 'Call ' || (select name from lead where id = ${leadId})` : undefined,
+      fromDeal.dealId ? sql`${task.title} = 'Call ' || (select name from deal where id = ${fromDeal.dealId})` : undefined,
+    );
+    await completeTasks(ctx.workspace.id, ctx.user.id, and(eq(task.projectId, created.id), or(call, asksForQuotation))!);
+  }
   // The advance taken when the lead was booked counts as received.
   await recordAdvance(ctx, created, first, { amount: Number(defaults.advance ?? 0), receivedOn: (defaults.bookedOn as string | null) ?? istToday(), mode: fromDeal.mode ?? 'neft', reference: fromDeal.reference || null });
   if (fromDeal.dealId) {
@@ -553,6 +562,7 @@ export async function projectRoutes(app: FastifyInstance) {
       milestones.length = 0;
       payments.length = 0;
     }
+    const plan = await schedule(p, payments);
     // The invoice of each payment step, so one already raised is shown instead of being raised again.
     const billing = money ? await stepInvoices(db, p, milestones) : null;
     return {
@@ -579,26 +589,23 @@ export async function projectRoutes(app: FastifyInstance) {
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),
       photoCount: photos.length,
       today,
-      // An advance used on two steps is still one payment to look at.
+      // A payment used on two steps, or split between an invoice and what is held, is still one payment to look at.
       payments: payments.reduce<ProjectReceipt[]>((list, x) => {
-        const same = list.find((y) => y.src === x.src && y.id === x.id);
-        if (same) Object.assign(same, { amount: same.amount + x.amount, value: same.value + x.value, milestoneId: null });
+        const same = list.find((y) => y.src === x.src && (y.id === x.id || (x.src === 'p' && x.number !== null && y.number === x.number)));
+        if (same) Object.assign(same, { amount: same.amount + x.amount, value: same.value + x.value, tds: same.tds + x.tds, milestoneId: same.milestoneId === x.milestoneId ? x.milestoneId : null, parts: true });
         else list.push({ ...x });
         return list;
       }, []),
-      milestones: allocate(
-        milestones.map((m) => ({
-          ...m,
-          invoice: billing?.get(m.id)?.invoice ?? null,
-          canBill: billing?.get(m.id)?.canBill ?? false,
-          stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
-          due: p.contractValue ? Math.round((p.contractValue * Number(m.percent)) / 100) : null,
-          // Due now: the booking advance, or a milestone whose stage is done.
-          // Due once its trigger has happened: the booking instalment at once, the others when their stage is done.
-          isDue: m.stageId ? stages.find((s) => s.id === m.stageId)?.status === 'done' : m.position === 0,
-        })),
-        [...payments].reverse().map((x) => ({ milestoneId: x.milestoneId, amount: x.value })),
-      ),
+      milestones: milestones.map((m) => ({
+        ...m,
+        invoice: billing?.get(m.id)?.invoice ?? null,
+        canBill: billing?.get(m.id)?.canBill ?? false,
+        stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
+        due: plan.find((s) => s.id === m.id)?.due ?? null,
+        received: plan.find((s) => s.id === m.id)?.received ?? 0,
+        // Due once its trigger has happened: the first instalment at once, the others when their stage is done.
+        isDue: m.stageId ? stages.find((s) => s.id === m.stageId)?.status === 'done' : m.position === 0,
+      })),
       milestoneTotal: milestones.reduce((sum, m) => sum + Number(m.percent), 0),
       received: money ? ((await projectFigures([p.id])).get(p.id)?.received ?? 0) : null,
       // Every money figure for the project from the one source (also used by Reports, Home and the client's contact).
@@ -675,6 +682,9 @@ export async function projectRoutes(app: FastifyInstance) {
       actualEnd: body.status === 'done' ? (body.actualEnd ?? s.actualEnd ?? today) : null,
     };
     const [row] = await db.update(projectStage).set(values).where(eq(projectStage.id, s.id)).returning();
+    // The stage's trade tasks follow it both ways.
+    if (body.status === 'done' && s.status !== 'done') await finishStageTasks(ctx.workspace.id, ctx.user.id, [s.id]);
+    if (s.status === 'done' && body.status !== 'done') await reopenStageTasks(ctx.workspace.id, s.id);
     if (body.status !== 'not_started' && p.status === 'planning') await db.update(project).set({ status: 'in_progress' }).where(eq(project.id, p.id));
     else await db.update(project).set({ updatedAt: now() }).where(eq(project.id, p.id));
     return { stage: row };
@@ -730,22 +740,21 @@ export async function projectRoutes(app: FastifyInstance) {
     note: text(500),
   });
 
+  const invoiceOf = async (id: string | null) => (id ? (await db.select().from(invoice).where(eq(invoice.id, id)))[0] : undefined);
+
   /** Refuse more than is still due: on the milestone when one is chosen, else on the whole contract. */
   async function checkPayment(p: Project, body: z.infer<typeof paymentBody>, excludeId?: string) {
     if (body.receivedOn > istToday()) throw badRequest('A payment cannot be in the future.');
     // Every payment already on the project, a paid retainer included, filled into the steps as the project page shows them.
-    const others = (await projectReceipts(p.id)).filter((x) => x.id !== excludeId).reverse();
+    const others = (await projectReceipts(p.id)).filter((x) => x.id !== excludeId);
     const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
     if (body.milestoneId) {
       const steps = await db.select().from(projectMilestone).where(eq(projectMilestone.projectId, p.id)).orderBy(asc(projectMilestone.position));
-      const m = allocate(
-        steps.map((x) => ({ ...x, due: p.contractValue ? Math.round((p.contractValue * Number(x.percent)) / 100) : null })),
-        others.map((x) => ({ milestoneId: x.milestoneId, amount: x.value })),
-      ).find((x) => x.id === body.milestoneId);
+      const m = (await schedule(p, others)).find((x) => x.id === body.milestoneId);
       if (!m) throw badRequest('That payment is not part of this project.');
       if (m.due !== null) {
         const left = m.due - m.received;
-        if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${m.label}".` : `"${m.label}" is already paid in full.`);
+        if (body.amount + body.tds > left) throw badRequest(left > 0 ? `Only ${inr(left)} is still due on "${steps.find((s) => s.id === m.id)?.label}".` : `"${steps.find((s) => s.id === m.id)?.label}" is already paid in full.`);
       }
     } else if (p.contractValue) {
       const left = p.contractValue - others.reduce((sum, x) => sum + x.value, 0);
@@ -779,8 +788,18 @@ export async function projectRoutes(app: FastifyInstance) {
     if (!parsed.success) throw notFound('Payment');
     const body = paymentBody.parse(request.body);
     await checkPayment(p, body, parsed.data);
-    const [row] = await db.update(projectPayment).set(body).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
-    if (!row) throw notFound('Payment');
+    const [was] = await db.select().from(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id)));
+    if (!was) throw notFound('Payment');
+    // Moved to another step: it leaves the invoice of the step it was on.
+    const on = await invoiceOf(was.invoiceId);
+    const leaves = Boolean(on?.milestoneId && on.milestoneId !== (body.milestoneId ?? null));
+    if (on && !leaves) {
+      const room = Number(on.total) - ((await paidByInvoice([on.id])).get(on.id) ?? 0) + was.amount + was.tds + was.bankCharges;
+      if (body.amount + body.tds + was.bankCharges > room + 0.5) throw badRequest(`Only ₹${Math.max(0, Math.floor(room)).toLocaleString('en-IN')} can go on ${on.number}.`);
+    }
+    const [row] = await db.update(projectPayment).set({ ...body, ...(leaves ? { invoiceId: null } : {}) }).where(eq(projectPayment.id, was.id)).returning();
+    if (on) await settle(on);
+    await applyProjectCredits(p.id);
     return { payment: row };
   });
 
@@ -793,6 +812,10 @@ export async function projectRoutes(app: FastifyInstance) {
     if (!parsed.success) throw notFound('Payment');
     const deleted = await db.delete(projectPayment).where(and(eq(projectPayment.id, parsed.data), eq(projectPayment.projectId, p.id))).returning();
     if (!deleted.length) throw notFound('Payment');
+    // The invoice it was on is unpaid again.
+    const on = await invoiceOf(deleted[0]!.invoiceId);
+    if (on) await settle(on);
+    await applyProjectCredits(p.id);
     return reply.code(204).send();
   });
 

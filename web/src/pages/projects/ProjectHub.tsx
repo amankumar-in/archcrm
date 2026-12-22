@@ -24,7 +24,7 @@ import { useVisitOptions } from '../../lib/visits';
 const t = labels.hub;
 
 
-interface Closeout {
+export interface Closeout {
   openStages: number;
   openSnags: number;
   openTasks: number;
@@ -239,7 +239,7 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
   const p = data.project;
   const pendingChanges = tools?.changeOrders.filter((c) => c.status === 'sent').length ?? 0;
   const openSelections = tools?.selections.filter((s) => s.status === 'open').length ?? 0;
-  const closeout = useQuery({ queryKey: ['project-closeout', p.id], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
+  const closeout = useQuery({ queryKey: ['project', p.id, 'closeout'], queryFn: () => api<Closeout>(`/api/projects/${p.id}/closeout`) }).data;
   const [params, setParams] = useSearchParams();
   // What is late, what is being done and what comes next; the Schedule tab has the rest.
   const open = data.stages.filter((s) => s.status !== 'done');
@@ -272,9 +272,10 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
           </ul>
         </Card>
       )}
-      {data.stages.length > 0 && (
+      {/* With every stage done the progress tile says so; an empty card would only repeat it. */}
+      {now.length > 0 && (
         <Card title={t.schedule} actions={<Link className="lk" to={`${base}/schedule`}>{pv.allStages(data.stages.length)}</Link>}>
-          {now.length ? <StageList data={data} stages={now} onEdit={onStage} onSet={onSet} /> : <p className="muted">{pv.allDone}</p>}
+          <StageList data={data} stages={now} onEdit={onStage} onSet={onSet} />
         </Card>
       )}
     </div>

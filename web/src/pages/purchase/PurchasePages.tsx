@@ -1148,6 +1148,8 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
   const { order: o, items, firm, project, interState } = data;
   const stateName = (key: string | null) => states.find((s) => s.key === key)?.label ?? key ?? '';
   const totals = quoteTotals(items.map((i) => ({ quantity: Number(i.quantity), rate: Number(i.rate ?? 0), discountPercent: 0, gstRate: Number(i.gstRate) })), firm.state, o.vendorState);
+  // A column of nothing only squeezes the rest.
+  const coded = items.some((x) => x.hsnSac);
   return (
       <article className={embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} {...PAPER}>
         <header className="print-head">
@@ -1182,7 +1184,7 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
             <tr>
               <th>{labels.quotes.sno}</th>
               <th>{labels.quotes.description}</th>
-              <th>{labels.quotes.hsn}</th>
+              {coded && <th>{labels.quotes.hsn}</th>}
               <th className="num">{labels.quotes.qty}</th>
               <th className="num">{labels.quotes.rate}</th>
               <th className="num">{labels.quotes.gst}</th>
@@ -1194,7 +1196,7 @@ function PoSheet({ data, embedded }: { data: PoDetail; embedded?: boolean }) {
               <tr key={i.id}>
                 <td className="print-cell-sno">{n + 1}</td>
                 <td className="prewrap-inline print-cell-desc">{i.description}</td>
-                <td className="print-cell-meta" data-label={i.hsnSac ? labels.quotes.hsn : undefined}>{i.hsnSac ?? ''}</td>
+                {coded && <td className="print-cell-meta" data-label={i.hsnSac ? labels.quotes.hsn : undefined}>{i.hsnSac ?? ''}</td>}
                 <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</td>
                 <td className="num print-cell-meta" data-label="×">{inr2(Number(i.rate ?? 0))}</td>
                 <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>

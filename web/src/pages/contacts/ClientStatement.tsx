@@ -14,6 +14,9 @@ interface Statement {
   to: string;
   opening: number;
   closing: number;
+  /** Bills not paid, and money held for work not billed yet; only when the period runs to today. */
+  unpaid?: number;
+  advance?: number;
   rows: Array<{ date: string; kind: 'invoice' | 'credit' | 'payment' | 'advance'; ref: string; debit: number; credit: number; balance: number; token: string | null }>;
 }
 
@@ -33,6 +36,8 @@ export function ClientStatement({ contactId }: { contactId: string }) {
   const r = range(period, today);
   const q = useQuery({ queryKey: ['client-statement', contactId, r.from, r.to], queryFn: () => api<Statement>(`/api/contacts/${contactId}/statement?from=${r.from}&to=${r.to}`) });
   const refText = (x: Statement['rows'][number]) => (x.kind === 'invoice' ? t.invoiceRef(x.ref) : x.kind === 'credit' ? t.creditNote(x.ref) : x.kind === 'payment' ? t.paymentRef(x.ref) : x.ref);
+  // An advance for one step does not pay another step's bill, so a balance made of both shows both.
+  const both = q.data && (q.data.unpaid ?? 0) > 0 && (q.data.advance ?? 0) > 0;
   return (
     <StatementCard
       period={period}
@@ -42,8 +47,8 @@ export function ClientStatement({ contactId }: { contactId: string }) {
       issuer={q.data ? [q.data.firm.legalName || q.data.firm.name, q.data.client.gstin && `GSTIN ${q.data.client.gstin}`].filter(Boolean).join(' · ') : ''}
       charged={t.colInvoiced}
       paid={t.colReceived}
-      closing={q.data && q.data.closing < 0 ? t.inAdvance : t.closing}
-      data={q.data && { ...q.data, closing: Math.abs(q.data.closing), rows: q.data.rows.map((x) => ({ date: x.date, ref: x.token ? <Link to={`/inv/${x.token}`} target="_blank">{refText(x)}</Link> : refText(x), charged: x.debit, paid: x.credit, balance: x.balance })) }}
+      closing={both && q.data!.closing >= 0 ? t.colBalance : q.data && q.data.closing < 0 ? t.inAdvance : t.closing}
+      data={q.data && { ...q.data, closing: Math.abs(q.data.closing), parts: both ? [{ label: t.unpaid, amount: q.data.unpaid! }, { label: t.advance, amount: -q.data.advance! }] : undefined, rows: q.data.rows.map((x) => ({ date: x.date, ref: x.token ? <Link to={`/inv/${x.token}`} target="_blank">{refText(x)}</Link> : refText(x), charged: x.debit, paid: x.credit, balance: x.balance })) }}
     />
   );
 }

@@ -60,6 +60,14 @@ export async function assertNotBilled(tx: Tx, workspaceId: string, of: { quote?:
   }
 }
 
+/** What an invoice on a project is for: a step of the payment schedule, the whole agreed job, extra work, or not said. */
+export async function invoiceFor(tx: Tx, p: typeof project.$inferSelect, inv: { id: string; milestoneId: string | null; quotationId: string | null }): Promise<'step' | 'job' | 'extra' | 'other'> {
+  if (inv.milestoneId) return 'step';
+  if (!inv.quotationId) return 'other';
+  const [own] = await tx.select({ id: quotation.id }).from(quotation).where(and(eq(quotation.id, inv.quotationId), startedFrom(p)));
+  return own ? 'job' : 'extra';
+}
+
 /** For each payment step: the invoice that bills it or asks for it, and whether a tax invoice can still be raised. */
 export async function stepInvoices(tx: Tx, p: typeof project.$inferSelect, steps: Array<{ id: string; position: number }>) {
   const own = await tx.select(fields).from(invoice).where(and(stands, eq(invoice.projectId, p.id), sql`${invoice.milestoneId} is not null`));

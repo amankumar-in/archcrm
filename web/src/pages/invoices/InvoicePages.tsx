@@ -780,8 +780,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       <AdvancesBanner data={data} onChange={refresh} />
       {open && (data.projectBilling?.unapplied ?? 0) > 0 && can('invoices.edit') && (
         <div className="next-strip next-strip-good" role="status">
-          <span className="next-strip-text">{t.creditsAvailable(inr2(data.projectBilling!.unapplied))}</span>
-          <Button spacing="compact" appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' }))}>{t.applyCredits}</Button>
+          <span className="next-strip-text">{(data.projectBilling!.held ?? []).map((h) => (h.label ? t.heldFor(inrFull(h.amount), h.label) : t.advancesTitle(inrFull(h.amount)))).join(' · ')}</span>
+          <Button spacing="compact" onClick={() => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' }))}>{t.useAdvances}</Button>
         </div>
       )}
       {can('invoices.edit') && (data.unpaidRetainers ?? []).map((r) => (

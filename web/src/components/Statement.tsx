@@ -22,7 +22,7 @@ export function StatementCard({ period, onPeriod, error, data, party, issuer, ch
   period: string;
   onPeriod: (v: string) => void;
   error: Error | null;
-  data?: { from: string; to: string; opening: number; closing: number; rows: StatementRow[] };
+  data?: { from: string; to: string; opening: number; closing: number; rows: StatementRow[]; /** What the closing balance is made of, when it is more than one thing. */ parts?: Array<{ label: string; amount: number }> };
   /** Printed only: whose statement it is, and who issues it. */
   party: string;
   issuer: string;
@@ -70,6 +70,14 @@ export function StatementCard({ period, onPeriod, error, data, party, issuer, ch
                   <td className="num st-charged" data-label={charged}>{x.charged ? inr2(x.charged) : ''}</td>
                   <td className="num st-paid" data-label={paid}>{x.paid ? inr2(x.paid) : ''}</td>
                   <td className="num st-balance" data-label={t.colBalance}>{inrSigned(x.balance)}</td>
+                </tr>
+              ))}
+              {data.parts?.map((x) => (
+                <tr key={x.label}>
+                  <td className="st-date" />
+                  <th scope="row" className="st-what">{x.label}</th>
+                  <td colSpan={2} />
+                  <td className="num st-total">{inrSigned(x.amount)}</td>
                 </tr>
               ))}
               <tr>

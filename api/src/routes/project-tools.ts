@@ -1,5 +1,6 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
+import { stepDues } from '../lib/milestones.js';
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
@@ -52,7 +53,7 @@ import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { clientWarranty } from './warranty.js';
 import { jobTemplates, loadProject, projectNumber, scheduleFromTerms, stageTriggers, tagPastClient } from './projects.js';
-import { boardStatuses } from './tasks.js';
+import { boardStatuses, finishStageTasks } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
 const optDate = z.iso.date().nullish().transform((v) => v || null);
@@ -285,7 +286,7 @@ export async function tasksFromQuote(p: typeof project.$inferSelect, userId: str
     Electrical: /electric/i,
     Plumbing: /plumb/i,
     'Flooring and tiling': /floor|tile/i,
-    Carpentry: /carpentry|modular|furniture/i,
+    Carpentry: /carpentry|modular|furniture|factory/i,
     'False ceiling': /ceiling/i,
     Painting: /paint|polish/i,
     'Glass and aluminium': /window|glass|install/i,
@@ -1104,6 +1105,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const open = await db.select({ id: projectStage.id }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'done'`));
     if (open.length && !finishStages) throw badRequest(`${open.length} ${open.length === 1 ? 'stage is' : 'stages are'} not done. Mark them done, or confirm that the work is finished.`);
     if (open.length) await db.update(projectStage).set({ status: 'done', progress: 100 }).where(inArray(projectStage.id, open.map((o) => o.id)));
+    const stageIds = await db.select({ id: projectStage.id }).from(projectStage).where(eq(projectStage.projectId, p.id));
+    await finishStageTasks(ctx.workspace.id, ctx.user.id, stageIds.map((x) => x.id));
     const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
     await db.update(project).set({ status: 'completed', completedOn: today, notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
     if (p.contactId) await tagPastClient(ctx.workspace.id, p.contactId);
@@ -1142,6 +1145,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
     ]);
     const approved = await approvedChanges(p.id);
     const contract = p.contractValue === null ? null : p.contractValue + approved;
+    // The same amounts the team sees and bills; approved extra work is billed on its own.
+    const dues = stepDues(p.contractValue, milestones);
     return {
       firm: { name: w.legalName || w.name, phone: w.phone, email: w.email },
       brand: brand(w),
@@ -1152,7 +1157,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
       payments: {
         contract: shows(w, 'value') ? contract : null,
         received: !shows(w, 'value') ? 0 : (await projectFigures([p.id])).get(p.id)?.received ?? 0,
-        schedule: !shows(w, 'value') ? [] : milestones.map((m) => ({ label: m.label, percent: Number(m.percent), amount: contract ? Math.round((contract * Number(m.percent)) / 100) : null })),
+        schedule: !shows(w, 'value') ? [] : milestones.map((m, n) => ({ label: m.label, percent: Number(m.percent), amount: dues[n] ?? null })),
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),

@@ -8,7 +8,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { contactFigures } from '../lib/figures.js';
+import { contactFigures, onAccount } from '../lib/figures.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 import { db } from '../db/client.js';
 import { clientPortal, contact, customerAdvance, invoice, invoiceItem, invoicePayment, project, projectPayment, recurringInvoice, workspace } from '../db/schema/index.js';
@@ -627,7 +627,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
           union all
           -- Each payment once; parts of one payment split over invoices are one line.
           select r.received_on, case when r.src = 'a' then 'advance' else 'payment' end,
-            concat(case when r.src = 'a' then 'ADV-' else 'PR-' end, lpad(r.number::text, 4, '0'), ' ', upper(replace(r.mode, '_', ' ')), case when r.reference is not null then concat(', ', r.reference) end, case when count(i.number) > 0 then concat(' (', string_agg(i.number, ', '), ')') end), 0, sum(r.amount)::float, null
+            concat(case when r.src = 'a' then 'ADV-' else 'PR-' end, lpad(r.number::text, 4, '0'), ' ', upper(replace(r.mode, '_', ' ')), case when r.reference is not null then concat(', ', r.reference) end, case when r.src = 'p' and bool_or(i.id is null) then concat(' (', string_agg(i.number, ', '), case when count(i.number) > 0 then ', ' end, 'advance)') when count(i.number) > 0 then concat(' (', string_agg(i.number, ', '), ')') end), 0, sum(r.amount)::float, null
           from client_receipt r left join invoice i on i.id = r.invoice_id
           where r.workspace_id = ${ctx.workspace.id} and r.contact_id = ${c.id} and r.amount > 0
           group by r.src, coalesce(r.number::text, r.id::text), r.number, r.received_on, r.mode, r.reference
@@ -646,6 +646,11 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       opening,
       rows,
       closing: running,
+      // What makes up the balance today: bills not paid, less money held for work not billed yet.
+      ...(q.to >= today ? await (async () => {
+        const f = (await contactFigures([c.id])).get(c.id);
+        return { unpaid: f?.due ?? 0, advance: r2((f?.advanceUnused ?? 0) + (f?.unapplied ?? 0)) };
+      })() : {}),
       invoiced: r2(rows.reduce((s, l) => s + l.debit, 0)),
       received: r2(rows.reduce((s, l) => s + l.credit, 0)),
     };
@@ -701,9 +706,10 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       return { number: i.number, kind: i.kind, invoiceDate: i.invoiceDate, dueDate: i.dueDate, status: i.status, total: Number(i.total), balance: open && i.kind !== 'credit_note' ? r2(Number(i.total) - (paid.get(i.id) ?? 0)) : 0, token: i.shareToken };
     });
     const projects = await db.select({ id: project.id, name: project.name, status: project.status, clientToken: project.clientToken }).from(project).where(and(eq(project.workspaceId, row.w.id), eq(project.contactId, row.c.id)));
-    // Money the client paid that is not on an invoice yet counts towards what they owe (one source of figures).
     const cf = (await contactFigures([row.c.id])).get(row.c.id);
     const credit = r2((cf?.advanceUnused ?? 0) + (cf?.unapplied ?? 0));
+    // An advance held for a step of a project is not off another step's invoice; money on account is.
+    const free = (await onAccount([row.c.id])).get(row.c.id) ?? 0;
     const payments = !money ? [] : (
       await db.execute(sql`select case when src = 'a' then null else number end as number, received_on as date, mode, amount::float as amount from client_receipt where contact_id = ${row.c.id} and amount > 0 order by date desc limit 100`)
     ).rows as Array<{ number: number | null; date: string; mode: string; amount: number }>;
@@ -724,7 +730,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
       showsMoney: money,
       firm: firmDetails(row.w),
       client: { name: row.c.company ?? row.c.name },
-      payable: !money ? 0 : Math.max(0, r2(due - credit)),
+      payable: !money ? 0 : Math.max(0, r2(due - free)),
       credit: money ? credit : 0,
       payments: payments.map((p) => ({ number: p.number ? `PR-${String(p.number).padStart(4, '0')}` : null, date: p.date, mode: p.mode, amount: Number(p.amount) })),
       invoices: list,

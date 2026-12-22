@@ -99,7 +99,7 @@ export interface InvoiceDetail {
   credits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
   debits?: Array<{ id: string; number: string | null; total: number; status: InvoiceStatus; invoiceDate: string }>;
   related?: Array<{ id: string; number: string | null; kind: InvoiceKind; status: InvoiceStatus }>;
-  projectBilling?: { contract: number | null; invoicedOther: number; received: number; unapplied: number } | null;
+  projectBilling?: { contract: number | null; invoicedOther: number; received: number; unapplied: number; /** Money on the project not on an invoice, by the payment step it was received for. */ held?: Array<{ label: string | null; amount: number }> } | null;
   paid: number;
   credited: number;
   balance: number;

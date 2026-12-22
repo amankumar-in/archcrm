@@ -2,12 +2,13 @@ import { feetInches } from '../lib/feet.js';
 import { firmAt, firmFor, type FirmAt } from '../lib/branches.js';
 import { among, approvesFor, sees } from '../lib/record-access.js';
 import { notify } from '../lib/notify.js';
+import { asksForQuotation, completeTasks } from './tasks.js';
 import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteRoomFeature, siteVisit, user, workspace } from '../db/schema/index.js';
+import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteRoomFeature, siteVisit, task, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
 import { convertLead, moveAlong } from './deals.js';
 import { leadValueOf } from '../lib/lead-value.js';
@@ -911,6 +912,10 @@ export async function applyStatus(w: Workspace, actorId: string | null, q: typeo
     if (status === 'sent') await logPurchase(w.id, 'quotation', q.id, by ? 'Sent to the client' : 'Marked as sent', actorId);
     if (status === 'rejected') await logPurchase(w.id, 'quotation', q.id, `Declined${by ? ` (${by})` : ''}`, actorId);
     if (status === 'accepted') await afterAccepted(w, updated!, actorId, advanceReceived);
+    // "Make the quotation from these sizes" is done by sending it.
+    if ((status === 'sent' || status === 'accepted') && (q.dealId || q.leadId)) {
+      await completeTasks(w.id, actorId, and(or(q.dealId ? eq(task.dealId, q.dealId) : undefined, q.leadId ? eq(task.leadId, q.leadId) : undefined), isNull(task.stageId), asksForQuotation)!);
+    }
     if (status === 'accepted' || status === 'rejected') {
       const [d] = q.dealId ? await db.select({ ownerId: deal.ownerId }).from(deal).where(eq(deal.id, q.dealId)) : [];
       await notify([q.createdBy, d?.ownerId], { workspaceId: w.id, actorId: actorId, channel: 'watching', kind: status, action: status === 'accepted' ? 'marked accepted' : 'marked rejected', recordType: 'quotation', recordLabel: `${quoteNumber(q.number, q.version, w.quotePrefix)} ${q.title}`, link: `/app/quotations/${q.id}`, snippet: `₹${q.total.toLocaleString('en-IN')} · ${q.clientName}` });

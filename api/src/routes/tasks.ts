@@ -200,6 +200,31 @@ export async function completeTasks(workspaceId: string, userId: string | null, 
   return rows.length;
 }
 
+/** The words of a task that asks for the quotation: it is done once the quotation goes to the client. */
+export const asksForQuotation = sql`${task.title} ~* '\\m(make|prepare|send|share|draft)\\M.*\\m(quotation|quote|estimate)\\M'`;
+
+/**
+ * A finished stage: its trade tasks are done with it. Only the app ties a task to a stage (one per trade, from the
+ * quotation), so tasks a person wrote are never closed here.
+ */
+export async function finishStageTasks(workspaceId: string, userId: string | null, stageIds: string[]) {
+  if (!stageIds.length) return;
+  const theirs = inArray(task.stageId, stageIds);
+  // Marked first, so reopening the stage brings back exactly these and not ones ticked off by hand.
+  await db.update(task).set({ custom: sql`${task.custom} || '{"_closedWithStage": true}'::jsonb` }).where(and(eq(task.workspaceId, workspaceId), theirs, eq(task.status, 'open')));
+  await completeTasks(workspaceId, userId, theirs);
+}
+
+/** A stage opened again: the tasks its finishing closed are open again. */
+export async function reopenStageTasks(workspaceId: string, stageId: string) {
+  const statuses = await boardStatuses(workspaceId);
+  const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
+  await db
+    .update(task)
+    .set({ status: 'open', completedAt: null, statusId: column.id, custom: sql`${task.custom} - '_closedWithStage'` })
+    .where(and(eq(task.workspaceId, workspaceId), eq(task.stageId, stageId), eq(task.status, 'done'), sql`${task.custom}->>'_closedWithStage' = 'true'`));
+}
+
 /**
  * After a task is done: tasks it was blocking are told when nothing else holds them (Asana), and a repeating task
  * makes its next one (Asana's Set to repeat), keeping its details, links, watchers and checklist (unticked).

@@ -94,6 +94,9 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
   const irn = inv.irn && !inv.irnCancelledAt ? inv : null;
   const credited = (data.credits ?? []).filter((c) => c.status !== 'draft' && c.status !== 'void').reduce((s, c) => s + Number(c.total), 0);
 
+  // A column of nothing only squeezes the rest.
+  const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number(i.discountAmount ?? 0) > 0);
+  const coded = items.some((i) => i.hsnSac);
   const sheet = (
       <article className={`${embedded ? 'print-sheet print-sheet-embedded' : 'print-sheet'} print-tpl-${template}`} {...PAPER}>
         <header className="print-head">
@@ -142,10 +145,10 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
             <tr>
               <th>{q.sno}</th>
               <th>{q.description}</th>
-              <th>{q.hsn}</th>
+              {coded && <th>{q.hsn}</th>}
               <th className="num">{q.qty}</th>
               <th className="num">{q.rate}</th>
-              <th className="num">{q.discount}</th>
+              {discounted && <th className="num">{q.discount}</th>}
               <th className="num">{q.gst}</th>
               <th className="num">{q.amount}</th>
             </tr>
@@ -155,16 +158,16 @@ export function InvoiceSheet({ data, logoUrl, toolbar, showPay, embedded, token 
               <tr key={i.id ?? idx}>
                 <td className="print-cell-sno">{idx + 1}</td>
                 <td className="prewrap-inline print-cell-desc">{i.description}</td>
-                <td className={i.hsnSac ? 'print-cell-meta' : 'print-cell-sno'} data-label={q.hsn}>
-                  {i.hsnSac ?? ''}
-                </td>
+                {coded && <td className={i.hsnSac ? 'print-cell-meta' : 'print-cell-sno'} data-label={q.hsn}>{i.hsnSac ?? ''}</td>}
                 <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
                 <td className="num print-cell-meta" data-label="×">
                   {inr2(Number(i.rate))}
                 </td>
-                <td className={Number(i.discountPercent) || Number(i.discountAmount) ? 'num print-cell-meta' : 'num print-cell-sno'} data-label={q.discount}>
-                  {Number(i.discountAmount) ? inr2(Number(i.discountAmount)) : Number(i.discountPercent) ? `${Number(i.discountPercent)}%` : ''}
-                </td>
+                {discounted && (
+                  <td className={Number(i.discountPercent) || Number(i.discountAmount) ? 'num print-cell-meta' : 'num print-cell-sno'} data-label={q.discount}>
+                    {Number(i.discountAmount) ? inr2(Number(i.discountAmount)) : Number(i.discountPercent) ? `${Number(i.discountPercent)}%` : ''}
+                  </td>
+                )}
                 <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>
                 <td className="num print-cell-amount">{inr2(lineAmount({ quantity: Number(i.quantity), rate: Number(i.rate), discountPercent: Number(i.discountPercent), discountAmount: Number(i.discountAmount ?? 0), gstRate: 0 }))}</td>
               </tr>

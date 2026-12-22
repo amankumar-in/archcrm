@@ -5,6 +5,7 @@ import { db } from '../db/client.js';
 import { invoice, invoiceReminder } from '../db/schema/index.js';
 import { env } from '../env.js';
 import { now } from './clock.js';
+import { onAccount } from './figures.js';
 import { emailEnabled, sendMail, simpleEmail } from './mail.js';
 import { logPurchase, rupees } from './purchase-log.js';
 
@@ -32,15 +33,19 @@ export async function sendDueReminders(log?: FastifyBaseLogger) {
   const today = istToday();
   const rows = (
     await db.execute(sql`
-      select i.id, i.workspace_id, i.number, i.client_name, i.client_email, i.due_date, i.share_token, w.reminder_days, coalesce(w.legal_name, w.name) as firm,
-        (select f.due from figures_invoice f where f.id = i.id)::float as balance
+      select i.id, i.workspace_id, i.contact_id, i.number, i.client_name, i.client_email, i.due_date, i.share_token, w.reminder_days, coalesce(w.legal_name, w.name) as firm,
+        (select f.due from figures_invoice f where f.id = i.id)::float as balance,
+        -- An invoice that names no payment step, while the project holds money: the team says first what that money is for.
+        case when i.milestone_id is null then (select fp.unapplied from figures_project fp where fp.id = i.project_id) end::float as held
       from invoice i join workspace w on w.id = i.workspace_id
       where cardinality(w.reminder_days) > 0 and w.suspended_at is null and i.kind = 'tax' and i.status in ('issued', 'partly_paid')
         and i.client_email is not null and i.due_date is not null and i.due_date between (${today}::date - 400) and (${today}::date + 30)`)
-  ).rows as Array<{ id: string; workspace_id: string; number: string; client_name: string; client_email: string; due_date: string | Date; share_token: string | null; reminder_days: number[]; firm: string; balance: number }>;
+  ).rows as Array<{ id: string; workspace_id: string; contact_id: string | null; number: string; client_name: string; client_email: string; due_date: string | Date; share_token: string | null; reminder_days: number[]; firm: string; balance: number; held: number | null }>;
+  // A client whose money on account covers the bill is not asked again: the team puts it on the invoice.
+  const account = await onAccount([...new Set(rows.map((x) => x.contact_id).filter((x): x is string => Boolean(x)))]);
   let sent = 0;
   for (const r of rows) {
-    if (r.balance <= 0.5) continue;
+    if (r.balance <= 0.5 || (r.held ?? 0) + 0.5 >= r.balance || (r.contact_id && (account.get(r.contact_id) ?? 0) + 0.5 >= r.balance)) continue;
     const due = typeof r.due_date === 'string' ? r.due_date.slice(0, 10) : new Date(r.due_date.getTime() + 330 * 60_000).toISOString().slice(0, 10);
     const daysFromDue = dayDiff(today, due);
     // The reminder whose day is today (or up to two days ago if one was missed), and only the latest such.
