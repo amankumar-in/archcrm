@@ -49,7 +49,7 @@ const inCity = (col: typeof lead.city | typeof contact.city, cities?: string[]) 
 /** WhatsApp refuses a value with line breaks, tabs or long runs of spaces. */
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-function fill(params: CampaignParam[], fields: Record<CampaignField, string | null>): string[] | null {
+export function fillParams(params: CampaignParam[], fields: Record<CampaignField, string | null>): string[] | null {
   const out: string[] = [];
   for (const p of params) {
     const value = oneLine((p.kind === 'text' ? p.value : fields[p.value as CampaignField]) || p.fallback || '');
@@ -148,7 +148,7 @@ export async function resolveAudience(ctx: WorkspaceContext, channel: CampaignCh
     }
     // A lead saved from a WhatsApp number alone has the number as its name: that is not a name to greet someone by.
     const name = /^[+\d\s-]+$/.test(r.name) ? null : r.name.trim();
-    const values = fill(params, {
+    const values = fillParams(params, {
       first_name: name?.split(/\s+/)[0] ?? null,
       name,
       city: r.city,

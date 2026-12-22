@@ -301,7 +301,7 @@ export async function contactRoutes(app: FastifyInstance) {
           union all
           select a.id, a.type, a.body, a.created_at, 'deal', d.id, u.name from deal_activity a join deal d on d.id = a.deal_id left join "user" u on u.id = a.created_by where d.contact_id = ${row.id}
           union all
-          select a.id, a.type, case when a.outcome is not null and a.outcome <> 'campaign' then a.outcome || ': ' || a.body else a.body end, a.created_at, 'contact', a.contact_id, u.name from contact_activity a left join "user" u on u.id = a.created_by where a.contact_id = ${row.id}
+          select a.id, a.type, case when a.outcome is not null and a.outcome not in ('campaign', 'automation') then a.outcome || ': ' || a.body else a.body end, a.created_at, 'contact', a.contact_id, u.name from contact_activity a left join "user" u on u.id = a.created_by where a.contact_id = ${row.id}
         ) x order by "createdAt" desc limit 100`),
       row.companyId ? q<{ id: string; name: string }>(sql`select id, name from company where id = ${row.companyId}`) : Promise.resolve([]),
       // What this vendor has guaranteed, and the open claims against it.

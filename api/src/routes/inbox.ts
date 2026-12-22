@@ -53,12 +53,12 @@ async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
       lastBody: sql<string>`(select a.body from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
       lastIn: sql<boolean>`(select a.outcome = 'received' from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
       lastChannel: sql<Channel>`(select a.type from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
-      channels: sql<Channel[]>`(select array_agg(distinct a.type) from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and a.outcome is distinct from 'campaign')`,
+      channels: sql<Channel[]>`(select array_agg(distinct a.type) from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and coalesce(a.outcome, '') not in ('campaign', 'automation'))`,
       lastReceivedAt: sql<string | null>`(select max(a.created_at) from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and a.outcome = 'received')`,
       unread: sql<number>`(select count(*)::int from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and a.outcome = 'received' and a.created_at > coalesce((select r.read_at from inbox_read r where r.user_id = ${uid} and r.record_kind = 'lead' and r.record_id = ${L}), 'epoch'))`,
     })
     .from(lead)
-    .where(and(leadBase(ctx), sql`exists (select 1 from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and a.outcome is distinct from 'campaign')`));
+    .where(and(leadBase(ctx), sql`exists (select 1 from lead_activity a where a.lead_id = ${L} and a.type in ${CHAT} and coalesce(a.outcome, '') not in ('campaign', 'automation'))`));
   const contacts = await db
     .select({
       id: contact.id,
@@ -70,12 +70,12 @@ async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
       lastBody: sql<string>`(select a.body from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
       lastIn: sql<boolean>`(select a.outcome = 'received' from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
       lastChannel: sql<Channel>`(select a.type from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} order by a.created_at desc limit 1)`,
-      channels: sql<Channel[]>`(select array_agg(distinct a.type) from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and a.outcome is distinct from 'campaign')`,
+      channels: sql<Channel[]>`(select array_agg(distinct a.type) from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and coalesce(a.outcome, '') not in ('campaign', 'automation'))`,
       lastReceivedAt: sql<string | null>`(select max(a.created_at) from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and a.outcome = 'received')`,
       unread: sql<number>`(select count(*)::int from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and a.outcome = 'received' and a.created_at > coalesce((select r.read_at from inbox_read r where r.user_id = ${uid} and r.record_kind = 'contact' and r.record_id = ${C}), 'epoch'))`,
     })
     .from(contact)
-    .where(and(contactBase(ctx), sql`exists (select 1 from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and a.outcome is distinct from 'campaign')`));
+    .where(and(contactBase(ctx), sql`exists (select 1 from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and coalesce(a.outcome, '') not in ('campaign', 'automation'))`));
   const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
   return [
     ...leads.map((r) => ({ kind: 'lead' as const, ...r, lastAt: iso(r.lastAt)!, lastReceivedAt: iso(r.lastReceivedAt), lastIn: Boolean(r.lastIn), unread: Number(r.unread) })),
@@ -215,6 +215,6 @@ function thread(
     windowOpen: Boolean(lastWa && now().getTime() - lastWa.createdAt.getTime() < DAY),
     channel: (last?.type ?? 'whatsapp') as Channel,
     chats: chats.map((c) => ({ id: c.id, channel: c.channel, name: c.name, username: c.username, open: chatOpen(c), closedAt: chatOpen(c) ? null : c.replyUntil })),
-    messages: messages.map((m) => ({ id: m.id, kind: m.type === 'note' ? 'note' : m.outcome === 'received' ? 'in' : 'out', channel: m.type === 'note' ? null : m.type, inApp: m.outcome === 'sent_in_app', campaign: m.outcome === 'campaign', body: m.body, at: m.createdAt, by: m.authorName })),
+    messages: messages.map((m) => ({ id: m.id, kind: m.type === 'note' ? 'note' : m.outcome === 'received' ? 'in' : 'out', channel: m.type === 'note' ? null : m.type, inApp: m.outcome === 'sent_in_app', campaign: m.outcome === 'campaign', automation: m.outcome === 'automation', body: m.body, at: m.createdAt, by: m.authorName })),
   };
 }
