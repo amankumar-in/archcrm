@@ -119,12 +119,12 @@ export function ItemTable<T extends ItemLine>({
                 </td>
                 {showRate && (
                   <td className="item-cell-num" data-label={t.rate}>
-                    <Textfield aria-label={`${t.rate} ${i + 1}`} inputMode="decimal" value={r.rate} onChange={(e) => set(r.key, { rate: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
+                    <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={`${t.rate} ${i + 1}`} inputMode="decimal" value={r.rate} onChange={(e) => set(r.key, { rate: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
                   </td>
                 )}
                 {showRate && discount && (
                   <td className="item-cell-num" data-label={t.discount}>
-                    <Textfield aria-label={`${t.discount} ${i + 1}`} inputMode="decimal" value={r.discountPercent ?? ''} onChange={(e) => set(r.key, { discountPercent: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
+                    <Textfield elemAfterInput={<span className="field-affix field-affix-after">%</span>} aria-label={`${t.discount} ${i + 1}`} inputMode="decimal" value={r.discountPercent ?? ''} onChange={(e) => set(r.key, { discountPercent: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
                   </td>
                 )}
                 {showRate && (

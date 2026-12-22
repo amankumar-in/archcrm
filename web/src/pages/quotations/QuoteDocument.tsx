@@ -762,7 +762,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       />
                     </div>
                     {l.showDetails && (
-                      <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={1} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
+                      <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={Math.min(10, Math.max(1, l.details.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)))} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
                     )}
                     {l.room && measureOf({ unit: l.unit, material: l.material, description: l.description }) === 'walls' && (
                       <div className="qt-walls">
@@ -799,6 +799,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       </span>
                     )}
                     <Textfield
+                      isCompact
                       aria-label={t.qty}
                       inputMode="decimal"
                       value={l.quantity}
@@ -816,25 +817,32 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, unitChange(l, v ?? 'nos'))} />
                   </Cell>
                   <Cell label={t.rate} className="num">
-                    <Textfield aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} onBlur={() => { const v = evalMaths(l.rate); if (v !== null) setLine(l.key, { rate: v }); }} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} onBlur={() => { const v = evalMaths(l.rate); if (v !== null) setLine(l.key, { rate: v }); }} isInvalid={Boolean(itemError(l, 'rate'))} />
                     {costOf(l) !== null && <span className="qt-note">{[labels.quoteX.cost(inr2(costOf(l)!)), marginText(costOf(l), num(l.quantity), lineAmount(toNums(l)))].filter(Boolean).join(' · ')}</span>}
                   </Cell>
                   <Cell label={t.discount} className="num">
-                    <span className="qt-discount">
-                      <Textfield
-                        aria-label={t.discount}
-                        inputMode="decimal"
-                        value={l.discountMode === 'amt' ? (l.discountAmount ?? '') : l.discountPercent}
-                        placeholder="0"
-                        onFocus={selectAll}
-                        onMouseUp={keepSelection}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
-                        onChange={(e) => setLine(l.key, l.discountMode === 'amt' ? { discountAmount: e.currentTarget.value } : { discountPercent: e.currentTarget.value })}
-                      />
-                      <button type="button" className="qt-discount-unit" aria-label={labels.quoteX.discountIn} onClick={() => setLine(l.key, l.discountMode === 'amt' ? { discountMode: 'pct', discountAmount: '' } : { discountMode: 'amt', discountPercent: '' })}>
-                        {l.discountMode === 'amt' ? labels.quoteX.discountRs : labels.quoteX.discountPct}
-                      </button>
-                    </span>
+                    <Textfield
+                      isCompact
+                      aria-label={t.discount}
+                      inputMode="decimal"
+                      value={l.discountMode === 'amt' ? (l.discountAmount ?? '') : l.discountPercent}
+                      placeholder="0"
+                      onFocus={selectAll}
+                      onMouseUp={keepSelection}
+                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
+                      onChange={(e) => setLine(l.key, l.discountMode === 'amt' ? { discountAmount: e.currentTarget.value } : { discountPercent: e.currentTarget.value })}
+                      elemAfterInput={
+                        <select
+                          className="field-unit-select"
+                          aria-label={labels.quoteX.discountIn}
+                          value={l.discountMode === 'amt' ? 'amt' : 'pct'}
+                          onChange={(e) => setLine(l.key, e.currentTarget.value === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' })}
+                        >
+                          <option value="pct">{labels.quoteX.discountPct}</option>
+                          <option value="amt">{labels.quoteX.discountRs}</option>
+                        </select>
+                      }
+                    />
                   </Cell>
                   <Cell label={t.gst}>
                     <SelectField id={`qd-g-${l.key}`} label={t.gst} options={gstOptions} value={l.gstRate} onChange={(v) => setLine(l.key, { gstRate: v ?? defaultRate })} />
@@ -890,14 +898,22 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="qdoc-discount">
                 {t.quoteDiscount}
                 <span className="qdoc-discount-input">
-                  <Textfield aria-label={t.quoteDiscount} inputMode="decimal" value={h.discountValue} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ discountValue: e.currentTarget.value })} />
-                  <span className="seg" role="radiogroup" aria-label={t.quoteDiscount}>
-                    {(['percent', 'amount'] as const).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={h.discountType === k} className={`seg-option${h.discountType === k ? ' is-selected' : ''}`} onClick={() => change({ discountType: k })}>
-                        {k === 'percent' ? '%' : '₹'}
-                      </button>
-                    ))}
-                  </span>
+                  <Textfield
+                    isCompact
+                    aria-label={t.quoteDiscount}
+                    inputMode="decimal"
+                    value={h.discountValue}
+                    placeholder="0"
+                    onFocus={selectAll}
+                    onMouseUp={keepSelection}
+                    onChange={(e) => change({ discountValue: e.currentTarget.value })}
+                    elemAfterInput={
+                      <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={h.discountType} onChange={(e) => change({ discountType: e.currentTarget.value as 'percent' | 'amount' })}>
+                        <option value="percent">{labels.quoteX.discountPct}</option>
+                        <option value="amount">{labels.quoteX.discountRs}</option>
+                      </select>
+                    }
+                  />
                 </span>
               </span>
             </dt>
@@ -917,7 +933,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="qdoc-discount">
                 {labels.quoteX.transport}
                 <span className="qdoc-discount-input">
-                  <Textfield aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ shipping: e.currentTarget.value })} />
+                  <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={labels.quoteX.transport} inputMode="decimal" value={h.shipping} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ shipping: e.currentTarget.value })} />
                 </span>
                 {num(h.shipping) > 0 && (
                   <span className="qdoc-discount-input">
@@ -931,7 +947,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="qdoc-discount">
                 {t.adjustment}
                 <span className="qdoc-discount-input">
-                  <Textfield aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
+                  <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.adjustment} inputMode="decimal" value={h.adjustment} placeholder="0" onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => change({ adjustment: e.currentTarget.value })} />
                 </span>
               </span>
             </dt>

@@ -179,7 +179,7 @@
   min-block-size: var(--ds-space-500, 2.5rem);
   padding: 0 var(--ds-space-250, 1.25rem);
   border: var(--ds-border-width, 1px) solid var(--ds-border-bold);
-  border-radius: var(--ds-radius-medium, 6px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
   color: var(--ds-text);
   font: var(--ds-font-body);
@@ -717,7 +717,7 @@
 
 .site-video-label {
   padding: var(--ds-space-100) var(--ds-space-200);
-  border-radius: var(--ds-radius-medium, 6px);
+  border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-overlay);
   box-shadow: var(--ds-shadow-overlay);
 }

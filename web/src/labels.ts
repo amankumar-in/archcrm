@@ -2997,7 +2997,7 @@ const en = {
     qty: 'Qty',
     unit: 'Unit',
     rate: 'Rate (₹)',
-    discount: 'Disc %',
+    discount: 'Discount',
     gst: 'GST %',
     amount: 'Amount',
     roomSuggestions: 'Rooms from site visits',

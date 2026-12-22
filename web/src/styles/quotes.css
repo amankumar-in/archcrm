@@ -980,7 +980,7 @@
 
 @media (width >= 64rem) {
   .qt {
-    --qt-columns: minmax(16rem, 1fr) 5.5rem 8.5rem 7.5rem 4.5rem 6rem 8rem var(--ds-space-400);
+    --qt-columns: minmax(18rem, 1fr) 5.5rem 7rem 7.5rem 7rem 5.75rem 7.5rem var(--ds-space-400);
 
     gap: 0;
     border: var(--ds-border-width) solid var(--ds-border);
@@ -1004,7 +1004,12 @@
     font-weight: var(--ds-font-weight-semibold);
   }
 
+  /* Headings sit over the start of their fields; only the amount, which is text, lines up at the end. */
   .qt-head .num {
+    text-align: start;
+  }
+
+  .qt-head .num:nth-last-child(2) {
     text-align: end;
   }
 
@@ -1175,6 +1180,7 @@
 
 .qt-size {
   display: grid;
+
   /* Each box fits "10.5" or "12.25" whole, even in the narrow quantity column. */
   grid-template-columns: minmax(4.5rem, 1fr) auto minmax(4.5rem, 1fr);
   align-items: center;
@@ -1293,30 +1299,6 @@
   color: var(--ds-icon-subtle);
 }
 
-/* Line discount with its % / ₹ switch. */
-.qt-discount {
-  display: grid;
-  grid-template-columns: minmax(3.5rem, 1fr) auto;
-  align-items: center;
-  gap: var(--ds-space-025);
-}
-
-.qt-discount-unit {
-  min-inline-size: var(--ds-space-300);
-  block-size: var(--ds-space-400);
-  padding: 0 var(--ds-space-050);
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-small);
-  background: var(--ds-background-neutral-subtle);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-  cursor: pointer;
-}
-
-.qt-discount-unit:hover {
-  background: var(--ds-background-neutral-subtle-hovered);
-}
-
 /* Under the totals: booking advance on acceptance, reverse charge. */
 .qdoc-extras {
   display: flex;
@@ -1334,13 +1316,15 @@
 .quote-visuals {
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
 }
+
 .quote-visuals-pick .gallery-cell {
   display: grid;
   gap: var(--ds-space-050);
   padding: var(--ds-space-050);
   border: var(--ds-border-width) solid transparent;
-  border-radius: var(--ds-radius-medium, 6px);
+  border-radius: var(--ds-radius-medium);
 }
+
 .quote-visuals-pick .gallery-cell.is-picked {
   border-color: var(--ds-border-selected);
   background: var(--ds-background-selected);

@@ -75,7 +75,7 @@
   margin-block-start: var(--ds-space-200);
 }
 
-@media (min-width: 64rem) {
+@media (width >= 64rem) {
   .bill-totals-row {
     grid-template-columns: 1fr minmax(20rem, 28rem);
     align-items: start;
@@ -139,9 +139,11 @@
   gap: var(--ds-space-150);
   min-inline-size: 0;
 }
+
 .item-table-scroll {
   overflow-x: auto;
 }
+
 /* The item column never shrinks below a readable width; narrow layouts scroll instead. */
 .item-table {
   inline-size: 100%;
@@ -150,6 +152,7 @@
   table-layout: fixed;
   font: var(--ds-font-body);
 }
+
 .item-table th {
   text-align: start;
   font: var(--ds-font-body-small);
@@ -158,35 +161,50 @@
   padding: var(--ds-space-050) var(--ds-space-075);
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
+
 .item-table td {
   vertical-align: top;
   padding: var(--ds-space-075);
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
-.item-table .num {
+
+.item-table td.num {
   text-align: end;
 }
+
+/* Headings sit over the start of their fields; the amount, which is text, lines up at the end. */
+.item-table th.item-col-amount {
+  text-align: end;
+}
+
 .item-col-qty {
   inline-size: 4.25rem;
 }
+
 .item-col-unit {
   inline-size: 6rem;
 }
+
 .item-col-rate {
-  inline-size: 6.75rem;
+  inline-size: 7.5rem;
 }
+
 .item-col-disc {
-  inline-size: 4.25rem;
+  inline-size: 5.5rem;
 }
+
 .item-col-gst {
   inline-size: 5.25rem;
 }
+
 .item-col-amount {
   inline-size: 7.25rem;
 }
+
 .item-col-remove {
   inline-size: var(--ds-space-400);
 }
+
 /* Extra fields a document needs (cost head, input tax credit) sit under the item, so the number columns keep room. */
 .item-cell-extras {
   display: flex;
@@ -194,13 +212,16 @@
   align-items: center;
   gap: var(--ds-space-100);
 }
+
 .item-cell-extra {
   min-inline-size: 9rem;
 }
+
 .item-cell-item {
   display: grid;
   gap: var(--ds-space-050);
 }
+
 .item-cell-select .field > label {
   position: absolute;
   inline-size: 1px;
@@ -208,34 +229,40 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
+
 .item-cell-amount {
   padding-block-start: var(--ds-space-150);
   white-space: nowrap;
 }
+
 .item-table-add {
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-100);
   align-items: center;
 }
+
 .item-table-catalogue {
   flex: 0 1 20rem;
   min-inline-size: 12rem;
 }
 
-@media (max-width: 767px) {
+@media (width <= 767px) {
   .item-table {
     min-inline-size: 0;
   }
+
   .item-table,
   .item-table tbody,
   .item-table tr,
   .item-table td {
     display: block;
   }
+
   .item-table thead {
     display: none;
   }
+
   .item-table tr {
     position: relative;
     display: grid;
@@ -244,32 +271,38 @@
     padding: var(--ds-space-100);
     margin-block-end: var(--ds-space-100);
     border: var(--ds-border-width) solid var(--ds-border);
-    border-radius: var(--ds-radius-medium, 6px);
+    border-radius: var(--ds-radius-medium);
   }
+
   .item-table td {
     padding: 0;
     border: 0;
   }
+
   .item-table td[data-label]::before {
     content: attr(data-label);
     display: block;
     font: var(--ds-font-body-small);
     color: var(--ds-text-subtle);
   }
+
   .item-table .item-cell-item {
     grid-column: 1 / -1;
     padding-inline-end: var(--ds-space-400);
   }
+
   .item-table .item-cell-amount {
     padding: 0;
     text-align: start;
   }
+
   .item-table .item-cell-remove {
     position: absolute;
     inset-block-start: var(--ds-space-050);
     inset-inline-end: var(--ds-space-050);
   }
 }
+
 .item-note-warn {
   display: flex;
   flex-wrap: wrap;
@@ -280,15 +313,17 @@
 }
 
 /* Columns a phone leaves out of record tables (rate, GST, cost head, payment mode); the amount stays. */
-@media (max-width: 767px) {
+@media (width <= 767px) {
   .hide-phone {
     display: none;
   }
+
   /* Tables that drop columns on a phone fit the screen instead of scrolling sideways. */
   .budget-table:has(.hide-phone) {
     min-inline-size: 0;
   }
 }
+
 dl.qdoc-totals,
 dl.quote-totals {
   box-sizing: border-box;

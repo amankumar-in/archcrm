@@ -29,7 +29,7 @@ try {
   await p.getByRole('button', { name: 'Create field' }).click();
   await p.locator('#cf-label').fill(label);
   await p.locator('#cf-type').click();
-  await p.getByText('Dropdown (one choice)', { exact: true }).click();
+  await p.getByText('Dropdown (one choice)', { exact: true }).last().click();
   await p.getByRole('textbox', { name: 'Option 1' }).fill('L-shape');
   await p.getByRole('textbox', { name: 'Option 2' }).fill('U-shape');
   await p.getByText('Show in the create form').click();

@@ -280,6 +280,14 @@
   flex-direction: column;
   gap: var(--ds-space-050);
   min-inline-size: 0;
+
+  /* A field is as wide as what goes in it, not the page (Zoho Books and HubSpot forms): one line of text stops at
+     about 40 characters, a paragraph at a comfortable reading width. */
+  max-inline-size: 30rem;
+}
+
+.field:has(textarea) {
+  max-inline-size: 48rem;
 }
 
 .required {
@@ -1181,4 +1189,27 @@ dl.qdoc-totals dd {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Inside a field: a currency sign before the value, a unit choice (% or ₹, sq ft or rft) after it. */
+.field-affix {
+  padding-inline-start: var(--ds-space-100);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+}
+
+.field-affix-after {
+  padding-inline: 0 var(--ds-space-100);
+}
+
+.field-unit-select {
+  align-self: stretch;
+  margin: 0;
+  padding: 0 var(--ds-space-075);
+  border: 0;
+  border-inline-start: var(--ds-border-width) solid var(--ds-border);
+  background: transparent;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body);
+  cursor: pointer;
 }
