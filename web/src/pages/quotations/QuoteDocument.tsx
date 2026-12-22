@@ -11,7 +11,7 @@ import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { AddIcon, ChevronDownIcon, ChevronLeftIcon, CrossIcon, ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
+import { AddIcon, EditIcon, ChevronDownIcon, ChevronLeftIcon, CrossIcon, ShowMoreHorizontalIcon as ShowMoreIcon } from '../../ui/icons';
 import { DragHandleVerticalIcon as DragIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
@@ -25,6 +25,7 @@ import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatTime } from '../../lib/calendar';
+import { feetInchesInput, formatFeetInches as feetInches, parseLength } from '../../lib/measure';
 import { lineAmount, quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned, pickForTier, quoteNumber, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue, type LibraryItem, type QuoteDetail } from '../../lib/quotations';
 import { PersonSelect } from '../../components/People';
@@ -118,6 +119,34 @@ interface Step {
   label: string;
   share: string;
 }
+/** A length typed as on site (11'2", 11.2, 3400) and kept in feet, so the sizes on a quotation read as they were measured. */
+function SizeBox({ label, value, invalid, onChange }: { label: string; value: string; invalid?: boolean; onChange: (feet: string) => void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const feet = typed === null ? null : parseLength(typed);
+  return (
+    <Textfield
+      isCompact
+      aria-label={label}
+      placeholder={`10'6"`}
+      value={typed ?? feetInchesInput(num(value) || null)}
+      isInvalid={invalid || Number.isNaN(feet)}
+      onFocus={selectAll}
+      onMouseUp={keepSelection}
+      onBlur={() => setTyped(null)}
+      onChange={(ev) => {
+        const x = ev.currentTarget.value;
+        setTyped(x);
+        const n = parseLength(x);
+        if (n === null) onChange('');
+        else if (!Number.isNaN(n)) onChange(String(r2(n)));
+      }}
+    />
+  );
+}
+
+/** The size of a measured line in words, as long as nobody has written anything of their own beside it. */
+const onlyRoom = (l: Item) => Boolean(l.room?.h && l.lengthFt !== '0') && (!l.details || /^Room [^.\n]*$/.test(l.details));
+
 /** A new line nobody has typed on: shown as one box, the rest comes with the first letter. */
 const untyped = (l: Item) => !l.description.trim() && !l.rate && !l.showDetails && !l.showSize && !l.lengthFt;
 
@@ -173,14 +202,15 @@ export function parseRoom(i: { lengthFt?: number | null; widthFt?: number | null
   return {
     l: Number(i.lengthFt),
     b: Number(i.widthFt),
-    h: Number(/height ([\d.]+) ft/i.exec(d)?.[1] ?? 0),
+    // "height 9'6\"" as written now, or "height 9.5 ft" on older lines.
+    h: Number(/height ([\d.]+) ft/i.exec(d)?.[1] ?? 0) || parseLength(/height (\d+[′']\s*(?:[\d.]+[″"])?)/i.exec(d)?.[1] ?? '') || 0,
     openings: Number(/less ([\d.]+) sq ft/.exec(d)?.[1] ?? 0),
     ceiling: /ceiling included/.test(d),
   };
 }
 
 export function roomDetails(room: Room, measure: Measure) {
-  const parts = [`Room ${room.l} × ${room.b} ft, ${room.h ? `height ${room.h} ft` : 'height not measured'}`];
+  const parts = [`Room ${feetInches(room.l)} × ${feetInches(room.b)}, ${room.h ? `height ${feetInches(room.h)}` : 'height not measured'}`];
   if (measure === 'walls' && room.openings) parts.push(`less ${room.openings} sq ft doors and windows`);
   if (measure === 'walls' && room.ceiling) parts.push('ceiling included');
   return parts.join(', ');
@@ -192,17 +222,17 @@ export function fromRoom(room: Room, measure: Measure): { quantity: string; qtyN
   const B = String(room.b);
   const none = { showSize: false, lengthFt: '', widthFt: '' };
   if (measure === 'count') return { ...none, quantity: '1', qtyNote: '' };
-  if (measure === 'twoWalls') return { ...none, quantity: String(r2(room.l + room.b)), qtyNote: t.qtyFromTwoWalls(L, B) };
-  if (measure === 'floor') return { showSize: true, lengthFt: L, widthFt: B, quantity: String(r2(room.l * room.b)), qtyNote: t.qtyFromFloor(L, B) };
+  if (measure === 'twoWalls') return { ...none, quantity: String(r2(room.l + room.b)), qtyNote: t.qtyFromTwoWalls(feetInches(room.l), feetInches(room.b)) };
+  if (measure === 'floor') return { showSize: true, lengthFt: L, widthFt: B, quantity: String(r2(room.l * room.b)), qtyNote: '' };
   if (measure === 'walls') {
     if (!room.h) return { ...none, quantity: '', qtyNote: t.qtyNeedHeight };
     const walls = 2 * (room.l + room.b) * room.h;
     const total = r2(Math.max(0, walls - room.openings) + (room.ceiling ? room.l * room.b : 0));
-    return { ...none, quantity: String(total), qtyNote: t.qtyFromWallsFull(L, B, String(room.h), room.openings, room.ceiling) };
+    return { ...none, quantity: String(total), qtyNote: t.qtyFromWallsFull(feetInches(room.l), feetInches(room.b), feetInches(room.h), room.openings, room.ceiling) };
   }
   if (measure === 'front') {
     const w = Math.min(room.l, room.b);
-    return { ...none, quantity: String(r2(w * 7)), qtyNote: t.qtyFront(String(w)) };
+    return { ...none, quantity: String(r2(w * 7)), qtyNote: t.qtyFront(feetInches(w)) };
   }
   return { ...none, quantity: '', qtyNote: '' };
 }
@@ -349,6 +379,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     writePlan([...plan, step]);
   };
   const planSum = Math.round(plan.reduce((n, r) => n + num(r.share), 0) * 100) / 100;
+  /** Measured lines whose size is being changed; the others say it in one line. */
+  const [sizing, setSizing] = useState<string[]>([]);
+  const folded = (l: Item) => onlyRoom(l) && !sizing.includes(l.key);
   const setLine = (k: string, patch: Partial<Item> | Partial<Heading>) => {
     setLines((ls) => ls.map((l) => (l.key === k ? ({ ...l, ...patch } as Line) : l)));
     touch();
@@ -910,6 +943,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         onEnter={() => insertAfter(l.key, blankItem())}
                       />
                     </div>
+                    {folded(l) ? (
+                      <button type="button" className="qt-room" aria-label={t.editSize} onClick={() => setSizing((x) => [...x, l.key])}>{roomDetails(l.room!, null).replace(/^Room /, '')}<EditIcon label="" size="small" color="currentColor" /></button>
+                    ) : (
+                      <>
                     {l.showDetails && (
                       <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={Math.min(10, Math.max(1, l.details.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)))} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
                     )}
@@ -917,7 +954,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       <div className="qt-walls">
                         <label className="qt-walls-field">
                           <span>{t.roomHeight}</span>
-                          <Textfield aria-label={t.roomHeight} inputMode="decimal" value={l.room.h ? String(l.room.h) : ''} isInvalid={!l.room.h} onChange={(e) => setRoom(l, { h: num(e.currentTarget.value) })} isCompact />
+                          <SizeBox label={t.roomHeight} value={l.room.h ? String(l.room.h) : ''} invalid={!l.room.h} onChange={(h) => setRoom(l, { h: num(h) })} />
                         </label>
                         <label className="qt-walls-field">
                           <span>{t.openings}</span>
@@ -926,10 +963,19 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         <Checkbox label={t.paintCeiling} isChecked={l.room.ceiling} onChange={(e) => setRoom(l, { ceiling: e.currentTarget.checked })} />
                       </div>
                     )}
+                    {(l.showSize || l.lengthFt || l.widthFt) && (
+                      <span className="qt-size">
+                        <span>{t.size}</span>
+                        <SizeBox label={t.lengthFt} value={l.lengthFt} onChange={(lengthFt) => setLine(l.key, { lengthFt, ...(lengthFt && l.widthFt ? { quantity: product(lengthFt, l.widthFt) } : {}) })} />
+                        <span aria-hidden="true">×</span>
+                        <SizeBox label={t.widthFt} value={l.widthFt} onChange={(widthFt) => setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) })} />
+                      </span>
+                    )}
                     {l.qtyNote && <span className="qt-note">{l.qtyNote}</span>}
+                      </>
+                    )}
                     <div className="qt-sub">
                       {l.optional && <span className="tier-tag tier-tag-2">{t.optional}</span>}
-                      {l.material && <span className="material-tag">{l.material}</span>}
                       {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
                       {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
                       {!l.showDetails && !untyped(l) && (
@@ -942,13 +988,6 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   {!untyped(l) && (
                     <>
                   <Cell label={t.qty} className="num">
-                    {(l.showSize || l.lengthFt || l.widthFt) && (
-                      <span className="qt-size">
-                        <Textfield aria-label={t.lengthFt} placeholder={t.lShort} inputMode="decimal" value={l.lengthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const lengthFt = e.currentTarget.value; setLine(l.key, { lengthFt, ...(lengthFt && l.widthFt ? { quantity: product(lengthFt, l.widthFt) } : {}) }); }} />
-                        <span aria-hidden="true">×</span>
-                        <Textfield aria-label={t.widthFt} placeholder={t.bShort} inputMode="decimal" value={l.widthFt} onFocus={selectAll} onMouseUp={keepSelection} onChange={(e) => { const widthFt = e.currentTarget.value; setLine(l.key, { widthFt, ...(l.lengthFt && widthFt ? { quantity: product(l.lengthFt, widthFt) } : {}) }); }} />
-                      </span>
-                    )}
                     <Textfield
                       isCompact
                       aria-label={t.qty}

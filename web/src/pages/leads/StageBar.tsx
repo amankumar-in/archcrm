@@ -33,13 +33,14 @@ function daysByStage(history: Array<{ body: string; createdAt: string }>, create
  * Where the lead stands, from New to Booked, on one line: press a stage to put it there. Not now and Lost sit at the end,
  * with Booked. On a phone it is the current stage and a list to change it.
  */
-export function StageBar({ lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
+export function StageBar({ visited, lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** A site visit of this lead was finished. */ visited?: boolean; /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
   const statuses = useLeadOptions().data?.statuses;
   const isMobile = useIsMobile();
   const [now] = useState(() => Date.now());
   const days = daysByStage(history, createdAt, now);
   const open: Array<{ key: string; name: string; to: MoveTo }> = [
-    ...(lead.leadId ? EARLY.map((key) => ({ key: key as string, name: labelOf(statuses, key), to: key as MoveTo })) : []),
+    // "No reply yet" is only for someone who hasn't answered: past that it would claim something that never happened.
+    ...(lead.leadId ? EARLY.filter((key) => key !== 'attempting' || lead.stage === 'new' || lead.stage === 'attempting').map((key) => ({ key: key as string, name: labelOf(statuses, key), to: key as MoveTo })) : []),
     ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo })),
   ];
   const won = pipeline.stages.find((s): s is Stage => s.kind === 'won');
@@ -49,6 +50,8 @@ export function StageBar({ lead, pipeline, history, createdAt, visitOn, may, onM
     { key: 'lost', name: t.lost, to: 'lost', kind: 'lost' },
   ];
   const at = open.findIndex((s) => s.key === lead.stage);
+  // Green says it was done. A stage the lead was carried past (no design brief, straight to a quotation) stays plain.
+  const happened = (s: { key: string; name: string }, i: number) => i === 0 || s.key === 'contacted' || Boolean(days(s.name, false)) || (visited && /site visit/i.test(s.name));
   const under = (s: { name: string }, current: boolean) => (current && visitOn && /site visit/i.test(s.name) ? t.visitOn(formatDate(visitOn)) : days(s.name, current));
   if (isMobile) {
     const all = [...open, ...ends];
@@ -77,7 +80,7 @@ export function StageBar({ lead, pipeline, history, createdAt, visitOn, may, onM
         <ol className="stage-steps">
           {open.map((s, i) => (
             <li key={s.key} className="stage-cell">
-              <button type="button" className={`stage-btn ${i === at ? 'is-now' : i < at ? 'is-done' : ''}`} disabled={i === at || !may(s.to)} aria-current={i === at ? 'step' : undefined} onClick={() => onMove(s.to)}>
+              <button type="button" className={`stage-btn ${i === at ? 'is-now' : i < at && happened(s, i) ? 'is-done' : ''}`} disabled={i === at || !may(s.to)} aria-current={i === at ? 'step' : undefined} onClick={() => onMove(s.to)}>
                 <span className="stage-name">{s.name}</span>
                 {under(s, i === at) && <span className="stage-days">{under(s, i === at)}</span>}
               </button>

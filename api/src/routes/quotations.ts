@@ -1,3 +1,4 @@
+import { feetInches } from '../lib/feet.js';
 import { firmAt, firmFor, type FirmAt } from '../lib/branches.js';
 import { among, approvesFor, sees } from '../lib/record-access.js';
 import { notify } from '../lib/notify.js';
@@ -260,10 +261,9 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   if (rooms.length) await ensureCatalogue(ctx.workspace, ctx.user.id);
   const library = rooms.length ? await db.select().from(quoteLibraryItem).where(and(eq(quoteLibraryItem.workspaceId, ctx.workspace.id), eq(quoteLibraryItem.active, true))).orderBy(desc(quoteLibraryItem.preferred), asc(quoteLibraryItem.rate)) : [];
   const service = l?.service ?? null;
-  // The carpet area the enquiry gave, else the one measured at the site visit.
-  const measured = Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0), 0));
   return {
-    area: l?.carpetArea ?? (measured || null),
+    // Only the area somebody gave: the rooms measured so far may be two of nine, and this is printed for the client.
+    area: l?.carpetArea ?? null,
     workTypeId,
     rooms: rooms.flatMap((r) => roomLines(r, library, service, rate18)),
   };
@@ -307,7 +307,7 @@ interface RoomLine {
 const featureName: Record<string, string> = { door: 'door', window: 'window', opening: 'opening', niche: 'niche', beam: 'beam', column: 'column', electrical: 'electrical point', switchboard: 'switchboard', plumbing: 'plumbing point', ac: 'AC point', gas: 'gas point' };
 const pointKinds = new Set(['electrical', 'switchboard', 'plumbing', 'ac', 'gas']);
 
-/** "2 windows, 1 door; beam on wall 1 (drop 1.5 ft); 3 electrical points, 1 switchboard" for a room's notes. */
+/** "2 windows, 1 door; beam on wall 1 (drop 1′ 6″); 3 electrical points, 1 switchboard" for a room's notes. */
 export function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
   if (!fs.length) return null;
   const count = (kinds: string[]) =>
@@ -318,7 +318,7 @@ export function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
       })
       .filter(Boolean)
       .join(', ');
-  const structure = fs.filter((f) => f.kind === 'beam' || f.kind === 'column').map((f) => `${featureName[f.kind]}${f.wall ? ` on wall ${f.wall}` : ''}${f.levelFt ? ` (drop ${f.levelFt} ft)` : ''}`);
+  const structure = fs.filter((f) => f.kind === 'beam' || f.kind === 'column').map((f) => `${featureName[f.kind]}${f.wall ? ` on wall ${f.wall}` : ''}${f.levelFt ? ` (drop ${feetInches(f.levelFt)})` : ''}`);
   return [count(['door', 'window', 'opening', 'niche']), structure.join(', '), count([...pointKinds])].filter(Boolean).join('; ');
 }
 
@@ -330,9 +330,9 @@ function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof s
   const L = r.lengthFt ?? null;
   const B = r.widthFt ?? null;
   const H = r.heightFt ?? null;
-  const size = L && B ? `${L} × ${B} ft` : null;
+  const size = L && B ? `${feetInches(L)} × ${feetInches(B)}` : null;
   // The room's sizes travel with each line, so the editor can recompute when the unit or height changes.
-  const roomNote = size ? `Room ${size}, ${H ? `height ${H} ft` : 'height not measured'}` : null;
+  const roomNote = size ? `Room ${size}, ${H ? `height ${feetInches(H)}` : 'height not measured'}` : null;
   const base = { section: r.name, lengthFt: L, widthFt: B, brand: null, discountPercent: 0 };
   const plan = L && B ? roomPlan(r.name, service) : [];
   const lines = plan.flatMap((p): RoomLine[] => {

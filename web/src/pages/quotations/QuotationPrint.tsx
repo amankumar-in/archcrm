@@ -8,7 +8,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
@@ -160,6 +160,8 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
   const { quotation: q, firm } = data;
   // "Hide zero-value line items" keeps ₹0 lines off the printed copy (they stay in the editor).
   const items = firm.quoteHideZero ? data.items.filter((i) => lineAmount(i) > 0) : data.items;
+  // A column of nothing only squeezes the rest.
+  const discounted = items.some((i) => Number(i.discountPercent) > 0 || Number((i as { discountAmount?: number | null }).discountAmount ?? 0) > 0);
   const template = firm.quoteTemplate ?? 'standard';
   const totals = quoteTotals(items, firm.state, q.placeOfSupply, { discountType: q.discountType, discountValue: q.discountValue, adjustment: q.adjustment, shipping: { amount: Number(q.shipping ?? 0), gstRate: Number(q.shippingGstRate ?? 18) } });
   const rooms = sectionTotals(items);
@@ -248,7 +250,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
               <th>{t.hsn}</th>
               <th className="num">{t.qty}</th>
               <th className="num">{t.rate}</th>
-              <th className="num">{t.discount}</th>
+              {discounted && <th className="num">{t.discount}</th>}
               <th className="num">{t.gst}</th>
               <th className="num">{t.amount}</th>
             </tr>
@@ -258,7 +260,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
               <Fragment key={room.section || '_'}>
                 {sectioned && (
                   <tr className="print-section">
-                    <td colSpan={8}>{roomName(room.section)}</td>
+                    <td colSpan={discounted ? 8 : 7}>{roomName(room.section)}</td>
                   </tr>
                 )}
                 {items
@@ -268,21 +270,21 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                       <td className="print-cell-sno">{numbered.get(i)}</td>
                       <td className="prewrap-inline print-cell-desc">
                         {i.description}
-                        {i.lengthFt && i.widthFt ? <span className="print-sub">{` (${i.lengthFt} × ${i.widthFt} ft)`}</span> : null}
+                        {sizeOf(i) && <span className="print-sub">{` (${sizeOf(i)})`}</span>}
                         {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
                         {i.details && <span className="print-details">{i.details}</span>}
                       </td>
                       <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>
                       <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
                       <td className="num print-cell-meta" data-label="×">{inr2(i.rate)}</td>
-                      <td className={i.discountPercent ? 'num print-cell-meta' : 'num print-cell-empty'} data-label={i.discountPercent ? t.discount : undefined}>{i.discountPercent ? `${i.discountPercent}%` : ''}</td>
+                      {discounted && <td className={i.discountPercent ? 'num print-cell-meta' : 'num print-cell-empty'} data-label={i.discountPercent ? t.discount : undefined}>{i.discountPercent ? `${i.discountPercent}%` : ''}</td>}
                       <td className="num" data-label="GST">{`${Number(i.gstRate)}%`}</td>
                       <td className={i.optional && i.selected === false ? 'num print-struck print-cell-amount' : 'num print-cell-amount'}>{inr2(lineAmount(i))}</td>
                     </tr>
                   ))}
                 {sectioned && (
                   <tr className="print-subtotal">
-                    <td colSpan={7}>{`${t.sectionTotal}: ${roomName(room.section)}`}</td>
+                    <td colSpan={discounted ? 7 : 6}>{`${t.sectionTotal}: ${roomName(room.section)}`}</td>
                     <td className="num">{inr2(room.amount)}</td>
                   </tr>
                 )}

@@ -14,7 +14,7 @@ import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail } from '../../lib/quotations';
+import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, sizeOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { rupeesInWords, SignaturePad } from './QuotationPrint';
 
@@ -152,7 +152,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                           {i.details && <span className="cq-line-details">{i.details}</span>}
                           <span className="cq-line-meta">
                             {[
-                              `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${i.lengthFt && i.widthFt ? ` (${i.lengthFt} × ${i.widthFt} ft)` : ''} × ${inr2(i.rate)}`,
+                              `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${sizeOf(i) ? ` (${sizeOf(i)})` : ''} × ${inr2(i.rate)}`,
                               i.discountAmount ? c.off(inr2(Number(i.discountAmount))) : Number(i.discountPercent) ? c.off(`${Number(i.discountPercent)}%`) : null,
                               `GST ${Number(i.gstRate)}%`,
                             ]
@@ -391,6 +391,8 @@ function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone
       if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message ?? labels.common.errorGeneric);
       onClose();
       onDone();
+      // The answer shows at the top of the page, so that is where the client is taken.
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) {
       setError(e as Error);
     } finally {

@@ -789,9 +789,37 @@
   font: var(--ds-font-body-small);
 }
 
+/* The size a line was measured at, in one line; pressing it opens the boxes. */
+.qt-room {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.qt-room:hover {
+  text-decoration: underline;
+}
+
+/* Unit and GST sit level with the boxes beside them. */
+.qt-row .modal-select__control.modal-select__control {
+  min-block-size: 2.125rem;
+}
+
+.qt-sub .modal-select__control.modal-select__control {
+  min-block-size: 0;
+}
+
 .qt-sub .brand-picker {
-  flex: 1 1 14rem;
-  max-inline-size: 22rem;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
 }
 
 .qt-heading {
@@ -1010,9 +1038,10 @@
 
 .qt-size {
   display: grid;
+  justify-content: start;
 
-  /* Each box fits "10.5" or "12.25" whole, even in the narrow quantity column. */
-  grid-template-columns: minmax(4.5rem, 1fr) auto minmax(4.5rem, 1fr);
+  /* Each box fits 12'10.25" whole. */
+  grid-template-columns: auto 5.5rem auto 5.5rem;
   align-items: center;
   gap: var(--ds-space-050);
   margin-block-end: var(--ds-space-050);
@@ -1281,6 +1310,8 @@
 @media (width >= 64rem) {
   .qt-sub,
   .qt-details > .qt-note,
+  .qt-details > .qt-size,
+  .qt-details > .qt-room,
   .qt-details > .qt-walls,
   .qt-details > textarea,
   .qt-details > [data-ds--text-field--container] {

@@ -1,3 +1,4 @@
+import { formatFeetInches } from './measure';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api } from './api';
@@ -299,3 +300,7 @@ export function oneLineAddress(a: string | null | undefined) {
   }
   return parts.join(', ');
 }
+
+/** A line's size beside its quantity, only where the two agree: a room's walls or a wardrobe's front are worked out another way. */
+export const sizeOf = (i: { lengthFt?: number | string | null; widthFt?: number | string | null; quantity: number | string; details?: string | null }) =>
+  i.lengthFt && i.widthFt && !/^Room /.test(i.details ?? '') && Math.abs(Number(i.lengthFt) * Number(i.widthFt) - Number(i.quantity)) < 0.5 ? `${formatFeetInches(Number(i.lengthFt))} × ${formatFeetInches(Number(i.widthFt))}` : null;

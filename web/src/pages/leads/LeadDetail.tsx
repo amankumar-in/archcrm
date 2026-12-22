@@ -375,7 +375,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             )}
           </DropdownMenu>
         }
-        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        strip={kind === 'open' && <StageBar visited={visits.some((v) => v.status === 'completed')} lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
         hub
         bare
         about={about}

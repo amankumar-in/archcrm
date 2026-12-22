@@ -84,7 +84,7 @@ export function SendQuote({
             ))}
           </ul>
           <div className="create-foot">
-            <Button onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
           </div>
         </div>
       )}

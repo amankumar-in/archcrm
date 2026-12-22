@@ -80,6 +80,7 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
     await queryClient.invalidateQueries({ queryKey: ['quotations'] });
     await queryClient.invalidateQueries({ queryKey: ['quote-activity', q.id] });
     await queryClient.invalidateQueries({ queryKey: ['deal'] });
+    await queryClient.invalidateQueries({ queryKey: ['journey'] });
   };
   /** Runs one action on the quotation; what went wrong shows above the document. */
   const run = async (action: () => Promise<unknown>) => {

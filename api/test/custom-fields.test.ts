@@ -53,7 +53,7 @@ describe('stage rules', () => {
     const deal = (await call(app, owner, 'POST', '/api/deals', { name: 'Rule deal', stageId: p.stages[0].id, contact: { name: 'Rule Client', phone: '9855500011', source: 'walk_in' } })).json().deal;
     const blocked = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: p.stages[1].id });
     expect(blocked.statusCode).toBe(400);
-    expect(blocked.json().message).toContain('Deal value');
+    expect(blocked.json().message).toContain('Value');
     expect(blocked.json().message).toContain('Site measured on');
     const moved = await call(app, owner, 'PATCH', `/api/deals/${deal.id}`, { stageId: p.stages[1].id, value: 450000, custom: { [field.key]: '2026-12-20' } });
     expect(moved.statusCode).toBe(200);

@@ -63,6 +63,8 @@ export function VisitDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const place = usePlace('visit', id);
+  // Once this job has a quotation, the way on is that one, not a second.
+  const quoted = useQuery({ queryKey: ['journey', 'visit', id], queryFn: () => api<{ steps: Array<{ key: string; ref: string | null; to: string | null }> }>(`/api/journey?visit=${id}`) }).data?.steps.find((x) => x.key === 'quotation' && x.to);
   // Only what was really taken counts as recorded.
   const media = useQuery({ queryKey: ['visit-media', id], queryFn: () => api<{ media: Array<{ id: string }> }>(`/api/site-visits/${id}/media`) });
   const [address, setAddress] = useState<{ address: string; mapsUrl: string } | null>(null);
@@ -247,13 +249,18 @@ export function VisitDetail() {
               <section className="card card-next whats-next">
                 <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
                 <span className="item-main">
-                  <span className="item-title">{labels.next.title}</span>
-                  <span className="item-detail">{v.nextQuote}</span>
+                  <span className="item-title">{v.completed}</span>
                 </span>
                 <span className="item-acts">
                   {(lead || deal) && <LinkButton href={lead ? `/app/leads/${lead.id}` : `/app/pipeline/${deal!.id}`}>{v.openLead}</LinkButton>}
+                  {quoted ? (
+                    <LinkButton appearance="primary" href={quoted.to!}>{v.openQuote(quoted.ref!.split(' ')[0]!)}</LinkButton>
+                  ) : (
+                    <>
                   {can('quotations.create') && online && <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>{labels.quotes.fromVisit}</Button>}
                   {can('quotations.create') && aiEnabled && online && rooms.some((r) => r.lengthFt && r.widthFt) && <Button onClick={() => setAiDraft(true)}>{labels.aiQuote.open}</Button>}
+                    </>
+                  )}
                 </span>
               </section>
             )}
@@ -324,9 +331,11 @@ export function VisitDetail() {
                   </form>
                 ) : (
                   <>
-                    <span className="prewrap-inline">{visit.address}</span>{' '}
+                    {visit.address && <div className="prewrap-inline">{visit.address}</div>}
+                    <span className="hstack">
                     {canEdit && <button type="button" className="lk" onClick={() => setAddress({ address: visit.address ?? '', mapsUrl: visit.mapsUrl ?? '' })}>{visit.address ? labels.common.edit : v.addAddress}</button>}
-                    {canEdit && !position && <>{' '}<button type="button" className="lk" onClick={() => setPinning(true)}>{labels.map.set}</button></>}
+                    {canEdit && !position && <button type="button" className="lk" onClick={() => setPinning(true)}>{labels.map.set}</button>}
+                    </span>
                   </>
                 )}
               </dd>

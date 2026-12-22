@@ -166,7 +166,7 @@ describe('quotation catalogue', () => {
     expect(paint.details).toContain('Less 61 sq ft of doors and windows');
     const points = d.items.find((i: { material: string | null }) => i.material === 'Electrical point, wiring');
     expect(points).toMatchObject({ section: 'Living', quantity: 5 });
-    expect(d.items[0].details).toContain('On site: 1 door, 2 windows; beam on wall 3 (drop 1.5 ft); 4 electrical points, 1 switchboard');
+    expect(d.items[0].details).toContain('On site: 1 door, 2 windows; beam on wall 3 (drop 1′ 6″); 4 electrical points, 1 switchboard');
   });
 
   it('applies a quote discount and adjustment, keeps unpicked optional lines out, and takes a signature on the link', async () => {

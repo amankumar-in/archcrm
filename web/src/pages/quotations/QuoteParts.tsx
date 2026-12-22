@@ -114,6 +114,8 @@ export function BrandPicker({ items, tiers, material, tierId, value, onPick, id 
     <div className="brand-picker">
       <Select
         inputId={id}
+        // The rate has its own box on the line; it is only needed to compare brands in the list.
+        formatOptionLabel={(o, { context }) => (context === 'value' ? o.label.split(' · ')[0] : o.label)}
         aria-label={`${t.changeBrand}: ${material}`}
         spacing="compact"
         options={options}
