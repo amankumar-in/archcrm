@@ -187,7 +187,7 @@ describe('two people changing the same visit', () => {
     const r = await send(owner, 'PUT', url, { answers: { b: true }, base: {}, done: false });
     expect(r.json().checklists[list.id]).toMatchObject({ a: '6 ft', b: true });
     const c = await send(owner, 'PUT', url, { answers: { a: '7 ft', b: true }, base: { b: true }, done: false });
-    expect(c.json().conflict.clashes).toMatchObject([{ field: 'Lift size', yours: '7 ft', theirs: '6 ft' }]);
+    expect(c.json().conflict.clashes).toMatchObject([{ field: 'a', label: 'Lift size', yours: '7 ft', theirs: '6 ft' }]);
     await Promise.all([send(owner, 'PUT', url, { answers: { a: '8 ft', b: true }, base: { a: '6 ft', b: true } }), send(member, 'PUT', url, { answers: { a: '6 ft', b: false }, base: { a: '6 ft', b: true } })]);
     expect((await detail(v.id)).visit.checklists[list.id]).toMatchObject({ a: '8 ft', b: false });
   });

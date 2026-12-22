@@ -35,7 +35,7 @@ import { useIsMobile, useIsTablet } from './use-is-mobile';
 import { TabletRail } from './TabletRail';
 import { ShellOverlays } from './Search';
 import { AnnouncementBanner } from './Announcements';
-import { OfflineBar } from './OfflineBar';
+import { askBeforeSignOut, OfflineBar } from './OfflineBar';
 import { GlobalCreate } from './GlobalCreate';
 import { Toaster } from '../components/Toast';
 
@@ -164,6 +164,7 @@ export function AppShell() {
                 <ButtonMenuItem
                   elemBefore={<LogOutIcon label="" />}
                   onClick={async () => {
+                    if (!(await askBeforeSignOut())) return;
                     await signOut();
                     navigate('/login');
                   }}

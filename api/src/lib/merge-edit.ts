@@ -2,6 +2,8 @@ import { HttpError } from './errors.js';
 
 export interface FieldClash {
   field: string;
+  /** The field's name on screen, where the app cannot know it (checklist items). */
+  label?: string;
   was: unknown;
   yours: unknown;
   theirs: unknown;

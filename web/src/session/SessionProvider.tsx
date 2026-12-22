@@ -1,8 +1,9 @@
 import { setQuotePrefix } from '../lib/quotations';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { activeWorkspace, api, ApiError } from '../lib/api';
 import { authClient } from '../lib/auth-client';
+import { stopOutbox } from '../lib/outbox';
 import type { MyRole, User, Workspace, WorkspaceSummary } from '../lib/types';
 
 type Status = 'loading' | 'signed-out' | 'no-workspace' | 'ready' | 'error' | 'suspended';
@@ -21,15 +22,41 @@ interface SessionValue {
   signOut: () => Promise<void>;
 }
 
+/** Who was last signed in on this phone, for opening the app at a site with no signal. */
+const LAST_USER = 'archcrm.lastUser';
+
+/** True once something has been loading for five seconds. */
+function useSlow(pending: boolean) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const id = setTimeout(() => setSlow(true), 5000);
+    return () => {
+      clearTimeout(id);
+      setSlow(false);
+    };
+  }, [pending]);
+  return slow;
+}
+
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const auth = authClient.useSession();
-  const signedIn = Boolean(auth.data?.user);
+  // Reopened with no signal: the server cannot be asked, so the person last signed in on this phone still is. A real
+  // answer of "signed out" always wins.
+  const noAnswer = Boolean(auth.error && auth.error.status !== 401 && auth.error.status !== 403) || (auth.isPending && !navigator.onLine);
+  const slow = useSlow(auth.isPending);
+  const userId = auth.data?.user.id ?? (noAnswer || slow ? localStorage.getItem(LAST_USER) : null);
+  const signedIn = Boolean(userId);
+  useEffect(() => {
+    if (auth.data?.user.id) localStorage.setItem(LAST_USER, auth.data.user.id);
+    else if (!auth.isPending && !auth.error) localStorage.removeItem(LAST_USER);
+  }, [auth.data?.user.id, auth.isPending, auth.error]);
 
   const me = useQuery({
-    queryKey: ['me', auth.data?.user.id],
+    queryKey: ['me', userId],
     queryFn: () => api<{ user: User; workspaces: WorkspaceSummary[] }>('/api/me'),
     enabled: signedIn,
   });
@@ -56,9 +83,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const permissions = useMemo(() => new Set(current.data?.permissions ?? []), [current.data]);
 
   let status: Status = 'loading';
+  // What was saved on the phone is enough to work with when a refresh gets no answer.
+  const failed = [me, current].find((q) => q.error && !(q.data && !(q.error instanceof ApiError)))?.error;
   if (!auth.isPending && !signedIn) status = 'signed-out';
   else if (current.error instanceof ApiError && current.error.code === 'suspended') status = 'suspended';
-  else if (me.error || current.error) status = me.error instanceof ApiError && me.error.status === 401 ? 'signed-out' : 'error';
+  else if (failed) status = me.error instanceof ApiError && me.error.status === 401 ? 'signed-out' : 'error';
   else if (me.data && workspaces.length === 0) status = 'no-workspace';
   else if (me.data && current.data) status = 'ready';
 
@@ -78,6 +107,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await authClient.signOut();
+    localStorage.removeItem(LAST_USER);
+    stopOutbox();
     activeWorkspace.clear();
     queryClient.clear();
   }, [queryClient]);

@@ -1,9 +1,9 @@
 import Button from '@atlaskit/button/new';
-import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
-import { api } from '../../lib/api';
+import { SendMark } from '../../components/WaitingList';
+import { featureFields, removeAtVisit, saveAtVisit, seen, type Mark, type VisitRef } from '../../lib/visit-changes';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { featureKinds, featureLevel, type Room, type RoomFeature } from '../../lib/visits';
 import { labels } from '../../labels';
@@ -27,16 +27,14 @@ export function featureLine(x: RoomFeature) {
 }
 
 /** Doors, windows, beams and service points on a room's walls (magicplan), listed under the room. */
-export function RoomFeatures({ visitId, room, canEdit }: { visitId: string; room: Room; canEdit: boolean }) {
-  const queryClient = useQueryClient();
-  const list = room.features ?? [];
+export function RoomFeatures({ visit, room, canEdit }: { visit: VisitRef; room: Room; canEdit: boolean }) {
+  const list: Array<RoomFeature & { mark?: Mark }> = room.features ?? [];
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<Error | null>(null);
-  const del = async (id: string) => {
+  const del = async (x: RoomFeature) => {
     setError(null);
     try {
-      await api(`/api/site-visits/${visitId}/rooms/${room.id}/features/${id}`, { method: 'DELETE' });
-      await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
+      await removeAtVisit(visit, { kind: 'feature.delete', method: 'DELETE', path: `/rooms/${room.id}/features/${x.id}`, json: { base: seen(x, featureFields) }, about: `${f.kinds[x.kind] ?? x.kind}, ${room.name}`, key: `feature:${x.id}`, needs: [`room:${room.id}`] });
     } catch (e) {
       setError(e as Error);
     }
@@ -50,16 +48,16 @@ export function RoomFeatures({ visitId, room, canEdit }: { visitId: string; room
           {list.map((x) =>
             editing === x.id ? (
               <li key={x.id}>
-                <FeatureForm visitId={visitId} roomId={room.id} feature={x} onDone={() => setEditing(null)} />
+                <FeatureForm visit={visit} room={room} feature={x} onDone={() => setEditing(null)} />
               </li>
             ) : (
               <li key={x.id} className="room-feature">
                 <span className={`room-feature-kind k-${x.kind}`}>{f.kinds[x.kind] ?? x.kind}</span>
-                <span className="room-feature-line">{featureLine(x).split(' · ').slice(1).join(' · ')}</span>
+                <span className="room-feature-line">{featureLine(x).split(' · ').slice(1).join(' · ')}<SendMark mark={x.mark} /></span>
                 {canEdit && (
                   <span className="quick-actions">
                     <Button spacing="compact" appearance="subtle" onClick={() => setEditing(x.id)}>{labels.common.edit}</Button>
-                    <Button spacing="compact" appearance="subtle" onClick={() => void del(x.id)}>{labels.common.delete}</Button>
+                    <Button spacing="compact" appearance="subtle" onClick={() => void del(x)}>{labels.common.delete}</Button>
                   </span>
                 )}
               </li>
@@ -69,7 +67,7 @@ export function RoomFeatures({ visitId, room, canEdit }: { visitId: string; room
       )}
       {canEdit &&
         (editing === 'new' ? (
-          <FeatureForm visitId={visitId} roomId={room.id} onDone={() => setEditing(null)} />
+          <FeatureForm visit={visit} room={room} onDone={() => setEditing(null)} />
         ) : (
           <Button spacing="compact" onClick={() => setEditing('new')}>{`+ ${f.add}`}</Button>
         ))}
@@ -77,8 +75,9 @@ export function RoomFeatures({ visitId, room, canEdit }: { visitId: string; room
   );
 }
 
-function FeatureForm({ visitId, roomId, feature, onDone }: { visitId: string; roomId: string; feature?: RoomFeature; onDone: () => void }) {
-  const queryClient = useQueryClient();
+function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: Room; feature?: RoomFeature; onDone: () => void }) {
+  const roomId = room.id;
+  const [base] = useState(() => feature && seen(feature, featureFields));
   const key = feature?.id ?? `new-${roomId}`;
   const [v, setV] = useState({
     kind: feature?.kind ?? 'window',
@@ -107,8 +106,10 @@ function FeatureForm({ visitId, roomId, feature, onDone }: { visitId: string; ro
         setErrors({});
         try {
           const body = { kind: v.kind, wall: v.wall ? Number(v.wall) : null, ...parsed, count: Math.max(1, Number(v.count) || 1), notes: v.notes || null };
-          await api(feature ? `/api/site-visits/${visitId}/rooms/${roomId}/features/${feature.id}` : `/api/site-visits/${visitId}/rooms/${roomId}/features`, { method: feature ? 'PATCH' : 'POST', json: body });
-          await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
+          const id = feature?.id ?? crypto.randomUUID();
+          const about = `${f.kinds[v.kind] ?? v.kind}, ${room.name}`;
+          const needs = [`room:${roomId}`];
+          await saveAtVisit(visit, feature ? { kind: 'feature.edit', method: 'PATCH', path: `/rooms/${roomId}/features/${id}`, json: { ...body, base }, about, key: `feature:${id}`, needs } : { kind: 'feature.add', method: 'POST', path: `/rooms/${roomId}/features`, json: { id, ...body }, about, key: `feature:${id}`, creates: `feature:${id}`, needs });
           onDone();
         } catch (err) {
           setErrors({ kind: (err as Error).message });

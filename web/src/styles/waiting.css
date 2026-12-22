@@ -1,0 +1,144 @@
+/* Work saved on this phone and not sent yet: the bar, the marks and the list. */
+.offline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.offline-bar > span {
+  min-inline-size: 0;
+}
+
+.send-mark {
+  display: inline-flex;
+  margin-inline-start: var(--ds-space-075);
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+
+button.send-mark {
+  /* Large enough to tap, without moving the text beside it. */
+  padding: var(--ds-space-100);
+  margin-block: calc(-1 * var(--ds-space-100));
+  margin-inline: 0;
+  cursor: pointer;
+}
+
+.waiting-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting-item {
+  display: grid;
+  gap: var(--ds-space-050);
+  padding-block: var(--ds-space-150);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.waiting-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.waiting-head > .loz {
+  flex: none;
+}
+
+.waiting-name {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.waiting-sub {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.waiting-error,
+.waiting-warn {
+  margin: 0;
+  color: var(--ds-text-danger);
+}
+
+.waiting-warn {
+  flex: 1 1 100%;
+}
+
+.waiting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075);
+  margin-block-start: var(--ds-space-050);
+}
+
+.waiting-diff {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.waiting-diff th,
+.waiting-diff td {
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border);
+  overflow-wrap: anywhere;
+  text-align: start;
+  vertical-align: top;
+}
+
+.waiting-diff thead th {
+  background-color: var(--ds-surface-sunken);
+  font: var(--ds-font-body-small);
+}
+
+/* A photo still on the phone: the state sits across the top of the tile. */
+.media-state {
+  position: absolute;
+  inset-block-start: var(--ds-space-050);
+  inset-inline: var(--ds-space-050);
+  display: flex;
+  justify-content: flex-start;
+}
+
+.unsaved-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.visit-notes {
+  display: grid;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.visit-note {
+  display: grid;
+  gap: var(--ds-space-050);
+}
+
+.visit-note-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.visit-note-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-075);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}

@@ -1,3 +1,4 @@
+import { askBeforeSignOut } from './OfflineBar';
 import Avatar from '@atlaskit/avatar';
 import { Initials } from '../components/Initials';
 import { DropdownItem, DropdownItemGroup, DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
@@ -76,6 +77,7 @@ export function ProfileMenu() {
         <DropdownItem
           elemBefore={<LogOutIcon label="" />}
           onClick={async () => {
+            if (!(await askBeforeSignOut())) return;
             await signOut();
             navigate('/login');
           }}

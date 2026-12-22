@@ -1,6 +1,7 @@
 import { labels } from '../labels';
 import { toast } from '../components/Toast';
-import { enqueue, queueable, replayOutbox } from './offline';
+import { queueable } from './offline';
+import { otherChange, putOnPhone, signedInAs } from './outbox';
 import { API_URL } from '../config';
 
 const WORKSPACE_KEY = 'archcrm.workspaceId';
@@ -58,12 +59,16 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   const workspaceId = activeWorkspace.get();
   const method0 = (rest.method ?? 'GET').toUpperCase();
   // No signal: a site note, checklist or task update waits on the phone and sends when the signal is back.
+  // Its number goes with the first try too: if only the answer is lost, sending it again saves nothing twice.
+  const parkable = queueable(method0, path);
+  const changeId = parkable ? crypto.randomUUID() : null;
+  const madeBy = signedInAs();
   const park = async () => {
-    await enqueue({ method: method0, path, json, workspaceId });
+    await putOnPhone(otherChange(method0 as 'POST', path, json as Record<string, unknown> | undefined), { id: changeId! });
     toast(labels.offline.queued, { kind: 'info' });
     return { queued: true } as T;
   };
-  if (!navigator.onLine && queueable(method0, path)) return park();
+  if (!navigator.onLine && parkable) return park();
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -72,12 +77,13 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
     headers: {
       ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
       ...(workspaceId ? { 'x-workspace-id': workspaceId } : {}),
+      ...(changeId ? { 'x-change-id': changeId, ...(madeBy ? { 'x-change-user': madeBy } : {}) } : {}),
       ...headers,
     },
     ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
   });
   } catch (e) {
-    if (e instanceof TypeError && queueable(method0, path)) return park();
+    if (e instanceof TypeError && parkable) return park();
     throw e;
   }
 
@@ -106,20 +112,4 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   // Autosave passes quiet: a toast on every keystroke pause would be noise.
   if (saved && !quiet) toast(saved[2]);
   return body as T;
-}
-
-/** Sends what waited on the phone, as the person who made it, then refreshes what's on screen. */
-export async function sendOutbox(onDone?: () => void) {
-  const r = await replayOutbox(async (item) => {
-    const res = await fetch(`${API_URL}${item.path}`, {
-      method: item.method,
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(item.workspaceId ? { 'x-workspace-id': item.workspaceId } : {}) },
-      body: item.json === undefined ? undefined : JSON.stringify(item.json),
-    });
-    if (!res.ok) throw new Error(String(res.status));
-  });
-  if (r.sent) toast(labels.offline.sent(r.sent), { kind: 'success' });
-  if (r.failed) toast(labels.offline.failed(r.failed), { kind: 'warning' });
-  if (r.sent || r.failed) onDone?.();
 }

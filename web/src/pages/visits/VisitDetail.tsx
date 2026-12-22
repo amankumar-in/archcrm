@@ -16,11 +16,17 @@ import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measur
 import { dealNumber } from '../../lib/deals';
 import { MenuButton } from '../../components/MenuButton';
 import { formatDateTime, formatPhone, fromLocalInput, leadNumber, toLocalInput, useLeadOptions, whatsappUrl } from '../../lib/leads';
-import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room, type Visit } from '../../lib/visits';
+import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type Room } from '../../lib/visits';
 import { labels } from '../../labels';
 import { useNewQuote } from '../../lib/quotations';
 import { MoreActions } from '../../components/Record';
 import { VisitMedia } from './VisitMedia';
+import { VisitNotes } from './VisitNotes';
+import { SendMark } from '../../components/WaitingList';
+import { useOnline } from '../../lib/offline';
+import { RefusedError, useVisitChanges } from '../../lib/outbox';
+import { removeAtVisit, roomFields, saveAtVisit, seen, visitRef, withPhoneChanges, type VisitRef, type VisitResponse } from '../../lib/visit-changes';
+import EmptyState from '@atlaskit/empty-state';
 import { RoomFeatures } from './RoomFeatures';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
@@ -41,20 +47,13 @@ function lengthHint(value: string) {
 // Rooms that do not count in carpet area (RERA): balconies, terraces, utility and dry balcony.
 const outsideCarpet = /balcony|terrace|utility/i;
 
-interface VisitResponse {
-  visit: Visit;
-  rooms: Room[];
-  areas?: { carpetSqft: number; floorSqft: number };
-  lead: { id: string; number: number; name: string } | null;
-  deal: { id: string; number: number; name: string } | null;
-}
-
 const fmt = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 1 });
 const area = (r: Room) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : null);
 
 /** Each dimension that was recorded, in feet and inches. */
-function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onDone: () => void }) {
-  const queryClient = useQueryClient();
+function RoomForm({ visit, room, onDone }: { visit: VisitRef; room?: Room; onDone: () => void }) {
+  // What the person saw when they opened the form, so a change by someone else in the meantime is noticed.
+  const [base] = useState(() => room && seen(room, roomFields));
   const [r, setR] = useState({
     name: room?.name ?? '',
     lengthFt: feetInchesInput(room?.lengthFt),
@@ -81,11 +80,11 @@ function RoomForm({ visitId, room, onDone }: { visitId: string; room?: Room; onD
         setErrors({});
         const body = { name: r.name, ...parsed, notes: r.notes || null, inCarpet: r.inCarpet };
         try {
-          await api(room ? `/api/site-visits/${visitId}/rooms/${room.id}` : `/api/site-visits/${visitId}/rooms`, { method: room ? 'PATCH' : 'POST', json: body });
-          await queryClient.invalidateQueries({ queryKey: ['visit', visitId] });
+          const id = room?.id ?? crypto.randomUUID();
+          await saveAtVisit(visit, room ? { kind: 'room.edit', method: 'PATCH', path: `/rooms/${id}`, json: { ...body, base }, about: body.name, key: `room:${id}` } : { kind: 'room.add', method: 'POST', path: '/rooms', json: { id, ...body }, about: body.name, key: `room:${id}`, creates: `room:${id}` });
           onDone();
         } catch (err) {
-          if (err instanceof ApiError && err.fields.length) setErrors(Object.fromEntries(err.fields.map((x) => [x.path, x.message])));
+          if (err instanceof RefusedError && err.fields.length) setErrors(Object.fromEntries(err.fields.map((x) => [x.path, x.message])));
           else setErrors({ name: (err as Error).message });
         } finally {
           setSaving(false);
@@ -122,7 +121,9 @@ export function VisitDetail() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { can, workspace } = useSession();
+  const { can, workspace, user } = useSession();
+  const changes = useVisitChanges(id);
+  const online = useOnline();
   const leadOptions = useLeadOptions();
   const purposes = useVisitOptions().data?.purposes ?? [];
   const newQuote = useNewQuote();
@@ -135,9 +136,14 @@ export function VisitDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const query = useQuery({ queryKey: ['visit', id], queryFn: () => api<VisitResponse>(`/api/site-visits/${id}`) });
+  if (!query.data && (query.fetchStatus === 'paused' || (query.error && !(query.error instanceof ApiError)))) {
+    return <EmptyState header={labels.offline.visitNotHere} description={labels.offline.visitNotHereBody} primaryAction={<Button onClick={() => navigate('/app/site-visits')}>{v.title}</Button>} />;
+  }
   if (query.isPending) return <Loading />;
   if (!query.data) return <ErrorNotice error={query.error} />;
-  const { visit, rooms, lead, deal, areas } = query.data;
+  // What ArchCRM has, with the work still on this phone on top.
+  const { visit, rooms, lead, deal, areas, notes } = withPhoneChanges(query.data, changes, user);
+  const ref = visitRef(visit);
   const canEdit = can('site_visits.edit');
   const open = visit.status === 'scheduled' || visit.status === 'checked_in';
   // Same rule as the server: complete once checked in, or from 30 minutes before the visit time.
@@ -165,17 +171,18 @@ export function VisitDetail() {
     }
   };
 
+  const setStatus = (status: 'no_show' | 'cancelled') => saveAtVisit(ref, { kind: 'visit', method: 'PATCH', path: `/api/site-visits/${visit.id}`, json: { status, base: { status: visit.status } }, key: `visit:${visit.id}` });
+
   const checkIn = () =>
     run(async () => {
+      // The time is when the button was pressed, not when the phone found its place or a signal.
+      const at = Date.now();
       // Location is optional: a refused or slow GPS still checks in.
       const pos = await new Promise<GeolocationPosition | null>((resolve) => {
         if (!navigator.geolocation) return resolve(null);
         navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
       });
-      await api(`/api/site-visits/${visit.id}/check-in`, {
-        method: 'POST',
-        json: pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {},
-      });
+      await saveAtVisit(ref, { kind: 'checkin', method: 'POST', path: '/check-in', json: pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}, key: `visit:${visit.id}` }, at);
     });
 
   return (
@@ -191,6 +198,7 @@ export function VisitDetail() {
             <h1 className="hs-name"><span className="title-with-tag">
             {visit.contactName}
             <Lozenge appearance={statusAppearance[visit.status] ?? 'default'}>{v.status[visit.status]}</Lozenge>
+            <SendMark mark={visit.mark} />
           </span></h1>
             <span className="hs-line">{[visitNumber(visit.number), formatDateTime(visit.scheduledAt), oneLineAddress(visit.address)].filter(Boolean).join(' · ')}</span>
           </>
@@ -231,7 +239,7 @@ export function VisitDetail() {
                 {v.complete}
               </Button>
             )}
-            {can('quotations.create') && visit.status === 'completed' && (
+            {can('quotations.create') && query.data.visit.status === 'completed' && online && (
               <Button appearance="primary" onClick={() => void newQuote({ visitId: visit.id }).catch((e: Error) => setError(e))}>
                 {labels.quotes.fromVisit}
               </Button>
@@ -339,13 +347,13 @@ export function VisitDetail() {
               )}
             </dl>
           </Panel>
-          <VisitChecklists visitId={visit.id} purpose={visit.purpose} saved={(visit as { checklists?: Record<string, Record<string, unknown>> }).checklists ?? {}} canEdit={canEdit} />
+          <VisitChecklists visit={ref} purpose={visit.purpose} saved={visit.checklists ?? {}} canEdit={canEdit} />
           <CustomFieldsCard object="site_visit" custom={visit.custom} endpoint={`/api/site-visits/${visit.id}`} canEdit={canEdit} queryKey={['visit', id]} />
           {canEdit && open && (
             <div className="form-actions">
               <Button onClick={() => setRescheduling(toLocalInput(visit.scheduledAt))}>{v.reschedule}</Button>
-              <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'no_show' } }))}>{v.noShow}</Button>
-              <Button appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { status: 'cancelled' } }))}>{v.cancelVisit}</Button>
+              <Button appearance="subtle" onClick={() => run(() => setStatus('no_show'))}>{v.noShow}</Button>
+              <Button appearance="subtle" onClick={() => run(() => setStatus('cancelled'))}>{v.cancelVisit}</Button>
             </div>
           )}
           </>
@@ -358,11 +366,14 @@ export function VisitDetail() {
       <ErrorNotice error={error} />
 
         <Panel title={v.media}>
-          <VisitMedia visitId={visit.id} canEdit={canEdit && visit.status !== 'cancelled'} />
+          <VisitMedia visit={ref} canEdit={canEdit && visit.status !== 'cancelled'} />
+        </Panel>
+        <Panel title={v.notes.title}>
+          <VisitNotes visit={ref} notes={notes ?? []} canEdit={canEdit} />
         </Panel>
         <Panel title={v.rooms} actions={canEdit && !adding && <Button onClick={() => setAdding(true)}>{v.addRoom}</Button>}>
           <div className="stack">
-            {adding && <RoomForm visitId={visit.id} onDone={() => setAdding(false)} />}
+            {adding && <RoomForm visit={ref} onDone={() => setAdding(false)} />}
             {rooms.length === 0 && !adding && <p className="muted">{v.noRooms}</p>}
             {rooms.length > 0 && (
               <div className="table-wrap">
@@ -383,12 +394,12 @@ export function VisitDetail() {
                       editingRoom === r.id ? (
                         <tr key={r.id}>
                           <td colSpan={canEdit ? 7 : 6}>
-                            <RoomForm visitId={visit.id} room={r} onDone={() => setEditingRoom(null)} />
+                            <RoomForm visit={ref} room={r} onDone={() => setEditingRoom(null)} />
                           </td>
                         </tr>
                       ) : (
                         <tr key={r.id}>
-                          <td className="strong">{r.name}</td>
+                          <td className="strong">{r.name}<SendMark mark={r.mark} /></td>
                           <td className="num">{r.lengthFt != null ? formatFeetInches(r.lengthFt) : '—'}</td>
                           <td className="num">{r.widthFt != null ? formatFeetInches(r.widthFt) : '—'}</td>
                           <td className="num">{r.heightFt != null ? formatFeetInches(r.heightFt) : '—'}</td>
@@ -397,7 +408,7 @@ export function VisitDetail() {
                           {canEdit && (
                             <td className="r nowrap">
                               <Button spacing="compact" appearance="subtle" onClick={() => setEditingRoom(r.id)}>{labels.common.edit}</Button>
-                              <Button spacing="compact" appearance="subtle" onClick={() => run(() => api(`/api/site-visits/${visit.id}/rooms/${r.id}`, { method: 'DELETE' }))}>
+                              <Button spacing="compact" appearance="subtle" onClick={() => run(() => removeAtVisit(ref, { kind: 'room.delete', method: 'DELETE', path: `/rooms/${r.id}`, json: { base: seen(r, roomFields) }, about: r.name, key: `room:${r.id}` }))}>
                                 {labels.common.delete}
                               </Button>
                             </td>
@@ -409,7 +420,7 @@ export function VisitDetail() {
                       // Each room's doors, windows, beams and points sit under it.
                       return editingRoom === r.id || (!canEdit && !(r.features ?? []).length)
                         ? [row]
-                        : [row, <tr key={`${r.id}-f`} className="room-features-row"><td colSpan={canEdit ? 7 : 6}><RoomFeatures visitId={visit.id} room={r} canEdit={canEdit} /></td></tr>];
+                        : [row, <tr key={`${r.id}-f`} className="room-features-row"><td colSpan={canEdit ? 7 : 6}><RoomFeatures visit={ref} room={r} canEdit={canEdit} /></td></tr>];
                     })}
                   </tbody>
                 </table>
@@ -447,16 +458,20 @@ export function VisitDetail() {
                 onClick={async () => {
                   let next: { id: string } | null = null;
                   const ok = await run(async () => {
+                    const at = Date.now();
                     // Check-out records where it happened too (optional, like check-in).
                     const pos = await new Promise<GeolocationPosition | null>((resolve) => {
                       if (!navigator.geolocation) return resolve(null);
                       navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
                     });
-                    const res = await api<{ next: { id: string } | null }>(`/api/site-visits/${visit.id}/complete`, {
+                    const res = await saveAtVisit<{ next: { id: string } | null }>(ref, {
+                      kind: 'complete',
                       method: 'POST',
+                      path: '/complete',
+                      key: `visit:${visit.id}`,
                       json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: completing.result, outcome: completing.outcome || null, nextStep: completing.nextStep || null, rescheduleAt: completing.result === 'rescheduled' ? fromLocalInput(completing.rescheduleAt) : null },
-                    });
-                    next = res.next;
+                    }, at);
+                    next = res.result?.next ?? null;
                   });
                   if (ok) setCompleting(null);
                   if (next) navigate(`/app/site-visits/${(next as { id: string }).id}`);
@@ -481,7 +496,7 @@ export function VisitDetail() {
                 appearance="primary"
                 isDisabled={!rescheduling}
                 onClick={async () => {
-                  const ok = await run(() => api(`/api/site-visits/${visit.id}`, { method: 'PATCH', json: { scheduledAt: fromLocalInput(rescheduling) } }));
+                  const ok = await run(() => saveAtVisit(ref, { kind: 'visit', method: 'PATCH', path: `/api/site-visits/${visit.id}`, json: { scheduledAt: fromLocalInput(rescheduling), base: { scheduledAt: visit.scheduledAt } }, key: `visit:${visit.id}` }));
                   if (ok) setRescheduling(null);
                 }}
               >

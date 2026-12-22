@@ -430,8 +430,6 @@ export const hi: Translation = {
     takePhoto: 'फ़ोटो लें',
     recordVideo: 'वीडियो बनाएँ',
     fromGallery: 'गैलरी से जोड़ें',
-    uploading: (n: number, total: number) => (total > 1 ? `${total} में से ${n} अपलोड हो रही है` : 'अपलोड हो रहा है'),
-    uploadProgress: 'अपलोड',
     uploadOffline: 'अपलोड नहीं हुआ। इंटरनेट देखकर फिर कोशिश करें।',
     noMedia: 'अभी कोई फ़ोटो या वीडियो नहीं।',
     video: 'वीडियो',

@@ -34,11 +34,12 @@ import './styles/client-quote.css';
 import './styles/media.css';
 import './styles/portal.css';
 import './styles/campaigns.css';
+import './styles/waiting.css';
 
 import AppProvider from '@atlaskit/app-provider';
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { persister } from './lib/offline';
+import { keepAppPage, persister } from './lib/offline';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
@@ -50,12 +51,15 @@ import { RouterLink } from './shell/RouterLink';
 import { brandTheme } from './theme/brand';
 import { storedColorMode } from './theme/color-mode';
 
+// The query library assumes a signal until told otherwise; opened without one, it would try and fail every refresh.
+onlineManager.setOnline(navigator.onLine);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      // Kept a day so what was loaded opens offline on site (saved to the phone, see lib/offline).
-      gcTime: 24 * 60 * 60 * 1000,
+      // Kept three days so what was loaded opens offline on site (saved to the phone, see lib/offline).
+      gcTime: 3 * 24 * 60 * 60 * 1000,
       refetchOnWindowFocus: false,
       retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 2,
     },
@@ -88,6 +92,8 @@ const updateSW = registerSW({
     });
   },
   onRegisteredSW(_url, registration) {
+    void navigator.serviceWorker.ready.then(keepAppPage);
+    navigator.serviceWorker.addEventListener('controllerchange', () => void keepAppPage());
     if (registration) setInterval(() => void registration.update(), 30 * 60 * 1000);
   },
 });
@@ -132,10 +138,10 @@ createRoot(document.getElementById('root')!).render(
         onSuccess={() => void queryClient.invalidateQueries()}
         persistOptions={{
           persister,
-          maxAge: 24 * 60 * 60 * 1000,
+          maxAge: 3 * 24 * 60 * 60 * 1000,
           // A new release starts with a fresh copy; searches and quotes for a moment aren't worth keeping.
           buster: __SITE_V__,
-          dehydrateOptions: { shouldDehydrateQuery: (q) => q.state.status === 'success' && !['search', 'global-search', 'billing-quote'].includes(String(q.queryKey[0])) },
+          dehydrateOptions: { shouldDehydrateQuery: (q) => (q.state.status === 'success' || (q.state.data !== undefined && !(q.state.error instanceof ApiError))) && !['search', 'global-search', 'billing-quote'].includes(String(q.queryKey[0])) },
         }}
       >
         <SessionProvider>

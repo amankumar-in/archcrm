@@ -89,7 +89,7 @@ export async function checklistRoutes(app: FastifyInstance) {
       const { set, clashes } = mergeEdit(saved, mine, base, b.force);
       if (clashes.length) {
         const label = new Map(c.items.map((it) => [it.id, it.label]));
-        throw changedElsewhere(`Someone else also answered ${clashes.length === 1 ? 'this item' : 'these items'} on ${c.name}.`, { kind: 'fields', canForce: true, clashes: clashes.map((x) => ({ ...x, field: label.get(x.field) ?? x.field })) });
+        throw changedElsewhere(`Someone else also answered ${clashes.length === 1 ? 'this item' : 'these items'} on ${c.name}.`, { kind: 'fields', canForce: true, clashes: clashes.map((x) => ({ ...x, label: label.get(x.field) })) });
       }
       for (const it of c.items) {
         const value = it.id in set ? set[it.id] : saved[it.id];
