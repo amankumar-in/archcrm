@@ -978,8 +978,22 @@
     {
       "idx": 139,
       "version": "7",
-      "when": 1797935574124,
-      "tag": "0139_branches",
+      "when": 1797935510652,
+      "tag": "0139_ai_draft_quotation",
+      "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1797935860605,
+      "tag": "0140_library_item_vendor",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1797937021780,
+      "tag": "0141_branches",
       "breakpoints": true
     }
   ]

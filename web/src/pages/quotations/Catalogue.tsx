@@ -22,6 +22,7 @@ import { units } from '../../lib/quote-math';
 import { inr0, inr2, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalogue as Cat, type LibraryItem, type Tier, type WorkType } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { VendorSelect } from '../purchase/pickers';
 
 const t = labels.catalogue;
 const tq = labels.quotes;
@@ -60,6 +61,7 @@ function ItemsTab({ cat }: { cat: Cat }) {
   const [category, setCategory] = useState<string | null>(null);
   const [tier, setTier] = useState<string | null>(null);
   const [work, setWork] = useState<string | null>(null);
+  const [vendor, setVendor] = useState<string | null>(null);
   const [editing, setEditing] = useState<LibraryItem | Partial<LibraryItem> | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -68,11 +70,13 @@ function ItemsTab({ cat }: { cat: Cat }) {
   const needle = search.trim().toLowerCase();
   const shown = cat.items.filter(
     (i) =>
-      (!needle || `${i.material ?? ''} ${i.brand ?? ''} ${i.description} ${i.hsnSac ?? ''} ${i.category}`.toLowerCase().includes(needle)) &&
+      (!needle || `${i.material ?? ''} ${i.brand ?? ''} ${i.description} ${i.hsnSac ?? ''} ${i.category} ${i.vendorName ?? ''}`.toLowerCase().includes(needle)) &&
       (!category || i.category === category) &&
       (!tier || i.tierId === tier || i.tierId === null) &&
-      (!work || i.workTypeId === work || i.workTypeId === null),
+      (!work || i.workTypeId === work || i.workTypeId === null) &&
+      (!vendor || (vendor === 'none' ? !i.vendorId : i.vendorId === vendor)),
   );
+  const vendors = [...new Map(cat.items.flatMap((i) => (i.vendorId ? [[i.vendorId, i.vendorName ?? '']] as const : []))).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const categories = [...new Set(cat.items.map((i) => i.category).filter(Boolean))];
   // Materials, each with its brands, inside categories.
   const groups = useMemo(() => {
@@ -116,9 +120,10 @@ function ItemsTab({ cat }: { cat: Cat }) {
         <div className="toolbar-search">
           <Textfield aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} elemBeforeInput={<span className="input-icon"><SearchIcon label="" color="currentColor" /></span>} isCompact />
         </div>
-        <SelectField id="cat-c" label={labels.quotes.category} options={categories.map((c) => ({ key: c, label: c }))} value={category} onChange={setCategory} />
-        <SelectField id="cat-t" label={t.tier} options={cat.tiers.map((x) => ({ key: x.id, label: x.name }))} value={tier} onChange={setTier} />
-        <SelectField id="cat-w" label={t.work} options={cat.workTypes.map((x) => ({ key: x.id, label: x.name }))} value={work} onChange={setWork} />
+        <SelectField id="cat-c" label={labels.quotes.category} options={categories.map((c) => ({ key: c, label: c }))} value={category} onChange={setCategory} clearable />
+        <SelectField id="cat-t" label={t.tier} options={cat.tiers.map((x) => ({ key: x.id, label: x.name }))} value={tier} onChange={setTier} clearable />
+        <SelectField id="cat-w" label={t.work} options={cat.workTypes.map((x) => ({ key: x.id, label: x.name }))} value={work} onChange={setWork} clearable />
+        {vendors.length > 0 && <SelectField id="cat-v" label={t.vendor} options={[...vendors.map(([key, label]) => ({ key, label })), { key: 'none', label: t.noVendor }]} value={vendor} onChange={setVendor} clearable />}
         <span className="cat-toolbar-end">
           {selected.size > 0 && can('quotations.edit') && <Button onClick={() => setBulkOpen(true)}>{`${t.bulkRate} (${selected.size})`}</Button>}
           {can('quotations.create') && (
@@ -177,11 +182,12 @@ function ItemsTab({ cat }: { cat: Cat }) {
                             <span className="cat-check">
                               <Checkbox aria-label={i.brand ?? i.description} isChecked={selected.has(i.id)} onChange={(e) => toggle([i.id], e.currentTarget.checked)} />
                             </span>
-                            <span role="cell">
+                            <span role="cell" className="cat-brand-name">
                               <button type="button" className="link-button" onClick={() => setEditing(i)} disabled={!can('quotations.edit')}>
                                 {i.brand ?? i.description}
                               </button>
                               {!i.active && <span className="muted">{` · ${t.inactive}`}</span>}
+                              {(i.vendorName || i.leadDays !== null) && <span className="cell-sub">{[i.vendorName, i.leadDays !== null && t.leadTime(i.leadDays)].filter(Boolean).join(' · ')}</span>}
                             </span>
                             <span role="cell">{i.tierId ? <span className={`tier-tag tier-tag-${tierPos(i.tierId)}`}>{tierName(i.tierId)}</span> : <span className="muted">{tq.anyTier}</span>}</span>
                             <span role="cell" className="num strong">{`${inr2(i.rate)} / ${unitLabel(i.unit)}`}</span>
@@ -246,6 +252,9 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
     gstRate: String(item.gstRate !== undefined ? Number(item.gstRate) : rates.includes(18) ? 18 : rates[0]),
     hsnSac: item.hsnSac ?? '',
     sku: item.sku ?? '',
+    vendor: item.vendorId ? { id: item.vendorId, label: item.vendorName ?? '' } : null,
+    productUrl: item.productUrl ?? '',
+    leadDays: item.leadDays === null || item.leadDays === undefined ? '' : String(item.leadDays),
     preferred: item.preferred ?? false,
     active: item.active ?? true,
   });
@@ -259,8 +268,12 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
     setErrors({});
     setError(null);
     try {
+      const { vendor, ...fields } = v;
       const json = {
-        ...v,
+        ...fields,
+        vendorId: vendor?.id ?? null,
+        productUrl: v.productUrl.trim() || null,
+        leadDays: v.leadDays.trim() ? num(v.leadDays) : null,
         description: v.description || [v.material, v.brand].filter(Boolean).join(', '),
         material: v.material || null,
         brand: v.brand || null,
@@ -313,6 +326,9 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
             <SelectField id="ci-gst" label={tq.gst} options={rateOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '18' })} />
             <TextField id="ci-hsn" label={tq.hsn} value={v.hsnSac} onChange={(hsnSac) => setV({ ...v, hsnSac })} />
             <TextField id="ci-sku" label={t.sku} value={v.sku} onChange={(sku) => setV({ ...v, sku })} />
+            {can('costs.view') && <VendorSelect id="ci-vendor" label={t.vendor} hint={t.vendorHint} value={v.vendor} onChange={(x) => setV({ ...v, vendor: x ? { id: x.id, label: x.label } : null })} />}
+            <TextField id="ci-lead" label={t.leadDays} hint={t.leadDaysHint} inputMode="numeric" value={v.leadDays} onChange={(leadDays) => setV({ ...v, leadDays })} error={errors.leadDays} />
+            {can('costs.view') && <TextField id="ci-url" label={t.productUrl} hint={t.productUrlHint} type="url" value={v.productUrl} onChange={(productUrl) => setV({ ...v, productUrl })} error={errors.productUrl} />}
           </div>
           <TextAreaField id="ci-desc" label={tq.description} value={v.description} onChange={(description) => setV({ ...v, description })} error={errors.description} />
           <Checkbox label={`${t.preferred}: ${t.preferredHint}`} isChecked={v.preferred} onChange={(e) => setV({ ...v, preferred: e.currentTarget.checked })} />

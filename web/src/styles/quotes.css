@@ -464,6 +464,14 @@
   border-block-end: var(--ds-border-width) solid var(--ds-border);
 }
 
+.cat-brand-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  padding-block: var(--ds-space-050);
+}
+
 .cat-hide-sm {
   display: none;
 }

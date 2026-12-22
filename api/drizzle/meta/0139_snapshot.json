@@ -1,5 +1,5 @@
 {
-  "id": "12ed26e6-0217-43e7-b4ab-05d120813f35",
+  "id": "576992c7-a685-46a5-bdb6-3c48c320380c",
   "prevId": "00f92ed7-6f82-439b-9c8a-0cb3ccb76286",
   "version": "7",
   "dialect": "postgresql",
@@ -470,159 +470,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.branch": {
-      "name": "branch",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "is_primary": {
-          "name": "is_primary",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "address_line": {
-          "name": "address_line",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "city": {
-          "name": "city",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "state": {
-          "name": "state",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pincode": {
-          "name": "pincode",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "gstin": {
-          "name": "gstin",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "branch_code_idx": {
-          "name": "branch_code_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "branch_primary_idx": {
-          "name": "branch_primary_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "is_primary",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "branch_workspace_id_workspace_id_fk": {
-          "name": "branch_workspace_id_workspace_id_fk",
-          "tableFrom": "branch",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.firm_audit": {
       "name": "firm_audit",
       "schema": "",
@@ -771,12 +618,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "team_ids": {
           "name": "team_ids",
           "type": "uuid[]",
@@ -879,19 +720,6 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "invitation_branch_id_branch_id_fk": {
-          "name": "invitation_branch_id_branch_id_fk",
-          "tableFrom": "invitation",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "invitation_invited_by_user_id_fk": {
           "name": "invitation_invited_by_user_id_fk",
           "tableFrom": "invitation",
@@ -959,12 +787,6 @@
         "manager_id": {
           "name": "manager_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -1074,19 +896,6 @@
           "tableTo": "user",
           "columnsFrom": [
             "manager_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "membership_branch_id_branch_id_fk": {
-          "name": "membership_branch_id_branch_id_fk",
-          "tableFrom": "membership",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
           ],
           "columnsTo": [
             "id"
@@ -1652,12 +1461,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -2107,19 +1910,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "lead_branch_id_branch_id_fk": {
-          "name": "lead_branch_id_branch_id_fk",
-          "tableFrom": "lead",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "lead_owner_id_user_id_fk": {
@@ -3089,12 +2879,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -3288,19 +3072,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "deal_branch_id_branch_id_fk": {
-          "name": "deal_branch_id_branch_id_fk",
-          "tableFrom": "deal",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "deal_lead_id_lead_id_fk": {
@@ -6972,12 +6743,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -7407,19 +7172,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "quotation_branch_id_branch_id_fk": {
-          "name": "quotation_branch_id_branch_id_fk",
-          "tableFrom": "quotation",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "quotation_deal_id_deal_id_fk": {
@@ -10946,12 +10698,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -11152,19 +10898,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "project_branch_id_branch_id_fk": {
-          "name": "project_branch_id_branch_id_fk",
-          "tableFrom": "project",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "project_deal_id_deal_id_fk": {
@@ -12077,12 +11810,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -12364,19 +12091,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "purchase_bill_branch_id_branch_id_fk": {
-          "name": "purchase_bill_branch_id_branch_id_fk",
-          "tableFrom": "purchase_bill",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "purchase_bill_order_id_purchase_order_id_fk": {
@@ -12758,12 +12472,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -13042,19 +12750,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "purchase_order_branch_id_branch_id_fk": {
-          "name": "purchase_order_branch_id_branch_id_fk",
-          "tableFrom": "purchase_order",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "purchase_order_project_id_project_id_fk": {
@@ -13425,12 +13120,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "name": {
           "name": "name",
           "type": "text",
@@ -13492,19 +13181,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "stock_location_branch_id_branch_id_fk": {
-          "name": "stock_location_branch_id_branch_id_fk",
-          "tableFrom": "stock_location",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "stock_location_keeper_id_user_id_fk": {
@@ -13805,12 +13481,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "number": {
           "name": "number",
           "type": "integer",
@@ -14067,19 +13737,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "expense_branch_id_branch_id_fk": {
-          "name": "expense_branch_id_branch_id_fk",
-          "tableFrom": "expense",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "expense_project_id_project_id_fk": {
@@ -16697,12 +16354,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "branch_id": {
-          "name": "branch_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "kind": {
           "name": "kind",
           "type": "text",
@@ -16715,13 +16366,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "series": {
-          "name": "series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         },
         "seq": {
           "name": "seq",
@@ -17106,12 +16750,6 @@
               "nulls": "last"
             },
             {
-              "expression": "series",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "fy",
               "isExpression": false,
               "asc": true,
@@ -17142,19 +16780,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "invoice_branch_id_branch_id_fk": {
-          "name": "invoice_branch_id_branch_id_fk",
-          "tableFrom": "invoice",
-          "tableTo": "branch",
-          "columnsFrom": [
-            "branch_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "invoice_contact_id_contact_id_fk": {
@@ -24575,6 +24200,79 @@
         "site_visit_note_created_by_user_id_fk": {
           "name": "site_visit_note_created_by_user_id_fk",
           "tableFrom": "site_visit_note",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.quotation_ai_note": {
+      "name": "quotation_ai_note",
+      "schema": "",
+      "columns": {
+        "quotation_id": {
+          "name": "quotation_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "not_priced": {
+          "name": "not_priced",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "to_check": {
+          "name": "to_check",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "quotation_ai_note_quotation_id_quotation_id_fk": {
+          "name": "quotation_ai_note_quotation_id_quotation_id_fk",
+          "tableFrom": "quotation_ai_note",
+          "tableTo": "quotation",
+          "columnsFrom": [
+            "quotation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "quotation_ai_note_created_by_user_id_fk": {
+          "name": "quotation_ai_note_created_by_user_id_fk",
+          "tableFrom": "quotation_ai_note",
           "tableTo": "user",
           "columnsFrom": [
             "created_by"
