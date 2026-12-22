@@ -15,7 +15,7 @@ import { OWNER_ROLE_KEY } from '../access/default-roles.js';
 const firmTables = [
   'lead', 'lead_activity', 'contact', 'contact_activity', 'deal', 'deal_activity', 'project', 'project_stage', 'project_milestone', 'project_payment',
   'task', 'site_visit', 'quotation', 'invoice', 'invoice_payment', 'customer_advance', 'purchase_order', 'purchase_bill', 'document', 'calendar_event',
-  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice',
+  'custom_field', 'team', 'automation', 'visit_checklist', 'pipeline', 'saved_view', 'campaign', 'campaign_recipient', 'marketing_choice', 'record_summary',
 ];
 const hidden = new Set(['share_token', 'client_token', 'key_hash', 'secret', 'token', 'pay_link_url']);
 const clean = (rows: Array<Record<string, unknown>>) => rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !hidden.has(k))));
@@ -31,6 +31,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       const hasWs = ((await db.execute(sql`select 1 from information_schema.columns where table_name = ${t} and column_name = 'workspace_id'`)).rows.length) > 0;
       out[t] = hasWs ? clean((await db.execute(sql`select * from ${sql.raw(`"${t}"`)} where workspace_id = ${ctx.workspace.id}`)).rows as Array<Record<string, unknown>>) : [];
     }
+    out.site_visit_note = clean((await db.execute(sql`select n.* from site_visit_note n join site_visit v on v.id = n.visit_id where v.workspace_id = ${ctx.workspace.id}`)).rows as Array<Record<string, unknown>>);
     reply.header('content-disposition', `attachment; filename="archcrm-${ctx.workspace.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.json"`);
     return out;
   });
@@ -54,6 +55,7 @@ export async function privacyRoutes(app: FastifyInstance) {
       calls_and_notes: [...(await q(sql`select a.* from lead_activity a join lead l on l.id = a.lead_id where l.contact_id = ${c.id}`)), ...(await q(sql`select * from contact_activity where contact_id = ${c.id}`))],
       deals: await q(sql`select * from deal where contact_id = ${c.id}`),
       site_visits: await q(sql`select * from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`),
+      site_visit_notes: await q(sql`select n.* from site_visit_note n join site_visit v on v.id = n.visit_id where v.contact_id = ${c.id} or v.lead_id in (select id from lead where contact_id = ${c.id})`),
       quotations: await q(sql`select id, number, version, title, status, client_name, client_phone, client_email, total, created_at from quotation where contact_id = ${c.id}`),
       invoices: await q(sql`select id, number, kind, status, client_name, client_gstin, total, invoice_date from invoice where contact_id = ${c.id}`),
       campaigns: await q(sql`select c.name as campaign, r.address, r.status, r.sent_at, r.delivered_at, r.read_at, r.replied_at from campaign_recipient r join campaign c on c.id = r.campaign_id where r.contact_id = ${c.id} or r.lead_id in (select id from lead where contact_id = ${c.id})`),
@@ -81,6 +83,8 @@ export async function privacyRoutes(app: FastifyInstance) {
       await tx.execute(sql`update lead_activity set body = '[erased]' where lead_id in (select id from lead where contact_id = ${c.id})`);
       await tx.execute(sql`update contact_activity set body = '[erased]' where contact_id = ${c.id}`);
       await tx.execute(sql`update site_visit set contact_name = ${label}, contact_phone = null, address = null, landmark = null, gate_note = null where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})`);
+      await tx.execute(sql`update site_visit_note set body = '[erased]' where visit_id in (select id from site_visit where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id}))`);
+      await tx.execute(sql`delete from record_summary where lead_id in (select id from lead where contact_id = ${c.id}) or deal_id in (select id from deal where contact_id = ${c.id} or lead_id in (select id from lead where contact_id = ${c.id})) or project_id in (select id from project where contact_id = ${c.id})`);
       await tx.execute(sql`update quotation set client_phone = null, client_email = null where contact_id = ${c.id}`);
       await tx.execute(sql`update project set client_phone = null where contact_id = ${c.id}`);
     });
