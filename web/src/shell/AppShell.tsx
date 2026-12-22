@@ -34,6 +34,7 @@ import { CreateMenu, GlobalSearch, HelpMenu, NotificationsMenu } from './TopBar'
 import { useIsMobile, useIsTablet } from './use-is-mobile';
 import { TabletRail } from './TabletRail';
 import { ShellOverlays } from './Search';
+import { SupportBanner } from './SupportBar';
 import { AnnouncementBanner } from './Announcements';
 import { askBeforeSignOut, OfflineBar } from './OfflineBar';
 import { GlobalCreate } from './GlobalCreate';
@@ -102,6 +103,7 @@ export function AppShell() {
       isSideNavShortcutEnabled
       skipLinksLabel="Skip to"
     >
+      <SupportBanner />
       <TopNav>
         <TopNavStart
           sideNavToggleButton={isMobile ? undefined : <SideNavToggleButton collapseLabel="Collapse menu" expandLabel="Expand menu" />}

@@ -11,6 +11,7 @@ import { featureKeys, featuresOf, plans } from '../lib/features.js';
 
 import { env } from '../env.js';
 import { HttpError, notFound } from '../lib/errors.js';
+import { createSupportLink, endSupportOf, startSupport } from '../lib/support.js';
 import { verifyPassword } from '../lib/password.js';
 
 const COOKIE = 'archcrm_platform';
@@ -82,7 +83,10 @@ export async function platformRoutes(app: FastifyInstance) {
 
   app.post('/api/platform/logout', async (request, reply) => {
     const token = readCookie(request, COOKIE);
-    if (token) await db.delete(platformSession).where(eq(platformSession.tokenHash, sha256(token)));
+    if (token) {
+      const [s] = await db.delete(platformSession).where(eq(platformSession.tokenHash, sha256(token))).returning();
+      if (s) await endSupportOf(s.id);
+    }
     setSessionCookie(reply, '', 0);
     return { ok: true };
   });
@@ -144,7 +148,7 @@ export async function platformRoutes(app: FastifyInstance) {
     if (!firm) throw notFound('Firm');
     const [members, [leads]] = await Promise.all([
       db
-        .select({ name: user.name, email: user.email, role: role.name, status: membership.status, joinedAt: membership.createdAt })
+        .select({ userId: user.id, name: user.name, email: user.email, role: role.name, status: membership.status, joinedAt: membership.createdAt })
         .from(membership)
         .innerJoin(user, eq(user.id, membership.userId))
         .innerJoin(role, eq(role.id, membership.roleId))
@@ -262,6 +266,20 @@ export async function platformRoutes(app: FastifyInstance) {
     if (!row) throw notFound('Firm');
     await audit(admin, 'firm.reinstated', id);
     return { firm: { ...row, payuSalt: undefined } };
+  });
+
+  /** "Log in as": a one-time link that opens the CRM as this member. */
+  app.post<{ Params: { id: string } }>('/api/platform/firms/:id/login-as', async (request, reply) => {
+    const { admin, session } = await requireAdmin(request);
+    const b = z.object({ userId: z.string().min(1).max(64), reason: z.string().trim().min(3, 'Say why you need to log in as them.').max(300) }).parse(request.body);
+    return reply.code(201).send({ url: await createSupportLink(admin, session.id, firmId(request.params.id), b.userId, b.reason) });
+  });
+  /** The CRM page behind that link. It is on this path so the admin's own login comes with the request. */
+  app.post('/api/platform/support/start', async (request, reply) => {
+    const { session } = await requireAdmin(request);
+    const { token } = z.object({ token: z.string().min(20).max(100) }).parse(request.body);
+    const started = await startSupport(token, session.id, reply, clientIp(request));
+    return { ...started, adminUrl: env.ADMIN_ORIGIN ? `${env.ADMIN_ORIGIN}/firms/${started.workspaceId}` : null };
   });
 
   app.get('/api/platform/audit', async (request) => {

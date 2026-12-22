@@ -86,6 +86,7 @@ import { platformRoutes } from './routes/platform.js';
 import { publicRoutes } from './routes/public.js';
 import { settingsRoutes } from './routes/settings.js';
 import { captureRoutes } from './routes/capture.js';
+import { supportHooks } from './lib/support.js';
 import { campaignRoutes } from './routes/campaigns.js';
 import { leadSourceRoutes } from './routes/lead-sources.js';
 
@@ -118,6 +119,8 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(cors, {
     delegator: (request, callback) => callback(null, request.url?.startsWith('/api/capture/') ? captureCors : appCors),
   });
+
+  supportHooks(app);
 
   // Every upload by a member counts against the plan's storage, wherever in the app it is made.
   app.addHook('preHandler', async (request) => {

@@ -4,5 +4,5 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [compiled({ importReact: false, sortOnlyCompiledCss: true }), react()],
-  server: { port: 5174, proxy: { '/api': 'http://localhost:3000' } },
+  server: { port: 5174, proxy: { '/api': process.env.API_PROXY ?? 'http://localhost:3000' } },
 });

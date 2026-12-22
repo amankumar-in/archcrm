@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, formatDate } from '../api';
 import { Page, State } from './common';
+import { LoginAs } from './LoginAs';
 import { FirmAccount, type FirmAccountData } from './FirmAccount';
 
 const firmTypes: Record<string, string> = {
@@ -74,7 +75,7 @@ export function FirmDetailPage() {
       api<{
         firm: FirmAccountData['firm'] & { name: string; firmType: string; city: string | null; createdAt: string };
         features: Record<string, boolean>;
-        members: Array<{ name: string; email: string; role: string; status: string; joinedAt: string }>;
+        members: Array<{ userId: string; name: string; email: string; role: string; status: string; joinedAt: string }>;
         leads: number;
       }>(`/api/platform/firms/${id}`),
   });
@@ -91,22 +92,24 @@ export function FirmDetailPage() {
             <dt>Signed up</dt><dd>{formatDate(d.firm.createdAt)}</dd>
             <dt>Leads</dt><dd>{d.leads}</dd>
           </dl>
-          <FirmAccount data={{ firm: d.firm, features: d.features }} />
           <h2 className="section-title">Users</h2>
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
+              <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th aria-label="Support login" /></tr></thead>
               <tbody>
                 {d.members.map((m) => (
                   <tr key={m.email}>
                     <td>{m.name}</td><td>{m.email}</td><td>{m.role}</td>
                     <td><Lozenge appearance={m.status === 'active' ? 'success' : 'removed'}>{m.status === 'active' ? 'Active' : 'Deactivated'}</Lozenge></td>
                     <td className="nowrap">{formatDate(m.joinedAt)}</td>
+                    <td className="nowrap">{m.status === 'active' && !d.firm.suspendedAt && <LoginAs firmId={id} firmName={d.firm.name} member={m} />}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {d.firm.suspendedAt && <p className="muted">Restore the firm’s access to log in as one of its users.</p>}
+          <FirmAccount data={{ firm: d.firm, features: d.features }} />
         </>
       )}
     </Page>

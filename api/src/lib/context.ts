@@ -8,6 +8,7 @@ import { auth } from '../auth/auth.js';
 import { db } from '../db/client.js';
 import { apiKey, membership, role, user, workspace } from '../db/schema/index.js';
 import { sha256 } from './secrets.js';
+import { supportOf, type Support } from './support.js';
 import { forbidden, HttpError, unauthenticated } from './errors.js';
 
 export type SessionUser = { id: string; name: string; email: string; image?: string | null };
@@ -24,6 +25,8 @@ export interface WorkspaceContext {
   team: string[];
   /** Everyone who reports to this person, at every level. */
   below: string[];
+  /** Set when ArchCRM support is signed in as this person. */
+  support?: Support;
 }
 
 export const WORKSPACE_HEADER = 'x-workspace-id';
@@ -31,6 +34,8 @@ export const WORKSPACE_HEADER = 'x-workspace-id';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function requireUser(request: FastifyRequest): Promise<SessionUser> {
+  const support = await supportOf(request);
+  if (support) return support.user;
   const result = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
   if (!result) throw unauthenticated();
   return result.user;
@@ -57,8 +62,13 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
   const header = request.headers[WORKSPACE_HEADER] ?? (typeof fromQuery === 'string' ? fromQuery : undefined);
   const workspaceId = typeof header === 'string' && uuidPattern.test(header) ? header : undefined;
 
+  // Support opens one firm, whatever else this person belongs to.
+  const support = await supportOf(request);
+  if (support && workspaceId && workspaceId !== support.workspaceId) throw forbidden('This support session is for another firm.');
+
   const conditions = [eq(membership.userId, user.id), eq(membership.status, 'active')];
-  if (workspaceId) conditions.push(eq(membership.workspaceId, workspaceId));
+  const only = support?.workspaceId ?? workspaceId;
+  if (only) conditions.push(eq(membership.workspaceId, only));
 
   const [row] = await db
     .select({ membership, role, workspace })
@@ -88,6 +98,7 @@ async function resolveMember(request: FastifyRequest): Promise<WorkspaceContext>
     membership: row.membership,
     role: row.role,
     permissions: new Set(row.role.permissions.filter(isPermission)),
+    ...(support ? { support } : {}),
     ...(await reach(row.workspace.id, user.id, row.role.recordAccess)),
   };
 }

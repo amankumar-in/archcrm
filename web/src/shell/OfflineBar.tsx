@@ -101,7 +101,7 @@ const setAsking = (fn: typeof asking) => {
 /** True when it is all right to log out: nothing is waiting, or the person was told and chose to. */
 export const askBeforeSignOut = () => (waitingCount() ? new Promise<boolean>((resolve) => setAsking(resolve)) : Promise.resolve(true));
 
-function SignOutWarning() {
+export function SignOutWarning() {
   const isAsking = useSyncExternalStore(
     (l) => {
       listeners.add(l);

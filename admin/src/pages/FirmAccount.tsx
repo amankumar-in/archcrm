@@ -30,13 +30,24 @@ export interface FirmAccountData {
   features: Record<string, boolean>;
 }
 
+interface AuditRow { id: string; action: string; adminEmail: string; detail: Record<string, unknown>; createdAt: string }
+const endings: Record<string, string> = { exit: 'by Exit', time: 'time was up', admin_logout: 'admin logged out', replaced: 'another one was started' };
+/** Support logins in words; other changes as they were sent. */
+function Change({ row }: { row: AuditRow }) {
+  if (!row.action.startsWith('support.')) return <><td>{row.action}</td><td><code>{JSON.stringify(row.detail)}</code></td></>;
+  const d = row.detail as { member?: { name: string; email: string }; reason?: string; how?: string; minutes?: number };
+  const who = d.member ? `${d.member.name} (${d.member.email})` : 'a former user';
+  if (row.action === 'support.started') return <><td>Logged in as {who}</td><td>{d.reason}</td></>;
+  return <><td>Stopped being logged in as {who}</td><td>After {d.minutes} min, {endings[d.how ?? ''] ?? d.how}</td></>;
+}
+
 /** The firm's ArchCRM account: plan, seats, trial, feature switches, pause and restore, and the change log. */
 export function FirmAccount({ data }: { data: FirmAccountData }) {
   const queryClient = useQueryClient();
   const f = data.firm;
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const audit = useQuery({ queryKey: ['audit', f.id], queryFn: () => api<{ audit: Array<{ id: string; action: string; adminEmail: string; detail: Record<string, unknown>; createdAt: string }> }>(`/api/platform/audit?workspaceId=${f.id}`) });
+  const audit = useQuery({ queryKey: ['audit', f.id], queryFn: () => api<{ audit: AuditRow[] }>(`/api/platform/audit?workspaceId=${f.id}`) });
   const run = async (path: string, json?: unknown, method = 'POST') => {
     setError(null);
     try {
@@ -104,7 +115,7 @@ export function FirmAccount({ data }: { data: FirmAccountData }) {
           <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
           <tbody>
             {(audit.data?.audit ?? []).map((a) => (
-              <tr key={a.id}><td className="nowrap">{formatDateTime(a.createdAt)}</td><td>{a.adminEmail}</td><td>{a.action}</td><td><code>{JSON.stringify(a.detail)}</code></td></tr>
+              <tr key={a.id}><td className="nowrap">{formatDateTime(a.createdAt)}</td><td>{a.adminEmail}</td><Change row={a} /></tr>
             ))}
             {audit.data?.audit.length === 0 && <tr><td colSpan={4} className="muted">No changes yet.</td></tr>}
           </tbody>

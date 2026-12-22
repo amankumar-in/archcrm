@@ -94,6 +94,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
+    if (body?.code === 'support_ended') window.location.replace('/app/support');
     throw new ApiError(
       response.status,
       body?.code ?? 'error',
