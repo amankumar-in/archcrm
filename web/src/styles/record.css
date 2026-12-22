@@ -902,3 +902,61 @@ details.linked-line > summary {
     white-space: nowrap;
   }
 }
+
+/* ---------- Purchase order ---------- */
+.po-top {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-125, 0.625rem);
+}
+
+.po-row2,
+.po-row3 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ds-space-150);
+}
+
+.po-row3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.po-top .field,
+.po-top .field > * {
+  max-inline-size: none;
+}
+
+.po-received {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-150);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.po-received > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  margin: 0;
+}
+
+@media (width < 48rem) {
+  .po-row2,
+  .po-row3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone the What's next words keep the line and its buttons go underneath. */
+@media (width < 48rem) {
+  .whats-next > .item-main {
+    flex: 1 1 60%;
+  }
+
+  .whats-next > .item-acts {
+    flex-basis: 100%;
+  }
+}

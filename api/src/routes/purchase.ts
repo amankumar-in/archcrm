@@ -169,6 +169,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         billedStatus: sql<'unbilled' | 'partly' | 'billed'>`(select case when coalesce(sum(i.billed_qty), 0) <= 0 then 'unbilled' when sum(i.billed_qty) + 0.0005 >= sum(i.quantity - i.cancelled_qty) then 'billed' else 'partly' end from purchase_order_item i where i.order_id = "purchase_order"."id")`,
         total: purchaseOrder.total,
         taxable: purchaseOrder.taxable,
+        // What has arrived, at the order's rates before GST.
+        receivedValue: sql<number>`(select coalesce(sum(i.received_qty * i.rate), 0)::float8 from purchase_order_item i where i.order_id = "purchase_order"."id")`,
       })
       .from(purchaseOrder)
       .leftJoin(project, eq(project.id, purchaseOrder.projectId))
@@ -178,9 +180,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
     // Rates and totals are cost prices: only roles that may see costs get them.
     const seeCosts = ctx.permissions.has('costs.view');
     const committed = rows.filter((r) => r.status !== 'cancelled' && r.status !== 'draft').reduce((s, r) => s + r.taxable, 0);
+    const received = rows.filter((r) => r.status !== 'cancelled' && r.status !== 'draft').reduce((n, r) => n + Number(r.receivedValue), 0);
     return {
-      orders: rows.map((r) => (seeCosts ? r : { ...r, total: null, taxable: null })),
+      orders: rows.map((r) => (seeCosts ? r : { ...r, total: null, taxable: null, receivedValue: null })),
       committed: seeCosts ? Math.round(committed) : null,
+      received: seeCosts ? Math.round(received) : null,
     };
   });
 

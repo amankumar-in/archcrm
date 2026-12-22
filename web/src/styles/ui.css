@@ -249,6 +249,13 @@
   background-color: var(--ds-background-warning);
 }
 
+/* Red: this is late. */
+.card-late {
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border-color: var(--ds-background-danger-hovered);
+  background-color: var(--ds-background-danger);
+}
+
 /* Blue: the next step. */
 .card-next {
   padding: var(--ds-space-150) var(--ds-space-200);
@@ -908,6 +915,18 @@ button.jstep {
 .ptable th:last-child,
 .ptable td:last-child {
   padding-inline-end: 0;
+}
+
+.ptable .cell-sub {
+  display: block;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+}
+
+.ptable tfoot th,
+.ptable tfoot td {
+  border-block-end: 0;
+  font-weight: var(--ds-font-weight-semibold);
 }
 
 .ptable .lk {

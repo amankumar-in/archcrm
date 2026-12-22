@@ -1,5 +1,6 @@
 import { RecordBranch } from '../../components/Branch';
-import { Initials } from '../../components/Initials';
+import { SendQuote } from '../quotations/SendQuote';
+import { ArrowRightIcon, CameraIcon, ChevronDownIcon } from '../../ui/icons';
 import { HsRecord } from '../../components/HsRecord';
 import type { ReactNode } from 'react';
 import Button, { LinkButton } from '../../ui/Button';
@@ -7,10 +8,10 @@ import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '@atlaskit/modal-dialog';
 import SectionMessage from '@atlaskit/section-message';
-import { AsyncSelect } from '@atlaskit/select';
+import { AsyncCreatableSelect, AsyncSelect } from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
@@ -18,7 +19,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { quoteTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned } from '../../lib/quotations';
+import { inr0, inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, type VendorUpdate, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
 import { photoUrl, uploadPhoto } from '../../lib/projects';
 import { labels } from '../../labels';
@@ -158,13 +159,56 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const [error, setError] = useState<Error | null>(null);
   const [boq, setBoq] = useState(false);
-  const query = useQuery({ queryKey: ['purchase', 'project', projectId], queryFn: () => api<{ orders: PoRow[]; committed: number | null }>(`/api/purchase-orders?projectId=${projectId}`) });
+  const query = useQuery({ queryKey: ['purchase', 'project', projectId], queryFn: () => api<{ orders: PoRow[]; committed: number | null; received: number | null }>(`/api/purchase-orders?projectId=${projectId}`) });
   const orders = query.data?.orders ?? [];
+  const pv = labels.poView;
+  const committed = query.data?.committed ?? null;
+  const received = query.data?.received ?? null;
   return (
     <div className="stack-sm">
       <ErrorNotice error={error} />
-      {query.data?.committed ? <p className="muted">{t.committed(inr2(query.data.committed))}</p> : null}
-      {orders.length ? <OrderList orders={orders} /> : <p className="muted">{t.emptyBody}</p>}
+      {committed !== null && orders.length > 0 && (
+        <div className="g3">
+          <div className="card tile">
+            <span className="t-detail">{pv.ordered}</span>
+            <span className="t-num">{inr0(committed)}</span>
+          </div>
+          <div className="card tile">
+            <span className="t-detail">{pv.receivedOnSite}</span>
+            <span className="t-num">{inr0(received ?? 0)}</span>
+          </div>
+          <div className="card tile">
+            <span className="t-detail">{pv.stillToArrive}</span>
+            <span className="t-num">{inr0(Math.max(0, committed - (received ?? 0)))}</span>
+          </div>
+        </div>
+      )}
+      {orders.length ? (
+        <table className="ptable">
+          <thead>
+            <tr>
+              <th scope="col">{pv.orderCol}</th>
+              <th scope="col">{pv.vendorCol}</th>
+              <th scope="col" className="wide-only">{pv.dateCol}</th>
+              <th scope="col" className="r">{pv.amountCol}</th>
+              <th scope="col">{pv.statusCol}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.map((x) => (
+              <tr key={x.id}>
+                <td><Link className="lk" to={`/app/purchase/${x.id}`}>{poNumber(x.number)}</Link></td>
+                <td>{x.vendorName}</td>
+                <td className="wide-only">{formatDate(x.orderDate)}</td>
+                <td className="r">{x.total !== null ? inr2(x.total) : '—'}</td>
+                <td><OrderStatus o={x} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="muted">{t.emptyBody}</p>
+      )}
       {can('purchase.create') && can('costs.view') && (
         <div className="quick-actions">
           <Button
@@ -179,7 +223,7 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
           >
             {t.add}
           </Button>
-          <Button appearance="primary" onClick={() => setBoq(true)}>{t.fromBoq}</Button>
+          <Button onClick={() => setBoq(true)}>{pv.fromBoq}</Button>
         </div>
       )}
       {boq && <BoqOrderDialog projectId={projectId} onClose={() => setBoq(false)} />}
@@ -224,6 +268,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
   const canEditSent = (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts;
   const editable = (isDraft || editSent) && can('purchase.edit') && data.seeCosts;
   const [emailing, setEmailing] = useState(false);
+  const [sending, setSending] = useState(false);
   const isMobile = useIsMobile();
   const gstOptions = (data.firm.gstRates ?? [0, 5, 18, 40]).map((g) => ({ key: String(g), label: `${g}%` }));
   const [h, setH] = useState({
@@ -321,8 +366,8 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     }
   };
   /** WhatsApp or copy link to the vendor's view of the order; sharing a draft sends it (asked first). */
-  const shareVendor = async (how: 'whatsapp' | 'copy') => {
-    if (o.status === 'draft' && !(await askConfirm({ title: t.shareSendTitle, body: t.shareSendBody, action: how === 'whatsapp' ? t.shareVendor : t.copyLink }))) return;
+  const shareVendor = async (how: 'whatsapp' | 'copy', message = '') => {
+    // The send window has shown the message and said that sending locks the order.
     const win = how === 'whatsapp' ? window.open('', '_blank') : null;
     try {
       if (editable && !(await save())) {
@@ -332,7 +377,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       const res = await api<{ token: string; phone: string | null }>(`/api/purchase-orders/${o.id}/share`, { method: 'POST' });
       const url = `${window.location.origin}/po/${res.token}`;
       if (how === 'whatsapp') {
-        const text = t.vendorLinkText(workspace?.legalName || workspace?.name || '', poNumber(o.number), url);
+        const text = `${message.trim()} ${url}`.trim();
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
         else window.open(target, '_blank', 'noopener');
@@ -399,28 +444,114 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     );
   };
 
+  const pv = labels.poView;
+  const termLines = h.terms.split('\n').map((x) => x.trim()).filter(Boolean);
+  const filledRows = rows.filter((r) => r.description.trim() && num(r.quantity) > 0);
+  const canSend = Boolean(h.vendorName.trim() && h.vendorName !== 'Vendor' && filledRows.length);
+  const openSend = async () => {
+    if (await save()) setSending(true);
+  };
+  // Where this order stands, from ordering to paying the vendor.
+  const ordered = data.items.reduce((n, i) => n + Number(i.quantity), 0);
+  const got = data.items.reduce((n, i) => n + Number(i.receivedQty), 0);
+  const wasSent = o.status === 'sent' || o.status === 'partly_received' || o.status === 'received';
+  const allPaid = data.bills.length > 0 && data.bills.every((b) => b.status === 'paid');
+  const poSteps: Array<{ key: keyof typeof pv.steps; state: 'done' | 'now' | 'todo'; sub?: string }> = [
+    { key: 'ordered', state: isDraft || o.status === 'pending_approval' ? 'now' : 'done', sub: isDraft ? pv.draft : formatDate(o.orderDate) },
+    { key: 'sent', state: wasSent ? (got > 0 ? 'done' : 'now') : 'todo' },
+    { key: 'delivered', state: o.status === 'received' ? 'done' : got > 0 ? 'now' : 'todo', sub: got > 0 && ordered > 0 && o.status !== 'received' ? pv.deliveredPart(Math.round((got / ordered) * 100)) : undefined },
+    { key: 'billed', state: data.bills.length ? (allPaid ? 'done' : 'now') : 'todo', sub: data.seeCosts && data.bills.length ? pv.billedN(data.bills.length) : undefined },
+    { key: 'paid', state: allPaid ? 'done' : 'todo' },
+  ];
+  const nextText = !wasSent ? null : data.bills.length ? pv.nextBilled : o.status === 'received' ? pv.nextReceived : o.status === 'partly_received' ? pv.nextPart : pv.nextSent;
+  const unitOf = (k: string) => units.find((u) => u.key === k)?.label ?? k;
+  const deliveries = data.receipts.length > 0 && (
+    <Panel title={t.receipts}>
+      <ul className="followups">
+        {data.receipts.map((r) => (
+          <li key={r.id} className="followup">
+            <div className="followup-main">
+              <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null, r.vehicleNumber ? `${labels.pay.vehicleNumber}: ${r.vehicleNumber}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="followup-when">
+                {r.lines.map((l) => {
+                  const item = data.items.find((i) => i.id === l.itemId);
+                  return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
+                }).join(' · ')}
+              </span>
+              {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
+              {data.order.projectId && r.photos.length > 0 && (
+                <span className="report-photos">
+                  {r.photos.map((ph) => (
+                    <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
+                      <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
+                    </a>
+                  ))}
+                </span>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+
   return (
     <>
       <HsRecord
         back={{ to: '/app/purchase', label: labels.purchase.module }}
         highlight={
           <>
-            <span className="hs-avatar">
-              <Initials name={h.vendorName || t.title} title={false} />
+            <h1 className="hs-name">{`${poNumber(o.number)} · ${h.vendorName || t.title}`}</h1>
+            <span className="hs-tags">
+              <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
             </span>
-            <h1 className="hs-name"><span className="title-with-tag">
-            {`${poNumber(o.number)} · ${h.vendorName || t.title}`}
-            <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
-          </span></h1>
-            <span className="hs-line">{[data.project?.name, formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}</span>
+            <span className="hs-sub">
+              {data.project && (
+                <>
+                  <Link className="lk" to={`/app/projects/${data.project.id}/purchase`}>{data.project.name}</Link>
+                  {' · '}
+                </>
+              )}
+              {[formatDate(o.orderDate), data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : null, o.acknowledgedAt ? t.acknowledgedOn(o.acknowledgedBy ?? '', o.vendorDeliveryDate ? formatDate(o.vendorDeliveryDate) : '') : null].filter(Boolean).join(' · ')}
+            </span>
           </>
         }
+        strip={
+          <nav className="card journey" aria-label={t.title}>
+            <ol className="jsteps">
+              {poSteps.map((x) => (
+                <li key={x.key} className="journey-step">
+                  <span className={`jstep${x.state === 'done' ? ' is-done' : x.state === 'now' ? ' is-now' : ''}`} aria-current={x.state === 'now' ? 'step' : undefined}>
+                    {pv.steps[x.key]}
+                    {x.sub && <span className="jstep-sub">{x.sub}</span>}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        }
+        lead={
+          !isDraft && !editSent && nextText ? (
+            <section className="card card-next whats-next">
+              <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
+              <span className="item-main">
+                <span className="item-title">{labels.next.title}</span>
+                <span className="item-detail">{nextText}</span>
+              </span>
+              <span className="item-acts">
+                {data.seeCosts && can('purchase.create') && <Button onClick={() => void convertToBill()}>{t.convertToBill}</Button>}
+                {(o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && <Button onClick={() => setExtra('advance')}>{labels.pay.recordAdvance}</Button>}
+              </span>
+            </section>
+          ) : null
+        }
         buttons={[]}
-        primary={<span className="quick-actions">
+        primary={<>
             {data.seeCosts && !isMobile && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
             {canEditSent && !editSent && !isMobile && <Button onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
-            {data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && !isMobile && <Button onClick={() => void shareVendor('whatsapp')}>{t.shareVendor}</Button>}
-            {isDraft && editable && <Button appearance="primary" onClick={() => setConfirm('sent')}>{needsApproval(totals.total) ? labels.pay.submitForApproval : t.send}</Button>}
+            {isDraft && editable && !isMobile && <Button isLoading={saving} onClick={() => void save().then((ok) => ok && toast(labels.common.saved))}>{t.saveDraft}</Button>}
+            {!isDraft && data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && !isMobile && <Button onClick={() => setSending(true)}>{pv.sendVendor}</Button>}
+            {isDraft && editable && (needsApproval(totals.total) ? <Button appearance="primary" onClick={() => setConfirm('sent')}>{labels.pay.submitForApproval}</Button> : <Button appearance="primary" isDisabled={!canSend} onClick={() => void openSend()}>{pv.sendVendor}</Button>)}
             {o.status === 'pending_approval' && isOwner && (
               <>
                 <Button onClick={() => setExtra('reject')}>{labels.pay.reject}</Button>
@@ -432,13 +563,11 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               label={labels.invoices.more}
               items={[
                 // On a phone the secondary buttons move in here so the actions fit one row.
-                isMobile && data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && { label: t.shareVendor, onClick: () => void shareVendor('whatsapp') },
+                isMobile && isDraft && editable && { label: t.saveDraft, onClick: () => void save().then((ok) => ok && toast(labels.common.saved)) },
+                isMobile && !isDraft && data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
                 isMobile && canEditSent && !editSent && { label: labels.common.edit, onClick: () => setEditSent(true) },
                 isMobile && data.seeCosts && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
-                data.seeCosts && (o.status === 'sent' || o.status === 'partly_received' || o.status === 'received') && can('purchase.create') && { label: t.convertToBill, onClick: () => void convertToBill() },
                 data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.email.send, onClick: () => setEmailing(true) },
-                data.seeCosts && o.status !== 'cancelled' && can('purchase.edit') && { label: t.copyLink, onClick: () => void shareVendor('copy') },
-                (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: labels.pay.recordAdvance, onClick: () => setExtra('advance') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && { label: labels.pay.expectedDelivery, onClick: () => setExtra('expected') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && data.seeCosts && { label: labels.pay.cancelItems, onClick: () => setExtra('cancelItems') },
                 data.seeCosts && can('purchase.create') && { label: labels.pay.clone, onClick: () => void clone() },
@@ -455,7 +584,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 },
               ]}
             />
-          </span>}
+          </>}
         about={null}
         tabs={[]}
         active=""
@@ -488,7 +617,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       {editable || !data.seeCosts ? (
         <>
           <form
-            className="stack form-capped"
+            className="stack"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
@@ -497,33 +626,35 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           >
             <fieldset className="fieldset" disabled={!editable}>
               <div className="stack">
-                <Panel>
-                  <div className="form-grid">
+                <section className="po-top">
+                  <div className="po-row2">
                     <div className="field">
-                      <label htmlFor="po-vendor" className="field-legend">{t.vendorPick}</label>
-                      <AsyncSelect
+                      <label htmlFor="po-vendor" className="field-legend">{pv.vendor}</label>
+                      <AsyncCreatableSelect
                         inputId="po-vendor"
                         cacheOptions
                         defaultOptions
                         isClearable
                         isDisabled={!editable}
+                        formatCreateLabel={(x: string) => pv.useName(x)}
+                        onCreateOption={(name: string) => setH({ ...h, vendorId: null, vendorLabel: name, vendorName: name })}
                         loadOptions={async (q: string) => {
                           const res = await api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null }> }>(
                             `/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`,
                           );
                           return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
                         }}
-                        value={(h.vendorId ? { value: h.vendorId, label: h.vendorLabel } : null) as never}
+                        value={(h.vendorId ? { value: h.vendorId, label: h.vendorLabel } : h.vendorName && h.vendorName !== 'Vendor' ? { value: '', label: h.vendorName } : null) as never}
                         onChange={(opt) => {
                           const sel = opt as { value: string; label: string; c: { name: string; company: string | null; phone: string | null; gstin: string | null; state: string | null } } | null;
-                          if (!sel) return setH({ ...h, vendorId: null });
+                          if (!sel) return setH({ ...h, vendorId: null, vendorLabel: '', vendorName: '' });
                           setH({ ...h, vendorId: sel.value, vendorLabel: sel.label, vendorName: sel.c.company ?? sel.c.name, vendorPhone: sel.c.phone ?? '', vendorGstin: sel.c.gstin ?? '', vendorState: sel.c.state ?? h.vendorState });
                         }}
                         menuPosition="fixed"
                         menuPortalTarget={document.body}
                         classNamePrefix="modal-select"
                       />
-                      <span className="muted">{t.vendorPickHint}</span>
+                      {errors.vendorName ? <span className="field-error">{errors.vendorName}</span> : <span className="muted">{pv.vendorHint}</span>}
                     </div>
                     <div className="field">
                       <label htmlFor="po-project" className="field-legend">{t.project}</label>
@@ -548,14 +679,11 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                         classNamePrefix="modal-select"
                       />
                     </div>
-                    <TextField id="po-vname" label={t.vendorName} required value={h.vendorName} onChange={(vendorName) => setH({ ...h, vendorName })} error={errors.vendorName} />
-                    <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
-                    <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
-                    <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
-                    <RecordBranch field kind="order" id={o.id} value={o.branchId} canEdit={editable} />
-                    <TextField id="po-ref" label={labels.pay.referenceNumber} value={h.referenceNumber} onChange={(referenceNumber) => setH({ ...h, referenceNumber })} />
+                  </div>
+                  <div className="po-row3">
                     <TextField id="po-date" label={t.orderDate} type="date" value={h.orderDate} onChange={(orderDate) => setH({ ...h, orderDate })} />
                     <TextField id="po-exp" label={t.expectedDate} type="date" value={h.expectedDate} onChange={(expectedDate) => setH({ ...h, expectedDate })} />
+                    <RecordBranch field kind="order" id={o.id} value={o.branchId} canEdit={editable} />
                   </div>
                   {places.length > 0 && (
                     <SelectField
@@ -570,7 +698,29 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     />
                   )}
                   <TextAreaField id="po-deliver" label={places.length > 0 ? t.deliveryAddressText : t.deliveryAddress} value={h.deliveryAddress} onChange={(deliveryAddress) => setH({ ...h, deliveryAddress })} rows={2} />
-                </Panel>
+                  <div className="folds">
+                    <details className="fold">
+                      <summary>
+                        <span className="fold-title">{pv.vendorDetails}</span>
+                        <span className="fill">{[h.vendorPhone, h.vendorGstin, states.find((x) => x.key === h.vendorState)?.label].filter(Boolean).join(' · ') || pv.vendorDetailsEmpty}</span>
+                        <ChevronDownIcon label="" size="small" color="currentColor" />
+                      </summary>
+                      <div className="po-row3">
+                        <TextField id="po-vphone" label={t.vendorPhone} type="tel" value={h.vendorPhone} onChange={(vendorPhone) => setH({ ...h, vendorPhone })} error={errors.vendorPhone} />
+                        <TextField id="po-vgstin" label={t.vendorGstin} value={h.vendorGstin} onChange={(vendorGstin) => setH({ ...h, vendorGstin })} error={errors.vendorGstin} />
+                        <SelectField id="po-vstate" label={t.vendorState} options={states} value={h.vendorState || null} onChange={(v) => setH({ ...h, vendorState: v ?? '' })} hint={t.vendorStateHint} />
+                      </div>
+                    </details>
+                    <details className="fold">
+                      <summary>
+                        <span className="fold-title">{pv.reference}</span>
+                        <span className="fill">{h.referenceNumber || pv.referenceEmpty}</span>
+                        <ChevronDownIcon label="" size="small" color="currentColor" />
+                      </summary>
+                      <TextField id="po-ref" label={pv.reference} value={h.referenceNumber} onChange={(referenceNumber) => setH({ ...h, referenceNumber })} />
+                    </details>
+                  </div>
+                </section>
                 <Panel title={t.items}>
                   <div className="stack">
                     <ItemTable
@@ -624,10 +774,19 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                     )}
                   </div>
                 </Panel>
-                <Panel>
+                <section className="po-top">
                   <TextAreaField id="po-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
-                  <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
-                </Panel>
+                  <div className="folds">
+                    <details className="fold">
+                      <summary>
+                        <span className="fold-title">{t.terms}</span>
+                        <span className="fill">{termLines.length ? pv.termsLines(termLines.length, termLines[0]!) : pv.termsEmpty}</span>
+                        <ChevronDownIcon label="" size="small" color="currentColor" />
+                      </summary>
+                      <TextAreaField id="po-terms" label={t.terms} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
+                    </details>
+                  </div>
+                </section>
               </div>
             </fieldset>
             {editSent && (
@@ -648,133 +807,94 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 <Button appearance="subtle" onClick={() => setEditSent(false)}>{labels.common.cancel}</Button>
               </div>
             )}
-            {isDraft && editable && (
-              <div className="form-actions form-actions-sticky">
-                <Button type="submit" appearance="primary" isLoading={saving}>{t.saveDraft}</Button>
-                {can('purchase.delete') && (
-                  <Button
-                    appearance="subtle"
-                    onClick={async () => {
-                      if (!(await askConfirm({ title: `${t.deleteDraft}?`, body: labels.common.cannotUndo, action: t.deleteDraft }))) return;
-                      await api(`/api/purchase-orders/${o.id}`, { method: 'DELETE' });
-                      await refresh();
-                      navigate(data.project ? `/app/projects/${data.project.id}` : '/app/purchase', { replace: true });
-                    }}
-                  >
-                    {t.deleteDraft}
-                  </Button>
-                )}
-              </div>
-            )}
           </form>
-          {data.receipts.length > 0 && (
-            <Panel title={t.receipts}>
-              <ul className="followups">
-                {data.receipts.map((r) => (
-                  <li key={r.id} className="followup">
-                    <div className="followup-main">
-                      <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null, r.vehicleNumber ? `${labels.pay.vehicleNumber}: ${r.vehicleNumber}` : null, r.ewayBillNumber ? `${labels.pay.ewayBill}: ${r.ewayBillNumber}` : null].filter(Boolean).join(' · ')}</span>
-                      <span className="followup-when">
-                        {r.lines.map((l) => {
-                          const item = data.items.find((i) => i.id === l.itemId);
-                          return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
-                        }).join(' · ')}
-                      </span>
-                      {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
-                      {data.order.projectId && r.photos.length > 0 && (
-                        <span className="report-photos">
-                          {r.photos.map((ph) => (
-                            <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
-                              <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
-                            </a>
-                          ))}
-                        </span>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          )}
         </>
       ) : (
-        <>
-          <PoSheet data={data} embedded />
-            <>
+        <PoSheet data={data} embedded />
+      )}
+      {(data.updates ?? []).length > 0 && <VendorUpdates title={pt.vendorUpdates} updates={data.updates!} src={(id) => (o.projectId ? photoUrl(o.projectId, id) : '')} />}
+      {data.seeCosts && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
+          </div>
+        }
+        right={
+          <>
+            {!isDraft && (
               <Panel title={t.received}>
-                <ul className="followups">
-                  {data.items.map((i) => (
-                    <li key={i.id} className="followup">
-                      <div className="followup-main">
-                        <span className="followup-name">{i.description}</span>
+                <ul className="po-received">
+                  {data.items.map((i) => {
+                    const left = Math.max(0, Number(i.quantity) - Number(i.receivedQty));
+                    return (
+                      <li key={i.id}>
+                        <span className="strong">{i.description}</span>
                         <meter className="bar-meter" min={0} max={Number(i.quantity) || 1} value={Number(i.receivedQty)} aria-label={`${i.description} ${t.received}`} />
-                        <span className="followup-when">{`${t.received} ${num(String(i.receivedQty))} / ${num(String(i.quantity))} ${units.find((u) => u.key === i.unit)?.label ?? i.unit}`}</span>
-                      </div>
+                        <span className="t-detail">{`${pv.receivedOf(Number(i.receivedQty), Number(i.quantity), unitOf(i.unit))} · `}<span className={left ? 'text-warning' : 'text-success'}>{left ? pv.toCome(left, unitOf(i.unit)) : pv.allIn}</span></span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Panel>
+            )}
+            {deliveries}
+            {data.seeCosts && (data.bills.length > 0 || data.advances.length > 0) && (
+              <Panel title={`${labels.pay.billsOnOrder} · ${labels.pay.advancesOnOrder}`}>
+                <ul className="tool-list">
+                  {data.bills.map((b) => (
+                    <li key={b.id} className="tool-row">
+                      <span className="tool-main">
+                        <Link to={`/app/purchase/bills/${b.id}`} className="strong">{`${billNumber(b.number)}${b.vendorBillNumber ? ` (${b.vendorBillNumber})` : ''}`}</Link>
+                        <span className="muted">{[formatDate(b.billDate), inr2(b.total)].join(' · ')}</span>
+                      </span>
+                      <span className={`pill ${b.status === 'paid' ? 'pill-done' : b.status === 'overdue' ? 'pill-late' : ''}`}>{labels.purchase.billStatus[b.status]}</span>
+                    </li>
+                  ))}
+                  {data.advances.map((a) => (
+                    <li key={a.id} className="tool-row">
+                      <span className="tool-main">
+                        <span className="strong">{`${labels.pay.creditKinds.advance} ${creditNumber(a.number)} · ${inr2(a.amount)}`}</span>
+                        <span className="muted">{[formatDate(a.date), a.reference, `${labels.pay.colUsed} ${inr2(a.used)}`].filter(Boolean).join(' · ')}</span>
+                      </span>
                     </li>
                   ))}
                 </ul>
               </Panel>
-              {data.receipts.length > 0 && (
-                <Panel title={t.receipts}>
-                  <ul className="followups">
-                    {data.receipts.map((r) => (
-                      <li key={r.id} className="followup">
-                        <div className="followup-main">
-                          <span className="followup-name">{[formatFullDate(r.receivedOn), r.challanNumber ? `${t.challan}: ${r.challanNumber}` : null, r.vehicleNumber ? `${labels.pay.vehicleNumber}: ${r.vehicleNumber}` : null, r.ewayBillNumber ? `${labels.pay.ewayBill}: ${r.ewayBillNumber}` : null].filter(Boolean).join(' · ')}</span>
-                          <span className="followup-when">
-                            {r.lines.map((l) => {
-                              const item = data.items.find((i) => i.id === l.itemId);
-                              return `${item?.description ?? ''} ${l.quantity} ${item?.unit ?? ''}${l.rejected ? ` (${t.rejectedShort(l.rejected)})` : ''}`;
-                            }).join(' · ')}
-                          </span>
-                          {(r.notes || r.byName) && <span className="followup-when">{[r.notes, r.byName].filter(Boolean).join(' · ')}</span>}
-                          {data.order.projectId && r.photos.length > 0 && (
-                            <span className="report-photos">
-                              {r.photos.map((ph) => (
-                                <a key={ph} href={photoUrl(data.order.projectId!, ph)} target="_blank" rel="noopener noreferrer">
-                                  <img src={photoUrl(data.order.projectId!, ph)} alt={t.challanPhoto} loading="lazy" />
-                                </a>
-                              ))}
-                            </span>
-                          )}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </Panel>
-              )}
-            </>
-        </>
-      )}
-      {data.seeCosts && (data.bills.length > 0 || data.advances.length > 0) && (
-        <Panel title={`${labels.pay.billsOnOrder} · ${labels.pay.advancesOnOrder}`}>
-          <ul className="tool-list">
-            {data.bills.map((b) => (
-              <li key={b.id} className="tool-row">
-                <span className="tool-main">
-                  <Link to={`/app/purchase/bills/${b.id}`} className="strong">{`${billNumber(b.number)}${b.vendorBillNumber ? ` (${b.vendorBillNumber})` : ''}`}</Link>
-                  <span className="muted">{[formatDate(b.billDate), labels.purchase.billStatus[b.status], inr2(b.total)].join(' · ')}</span>
-                </span>
-              </li>
-            ))}
-            {data.advances.map((a) => (
-              <li key={a.id} className="tool-row">
-                <span className="tool-main">
-                  <span className="strong">{`${labels.pay.creditKinds.advance} ${creditNumber(a.number)} · ${inr2(a.amount)}`}</span>
-                  <span className="muted">{[formatDate(a.date), a.reference, `${labels.pay.colUsed} ${inr2(a.used)}`].filter(Boolean).join(' · ')}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-      {(data.updates ?? []).length > 0 && <VendorUpdates title={pt.vendorUpdates} updates={data.updates!} src={(id) => (o.projectId ? photoUrl(o.projectId, id) : '')} />}
-      {data.seeCosts && <VendorBillsPanel orderId={o.id} onChange={refresh} />}
-      <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />
-          </div>
+            )}
+            <HistoryPanel entity="order" entityId={o.id} items={data.history} onChange={refresh} />
+          </>
         }
-        right={null}
       />
+      {sending && (
+        <SendQuote
+          again={!isDraft}
+          title={pv.sendTitle(poNumber(o.number), h.vendorName)}
+          initialMessage={pv.message(workspace?.legalName || workspace?.name || '', poNumber(o.number))}
+          lockNote={pv.lockNote}
+          copyLabel={t.copyLink}
+          number={poNumber(o.number)}
+          client={h.vendorName}
+          phone={h.vendorPhone}
+          email=""
+          total={data.seeCosts ? inr2(editable ? totals.total : (o.total ?? 0)) : ''}
+          validUntil=""
+          firm={workspace?.legalName || workspace?.name || ''}
+          onClose={() => setSending(false)}
+          onWhatsApp={(message) => {
+            setSending(false);
+            void shareVendor('whatsapp', message);
+          }}
+          onCopy={() => {
+            setSending(false);
+            void shareVendor('copy');
+          }}
+          onEmail={isDraft ? undefined : () => {
+            setSending(false);
+            setEmailing(true);
+          }}
+          onMarkSent={isDraft ? () => {
+            setSending(false);
+            void setStatus('sent').then(() => toast(pv.sentToast(poNumber(o.number))));
+          } : undefined}
+        />
+      )}
       {extra === 'advance' && <CreditModal kind="advance" orderId={o.id} onClose={() => setExtra(null)} onDone={refresh} />}
       {extra === 'expected' && (
         <DateNoteModal
@@ -863,6 +983,8 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
       }
       await queryClient.invalidateQueries({ queryKey: ['purchase'] });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await queryClient.invalidateQueries({ queryKey: ['project'] });
+      toast(labels.poView.deliverySaved);
       onClose();
     } catch (e) {
       setError(e as Error);
@@ -870,6 +992,16 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
       setSaving(false);
     }
   };
+  const pv = labels.poView;
+  const yesterday = new Date(Date.parse(`${today()}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const [picking, setPicking] = useState(false);
+  const allDue = () => {
+    setQty(Object.fromEntries(open.map((i) => [i.id, String(Number(i.quantity) - Number(i.receivedQty))])));
+    setRejected({});
+  };
+  const anything = open.some((i) => num(qty[i.id] ?? '') > 0 || num(rejected[i.id] ?? '') > 0);
+  const papers = [v.challanNumber, v.vehicleNumber, v.ewayBillNumber].filter(Boolean);
+  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <ModalDialog onClose={onClose} shouldCloseOnEscapePress={false} width="medium">
       <ModalHeader>
@@ -877,65 +1009,76 @@ function ReceiveModal({ data, onClose }: { data: PoDetail; onClose: () => void }
       </ModalHeader>
       <ModalBody>
         <div className="form">
+          <p className="t-detail">{[poNumber(data.order.number), data.order.vendorName].join(' · ')}</p>
           <ErrorNotice error={error} />
-          <div className="form-grid">
-            <TextField id="rc-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-            <TextField id="rc-challan" label={t.challan} value={v.challanNumber} onChange={(challanNumber) => setV({ ...v, challanNumber })} />
-            <TextField id="rc-vehicle" label={labels.pay.vehicleNumber} value={v.vehicleNumber} onChange={(vehicleNumber) => setV({ ...v, vehicleNumber: vehicleNumber.toUpperCase() })} />
-            <TextField id="rc-eway" label={labels.pay.ewayBill} inputMode="numeric" value={v.ewayBillNumber} onChange={(ewayBillNumber) => setV({ ...v, ewayBillNumber })} hint={labels.pay.ewayHint} />
+          <div className="receive-head">
+            <span className="field-label">{t.receivedOn}</span>
+            <div className="lchips" role="group" aria-label={t.receivedOn}>
+              <button type="button" className="lchip" aria-pressed={!picking && v.receivedOn === today()} onClick={() => { setPicking(false); setV({ ...v, receivedOn: today() }); }}>{pv.today}</button>
+              <button type="button" className="lchip" aria-pressed={!picking && v.receivedOn === yesterday} onClick={() => { setPicking(false); setV({ ...v, receivedOn: yesterday }); }}>{pv.yesterday}</button>
+              <button type="button" className="lchip" aria-pressed={picking || (v.receivedOn !== today() && v.receivedOn !== yesterday)} onClick={() => setPicking(true)}>{pv.pickDate}</button>
+            </div>
           </div>
+          {(picking || (v.receivedOn !== today() && v.receivedOn !== yesterday)) && <TextField id="rc-date" label={t.receivedOn} type="date" required value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />}
+          <table className="receive-table">
+            <thead>
+              <tr>
+                <th scope="col">{pv.item}</th>
+                <th scope="col">{pv.stillDueCol}</th>
+                <th scope="col">{t.acceptedQty}</th>
+                <th scope="col">{t.rejectedQty}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {open.map((i) => {
+                const due = Number(i.quantity) - Number(i.receivedQty);
+                const unit = units.find((u) => u.key === i.unit)?.label ?? i.unit;
+                return (
+                  <tr key={i.id}>
+                    <td>{i.description}</td>
+                    <td className="receive-due">{`${due} ${unit}`}</td>
+                    <td className="receive-num"><Textfield aria-label={`${t.acceptedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={qty[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setQty((x) => ({ ...x, [i.id]: q })); }} /></td>
+                    <td className="receive-num"><Textfield aria-label={`${t.rejectedQty}: ${i.description}`} inputMode="decimal" placeholder="0" value={rejected[i.id] ?? ''} onChange={(e) => { const q = e.currentTarget.value; setRejected((x) => ({ ...x, [i.id]: q })); }} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
           <div>
-            <Button
-              spacing="compact"
-              onClick={() => {
-                setQty(Object.fromEntries(open.map((i) => [i.id, String(Number(i.quantity) - Number(i.receivedQty))])));
-                setRejected({});
-              }}
-            >
-              {t.receiveAll}
-            </Button>
+            <Button spacing="compact" onClick={allDue}>{pv.allArrived}</Button>
           </div>
-          <ul className="receive-lines">
-            {open.map((i) => {
-              const due = Number(i.quantity) - Number(i.receivedQty);
-              const unit = units.find((u) => u.key === i.unit)?.label ?? i.unit;
-              return (
-                <li key={i.id} className="receive-line">
-                  <span className="receive-desc">
-                    <span>{i.description}</span>
-                    <span className="muted">{t.stillDue(due, unit)}</span>
-                  </span>
-                  <div className="receive-qty">
-                    <TextField id={`rq-${i.id}`} label={t.acceptedQty} inputMode="decimal" value={qty[i.id] ?? ''} onChange={(q) => setQty((x) => ({ ...x, [i.id]: q }))} />
-                    <TextField id={`rr-${i.id}`} label={t.rejectedQty} inputMode="decimal" value={rejected[i.id] ?? ''} onChange={(q) => setRejected((x) => ({ ...x, [i.id]: q }))} />
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
           {data.order.projectId ? (
             <div className="field">
               <span className="field-label">{t.challanPhotos}</span>
-              <input
-                id="rc-photos"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                multiple
-                aria-label={t.challanPhotos}
-                onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []).slice(0, 6))}
-              />
-              <span className="muted">{files.length ? t.photosChosen(files.length) : t.challanPhotosHint}</span>
+              <span className="hstack file-button">
+                <Button iconBefore={CameraIcon} onClick={() => fileRef.current?.click()}>{pv.addPhotos}</Button>
+                <input ref={fileRef} id="rc-photos" type="file" accept="image/*" capture="environment" multiple aria-label={t.challanPhotos} tabIndex={-1} onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []).slice(0, 6))} />
+                <span className="muted">{files.length ? t.photosChosen(files.length) : t.challanPhotosHint}</span>
+              </span>
             </div>
           ) : (
             <p className="muted">{t.photosNeedProject}</p>
           )}
           <TextAreaField id="rc-notes" label={t.receiveNotes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={2} />
+          <div className="folds">
+            <details className="fold">
+              <summary>
+                <span className="fold-title">{pv.papers}</span>
+                <span className="fill">{papers.length ? papers.join(' · ') : pv.papersEmpty}</span>
+                <ChevronDownIcon label="" size="small" color="currentColor" />
+              </summary>
+              <div className="form-grid">
+                <TextField id="rc-challan" label={t.challan} value={v.challanNumber} onChange={(challanNumber) => setV({ ...v, challanNumber })} />
+                <TextField id="rc-vehicle" label={labels.pay.vehicleNumber} value={v.vehicleNumber} onChange={(vehicleNumber) => setV({ ...v, vehicleNumber: vehicleNumber.toUpperCase() })} />
+                <TextField id="rc-eway" label={labels.pay.ewayBill} inputMode="numeric" value={v.ewayBillNumber} onChange={(ewayBillNumber) => setV({ ...v, ewayBillNumber })} hint={labels.pay.ewayHint} />
+              </div>
+            </details>
+          </div>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={saving} onClick={() => void save()}>{labels.common.save}</Button>
+        <Button appearance="primary" isLoading={saving} isDisabled={!anything} onClick={() => void save()}>{pv.saveDelivery}</Button>
       </ModalFooter>
     </ModalDialog>
   );

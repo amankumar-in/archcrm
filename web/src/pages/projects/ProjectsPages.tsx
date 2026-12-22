@@ -20,7 +20,8 @@ import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/
 import { HsAdd, HsCard, HsRecord } from '../../components/HsRecord';
 import { RecordTasks } from '../tasks/TaskParts';
 import { Initials } from '../../components/Initials';
-import { CameraIcon, EditIcon, PhoneIcon } from '../../ui/icons';
+import { CameraIcon, EditIcon, PhoneIcon, RupeeIcon } from '../../ui/icons';
+import { SendQuote } from '../quotations/SendQuote';
 import { Journey } from '../../components/Journey';
 import { BookVisit } from '../visits/BookVisit';
 import { ProjectTiles } from './ProjectHub';
@@ -329,7 +330,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const newQuote = useNewQuote();
   const [confirmDone, setConfirmDone] = useState<Stage | null>(null);
   const [paying, setPaying] = useState<string | null | false>(false);
-  const [moneyError, setMoneyError] = useState<Error | null>(null);
+  const [moneyError] = useState<Error | null>(null);
   const createInvoice = useCreateInvoice();
   const [editingPayment, setEditingPayment] = useState<ProjectDetail['payments'][number] | null>(null);
   const [scheduling, setScheduling] = useState(false);
@@ -365,6 +366,13 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   };
   // From the one source of figures (includes approved change orders), never worked out here.
   const balance = data.figures?.balance ?? 0;
+  const pm = labels.projectMoney;
+  const dueNow = data.milestones.filter((m) => m.isDue && m.due && m.received < m.due);
+  const dueTotal = dueNow.reduce((n, m) => n + (m.due! - m.received), 0);
+  const [reminding, setReminding] = useState<string | null>(null);
+  const projectInvoices = useQuery({ queryKey: ['invoices', `projectId=${p.id}`], enabled: tab === 'money' && can('invoices.view'), queryFn: () => api<{ invoices: InvoiceRow[] }>(`/api/invoices?projectId=${p.id}`) }).data?.invoices ?? [];
+  /** The invoice already raised for an instalment, so "Raise invoice" is not offered twice. */
+  const invoiceFor = (milestoneId: string) => projectInvoices.find((x) => x.milestoneId === milestoneId && x.status !== 'void') ?? null;
 
   return (
     <>
@@ -497,7 +505,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         active={tab}
         onTab={(k: string) => setTab(k as Tab)}
         lead={
-          tab === 'overview' ? (
+          (
             <>
               {data.stages.length > 0 && (
                 <nav className="card journey stage-strip" aria-label={t.stages}>
@@ -516,9 +524,32 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   })()}
                 </nav>
               )}
-              <ProjectTiles data={data} tools={tools} base={base} />
+              {tab === 'overview' && <ProjectTiles data={data} tools={tools} base={base} />}
+              {tab === 'money' &&
+                data.canSeeMoney &&
+                dueNow.map((m) => {
+                  const inv = invoiceFor(m.id);
+                  return (
+                    <section key={m.id} className="card card-late whats-next">
+                      <span className="ic ic-late" aria-hidden="true"><RupeeIcon label="" /></span>
+                      <span className="item-main">
+                        <span className="item-title">{pm.dueTitle(m.label, inr(m.due! - m.received))}</span>
+                        <span className="item-detail">{pm.dueSub(inr(m.received), inr(m.due!), inv?.number ?? (inv ? labels.invoices.draftNumber : null))}</span>
+                      </span>
+                      <span className="item-acts">
+                        {inv ? (
+                          <LinkButton appearance="primary" href={`/app/invoices/${inv.id}`}>{pm.openInvoice}</LinkButton>
+                        ) : (
+                          can('invoices.create') && <Button appearance="primary" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button>
+                        )}
+                        {can('projects.edit') && <Button onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>}
+                        {can('projects.edit') && <Button onClick={() => setReminding(m.id)}>{t.remindPayment}</Button>}
+                      </span>
+                    </section>
+                  );
+                })}
             </>
-          ) : null
+          )
         }
         main={
           <div className="stack">
@@ -673,102 +704,97 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             )}
             {tab === 'money' && (
               <>
-                {/* "Milestone due, raise invoice?" (Buildertrend's payment reminder): a stage is done and its instalment is still open. */}
-                {data.canSeeMoney && can('invoices.create') && data.milestones.filter((m) => m.isDue && m.due && m.received < m.due).length > 0 && (
-                  <SectionMessage appearance="information" title={labels.hub.milestoneDueTitle}>
-                    <ul className="tool-list">
-                      {data.milestones
-                        .filter((m) => m.isDue && m.due && m.received < m.due)
-                        .map((m) => (
-                          <li key={m.id} className="tool-row">
-                            <span className="tool-main">{labels.hub.milestoneDue(m.label, inr(m.due! - m.received))}</span>
-                            <Button spacing="compact" appearance="primary" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>
-                              {labels.hub.raiseInvoice}
-                            </Button>
-                          </li>
-                        ))}
-                    </ul>
-                  </SectionMessage>
+                {data.canSeeMoney && (
+                  <section className="proj-schedule">
+                    <header className="hstack">
+                      <h2 className="card-title fill">{pm.schedule}</h2>
+                      {can('projects.edit') && <Button spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>}
+                      {can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}
+                    </header>
+                    {!p.contractValue && <p className="muted">{t.noContract}</p>}
+                    {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
+                    <table className="ptable">
+                      <thead>
+                        <tr>
+                          <th scope="col">{pm.payment}</th>
+                          <th scope="col" className="r">{pm.share}</th>
+                          <th scope="col" className="r">{pm.amount}</th>
+                          <th scope="col" className="wide-only">{pm.fallsDue}</th>
+                          <th scope="col">{pm.status}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.milestones.map((m) => {
+                          const left = (m.due ?? 0) - m.received;
+                          const paid = m.due !== null && left <= 0;
+                          const st = data.stages.find((x) => x.id === m.stageId);
+                          return (
+                            <tr key={m.id}>
+                              <th scope="row">{m.label}</th>
+                              <td className="r">{`${Number(m.percent)}%`}</td>
+                              <td className="r">{m.due !== null ? inr(m.due) : '—'}</td>
+                              <td className="wide-only">
+                                {m.stageName ? pm.whenDone(m.stageName) : pm.atStart}
+                                {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
+                              </td>
+                              <td>
+                                <span className={`pill ${paid ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{paid ? pm.paid : m.isDue ? pm.dueNow(inr(left)) : pm.notDue}</span>
+                                {!paid && m.received > 0 && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      {p.contractValue ? (
+                        <tfoot>
+                          <tr>
+                            <th scope="row">{pm.total}</th>
+                            <td className="r">{`${data.milestoneTotal}%`}</td>
+                            <td className="r">{inr(p.contractValue)}</td>
+                            <td className="wide-only" />
+                            <td>{pm.receivedPart(inr(data.received ?? 0))}</td>
+                          </tr>
+                        </tfoot>
+                      ) : null}
+                    </table>
+                    <ErrorNotice error={moneyError} />
+                  </section>
+                )}
+                {data.canSeeMoney && (
+                  <section className="proj-schedule">
+                    <h2 className="card-title">{pm.received}</h2>
+                    {data.payments.length === 0 ? (
+                      <p className="muted">{pm.noPayments}</p>
+                    ) : (
+                      <table className="ptable">
+                        <thead>
+                          <tr>
+                            <th scope="col">{pm.date}</th>
+                            <th scope="col" className="r">{pm.amount}</th>
+                            <th scope="col">{pm.how}</th>
+                            <th scope="col" className="wide-only">{pm.forWhat}</th>
+                            <th scope="col" className="wide-only">{pm.by}</th>
+                            <th scope="col" aria-label={pv.actions} />
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.payments.map((pay) => (
+                            <tr key={pay.id}>
+                              <td>{formatFullDate(pay.receivedOn)}</td>
+                              <td className="r strong">{inr(pay.amount)}</td>
+                              <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
+                              <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
+                              <td className="wide-only">{pay.byName ?? '—'}</td>
+                              <td className="r">{can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                    {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
+                  </section>
                 )}
                 {tools && <Budget data={data} tools={tools} />}
-                {data.canSeeMoney && (
-                <Panel title={t.payments} actions={can('projects.edit') && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}>
-                  <div className="stack-sm">
-                    {p.contractValue ? (
-                      <dl className="details quote-totals">
-                        <dt>{t.contract}</dt>
-                        <dd>{inr(p.contractValue)}</dd>
-                        <dt>{t.receivedTotal}</dt>
-                        <dd>{inr(data.received ?? 0)}</dd>
-                        <dt className="quote-grand">{balance < 0 ? t.overpaid : t.outstanding}</dt>
-                        <dd className={balance < 0 ? 'quote-grand text-warning' : 'quote-grand'}>{inr(Math.abs(balance))}</dd>
-                      </dl>
-                    ) : (
-                      <p className="muted">{t.noContract}</p>
-                    )}
-                    {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
-                    <ul className="followups">
-                      {data.milestones.map((m) => {
-                        const left = (m.due ?? 0) - m.received;
-                        const paid = m.due !== null && left <= 0;
-                        return (
-                          <li key={m.id} className="followup milestone">
-                            <div className="followup-main">
-                              <span className="followup-name">{`${m.label} · ${Number(m.percent)}%${m.due !== null ? ` · ${inr(m.due)}` : ''}`}</span>
-                              <span className={`followup-when${m.isDue && !paid ? ' text-danger' : ''}`}>
-                                {paid ? t.paid : m.isDue ? `${t.dueNow}${m.received ? ` · ${t.receivedTotal} ${inr(m.received)}` : ''}` : m.stageName ? t.notYetDue(m.stageName) : t.dueAtStart}
-                              </span>
-                            </div>
-                            {can('projects.edit') && m.isDue && !paid && (
-                              <span className="quick-actions">
-                                {can('invoices.create') && (
-                                  <Button spacing="compact" onClick={() => void createInvoice({ milestoneId: m.id }).catch((e: Error) => setMoneyError(e))}>
-                                    {labels.invoices.raise}
-                                  </Button>
-                                )}
-                                <Button spacing="compact" onClick={() => setPaying(m.id)}>{t.recordPayment}</Button>
-                                <Button
-                                  spacing="compact"
-                                  appearance="subtle"
-                                  onClick={() => {
-                                    const text = t.paymentText(p.clientName, p.name, m.label, inr(left > 0 ? left : (m.due ?? 0)), workspace?.upiId ?? '');
-                                    window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-                                  }}
-                                >
-                                  {t.remindPayment}
-                                </Button>
-                              </span>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <ErrorNotice error={moneyError} />
-                    {can('invoices.view') && <ProjectInvoices projectId={p.id} />}
-                    {data.payments.length > 0 && (
-                      <details className="payment-history">
-                        <summary>{`${t.paymentHistory} (${data.payments.length})`}</summary>
-                        <ul className="followups">
-                          {data.payments.map((pay) => (
-                            <li key={pay.id} className="followup milestone">
-                              <div className="followup-main">
-                                <span className="followup-name">{`${inr(pay.amount)} · ${t.modes[pay.mode] ?? pay.mode}${pay.reference ? ` · ${pay.reference}` : ''}`}</span>
-                                <span className="followup-when">{[formatFullDate(pay.receivedOn), data.milestones.find((m) => m.id === pay.milestoneId)?.label, pay.note, pay.byName].filter(Boolean).join(' · ')}</span>
-                              </div>
-                              {can('projects.edit') && <Button spacing="compact" appearance="subtle" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</Button>}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                    {can('projects.edit') && (
-                      <div>
-                        <Button appearance="subtle" spacing="compact" onClick={() => setScheduling(true)}>{t.editSchedule}</Button>
-                      </div>
-                    )}
-                  </div>
-                </Panel>
-                )}
               </>
             )}
             {tab === 'purchase' && (
@@ -795,7 +821,32 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </div>
         }
         right={
-          tab !== 'overview' ? (confirmDelete ? <></> : null) : (
+          tab === 'money' && data.canSeeMoney ? (
+            <>
+              <section className="card tile">
+                <span className="t-detail">{pv.received}</span>
+                <span className="t-num">{inr(data.received ?? 0)}</span>
+                {p.contractValue ? <span className="bar"><span className="bar-fill" data-w={String(Math.min(10, Math.round(((data.received ?? 0) / p.contractValue) * 10)))} /></span> : null}
+                <dl className="side-kv">
+                  <dt>{labels.hub.contract}</dt>
+                  <dd>{p.contractValue ? inr(p.contractValue) : '—'}</dd>
+                  <dt>{t.receivedTotal}</dt>
+                  <dd>{inr(data.received ?? 0)}</dd>
+                  <dt>{balance < 0 ? t.overpaid : t.outstanding}</dt>
+                  <dd className={balance < 0 ? 'strong text-warning' : 'strong'}>{inr(Math.abs(balance))}</dd>
+                  <dt>{pm.dueNowLine}</dt>
+                  <dd className={dueTotal > 0 ? 'text-danger strong' : undefined}>{inr(dueTotal)}</dd>
+                </dl>
+              </section>
+              {data.figures && (
+                <Link to={`${base}/purchase`} className="card tile">
+                  <span className="t-detail">{pv.spent}</span>
+                  <span className="t-num">{inr(data.figures.vendorBilled)}</span>
+                  <span className="tile-sub">{pm.spentSub(inr(data.figures.purchases), data.figures.purchaseOrders)}</span>
+                </Link>
+              )}
+            </>
+          ) : tab !== 'overview' ? (confirmDelete ? <></> : null) : (
           <>
             <section className="card side-card">
               <header className="hstack">
@@ -951,6 +1002,32 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           </ModalFooter>
         </ModalDialog>
       )}
+      {reminding &&
+        (() => {
+          const m = data.milestones.find((x) => x.id === reminding);
+          if (!m) return null;
+          const left = (m.due ?? 0) - m.received;
+          return (
+            <SendQuote
+              whatsappOnly
+              title={pm.remindTitle(p.clientName)}
+              initialMessage={t.paymentText(p.clientName, p.name, m.label, inr(left > 0 ? left : (m.due ?? 0)), workspace?.upiId ?? '')}
+              number=""
+              client={p.clientName}
+              phone={p.clientPhone ?? ''}
+              email=""
+              total=""
+              validUntil=""
+              firm=""
+              onClose={() => setReminding(null)}
+              onCopy={() => undefined}
+              onWhatsApp={(message) => {
+                setReminding(null);
+                window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(message)}`, '_blank', 'noopener');
+              }}
+            />
+          );
+        })()}
       {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
       {editingPayment && <PaymentModal data={data} milestoneId={editingPayment.milestoneId} payment={editingPayment} onClose={() => setEditingPayment(null)} />}
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
@@ -960,25 +1037,39 @@ function ProjectView({ data }: { data: ProjectDetail }) {
 }
 
 function ProjectInvoices({ projectId }: { projectId: string }) {
+  const pm = labels.projectMoney;
   const list = useQuery({ queryKey: ['invoices', `projectId=${projectId}`], queryFn: () => api<{ invoices: InvoiceRow[] }>(`/api/invoices?projectId=${projectId}`) });
   const rows = list.data?.invoices ?? [];
-  if (!rows.length) return null;
   return (
-    <details className="payment-history" open>
-      <summary>{`${labels.invoices.projectInvoices} (${rows.length})`}</summary>
-      <ul className="followups">
-        {rows.map((r) => (
-          <li key={r.id} className="followup milestone">
-            <div className="followup-main">
-              <Link to={`/app/invoices/${r.id}`} className="followup-name">{`${r.number ?? labels.invoices.draftNumber} · ${inr(r.total)}`}</Link>
-              <span className={r.overdue ? 'followup-when text-danger' : 'followup-when'}>
-                {[formatFullDate(r.invoiceDate), r.overdue ? labels.invoices.overdue : labels.invoices.status[r.status], r.balance ? `${labels.invoices.balance} ${inr(r.balance)}` : null].filter(Boolean).join(' · ')}
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <>
+      <h2 className="card-title">{pm.invoices}</h2>
+      {rows.length === 0 ? (
+        <p className="muted">{pm.noInvoices}</p>
+      ) : (
+        <table className="ptable">
+          <thead>
+            <tr>
+              <th scope="col">{pm.number}</th>
+              <th scope="col">{pm.date}</th>
+              <th scope="col" className="r">{pm.amount}</th>
+              <th scope="col" className="r wide-only">{pm.balance}</th>
+              <th scope="col">{pm.status}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td><Link className="lk" to={`/app/invoices/${r.id}`}>{r.number ?? labels.invoices.draftNumber}</Link></td>
+                <td>{formatFullDate(r.invoiceDate)}</td>
+                <td className="r">{inr(r.total)}</td>
+                <td className="r wide-only">{inr(r.balance)}</td>
+                <td><span className={`pill ${r.status === 'paid' ? 'pill-done' : r.overdue ? 'pill-late' : ''}`}>{r.overdue ? labels.invoices.overdue : labels.invoices.status[r.status]}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }
 

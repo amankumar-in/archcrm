@@ -1566,12 +1566,6 @@
   }
 }
 
-.qedit .fold > summary > .fill {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* The sent quotation: the document is the page's working column, so it sits in the card without a second frame. */
 .rec-body .print-sheet-embedded {

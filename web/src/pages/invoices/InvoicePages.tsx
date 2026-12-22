@@ -27,8 +27,10 @@ import { labels } from '../../labels';
 import { EmailModal } from '../../components/EmailModal';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
-import { HsCard, HsRecord } from '../../components/HsRecord';
-import { Initials } from '../../components/Initials';
+import { HsRecord } from '../../components/HsRecord';
+import { Journey } from '../../components/Journey';
+import { SendQuote } from '../quotations/SendQuote';
+import { ArrowRightIcon } from '../../ui/icons';
 import { MenuButton } from '../../components/MenuButton';
 import { toast } from '../../components/Toast';
 import { DataTable } from '../../components/DataTable';
@@ -384,6 +386,12 @@ interface Row {
   gstRate: string;
 }
 
+/**
+ * Saving a draft gives its lines new ids, which starts the editor afresh. What the person pressed (send, or issue) is
+ * kept here across that restart, so the window they asked for still opens. It used to be lost: the button did nothing.
+ */
+const afterSave = { id: '', open: '' as '' | 'send' | 'issue' };
+
 function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const { can, workspace, role } = useSession();
   const navigate = useNavigate();
@@ -419,13 +427,18 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   // Home's "Record payment" opens the invoice with the payment window already up (?pay=1).
-  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | 'writeoff' | 'expected' | 'email' | null>(() => (new URLSearchParams(window.location.search).get('pay') && data.invoice.status !== 'draft' ? 'pay' : null));
+  const [modal, setModal] = useState<'issue' | 'void' | 'pay' | 'delete' | 'remove' | 'writeoff' | 'expected' | 'email' | null>(() => (afterSave.id === data.invoice.id && afterSave.open === 'issue' && data.invoice.status === 'draft' ? 'issue' : new URLSearchParams(window.location.search).get('pay') && data.invoice.status !== 'draft' ? 'pay' : null));
   const [removeId, setRemoveId] = useState<string | null>(null);
   const items = rows.map((r) => ({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: num(r.discountPercent), gstRate: num(r.gstRate) }));
   const totals = quoteTotals(items, data.firm.state, h.placeOfSupply || null);
   // While an issued invoice is being edited, the balance follows the new total.
   const balanceNow = editable && !isDraft ? Math.max(0, Math.round((totals.total - data.paid - data.credited) * 100) / 100) : data.balance;
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['invoices'] });
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    // Money on an invoice changes the job's strip and its project.
+    void queryClient.invalidateQueries({ queryKey: ['journey'] });
+    void queryClient.invalidateQueries({ queryKey: ['project'] });
+  };
   const title = inv.number ?? `${kindLabel(inv.kind)} · ${t.draftNumber}`;
   const termDays = h.dueDate ? Math.round((Date.parse(h.dueDate) - Date.parse(h.invoiceDate)) / 86_400_000) : null;
   const termKey = termDays !== null && String(termDays) in t.termOptions ? String(termDays) : null;
@@ -498,7 +511,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
     const res = await api<{ token: string; phone: string | null }>(`/api/invoices/${inv.id}/share`, { method: 'POST' });
     return { link: `${window.location.origin}/inv/${res.token}`, phone: res.phone };
   };
-  const whatsapp = async (reminder: boolean) => {
+  const whatsapp = async (reminder: boolean, message?: string) => {
     // Open the window first (inside the click), so phones and pop-up blockers allow it.
     const win = window.open('', '_blank');
     try {
@@ -509,7 +522,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         // A reminder says how late the payment is, and is kept in the invoice's history.
         const r = await api<{ token: string; phone: string | null; balance: number; daysLate: number; number: string | null; dueDate: string | null }>(`/api/invoices/${inv.id}/reminder`, { method: 'POST' });
         phone = r.phone;
-        textMsg = t.reminderDue(firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
+        // The words are the ones shown in the preview; only the link is added here.
+        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
       } else {
         const c = await clientLink();
         phone = c.phone;
@@ -524,6 +538,57 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       setError(e as Error);
     }
   };
+  const iv = labels.invoiceView;
+  const [sending, setSendingState] = useState(() => afterSave.id === data.invoice.id && afterSave.open === 'send' && data.invoice.status === 'draft');
+  const setSending = (on: boolean) => {
+    if (!on) afterSave.open = '';
+    setSendingState(on);
+  };
+  /** Save, then open the window that was asked for, whether or not the editor restarts in between. */
+  const saveThen = (what: 'send' | 'issue') => {
+    afterSave.id = inv.id;
+    afterSave.open = what;
+    void save().then((ok) => {
+      afterSave.open = ok ? afterSave.open : '';
+      if (!ok) return;
+      if (what === 'send') setSendingState(true);
+      else setModal('issue');
+    });
+  };
+  // Once the restarted editor has opened the window, the note is used up.
+  useEffect(() => {
+    afterSave.open = '';
+  }, []);
+  const [reminding, setReminding] = useState(false);
+  // One Send window for an invoice the client is billed with; notes, and invoices above the approval limit, keep "Issue".
+  const sendable = (inv.kind === 'tax' || inv.kind === 'proforma' || inv.kind === 'retainer') && !(inv.kind === 'tax' && workspace?.invoiceApprovalLimit != null && totals.total > workspace.invoiceApprovalLimit && role?.key !== 'owner');
+  /** Sending numbers and locks the invoice first, then goes the way that was chosen. */
+  const issueThen = async (how: 'whatsapp' | 'copy' | 'email' | 'none', message = '') => {
+    setSending(false);
+    const win = how === 'whatsapp' ? window.open('', '_blank') : null;
+    try {
+      const res = await api<{ invoice: { number: string | null; status: string } }>(`/api/invoices/${inv.id}/issue`, { method: 'POST' });
+      const number = res.invoice?.number ?? '';
+      if (res.invoice?.status === 'pending_approval') {
+        win?.close();
+      } else if (how === 'whatsapp' || how === 'copy') {
+        const c = await clientLink();
+        if (how === 'whatsapp') {
+          const target = `https://wa.me/${c.phone ? c.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`${message.trim()} ${c.link}`.trim())}`;
+          if (win) win.location.href = target;
+          else window.open(target, '_blank', 'noopener');
+        } else {
+          await navigator.clipboard.writeText(c.link).catch(() => undefined);
+        }
+      }
+      toast(iv.issued(number), how === 'copy' ? { description: t.copied } : {});
+      await refresh();
+      if (how === 'email') setModal('email');
+    } catch (e) {
+      win?.close();
+      setError(e as Error);
+    }
+  };
   // Money is collected on tax invoices, debit notes and retainers.
   const payableKind = inv.kind === 'tax' || inv.kind === 'debit_note';
   const open = (payableKind || inv.kind === 'retainer') && (inv.status === 'issued' || inv.status === 'partly_paid');
@@ -533,27 +598,51 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   return (
     <>
       <HsRecord
-        back={data.project ? { to: `/app/projects/${data.project.id}/money`, label: data.project.name } : { to: '/app/invoices', label: labels.invoices.module }}
+        back={{ to: '/app/invoices', label: labels.invoices.module }}
         highlight={
           <>
-            <span className="hs-avatar">
-              <Initials name={h.clientName || title} title={false} />
-            </span>
             <h1 className="hs-name">{title}</h1>
             <span className="hs-tags">
-              <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? t.overdue : t.status[inv.status]}</Lozenge>
+              <Lozenge appearance={data.overdue ? 'removed' : (invoiceStatusAppearance[inv.status] ?? 'default')}>{data.overdue ? (overdueDays > 0 ? iv.overdueBy(overdueDays) : t.overdue) : t.status[inv.status]}</Lozenge>
             </span>
-            <span className="hs-sub">{h.clientName}</span>
-            <span className="hs-line">{[
-          inr2(editable ? totals.total : Number(inv.total)),
-          payableKind && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(balanceNow))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}</span>
+            <span className="hs-sub">
+              {[inv.number ? kindLabel(inv.kind) : null, h.clientName].filter(Boolean).join(' · ')}
+              {data.project && (
+                <>
+                  {' · '}
+                  <Link className="lk" to={`/app/projects/${data.project.id}/money`}>{data.project.name}</Link>
+                </>
+              )}
+              {` · ${[
+                inr2(editable ? totals.total : Number(inv.total)),
+                payableKind && inv.status !== 'draft' && inv.status !== 'void' ? `${t.balanceLine(inr2(data.paid), inr2(balanceNow))}${data.credited ? ` · ${t.creditsApplied} ${inr2(data.credited)}` : ''}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}`}
+            </span>
           </>
         }
+        strip={<Journey from="invoice" id={inv.id} here="paid" />}
+        lead={
+          payableKind && !editIssued && open ? (
+            <section className={`card whats-next ${overdueDays > 0 ? 'card-late' : 'card-next'}`}>
+              <span className={overdueDays > 0 ? 'ic ic-late' : 'ic'} aria-hidden="true"><ArrowRightIcon label="" /></span>
+              <span className="item-main">
+                <span className="item-title">{labels.next.title}</span>
+                <span className="item-detail">
+                  {overdueDays > 0 ? t.nextOverdue(overdueDays, inr2(data.balance)) : inv.status === 'partly_paid' ? t.nextPartly(inr2(data.balance)) : t.nextSent(inr2(data.balance))}
+                  {inv.viewedAt && ` ${t.viewedOn(formatFullDate(inv.viewedAt.slice(0, 10)))}`}
+                </span>
+              </span>
+              <span className="item-acts">
+                <Button onClick={() => setReminding(true)}>{t.remind}</Button>
+                {can('invoices.edit') && <Button onClick={() => setModal('expected')}>{t.expectedPayment}</Button>}
+              </span>
+            </section>
+          ) : null
+        }
         buttons={[]}
-        primary={<span className="quick-actions">
+        primary={<>
             {editIssued ? (
               <>
                 <Button appearance="subtle" onClick={() => setEditIssued(false)}>{labels.common.cancel}</Button>
@@ -581,7 +670,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 items={[
                   { label: t.share, onClick: () => void whatsapp(false) },
                   inv.status !== 'pending_approval' && { label: t.emailInvoice, onClick: () => setModal('email') },
-                  open && { label: t.remind, onClick: () => void whatsapp(true) },
                   {
                     label: t.copyLink,
                     onClick: () =>
@@ -620,7 +708,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                       navigate(`/app/invoices/${res.invoice.id}`);
                     }),
                 });
-              if (open && can('invoices.edit')) more.push({ key: 'expected', label: t.expectedPayment, run: () => setModal('expected') });
               if (open && can('invoices.edit')) more.push({ key: 'writeoff', label: t.writeOff, run: () => setModal('writeoff') });
               if (inv.status === 'written_off' && can('invoices.edit')) more.push({ key: 'unwrite', label: t.cancelWriteOff, run: () => void act(() => api(`/api/invoices/${inv.id}/write-off`, { method: 'POST', json: { cancel: true } })) });
               if (inv.kind !== 'credit_note' && inv.kind !== 'debit_note' && can('invoices.create'))
@@ -660,8 +747,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 {t.recordPayment}
               </Button>
             )}
-            {isDraft && editable && (
-              <Button appearance="primary" onClick={() => void save().then((ok) => ok && setModal('issue'))}>
+            {isDraft && editable && !isMobile && <Button isLoading={saving} onClick={() => void save().then((ok) => ok && toast(labels.common.saved))}>{t.saveDraft}</Button>}
+            {isDraft && editable && sendable && <Button appearance="primary" onClick={() => saveThen('send')}>{labels.quoteEdit.send}</Button>}
+            {isDraft && editable && !sendable && (
+              <Button appearance="primary" onClick={() => saveThen('issue')}>
                 {inv.kind === 'credit_note' ? t.issueCredit : inv.kind === 'debit_note' ? t.issueDebit : inv.kind === 'tax' && workspace?.invoiceApprovalLimit != null && totals.total > workspace.invoiceApprovalLimit && role?.key !== 'owner' ? t.submitForApproval : t.issue}
               </Button>
             )}
@@ -678,39 +767,9 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 {t.convert}
               </Button>
             )}
-          </span>}
-        about={
-          <HsCard title={t.billTo}>
-            <dl className="details">
-              <dt>{t.col.client}</dt>
-              <dd>{inv.contactId ? <Link to={`/app/contacts/${inv.contactId}`}>{h.clientName}</Link> : h.clientName}</dd>
-              {inv.clientGstin && (
-                <>
-                  <dt>GSTIN</dt>
-                  <dd>{inv.clientGstin}</dd>
-                </>
-              )}
-              <RecordBranch kind="invoice" id={inv.id} value={inv.branchId} canEdit={editable} />
-              <dt>{t.col.date}</dt>
-              <dd>{formatFullDate(inv.invoiceDate)}</dd>
-              {inv.dueDate && (
-                <>
-                  <dt>{t.col.due}</dt>
-                  <dd>{formatFullDate(inv.dueDate)}</dd>
-                </>
-              )}
-              {data.project && (
-                <>
-                  <dt>{t.col.project}</dt>
-                  <dd>
-                    <Link to={`/app/projects/${data.project.id}`}>{data.project.name}</Link>
-                  </dd>
-                </>
-              )}
-            </dl>
-          </HsCard>
-        }
-        tabs={[{ key: 'document', label: kindLabel(inv.kind) }]}
+          </>}
+        about={null}
+        tabs={[]}
         active="document"
         onTab={() => undefined}
         main={
@@ -726,19 +785,6 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         <div className="next-strip next-strip-good" role="status">
           <span className="next-strip-text">{t.creditsAvailable(inr2(data.projectBilling!.unapplied))}</span>
           <Button spacing="compact" appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/apply-payments`, { method: 'POST' }))}>{t.applyCredits}</Button>
-        </div>
-      )}
-      {payableKind && !editIssued && ((inv.kind === 'tax' && inv.status === 'draft') || open) && (
-        <div className={`next-strip${overdueDays > 0 ? ' next-strip-warn' : ''}`} role="status">
-          <span className="next-strip-text">
-            <span className="strong">{t.whatsNext}</span> {inv.status === 'draft' ? t.nextDraft : overdueDays > 0 ? t.nextOverdue(overdueDays, inr2(data.balance)) : inv.status === 'partly_paid' ? t.nextPartly(inr2(data.balance)) : t.nextSent(inr2(data.balance))}
-            {inv.viewedAt && <span className="muted">{` ${t.viewedOn(formatFullDate(inv.viewedAt.slice(0, 10)))}`}</span>}
-          </span>
-          {open && can('invoices.edit') ? (
-            <Button spacing="compact" appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>
-          ) : open ? null : (
-            isDraft && editable && <Button spacing="compact" onClick={() => void save().then((ok) => ok && setModal('issue'))}>{t.issue}</Button>
-          )}
         </div>
       )}
       {inv.status === 'written_off' && inv.writeOffAmount != null && (
@@ -775,11 +821,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           <p>{t.noGstin}</p>
         </SectionMessage>
       )}
-      {inv.milestoneId && editable && (
-        <SectionMessage appearance="information">
-          <p>{t.fromMilestone}</p>
-        </SectionMessage>
-      )}
+      {inv.milestoneId && editable && <p className="t-detail">{t.fromMilestone}</p>}
       {editable && data.projectBilling?.contract != null && data.projectBilling.invoicedOther + totals.total > data.projectBilling.contract + 1 && inv.kind === 'tax' && (
         <SectionMessage appearance="warning">
           <p>{t.overContract(inr2(data.projectBilling.contract), inr2(data.projectBilling.invoicedOther))}</p>
@@ -821,11 +863,17 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         >
           <fieldset className="fieldset" disabled={!editable}>
             <div className="stack">
-              <Panel title={t.client}>
-                <div className="field">
-                  <label htmlFor="in-contact" className="field-legend">
-                    {t.pickClient}
-                  </label>
+              <section className="po-top">
+                <div className="po-row3">
+                  <TextField id="in-name" label={t.clientName} required value={h.clientName} onChange={(clientName) => setH({ ...h, clientName })} error={errors.clientName} />
+                  <TextField id="in-phone" label={t.clientPhone} type="tel" value={h.clientPhone} onChange={(clientPhone) => setH({ ...h, clientPhone })} error={errors.clientPhone} />
+                  <TextField id="in-email" label={t.clientEmail} type="email" value={h.clientEmail} onChange={(clientEmail) => setH({ ...h, clientEmail })} error={errors.clientEmail} />
+                </div>
+                <div className="po-row2">
+                  <div className="field">
+                    <label htmlFor="in-contact" className="field-legend">
+                      {t.pickClient}
+                    </label>
                   <AsyncSelect
                     inputId="in-contact"
                     cacheOptions
@@ -845,9 +893,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     menuPortalTarget={document.body}
                     classNamePrefix="modal-select"
                   />
-                </div>
-                <div className="form-grid">
-                  <TextField id="in-name" label={t.clientName} required value={h.clientName} onChange={(clientName) => setH({ ...h, clientName })} error={errors.clientName} />
+                  </div>
                   <div className="field">
                     <label htmlFor="in-project" className="field-legend">
                       {t.project}
@@ -874,19 +920,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                       classNamePrefix="modal-select"
                     />
                   </div>
-                  <TextField id="in-phone" label={t.clientPhone} type="tel" value={h.clientPhone} onChange={(clientPhone) => setH({ ...h, clientPhone })} error={errors.clientPhone} />
-                  <TextField id="in-email" label={t.clientEmail} type="email" value={h.clientEmail} onChange={(clientEmail) => setH({ ...h, clientEmail })} error={errors.clientEmail} />
-                  <TextField id="in-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => setH({ ...h, clientGstin })} error={errors.clientGstin} />
-                  <SelectField
-                    id="in-pos"
-                    label={t.placeOfSupply}
-                    options={states}
-                    value={h.placeOfSupply || null}
-                    onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })}
-                    hint={h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? q.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint}
-                  />
                 </div>
-                <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
                 {inv.kind === 'credit_note' || inv.kind === 'debit_note' ? (
                   <div className="form-grid">
                     <TextField id="in-date" label={inv.kind === 'debit_note' ? t.debitDate : t.creditDate} type="date" value={h.invoiceDate} onChange={(invoiceDate) => setH({ ...h, invoiceDate })} />
@@ -905,7 +939,30 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   <TextField id="in-due" label={t.dueDate} type="date" value={h.dueDate} onChange={(dueDate) => setH({ ...h, dueDate })} />
                 </div>
                 )}
-              </Panel>
+                <div className="folds">
+                  <details className="fold">
+                    <summary>
+                      <span className="fold-title">{labels.quoteEdit.address}</span>
+                      <span className="fill">{[h.clientAddress.split('\n')[0], h.clientGstin, states.find((x) => x.key === h.placeOfSupply)?.label].filter(Boolean).join(' · ') || labels.quoteEdit.addressEmpty}</span>
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <div className="po-row2">
+                      <TextAreaField id="in-addr" label={t.clientAddress} value={h.clientAddress} onChange={(clientAddress) => setH({ ...h, clientAddress })} rows={2} />
+                      <div className="vstack">
+                        <TextField id="in-gstin" label={t.clientGstin} value={h.clientGstin} onChange={(clientGstin) => setH({ ...h, clientGstin })} error={errors.clientGstin} />
+                  <SelectField
+                    id="in-pos"
+                    label={t.placeOfSupply}
+                    options={states}
+                    value={h.placeOfSupply || null}
+                    onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })}
+                    hint={h.placeOfSupply && data.firm.state && h.placeOfSupply !== data.firm.state ? q.posOtherState(states.find((x) => x.key === h.placeOfSupply)?.label ?? h.placeOfSupply) : t.placeHint}
+                  />
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              </section>
               <Panel title={t.items}>
                 <div className="stack">
                   <ItemTable
@@ -918,28 +975,57 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                     gstOptions={gstOptions}
                     newRow={(patch) => ({ key: `i${++seq}`, description: '', hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: '18', ...patch })}
                   />
+                  <dl className="details quote-totals">
+                    <dt>{q.taxable}</dt>
+                    <dd>{inr2(totals.taxable)}</dd>
+                    {totals.interState ? (
+                      <>
+                        <dt>{q.igst}</dt>
+                        <dd>{inr2(totals.igst)}</dd>
+                      </>
+                    ) : (
+                      <>
+                        <dt>{q.cgst}</dt>
+                        <dd>{inr2(totals.cgst)}</dd>
+                        <dt>{q.sgst}</dt>
+                        <dd>{inr2(totals.sgst)}</dd>
+                      </>
+                    )}
+                    <dt>{q.roundOff}</dt>
+                    <dd>{inrSigned(totals.roundOff)}</dd>
+                    <dt className="quote-grand">{q.total}</dt>
+                    <dd className="quote-grand">{inr2(totals.total)}</dd>
+                  </dl>
                 </div>
               </Panel>
-              <Panel>
-                <TextAreaField id="in-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
-                <TextAreaField id="in-tc" label={t.termsText} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
-              </Panel>
+              <section className="po-top">
+                <div className="folds">
+                  <details className="fold">
+                    <summary>
+                      <span className="fold-title">{t.notes}</span>
+                      <span className="fill">{h.notes.split('\n')[0] || iv.notesEmpty}</span>
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <TextAreaField id="in-notes" label={t.notes} value={h.notes} onChange={(notes) => setH({ ...h, notes })} rows={2} />
+                  </details>
+                  <details className="fold">
+                    <summary>
+                      <span className="fold-title">{t.termsText}</span>
+                      <span className="fill">{h.terms.split('\n')[0] || iv.notesEmpty}</span>
+                      <ChevronDownIcon label="" size="small" color="currentColor" />
+                    </summary>
+                    <TextAreaField id="in-tc" label={t.termsText} value={h.terms} onChange={(terms) => setH({ ...h, terms })} />
+                  </details>
+                </div>
+              </section>
             </div>
           </fieldset>
-          {isDraft && editable && (
-            <div className="form-actions form-actions-sticky">
-              <Button type="submit" appearance="primary" isLoading={saving}>
-                {t.saveDraft}
-              </Button>
-
-            </div>
-          )}
         </form>
         )}
       <MoneyFiles type="invoice" id={inv.id} />
           </div>
         }
-        right={
+        right={isDraft && editable ? null : (
           <div className="stack">
           <Panel>
             <dl className="details quote-totals">
@@ -974,6 +1060,25 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                   )}
                   <dt className="quote-grand">{t.balance}</dt>
                   <dd className={data.overdue ? 'quote-grand text-danger' : 'quote-grand'}>{inr2(balanceNow)}</dd>
+                </>
+              )}
+            </dl>
+            <dl className="side-kv">
+              <dt>{t.col.client}</dt>
+              <dd>{inv.contactId ? <Link className="lk" to={`/app/contacts/${inv.contactId}`}>{h.clientName}</Link> : h.clientName}</dd>
+              {inv.clientGstin && (
+                <>
+                  <dt>GSTIN</dt>
+                  <dd>{inv.clientGstin}</dd>
+                </>
+              )}
+              <RecordBranch kind="invoice" id={inv.id} value={inv.branchId} canEdit={editable} />
+              <dt>{t.col.date}</dt>
+              <dd>{formatFullDate(inv.invoiceDate)}</dd>
+              {inv.dueDate && (
+                <>
+                  <dt>{t.col.due}</dt>
+                  <dd>{formatFullDate(inv.dueDate)}</dd>
                 </>
               )}
             </dl>
@@ -1040,8 +1145,47 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             </Panel>
           )}
           </div>
-        }
+        )}
       />
+      {sending && (
+        <SendQuote
+          title={iv.sendTitle(kindLabel(inv.kind), h.clientName)}
+          initialMessage={iv.message(workspace?.legalName || workspace?.name || '', inr2(totals.total), h.dueDate ? formatFullDate(h.dueDate) : '')}
+          lockNote={iv.lockNote}
+          number=""
+          client={h.clientName}
+          phone={h.clientPhone}
+          email={h.clientEmail}
+          total={inr2(totals.total)}
+          validUntil=""
+          firm=""
+          onClose={() => setSending(false)}
+          onWhatsApp={(message) => void issueThen('whatsapp', message)}
+          onCopy={() => void issueThen('copy')}
+          onEmail={() => void issueThen('email')}
+          onMarkSent={() => void issueThen('none')}
+        />
+      )}
+      {reminding && (
+        <SendQuote
+          whatsappOnly
+          title={iv.remindTitle(inv.number ?? '', h.clientName)}
+          initialMessage={t.reminderDue(workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.balance), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
+          number=""
+          client={h.clientName}
+          phone={inv.clientPhone ?? ''}
+          email=""
+          total=""
+          validUntil=""
+          firm=""
+          onClose={() => setReminding(false)}
+          onCopy={() => undefined}
+          onWhatsApp={(message) => {
+            setReminding(false);
+            void whatsapp(true, message);
+          }}
+        />
+      )}
       {modal === 'issue' && (
         <ModalDialog onClose={() => setModal(null)} width="small">
           <ModalHeader>
@@ -1171,27 +1315,51 @@ export function PaymentModal({ data, initial, due, url, method = 'POST', title, 
   const applied = Math.round((num(v.amount) + num(v.tds) + num(v.bankCharges)) * 100) / 100;
   const left = Math.round((balance - applied) * 100) / 100;
   return (
-    <ModalDialog onClose={onClose} width="small">
+    <ModalDialog onClose={onClose} width="medium">
       <ModalHeader>
         <ModalTitle>{title ?? t.paymentTitle}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <div className="form-grid">
+          <div className="form-grid form-grid-pair">
             <MoneyField id="pay-amount" label={t.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
-            <TextField id="pay-tds" label={t.tds} inputMode="decimal" value={v.tds} onChange={(tds) => setV({ ...v, tds })} hint={t.tdsHint} />
-            <TextField id="pay-charges" label={t.bankCharges} inputMode="decimal" value={v.bankCharges} onChange={(bankCharges) => setV({ ...v, bankCharges })} hint={t.bankChargesHint} />
+            <TextField id="pay-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
+          </div>
+          {balance > 0 && !initial && (
+            <div className="lchips" role="group" aria-label={t.amount}>
+              <button type="button" className="lchip" aria-pressed={num(v.amount) === balance} onClick={() => setV({ ...v, amount: String(balance) })}>{labels.invoiceView.fullBalance}</button>
+              <button type="button" className="lchip" aria-pressed={num(v.amount) !== balance} onClick={() => { setV({ ...v, amount: '' }); document.getElementById('pay-amount')?.focus(); }}>{labels.invoiceView.part}</button>
+            </div>
+          )}
+          <div className="form-grid form-grid-pair">
+            <SelectField id="pay-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+            <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
           </div>
           <p className={left < -0.005 ? 'pay-summary pay-summary-over' : 'pay-summary'} aria-live="polite">
             {t.paySummary(inr2(applied), left < -0.005 ? t.payOver(inr2(-left)) : t.payLeft(inr2(Math.max(0, left))))}
           </p>
-          <div className="form-grid">
-            <TextField id="pay-date" label={t.receivedOn} type="date" value={v.receivedOn} onChange={(receivedOn) => setV({ ...v, receivedOn })} />
-            <SelectField id="pay-mode" label={t.mode} options={Object.entries(t.modes).map(([key, label]) => ({ key, label }))} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'upi' })} />
+          <div className="folds">
+            <details className="fold" open={Boolean(num(v.tds) || num(v.bankCharges))}>
+              <summary>
+                <span className="fold-title">{labels.invoiceView.lessPaid}</span>
+                <span className="fill">{labels.invoiceView.lessPaidEmpty}</span>
+                <ChevronDownIcon label="" size="small" color="currentColor" />
+              </summary>
+              <div className="form-grid form-grid-pair">
+                <TextField id="pay-tds" label={t.tds} inputMode="decimal" value={v.tds} onChange={(tds) => setV({ ...v, tds })} hint={t.tdsHint} />
+                <TextField id="pay-charges" label={t.bankCharges} inputMode="decimal" value={v.bankCharges} onChange={(bankCharges) => setV({ ...v, bankCharges })} hint={t.bankChargesHint} />
+              </div>
+            </details>
+            <details className="fold" open={Boolean(v.depositTo)}>
+              <summary>
+                <span className="fold-title">{labels.invoiceView.depositFold}</span>
+                <span className="fill">{v.depositTo}</span>
+                <ChevronDownIcon label="" size="small" color="currentColor" />
+              </summary>
+              <PaidThroughField id="pay-deposit" value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} options={['Bank account', 'Cash', 'UPI']} label={t.depositTo} hint={null} />
+            </details>
           </div>
-          <TextField id="pay-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />
-          <PaidThroughField id="pay-deposit" value={v.depositTo} onChange={(depositTo) => setV({ ...v, depositTo })} options={['Bank account', 'Cash', 'UPI']} label={t.depositTo} hint={null} />
         </div>
       </ModalBody>
       <ModalFooter>
@@ -1214,7 +1382,7 @@ export function PaymentModal({ data, initial, due, url, method = 'POST', title, 
             }
           }}
         >
-          {labels.common.save}
+          {labels.invoiceView.savePayment}
         </Button>
       </ModalFooter>
     </ModalDialog>

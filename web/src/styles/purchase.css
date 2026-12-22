@@ -147,7 +147,7 @@
 /* The item column never shrinks below a readable width; narrow layouts scroll instead. */
 .item-table {
   inline-size: 100%;
-  min-inline-size: 46rem;
+  min-inline-size: 36rem;
   border-collapse: collapse;
   table-layout: fixed;
   font: var(--ds-font-body);
@@ -222,6 +222,16 @@
   gap: var(--ds-space-050);
 }
 
+.item-hsn {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  max-inline-size: 13rem;
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+  white-space: nowrap;
+}
+
 .item-cell-select .field > label {
   position: absolute;
   inline-size: 1px;
@@ -286,7 +296,7 @@
     color: var(--ds-text-subtle);
   }
 
-  .item-table .item-cell-item {
+  .item-table td:has(> .item-cell-item) {
     grid-column: 1 / -1;
     padding-inline-end: var(--ds-space-400);
   }
@@ -352,4 +362,51 @@ dl.quote-totals {
 .rates-table .num {
   text-align: end;
   white-space: nowrap;
+}
+
+/* Record a delivery: what arrived comes first, as a small table inside the window. */
+.receive-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.receive-table th {
+  padding: var(--ds-space-075) var(--ds-space-075) var(--ds-space-075) 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-detail);
+  font-weight: var(--ds-font-weight-semibold);
+  text-align: start;
+}
+
+.receive-table td {
+  padding: var(--ds-space-100) var(--ds-space-075) var(--ds-space-100) 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  vertical-align: middle;
+}
+
+.receive-table .receive-num {
+  inline-size: 5.5rem;
+}
+
+.receive-table .receive-due {
+  inline-size: 6rem;
+  color: var(--ds-text-subtle);
+  white-space: nowrap;
+}
+
+.receive-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+}
+
+.file-button > input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

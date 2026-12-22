@@ -20,6 +20,8 @@ export interface InvoiceRow {
   dueToday?: boolean;
   viewedAt?: string | null;
   writeOffAmount?: number | null;
+  /** The step of the project's payment schedule this invoice bills. */
+  milestoneId?: string | null;
 }
 
 export interface InvoiceItem {

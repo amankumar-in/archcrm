@@ -1275,8 +1275,10 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             </thead>
             <tbody>
               {rows.map((r) => {
-                const pct = r.budget ? Math.min(100, Math.round((r.committed / r.budget) * 100)) : r.committed ? 100 : 0;
-                const over = r.committed > r.budget;
+                // A budget nobody set is not a budget passed: it reads "Not set", never "Over budget".
+                const unset = !r.budget;
+                const pct = r.budget ? Math.min(100, Math.round((r.committed / r.budget) * 100)) : 0;
+                const over = !unset && r.committed > r.budget;
                 return (
                   <tr key={r.costCode} className={over ? 'is-over' : undefined}>
                     <th scope="row">
@@ -1284,11 +1286,11 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                       {r.description && <span className="cell-sub">{r.description}</span>}
                     </th>
                     <td className="num">{r.quoted ? inr0(r.quoted) : '—'}</td>
-                    <td className="num">{r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>
+                    <td className="num">{unset ? <span className="muted">{t.notSet}</span> : r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>
                     <td className="num">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
                     <td className="num">{inr0(r.committed)}</td>
                     <td className="num">{inr0(r.spent)}</td>
-                    <td className="num strong">{over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>
+                    <td className="num strong">{unset ? <span className="muted">{t.notSet}</span> : over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>
                     <td className="budget-bar-col">
                       <svg className="budget-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${pct}%`}>
                         <rect className="budget-bar-bg" x={0} y={0} width={100} height={8} rx={2} />
@@ -1307,7 +1309,7 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                 <td className="num strong">{inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0))}</td>
                 <td className="num strong">{inr0(sum('committed'))}</td>
                 <td className="num strong">{inr0(sum('spent'))}</td>
-                <td className="num strong">{inr0(sum('remaining'))}</td>
+                <td className="num strong">{sum('budget') ? inr0(sum('remaining')) : '—'}</td>
                 <td />
               </tr>
             </tfoot>

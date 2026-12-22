@@ -172,6 +172,13 @@ textarea {
   display: none;
 }
 
+.fold > summary > .fill {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fold-title {
   flex: none;
   inline-size: 11.5rem;

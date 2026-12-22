@@ -4,6 +4,7 @@
 import Button from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Select from '@atlaskit/select';
+import TextArea from '@atlaskit/textarea';
 import Textfield from '@atlaskit/textfield';
 import type { ReactNode } from 'react';
 import { labels } from '../labels';
@@ -97,9 +98,13 @@ export function ItemTable<T extends ItemLine>({
             const amount = lineAmount({ quantity: num(r.quantity), rate: num(r.rate), discountPercent: discount ? num(r.discountPercent) : 0, gstRate: 0 });
             return (
               <tr key={r.key}>
-                <td className="item-cell-item" data-label={t.item}>
-                  <Textfield aria-label={`${t.item} ${i + 1}`} placeholder={t.itemPlaceholder} value={r.description} onChange={(e) => set(r.key, { description: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
-                  <Textfield aria-label={`${t.hsn} ${i + 1}`} placeholder={t.hsn} value={r.hsnSac} onChange={(e) => set(r.key, { hsnSac: e.currentTarget.value.replace(/\D/g, '').slice(0, 8) } as Partial<T>)} isCompact isDisabled={!editable} />
+                <td data-label={t.item}>
+                  <div className="item-cell-item">
+                  <TextArea aria-label={`${t.item} ${i + 1}`} placeholder={t.itemPlaceholder} value={r.description} minimumRows={1} resize="smart" onChange={(e) => set(r.key, { description: e.currentTarget.value.replace(/\n/g, ' ') } as Partial<T>)} isDisabled={!editable} />
+                  <label className="item-hsn">
+                    <span>{t.hsn}</span>
+                    <Textfield aria-label={`${t.hsn} ${i + 1}`} value={r.hsnSac} onChange={(e) => set(r.key, { hsnSac: e.currentTarget.value.replace(/\D/g, '').slice(0, 8) } as Partial<T>)} isCompact isDisabled={!editable} />
+                  </label>
                   {extra.length > 0 && (
                     <span className="item-cell-extras">
                       {extra.map((x) => (
@@ -110,6 +115,7 @@ export function ItemTable<T extends ItemLine>({
                     </span>
                   )}
                   {note?.(r)}
+                  </div>
                 </td>
                 <td className="item-cell-num" data-label={t.qty}>
                   <Textfield aria-label={`${t.qty} ${i + 1}`} inputMode="decimal" value={r.quantity} onChange={(e) => set(r.key, { quantity: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
