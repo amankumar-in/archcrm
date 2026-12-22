@@ -1,11 +1,12 @@
 // The client behind a record, and the automation steps that write to them: an approved WhatsApp template and an e-mail.
 // Anyone who opted out gets neither, and what is sent goes on the client's timeline (docs/research/automations.md).
-import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, notInArray, or, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { contact, contactActivity, deal, dealActivity, lead, leadActivity, marketingChoice, membership, project, user, workspace, type AutomationObject, type CampaignParam } from '../db/schema/index.js';
+import { consentRecord, contact, contactActivity, deal, dealActivity, lead, leadActivity, marketingChoice, membership, project, user, workspace, type AutomationObject, type CampaignParam } from '../db/schema/index.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { fillParams } from './campaign-audience.js';
 import { reasonFor } from './campaigns.js';
+import { newestFirst } from './consent.js';
 import { marketingAddress, setMarketingChoice } from './marketing-choice.js';
 import { emailLog, fillTemplate as fillText, sendAs } from './messages.js';
 import { fillTemplate, sendTemplateMessage, waAccount } from './whatsapp.js';
@@ -48,8 +49,11 @@ export async function clientOf(object: AutomationObject, r: Row): Promise<Client
   };
 }
 
-/** Someone who said stop, on any channel. A choice is kept by number, so it is looked up under every number they have. */
-async function saidStop(workspaceId: string, c: Client): Promise<boolean> {
+/**
+ * Why someone must not be written to: they opted out on any channel, or their latest word in the consent records is no.
+ * A choice is kept by number, so it is looked up under every number they have. Null when they may be written to.
+ */
+async function saidStop(workspaceId: string, c: Client): Promise<string | null> {
   const numbers = new Set<string>();
   const add = (raw: string | null) => {
     const n = marketingAddress(raw);
@@ -65,13 +69,33 @@ async function saidStop(workspaceId: string, c: Client): Promise<boolean> {
       }
     }
   }
-  if (!numbers.size) return false;
+  // A yes from a form doesn't undo a no: anyone can type anyone's number or e-mail into one.
+  const last = await db
+    .selectDistinctOn([consentRecord.purpose], { purpose: consentRecord.purpose, agreed: consentRecord.agreed })
+    .from(consentRecord)
+    .where(
+      and(
+        eq(consentRecord.workspaceId, workspaceId),
+        or(eq(consentRecord.agreed, false), notInArray(consentRecord.way, ['form', 'booking', 'api'])),
+        or(
+          numbers.size ? inArray(consentRecord.phone, [...numbers]) : undefined,
+          c.email ? eq(consentRecord.email, c.email.toLowerCase()) : undefined,
+          c.on?.kind === 'lead' ? eq(consentRecord.leadId, c.on.id) : undefined,
+          c.on?.kind === 'contact' ? eq(consentRecord.contactId, c.on.id) : undefined,
+          sql`false`,
+        ),
+      ),
+    )
+    .orderBy(consentRecord.purpose, ...newestFirst);
+  if (last.some((x) => x.purpose === 'contact' && !x.agreed)) return 'they asked not to be contacted';
+  if (last.some((x) => !x.agreed)) return 'they opted out';
+  if (!numbers.size) return null;
   const [row] = await db
     .select({ id: marketingChoice.id })
     .from(marketingChoice)
-    .where(and(eq(marketingChoice.workspaceId, workspaceId), eq(marketingChoice.optedOut, true), or(...[...numbers].map((n) => eq(marketingChoice.address, n)))))
+    .where(and(eq(marketingChoice.workspaceId, workspaceId), eq(marketingChoice.optedOut, true), inArray(marketingChoice.address, [...numbers])))
     .limit(1);
-  return Boolean(row);
+  return row ? 'they opted out' : null;
 }
 
 async function keep(workspaceId: string, on: Client['on'], type: 'whatsapp' | 'email', body: string) {
@@ -149,7 +173,8 @@ export async function previewStep(s: StepContext, step: { type: 'whatsapp'; temp
 export async function sendTemplateStep(s: StepContext, tpl: Template): Promise<string> {
   const c = await clientOf(s.object, s.record);
   if (!c?.phone || !marketingAddress(c.phone)) throw new Skipped('WhatsApp not sent: there is no mobile number.');
-  if (await saidStop(s.workspaceId, c)) throw new Skipped('WhatsApp not sent: they opted out.');
+  const stop = await saidStop(s.workspaceId, c);
+  if (stop) throw new Skipped(`WhatsApp not sent: ${stop}.`);
   const account = await waAccount(s.workspaceId);
   if (!account) throw new Error('WhatsApp is not connected. Connect it in Settings > WhatsApp.');
   const params = await paramsFor(s, c, tpl);
@@ -170,7 +195,8 @@ export async function sendTemplateStep(s: StepContext, tpl: Template): Promise<s
 export async function sendEmailStep(s: StepContext, mail: { subject: string; body: string }): Promise<string> {
   const c = await clientOf(s.object, s.record);
   if (!c?.email) throw new Skipped('E-mail not sent: there is no e-mail address.');
-  if (await saidStop(s.workspaceId, c)) throw new Skipped('E-mail not sent: they opted out.');
+  const stop = await saidStop(s.workspaceId, c);
+  if (stop) throw new Skipped(`E-mail not sent: ${stop}.`);
   const { sender, firm, subject, body } = await emailFor(s, c, mail);
   if (!sender) throw new Error('E-mail not sent: the record has no owner who still works here.');
   if (!body) throw new Skipped('E-mail not sent: nothing was left to say once the blanks were filled.');

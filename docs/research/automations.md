@@ -41,13 +41,13 @@ Sources: [HubSpot schedule](https://knowledge.hubspot.com/workflows/use-based-on
 | AUT-002 | A deal can also start so many days after it entered a stage, only while it is still in that stage. |
 | AUT-003 | A date can repeat every year (handover anniversary). |
 | AUT-004 | A record runs once for one date. Move the date and it runs for the new one. If the time passed less than a day ago it runs straight away; older dates are left alone, so turning an automation on never messages old records. |
-| AUT-005 | Conditions are tested when the time comes, not when the date was set. |
+| AUT-005 | Conditions are tested when the time comes, not when the date was set. A record that starts to match within a day after that time also starts. |
 | AUT-006 | Start when a website form or landing page is filled in: any form, or one. Runs for a new lead and for an open lead that enquires again. |
 | AUT-007 | "Is created" also starts for leads that arrive from forms, ads, portals, e-mail, WhatsApp, Instagram and Messenger. Before this it only started for leads typed in. Imports and test leads never start one. |
 | AUT-008 | Start when another system sends a message: a private address, the last message shown with its fields, and one field matched to a record by mobile number, e-mail or record ID. No match does nothing but is listed in the history. The address can be replaced. |
 | AUT-009 | Send a WhatsApp template from the firm's own number: only approved ones, with each blank filled from the record or typed. |
 | AUT-010 | Send an e-mail to the client, from the record owner's name, with replies to them. |
-| AUT-011 | Anyone who opted out gets neither. The step is skipped, the history says why, and the other steps still run. |
+| AUT-011 | Anyone who opted out, or whose latest consent record says no, gets neither. A later yes from a form doesn't undo that. The step is skipped, the history says why, and the other steps still run. |
 | AUT-012 | Every message sent shows on the timeline of the client's lead, deal or contact, with no author, so it does not count as someone having answered the lead. |
 | AUT-013 | Ask for approval: named people or the owner's manager; the first answer counts. The steps after it wait. Approved: they run. Sent back: they don't, and the record's owner is told with the comment. |
 | AUT-014 | The request is in My work > Approvals and in notifications, with what it is about and what happens next. Only the people asked, and an owner of the firm, can answer. |

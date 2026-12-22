@@ -45,7 +45,7 @@ beforeEach(async () => {
   sent = [];
   answers = {};
   mails.length = 0;
-  await db.execute(sql`truncate automation, marketing_choice, lead, contact, deal, project, notification cascade`);
+  await db.execute(sql`truncate automation, marketing_choice, consent_record, lead, contact, deal, project, notification cascade`);
   setMetaFetch(async (input, init) => {
     const url = String(input);
     const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -257,6 +257,29 @@ describe('starts', () => {
     expect([await runs(any.id), await runs(one.id), await runs(made.id)].map((r) => r.length)).toEqual([1, 0, 1]);
     await send();
     expect([await runs(any.id), await runs(made.id)].map((r) => r.length)).toEqual([2, 1]);
+  });
+
+  it('does not write to someone whose consent record says no, even after a form says yes', async () => {
+    const { id } = await lead('Neha Batra', '9876500071', { email: 'neha@example.com' });
+    const say = async (purpose: string, agreed: boolean) => {
+      const res = await call(app, owner, 'POST', `/api/consents/lead/${id}`, { purpose, agreed, way: 'call', on: day(0), told: 'We will write about your home.' });
+      expect(res.statusCode, res.body).toBe(201);
+    };
+    await say('contact', false);
+    // A form with the same details, sent later by anyone.
+    await db.execute(sql`insert into consent_record (workspace_id, phone, email, purpose, agreed, way, given_at) values (${owner.workspaceId}, '+919876500071', 'neha@example.com', 'contact', true, 'form', now() + interval '1 minute')`);
+    const a = await make({ type: 'created' }, [whatsapp, email]);
+    // The same person again, known only by e-mail.
+    await lead('Neha B', null, { email: 'Neha@example.com', allowDuplicate: true });
+    await automationsIdle();
+    expect((await runs(a.id))[0]!.log).toEqual(['WhatsApp not sent: there is no mobile number.', 'E-mail not sent: they asked not to be contacted.']);
+    // They change their mind on a call: both purposes are on again, and messages go out.
+    await say('contact', true);
+    await say('offers', true);
+    await lead('Neha Batra', '9876500071', { email: 'neha@example.com', allowDuplicate: true });
+    await automationsIdle();
+    expect(sent).toHaveLength(1);
+    expect(mails.filter((m) => m.to.toLowerCase() === 'neha@example.com')).toHaveLength(1);
   });
 
   it('starts "is created" for someone new on WhatsApp, but never writes to one whose first message is STOP', async () => {
