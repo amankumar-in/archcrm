@@ -1339,3 +1339,15 @@
   margin: 0;
   color: var(--ds-text);
 }
+
+/* A reading column for text-led sections (solutions, guides). */
+.site-prose {
+  max-inline-size: 48rem;
+}
+
+/* A small factual note under a heading: a date, or that an example is demo data. */
+.site-note {
+  margin: var(--ds-space-100) 0 0;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
