@@ -52,7 +52,7 @@ export function CopyField({ label, value, multiline = false, hint }: { label: st
 
 function Steps({ items }: { items: ReactNode[] }) {
   return (
-    <ol className="setup-steps">
+    <ol className="source-steps">
       {items.map((item, i) => (
         <li key={i}>{item}</li>
       ))}

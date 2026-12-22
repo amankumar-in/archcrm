@@ -2,7 +2,7 @@
 
 .source-kinds,
 .source-rows,
-.setup-steps {
+.source-steps {
   margin: 0;
   padding: 0;
 }
@@ -90,11 +90,12 @@
   font: var(--ds-font-body-small);
 }
 
-.setup-steps {
+.source-steps {
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-100);
   padding-inline-start: var(--ds-space-300);
+  list-style: decimal;
 }
 
 .copy-field-row {

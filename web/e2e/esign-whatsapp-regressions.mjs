@@ -57,6 +57,19 @@ await p.evaluate(async ({ API, id }) => {
   await fetch(`${API}/api/documents/${id}`, { method: 'DELETE', credentials: 'include', headers: { 'x-workspace-id': ws } });
 }, { API, id: doc.id });
 
+// A lead source's setup steps read as full lines, not one word per line (the Home checklist's grid had leaked in).
+const sourceId = await p.evaluate(async (API) => {
+  const ws = localStorage.getItem('archcrm.workspaceId') ?? '';
+  const r = await (await fetch(`${API}/api/lead-sources`, { credentials: 'include', headers: { 'x-workspace-id': ws } })).json();
+  return (r.sources ?? r.leadSources ?? [])[0]?.id ?? null;
+}, API);
+if (sourceId) {
+  await p.goto(`${APP}/app/settings/lead-sources/${sourceId}`);
+  await p.locator('.source-steps li').first().waitFor({ timeout: 20000 }).catch(() => {});
+  const w = await p.evaluate(() => Math.round(document.querySelector('.source-steps li')?.getBoundingClientRect().width ?? 0));
+  check('lead source setup steps use the full width', w > 300, `${w}px`);
+}
+
 await b.close();
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  (${r.detail})` : ''}`);
 console.log(`${results.filter((r) => r.ok).length}/${results.length} passed`);
