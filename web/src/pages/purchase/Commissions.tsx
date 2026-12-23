@@ -78,7 +78,7 @@ function CommissionDialog({ c, onClose }: { c: Commission; onClose: () => void }
             <TextField id="cm-percent" label={t.percent} inputMode="decimal" value={v.percent} onChange={(percent) => setV({ ...v, percent })} />
             <MoneyField id="cm-base" label={t.base} hint={t.baseHint} value={v.base} onChange={(base) => setV({ ...v, base })} />
           </div>
-          <Checkbox label={t.waive} isChecked={v.waived} onChange={(e) => setV({ ...v, waived: e.currentTarget.checked })} />
+          <Checkbox label={t.pays} isChecked={!v.waived} onChange={(e) => setV({ ...v, waived: !e.currentTarget.checked })} />
           <TextAreaField id="cm-note" label={t.note} rows={2} value={v.note} onChange={(note) => setV({ ...v, note })} />
           {!v.waived && <p className="strong">{t.amount(inr2(amount))}</p>}
           <p className="muted">{t.received(inr2(c.received))}</p>

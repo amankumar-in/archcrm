@@ -511,7 +511,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 <SelectField id="ev-type" label={t.type} options={typeOptions} value={d.type} onChange={(type) => setD({ ...d, type: type ?? 'client_meeting', allDay: type === 'leave' ? true : d.allDay })} />
                 <ClientSearch optional chosen={client} to={linked?.[2] ?? (person && `/app/contacts/${person.id}`)} onPick={pickClient} />
             {d.type === 'client_meeting' && (d.leadId || d.dealId) && (
-              <Checkbox label={labels.clientReminders.optOut} isChecked={d.noClientReminder} onChange={(e) => setD({ ...d, noClientReminder: e.currentTarget.checked })} />
+              <Checkbox label={labels.clientReminders.remind} isChecked={!d.noClientReminder} onChange={(e) => setD({ ...d, noClientReminder: !e.currentTarget.checked })} />
             )}
             {!isNew && (d.leadId || d.dealId) && (
               <div>

@@ -314,7 +314,7 @@ export function QuoteSettingsPanel() {
         </div>
         <Checkbox label={t.clientAccept} isChecked={v.quoteClientAccept} onChange={(e) => set({ quoteClientAccept: e.currentTarget.checked })} />
         <Checkbox label={t.editAccepted} isChecked={v.quoteEditAccepted} onChange={(e) => set({ quoteEditAccepted: e.currentTarget.checked })} />
-        <Checkbox label={t.hideZero} isChecked={v.quoteHideZero} onChange={(e) => set({ quoteHideZero: e.currentTarget.checked })} />
+        <Checkbox label={t.showZero} isChecked={!v.quoteHideZero} onChange={(e) => set({ quoteHideZero: !e.currentTarget.checked })} />
         <TextAreaField id="qs-notes" label={t.defaultNotes} value={v.defaultQuoteNotes} onChange={(defaultQuoteNotes) => set({ defaultQuoteNotes })} rows={2} />
         <TextAreaField id="qs-terms" label={t.defaultTerms} value={v.defaultQuoteTerms} onChange={(defaultQuoteTerms) => set({ defaultQuoteTerms })} rows={4} />
         <span className="quick-actions">

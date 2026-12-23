@@ -25,7 +25,7 @@ check('Settings > WhatsApp has Client reminders', await card.isVisible());
 check('it offers 1 day and 2 hours before', (await p.getByLabel('1 day before').count()) === 1 && (await p.getByLabel('2 hours before').count()) === 1);
 
 await p.goto(`${APP}/app/site-visits/new`, { waitUntil: 'networkidle' });
-check('a new visit can opt out of client reminders', (await p.getByLabel('Don’t remind the client').count()) === 1);
+check('a new visit can opt out of client reminders', (await p.getByLabel('Remind the client').count()) === 1);
 
 // A project with a measured visit.
 const projects = (await call('GET', '/api/projects')).projects ?? [];

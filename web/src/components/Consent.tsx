@@ -67,7 +67,7 @@ export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; can
             {t.sendOffers}
             {offersOn === null && <span className="muted">{t.noPhone}</span>}
           </label>
-          <Toggle id={`offers-${id}`} isChecked={offersOn === false} isDisabled={!canEdit || offersOn === null} onChange={() => void setOffers(!offersOn)} />
+          <Toggle id={`offers-${id}`} isChecked={offersOn === true} isDisabled={!canEdit || offersOn === null} onChange={() => void setOffers(!offersOn)} />
         </li>
       </ul>
       {lines.length > 0 && (
