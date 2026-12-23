@@ -21,7 +21,8 @@ function empty(field: Element) {
  */
 export function showMissing(button: HTMLElement) {
   // A page that is itself a form keeps its main button in the page header.
-  const holder = button.closest(HOLDER) ?? document.querySelector('.page form');
+  // A note or comment is written straight on a page: the box beside the button is what it waits for.
+  const holder = button.closest(HOLDER) ?? button.closest(':is(section, footer, li, .card):has(textarea)') ?? document.querySelector('.page form');
   if (holder) showMissingIn(holder);
 }
 

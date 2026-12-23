@@ -111,6 +111,8 @@ export const dealActivity = pgTable(
       .references(() => deal.id, { onDelete: 'cascade' }),
     type: text('type').$type<'note' | 'call' | 'meeting' | 'created' | 'stage' | 'owner' | 'value' | 'whatsapp' | 'email'>().notNull(),
     body: text('body').notNull().default(''),
+    /** A note someone on the team wrote, not a line the app added by itself. */
+    written: boolean('written').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

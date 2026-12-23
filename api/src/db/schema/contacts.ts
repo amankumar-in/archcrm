@@ -1,6 +1,6 @@
 import { now } from '../../lib/clock.js';
 // Contacts: people and companies the firm works with (clients, builders, channel partners, referrers, consultants).
-import { index, integer, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, jsonb } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, numeric, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { workspace } from './core.js';
 
@@ -130,6 +130,8 @@ export const contactActivity = pgTable(
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back (the lead call outcomes). */
     outcome: text('outcome'),
+    /** A note someone on the team wrote, not a line the app added by itself. */
+    written: boolean('written').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
   },

@@ -125,6 +125,8 @@ export const leadActivity = pgTable(
     body: text('body').notNull().default(''),
     /** For calls: connected, no_answer, busy, switched_off, wrong_number, call_back. */
     outcome: text('outcome'),
+    /** A note someone on the team wrote, not a line the app added by itself. */
+    written: boolean('written').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
       .$defaultFn(() => now()),

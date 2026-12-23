@@ -13,6 +13,8 @@
 /* ---------- Type and shape (same in light and dark) ---------- */
 html[data-theme]:root:root {
   --app-whatsapp: #25d366;
+  --app-instagram: #D62976;
+  --app-messenger: #0A7CFF;
   --app-font-text: "Figtree Variable", figtree, system-ui, -apple-system, "Segoe UI", roboto, sans-serif;
   --app-font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Figtree Variable", system-ui, sans-serif;
 
@@ -211,7 +213,7 @@ html[data-color-mode="dark"][data-theme]:root:root:root {
   --ds-text-subtle: #9BA7B8;
   --ds-text-subtlest: #9BA7B8;
   --ds-text-disabled: #5E6878;
-  --ds-text-inverse: #10141A;
+  --ds-text-inverse: #FFFFFF;
   --ds-text-brand: #7FB0FF;
   --app-button-bg: #2B3442;
   --app-button-bg-hovered: #364152;
@@ -259,36 +261,36 @@ html[data-color-mode="dark"][data-theme]:root:root:root {
   --ds-background-neutral-subtle: #00000000;
   --ds-background-neutral-subtle-hovered: #2A313B;
   --ds-background-neutral-subtle-pressed: #323A46;
-  --ds-background-neutral-bold: #B6C0CF;
-  --ds-background-neutral-bold-hovered: #DDE2EA;
+  --ds-background-neutral-bold: #4A566A;
+  --ds-background-neutral-bold-hovered: #5A677D;
 
-  --ds-background-brand-bold: #4C8DF6;
-  --ds-background-brand-bold-hovered: #6BA3FF;
-  --ds-background-brand-bold-pressed: #8FBBFF;
+  --ds-background-brand-bold: #1F6FE5;
+  --ds-background-brand-bold-hovered: #0C5FD6;
+  --ds-background-brand-bold-pressed: #0A4FB5;
   --ds-background-brand-subtlest: #17263F;
   --ds-background-brand-subtlest-hovered: #1E3358;
   --ds-background-selected: #17263F;
   --ds-background-selected-hovered: #1E3358;
   --ds-background-selected-pressed: #24426E;
-  --ds-background-selected-bold: #4C8DF6;
-  --ds-background-selected-bold-hovered: #6BA3FF;
+  --ds-background-selected-bold: #1F6FE5;
+  --ds-background-selected-bold-hovered: #0C5FD6;
 
   --ds-background-danger: #3D1F1C;
   --ds-background-danger-hovered: #532822;
-  --ds-background-danger-bold: #F26D60;
-  --ds-background-danger-bold-hovered: #FF9C92;
+  --ds-background-danger-bold: #C9372C;
+  --ds-background-danger-bold-hovered: #AE2E24;
   --ds-background-warning: #3A2D12;
   --ds-background-warning-hovered: #4D3B16;
   --ds-background-warning-bold: #F2B544;
   --ds-background-warning-bold-hovered: #F5C451;
   --ds-background-success: #16472A;
   --ds-background-success-hovered: #1D5A36;
-  --ds-background-success-bold: #37B866;
-  --ds-background-success-bold-hovered: #7EE2A0;
+  --ds-background-success-bold: #1C8A45;
+  --ds-background-success-bold-hovered: #16743A;
   --ds-background-information: #17263F;
   --ds-background-information-hovered: #1E3358;
-  --ds-background-information-bold: #4C8DF6;
-  --ds-background-information-bold-hovered: #6BA3FF;
+  --ds-background-information-bold: #1F6FE5;
+  --ds-background-information-bold-hovered: #0C5FD6;
 
   --ds-blanket: #000000A3;
   --ds-skeleton: #2A313B;

@@ -1,16 +1,14 @@
 // The inbox (Interakt's shared team inbox, HubSpot's Conversations): every client's WhatsApp, Instagram and Messenger
 // messages in one list, read per person, with the thread and a reply box. A conversation is the lead or contact itself.
-import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactActivity, inboxRead, lead, leadActivity, leadSource, metaPage, socialChat, user, whatsappAccount } from '../db/schema/index.js';
+import { contact, contactActivity, deal, dealActivity, inboxRead, lead, leadActivity, metaPage, pipelineStage, socialChat, user, whatsappAccount } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { contactBase, leadBase } from '../lib/counts.js';
 import { notFound } from '../lib/errors.js';
-import { env } from '../env.js';
-import { metaEnabled } from '../lib/meta.js';
 import { chatOpen, chatsOf, moveChat, replyOnSocial, type Chat } from '../lib/social.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 
@@ -25,6 +23,8 @@ const C = sql.raw('"contact"."id"');
 const CO = sql.raw('"contact"."owner_id"');
 
 interface Row {
+  /** The contact behind a lead: one person is one conversation, whichever of their records it was written on. */
+  contactId: string | null;
   kind: 'lead' | 'contact';
   id: string;
   name: string;
@@ -46,6 +46,7 @@ export async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
   const leads = await db
     .select({
       id: lead.id,
+      contactId: lead.contactId,
       name: lead.name,
       phone: lead.phone,
       ownerId: lead.ownerId,
@@ -79,11 +80,48 @@ export async function conversations(ctx: WorkspaceContext): Promise<Row[]> {
     .from(contact)
     .where(and(contactBase(ctx), sql`exists (select 1 from contact_activity a where a.contact_id = ${C} and a.type in ${CHAT} and coalesce(a.outcome, '') not in ('campaign', 'automation'))`));
   const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
-  return [
+  const all: Row[] = [
     ...leads.map((r) => ({ kind: 'lead' as const, ...r, lastAt: iso(r.lastAt)!, lastReceivedAt: iso(r.lastReceivedAt), lastIn: Boolean(r.lastIn), unread: Number(r.unread) })),
-    ...contacts.map((r) => ({ kind: 'contact' as const, ...r, status: null, lastAt: iso(r.lastAt)!, lastReceivedAt: iso(r.lastReceivedAt), lastIn: Boolean(r.lastIn), unread: Number(r.unread) })),
+    ...contacts.map((r) => ({ kind: 'contact' as const, contactId: r.id, ...r, status: null, lastAt: iso(r.lastAt)!, lastReceivedAt: iso(r.lastReceivedAt), lastIn: Boolean(r.lastIn), unread: Number(r.unread) })),
   ].sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+  // Newest first, so the first line of each person is their latest message; their lead, if they have one, is what opens.
+  const people = new Map<string, Row>();
+  for (const r of all) {
+    const key = r.contactId ?? r.id;
+    const has = people.get(key);
+    if (!has) people.set(key, r);
+    else {
+      const rec = has.kind === 'contact' && r.kind === 'lead' ? r : has;
+      people.set(key, { ...rec, lastAt: has.lastAt, lastBody: has.lastBody, lastIn: has.lastIn, lastChannel: has.lastChannel, channels: [...new Set([...has.channels, ...r.channels])], lastReceivedAt: [has.lastReceivedAt, r.lastReceivedAt].filter(Boolean).sort().at(-1) ?? null, unread: has.unread + r.unread });
+    }
+  }
+  return [...people.values()];
 }
+
+/** Everything of one person that this user may see: their contact, their leads and the pipeline side of those. */
+async function samePerson(ctx: WorkspaceContext, t: { kind: 'lead' | 'contact'; id: string }) {
+  const [at] = t.kind === 'lead' ? await db.select({ contactId: lead.contactId }).from(lead).where(and(leadBase(ctx), eq(lead.id, t.id))) : [];
+  const contactId = t.kind === 'contact' ? t.id : (at?.contactId ?? null);
+  const leads = await db.select({ id: lead.id }).from(lead).where(and(leadBase(ctx), or(t.kind === 'lead' ? eq(lead.id, t.id) : undefined, contactId ? eq(lead.contactId, contactId) : undefined)));
+  const [c] = contactId ? await db.select({ id: contact.id }).from(contact).where(and(contactBase(ctx), eq(contact.id, contactId))) : [];
+  const leadIds = leads.map((x) => x.id);
+  const deals = leadIds.length && ctx.permissions.has('deals.view') ? await db.select({ id: deal.id }).from(deal).where(and(eq(deal.workspaceId, ctx.workspace.id), inArray(deal.leadId, leadIds))) : [];
+  return { leadIds, contactId: c?.id ?? null, dealIds: deals.map((x) => x.id) };
+}
+
+/** What was said to and by them, and the notes the team wrote; not the lines the app adds by itself. */
+async function said(who: Awaited<ReturnType<typeof samePerson>>) {
+  const cols = <T extends typeof leadActivity | typeof contactActivity>(a: T) => ({ id: a.id, type: a.type, body: a.body, outcome: a.outcome, createdAt: a.createdAt, authorName: user.name });
+  const shown = (a: typeof leadActivity | typeof contactActivity) => or(inArray(a.type, [...channels]), and(eq(a.type, 'note'), eq(a.written, true)));
+  const [l, c, d] = await Promise.all([
+    who.leadIds.length ? db.select(cols(leadActivity)).from(leadActivity).leftJoin(user, eq(user.id, leadActivity.createdBy)).where(and(inArray(leadActivity.leadId, who.leadIds), shown(leadActivity))) : [],
+    who.contactId ? db.select(cols(contactActivity)).from(contactActivity).leftJoin(user, eq(user.id, contactActivity.createdBy)).where(and(eq(contactActivity.contactId, who.contactId), shown(contactActivity))) : [],
+    who.dealIds.length ? db.select({ id: dealActivity.id, type: dealActivity.type, body: dealActivity.body, outcome: sql<string | null>`null`, createdAt: dealActivity.createdAt, authorName: user.name }).from(dealActivity).leftJoin(user, eq(user.id, dealActivity.createdBy)).where(and(inArray(dealActivity.dealId, who.dealIds), eq(dealActivity.type, 'note'), eq(dealActivity.written, true))) : [],
+  ]);
+  return [...l, ...c, ...d].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+const allChats = async (who: Awaited<ReturnType<typeof samePerson>>) => (await Promise.all([...who.leadIds.map((id) => chatsOf({ kind: 'lead', id })), ...(who.contactId ? [chatsOf({ kind: 'contact', id: who.contactId })] : [])])).flat();
 
 const listQuery = z.object({ view: z.enum(['mine', 'unassigned', 'all', 'unread']).default('all'), channel: z.enum(channels).optional(), q: z.string().trim().max(100).optional() });
 const target = z.object({ kind: z.enum(['lead', 'contact']), id: z.uuid() });
@@ -120,32 +158,26 @@ export async function inboxRoutes(app: FastifyInstance) {
     if (t.kind === 'lead') {
       const [rec] = await db.select({ id: lead.id, name: lead.name, phone: lead.phone, ownerId: lead.ownerId, status: lead.status, nextFollowUpAt: lead.nextFollowUpAt, number: lead.number }).from(lead).where(and(leadBase(ctx), eq(lead.id, t.id)));
       if (!rec) throw notFound('Conversation');
-      const messages = await db
-        .select({ id: leadActivity.id, type: leadActivity.type, body: leadActivity.body, outcome: leadActivity.outcome, createdAt: leadActivity.createdAt, authorName: user.name })
-        .from(leadActivity)
-        .leftJoin(user, eq(user.id, leadActivity.createdBy))
-        .where(and(eq(leadActivity.leadId, t.id), sql`${leadActivity.type} in ('whatsapp','instagram','messenger','note')`))
-        .orderBy(leadActivity.createdAt);
-      return thread(t.kind, rec, messages, await chatsOf(t), await hasNumber(ctx.workspace.id));
+      const who = await samePerson(ctx, t);
+      const [stage] = rec.status === 'converted' ? await db.select({ name: pipelineStage.name }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(and(eq(deal.leadId, rec.id), eq(deal.workspaceId, ctx.workspace.id))).orderBy(desc(deal.createdAt)).limit(1) : [];
+      return thread(t.kind, { ...rec, stageName: stage?.name ?? null }, await said(who), await allChats(who), await hasNumber(ctx.workspace.id));
     }
     const [rec] = await db.select({ id: contact.id, name: contact.name, phone: contact.phone, ownerId: contact.ownerId }).from(contact).where(and(contactBase(ctx), eq(contact.id, t.id)));
     if (!rec) throw notFound('Conversation');
-    const messages = await db
-      .select({ id: contactActivity.id, type: contactActivity.type, body: contactActivity.body, outcome: contactActivity.outcome, createdAt: contactActivity.createdAt, authorName: user.name })
-      .from(contactActivity)
-      .leftJoin(user, eq(user.id, contactActivity.createdBy))
-      .where(and(eq(contactActivity.contactId, t.id), sql`${contactActivity.type} in ('whatsapp','instagram','messenger','note')`))
-      .orderBy(contactActivity.createdAt);
-    return thread(t.kind, { ...rec, status: null, nextFollowUpAt: null, number: null }, messages, await chatsOf(t), await hasNumber(ctx.workspace.id));
+    const who = await samePerson(ctx, t);
+    return thread(t.kind, { ...rec, status: null, stageName: null, nextFollowUpAt: null, number: null }, await said(who), await allChats(who), await hasNumber(ctx.workspace.id));
   });
 
   app.post<{ Params: { kind: string; id: string } }>('/api/inbox/:kind/:id/read', async (request) => {
     const ctx = await requireMember(request);
     const t = target.parse(request.params);
-    await db
-      .insert(inboxRead)
-      .values({ userId: ctx.user.id, recordKind: t.kind, recordId: t.id, readAt: now() })
-      .onConflictDoUpdate({ target: [inboxRead.userId, inboxRead.recordKind, inboxRead.recordId], set: { readAt: now() } });
+    const who = await samePerson(ctx, t);
+    const seen = [...who.leadIds.map((id) => ({ recordKind: 'lead' as const, recordId: id })), ...(who.contactId ? [{ recordKind: 'contact' as const, recordId: who.contactId }] : [])];
+    if (seen.length)
+      await db
+        .insert(inboxRead)
+        .values(seen.map((x) => ({ userId: ctx.user.id, ...x, readAt: now() })))
+        .onConflictDoUpdate({ target: [inboxRead.userId, inboxRead.recordKind, inboxRead.recordId], set: { readAt: now() } });
     return { ok: true };
   });
 
@@ -156,7 +188,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     assertCan(ctx, t.kind === 'lead' ? 'leads.view' : 'contacts.edit');
     const b = z.object({ chatId: z.uuid(), body: z.string().trim().min(1, 'Write a reply first.').max(4000) }).parse(request.body);
     await loadTarget(ctx, t);
-    const chat = (await chatsOf(t)).find((c) => c.id === b.chatId);
+    const chat = (await allChats(await samePerson(ctx, t))).find((c) => c.id === b.chatId);
     if (!chat) throw notFound('Conversation');
     const id = await replyOnSocial(chat, b.body, ctx.user.id);
     if (t.kind === 'lead') {
@@ -168,22 +200,19 @@ export async function inboxRoutes(app: FastifyInstance) {
     return reply.code(201).send({ id });
   });
 
-  /** Which apps' messages arrive here, and where someone who may change settings connects the others. */
+  /** Which apps' messages arrive here, and whether this person may connect the others. */
   app.get('/api/inbox/channels', async (request) => {
     const ctx = await requireMember(request);
     const ws = ctx.workspace.id;
     const [wa] = await db.select({ id: whatsappAccount.id }).from(whatsappAccount).where(eq(whatsappAccount.workspaceId, ws)).limit(1);
     const pages = await db.select({ name: metaPage.pageName, instagram: metaPage.instagramName, instagramId: metaPage.instagramId }).from(metaPage).where(and(eq(metaPage.workspaceId, ws), eq(metaPage.subscribed, true), eq(metaPage.messages, true)));
-    const [source] = await db.select({ id: leadSource.id }).from(leadSource).where(and(eq(leadSource.workspaceId, ws), sql`${leadSource.kind} like 'meta%'`)).limit(1);
     const insta = pages.find((p) => p.instagramId);
-    const ready = metaEnabled() && env.META_MESSAGES === 'on';
-    const social = source ? `/app/settings/lead-sources/${source.id}` : '/app/settings/lead-sources';
     return {
       mayConnect: ctx.permissions.has('settings.workspace'),
       channels: [
-        { key: 'whatsapp', connected: Boolean(wa), name: null, ready: true, to: '/app/settings/whatsapp' },
-        { key: 'instagram', connected: Boolean(insta), name: insta?.instagram ? `@${insta.instagram}` : null, ready, to: social },
-        { key: 'messenger', connected: pages.length > 0, name: pages[0]?.name ?? null, ready, to: social },
+        { key: 'whatsapp', connected: Boolean(wa), name: null },
+        { key: 'instagram', connected: Boolean(insta), name: insta?.instagram ? `@${insta.instagram}` : null },
+        { key: 'messenger', connected: pages.length > 0, name: pages[0]?.name ?? null },
       ],
     };
   });
@@ -195,9 +224,12 @@ export async function inboxRoutes(app: FastifyInstance) {
     const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
     const digits = q.replace(/\D/g, '');
     const match = (name: unknown, phone: unknown, username: unknown) => or(sql`${name} ilike ${like}`, sql`${username} ilike ${like}`, digits.length >= 4 ? sql`${phone} like ${`%${digits}%`}` : undefined);
-    const leads = ctx.permissions.has('leads.view') ? await db.select({ id: lead.id, name: lead.name, phone: lead.phone, city: lead.city }).from(lead).where(and(leadBase(ctx), match(lead.name, lead.phone, lead.email))).orderBy(desc(lead.updatedAt)).limit(10) : [];
+    const leads = ctx.permissions.has('leads.view') ? await db.select({ id: lead.id, name: lead.name, phone: lead.phone, city: lead.city, contactId: lead.contactId }).from(lead).where(and(leadBase(ctx), match(lead.name, lead.phone, lead.email))).orderBy(desc(lead.updatedAt)).limit(10) : [];
     const contacts = ctx.permissions.has('contacts.view') ? await db.select({ id: contact.id, name: contact.name, phone: contact.phone, city: contact.city }).from(contact).where(and(contactBase(ctx), match(contact.name, contact.phone, contact.email))).orderBy(desc(contact.updatedAt)).limit(10) : [];
-    return { people: [...leads.map((x) => ({ kind: 'lead', ...x })), ...contacts.map((x) => ({ kind: 'contact', ...x }))] };
+    // One person once: their newest lead, or their contact when there is no lead.
+    const once = leads.filter((x, i) => !x.contactId || leads.findIndex((y) => y.contactId === x.contactId) === i);
+    const known = new Set(leads.map((x) => x.contactId));
+    return { people: [...once.map(({ contactId: _c, ...x }) => ({ kind: 'lead', ...x })), ...contacts.filter((x) => !known.has(x.id)).map((x) => ({ kind: 'contact', ...x }))] };
   });
 
   /** The person writing is someone already here: move the chat to that lead or contact. */
@@ -226,7 +258,7 @@ const hasNumber = async (workspaceId: string) => (await db.select({ id: whatsapp
 
 function thread(
   kind: 'lead' | 'contact',
-  rec: { id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; nextFollowUpAt: Date | null; number: number | null },
+  rec: { id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; nextFollowUpAt: Date | null; number: number | null; stageName: string | null },
   messages: Array<{ id: string; type: string; body: string; outcome: string | null; createdAt: Date; authorName: string | null }>,
   chats: Chat[],
   /** The organization has its own number connected, so a message can have gone from here. */

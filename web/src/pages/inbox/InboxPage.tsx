@@ -1,10 +1,10 @@
 import { TextSelect } from '../../components/TextSelect';
 import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
-import Button from '../../ui/Button';
+import Button, { LinkButton } from '../../ui/Button';
 import { PersonSelect } from '../../components/People';
 import EmptyState from '@atlaskit/empty-state';
-import { ArrowLeftIcon } from '../../ui/icons';
+import { ArrowLeftIcon, WhatsappIcon } from '../../ui/icons';
 import Textfield from '@atlaskit/textfield';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -18,7 +18,7 @@ import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions, whatsapp
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
-import { InboxChannels } from './InboxChannels';
+import { InboxChannels, appIcons } from './InboxChannels';
 import { NewMessage } from './FindPerson';
 import { MoveChatDialog } from './MoveChatDialog';
 
@@ -87,6 +87,7 @@ export function InboxPage() {
               <ul className="inbox-rows">
                 {list.data!.conversations.map((c) => {
                   const key = `${c.kind}:${c.id}`;
+                  const AppIcon = appIcons[c.lastChannel];
                   return (
                     <li key={key}>
                       <button type="button" className={`inbox-row${picked === key ? ' is-on' : ''}${c.unread ? ' is-unread' : ''}`} aria-current={picked === key || undefined} onClick={() => set({ c: key })}>
@@ -98,7 +99,7 @@ export function InboxPage() {
                           <span className="inbox-row-last">{`${c.lastIn ? '' : t.youPrefix}${c.lastBody}`}</span>
                           {c.unread > 0 && <span className="inbox-row-count" aria-label={t.unread(c.unread)}>{c.unread}</span>}
                         </span>
-                        <span className="inbox-row-meta">{[t.channels[c.lastChannel], t.kinds[c.kind], c.ownerName ?? t.unassigned].join(' · ')}</span>
+                        <span className="inbox-row-meta"><AppIcon label={t.channels[c.lastChannel]!} size="small" /> {[t.kinds[c.kind], c.ownerName ?? t.unassigned].join(' · ')}</span>
                       </button>
                     </li>
                   );
@@ -161,10 +162,10 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
   const username = chats.find((c) => c.username)?.username;
   const needsTemplate = mode === 'reply' && !chat && connected && !windowOpen;
   const text = needsTemplate && tpl ? fill(tpl, params) : body;
-  // Without the organization's own number a message still goes, from the person's own WhatsApp.
+  // Without the organization's own number the chat is in WhatsApp itself, so that is what opens.
   const byHand = mode === 'reply' && !chat && !connected && Boolean(record.phone);
   // Notes never leave the team, so they work without a connected number.
-  const canSend = mode === 'note' ? body.trim().length > 0 : chat ? chat.open && body.trim().length > 0 : byHand ? body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
+  const canSend = mode === 'note' ? body.trim().length > 0 : chat ? chat.open && body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
 
   const send = async () => {
     setError(null);
@@ -173,10 +174,6 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
       if (mode === 'note') {
         await api(url, { method: 'POST', quiet: true, json: { type: 'note', body } });
         toast(t.noteSaved);
-      } else if (byHand) {
-        // Opened straight from the press: a browser stops a window that opens later.
-        window.open(`${whatsappUrl(record.phone!)}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
-        await api(url, { method: 'POST', quiet: true, json: { type: 'whatsapp', body } });
       } else if (chat) {
         await api(`/api/inbox/${kind}/${id}/reply`, { method: 'POST', quiet: true, json: { chatId: chat.id, body } });
         toast(t.replySent(app));
@@ -215,7 +212,7 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <h2 className="inbox-head-name">{record.name}</h2>
           <span className="inbox-head-sub">
             {[t.kinds[record.kind], formatPhone(record.phone), username ? `@${username}` : null].filter(Boolean).join(' · ')}
-            {record.status && <Lozenge appearance="default">{labelOf(options?.statuses, record.status)}</Lozenge>}
+            {record.status && <Lozenge appearance="default">{record.stageName ?? labelOf(options?.statuses, record.status)}</Lozenge>}
           </span>
         </div>
         <div className="inbox-head-tools">
@@ -241,9 +238,9 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
         <div ref={end} />
       </div>
       <ErrorNotice error={error} />
-      <footer className="inbox-compose">
+      <footer className="inbox-compose" role="form" aria-label={t.writeReply}>
         <Tabs label={t.writeReply} value={mode} onChange={setMode} tabs={[{ key: 'reply', label: t.reply }, { key: 'note', label: t.note }]} />
-        {mode === 'note' && <span className="inbox-mode-hint">{t.noteHint}</span>}
+        {mode === 'note' && <span className="inbox-mode-hint">{t.noteGoes(record.name, record.kind)}</span>}
         {mode === 'reply' && reachable.length > 1 && (
           <div className="inbox-owner">
             <span className="inbox-owner-label">{t.replyOn}</span>
@@ -254,7 +251,11 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <p className="inbox-window">
             {t.socialClosed(app, chat.closedAt ? formatDateTime(chat.closedAt) : null)} {t.socialClosedHelp(Boolean(record.phone))}
           </p>
-        ) : mode === 'reply' && !chat && !connected && !byHand ? (
+        ) : byHand ? (
+          <div>
+            <LinkButton appearance="primary" iconBefore={WhatsappIcon} href={whatsappUrl(record.phone!)} target="_blank">{t.openChat}</LinkButton>
+          </div>
+        ) : mode === 'reply' && !chat && !connected ? (
           <p className="inbox-window">{t.noPhone}</p>
         ) : needsTemplate ? (
           <div className="inbox-template">
@@ -282,9 +283,8 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <textarea className="inbox-input" rows={3} value={body} placeholder={mode === 'note' ? t.writeNote : t.writeReply} aria-label={mode === 'note' ? t.writeNote : t.writeReply} onChange={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) void send(); }} />
         )}
         {/* With no way to send, there is no Send to press. */}
-        {!(mode === 'reply' && (chat ? !chat.open : !connected && !byHand)) && <div className="inbox-send">
-          {byHand && <span className="inbox-mode-hint">{t.byHand} <Link to="/app/settings/whatsapp">{t.connect}</Link></span>}
-          <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : byHand ? labels.messages.openWhatsApp : t.send}</Button>
+        {!(mode === 'reply' && (chat ? !chat.open : !connected)) && <div className="inbox-send">
+          <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
         </div>}
       </footer>
       {moving && chats[0] && <MoveChatDialog chat={chat ?? chats[0]} current={target} onClose={() => setMoving(false)} onMoved={onOpen} />}

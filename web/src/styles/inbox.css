@@ -436,17 +436,37 @@ button.inbox-person:disabled {
 
 .inbox-channels {
   flex: none;
-  margin: 0;
   padding: var(--ds-space-100) var(--ds-space-200);
   border-top: var(--ds-border-width) solid var(--ds-border);
-  list-style: none;
 }
 
-.inbox-channels > li {
+.inbox-channels > p {
+  margin: 0 0 var(--ds-space-050);
+}
+
+.inbox-connect {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-150);
-  min-height: 1.75rem;
-  margin: 0;
+  gap: var(--ds-space-050);
+}
+
+.inbox-connect > span {
+  margin-inline-end: var(--ds-space-050);
+}
+
+.inbox-connect .icon {
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+}
+
+.inbox-row-meta > .icon {
+  vertical-align: -0.125rem;
+}
+
+.icon-instagram {
+  color: var(--app-instagram);
+}
+
+.icon-messenger {
+  color: var(--app-messenger);
 }

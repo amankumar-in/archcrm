@@ -40,8 +40,6 @@ const schema = z.object({
   META_CONFIG_ID: z.string().optional(),
   /** The Facebook Login for Business configuration (WhatsApp Embedded Signup) organizations connect their numbers with. */
   META_WA_CONFIG_ID: z.string().optional(),
-  /** 'on' once Meta has approved ArchCRM to read and answer Instagram and Messenger messages. Until then nobody is offered a connection that would fail. */
-  META_MESSAGES: z.enum(['on', 'off']).default('off'),
   META_GRAPH_VERSION: z.string().default('v27.0'),
   /** Inbound lead emails: the domain firms forward portal emails to, and the secret the mail worker sends. */
   INBOUND_EMAIL_DOMAIN: z.string().optional(),

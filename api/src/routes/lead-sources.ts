@@ -84,18 +84,18 @@ async function loadSource(ctx: WorkspaceContext, id: string) {
 
 // ---------- OAuth state for the Meta login (signed, expires in 15 minutes) ----------
 
-function signState(data: { w: string; u: string; s: string }) {
+function signState(data: { w: string; u: string; s: string; i?: 'instagram' | 'messenger' }) {
   const payload = Buffer.from(JSON.stringify({ ...data, e: nowMs() + 15 * 60_000 })).toString('base64url');
   const mac = createHmac('sha256', env.BETTER_AUTH_SECRET).update(`meta:${payload}`).digest('base64url');
   return `${payload}.${mac}`;
 }
 
-function readState(state: string): { w: string; u: string; s: string } | null {
+function readState(state: string): { w: string; u: string; s: string; i?: 'instagram' | 'messenger' } | null {
   const [payload, mac] = state.split('.');
   if (!payload || !mac) return null;
   const expected = createHmac('sha256', env.BETTER_AUTH_SECRET).update(`meta:${payload}`).digest('base64url');
   if (!safeEqual(mac, expected)) return null;
-  const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { w: string; u: string; s: string; e: number };
+  const data = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { w: string; u: string; s: string; i?: 'instagram' | 'messenger'; e: number };
   return data.e > nowMs() ? data : null;
 }
 
@@ -394,7 +394,8 @@ export async function leadSourceRoutes(app: FastifyInstance) {
     const back = (sourceId: string | null, result: string) =>
       reply.redirect(`${webBase()}/app/settings/lead-sources${sourceId ? `/${sourceId}` : ''}?meta=${encodeURIComponent(result)}`, 302);
     if (!state) return back(null, 'expired');
-    if (!q.code) return back(state.s, 'cancelled');
+    const toInbox = (result: string) => reply.redirect(`${webBase()}/app/inbox?meta=${encodeURIComponent(result)}`, 302);
+    if (!q.code) return state.i ? toInbox('cancelled') : back(state.s, 'cancelled');
     try {
       const [source] = await db.select().from(leadSource).where(and(eq(leadSource.id, state.s), eq(leadSource.workspaceId, state.w)));
       if (!source) return back(null, 'expired');
@@ -409,9 +410,14 @@ export async function leadSourceRoutes(app: FastifyInstance) {
       };
       await db.insert(metaConnection).values({ workspaceId: state.w, ...values }).onConflictDoUpdate({ target: metaConnection.workspaceId, set: values });
       await db.update(leadSource).set({ lastError: null, lastErrorAt: null }).where(eq(leadSource.id, source.id));
+      if (state.i) {
+        const result = await startMessages(state.w, source.id, token.token, state.i);
+        return result ? toInbox(result) : back(source.id, 'connected');
+      }
       return back(source.id, 'connected');
     } catch (err) {
       request.log.warn({ err }, 'Meta connect failed');
+      if (state.i) return toInbox(err instanceof MetaError && err.code && (err.code === 10 || (err.code >= 200 && err.code < 300)) ? 'refused' : 'failed');
       return back(state.s, 'failed');
     }
   });
@@ -479,6 +485,43 @@ export async function leadSourceRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
+  const switchMessages = async (page: typeof metaPage.$inferSelect, token: string, on: boolean) => {
+    const ig = on ? await pageInstagram(page.pageId, token) : null;
+    await subscribePage(page.pageId, token, on || (await othersMessage(page.pageId, page.workspaceId)));
+    const [row] = await db.update(metaPage).set({ messages: on, ...(on ? { instagramId: ig?.id ?? null, instagramName: ig?.username ?? null } : {}) }).where(eq(metaPage.id, page.id)).returning({ messages: metaPage.messages, instagramName: metaPage.instagramName });
+    return row!;
+  };
+
+  /** Connect, in the inbox: straight to Facebook's own login, asking for messages too. */
+  app.post('/api/inbox/connect', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    const { app: which } = z.object({ app: z.enum(['instagram', 'messenger']) }).parse(request.body);
+    if (!metaEnabled()) throw new HttpError(503, 'meta_unavailable', 'This copy of ArchCRM is not set up with Facebook.');
+    const mine = and(eq(leadSource.workspaceId, ctx.workspace.id), eq(leadSource.kind, 'meta'));
+    let [source] = await db.select({ id: leadSource.id }).from(leadSource).where(mine);
+    if (!source) [source] = await db.insert(leadSource).values({ workspaceId: ctx.workspace.id, kind: 'meta', name: kindOf('meta')!.label, token: randomToken(), config: {}, createdBy: ctx.user.id }).returning({ id: leadSource.id });
+    return { url: loginUrl(signState({ w: ctx.workspace.id, u: ctx.user.id, s: source!.id, i: which }), true) };
+  });
+
+  /** Back from that login: the Pages already chosen, or the only one there is, start bringing their messages. Null: a Page has to be chosen first. */
+  const startMessages = async (workspaceId: string, sourceId: string, userToken: string, which: 'instagram' | 'messenger') => {
+    const available = await listPages(userToken);
+    const chosen = await db.select().from(metaPage).where(and(eq(metaPage.workspaceId, workspaceId), eq(metaPage.subscribed, true)));
+    const pages = available.filter((p) => (chosen.length ? chosen.some((c) => c.pageId === p.id) : available.length === 1));
+    if (!pages.length) return null;
+    let instagram = false;
+    for (const p of pages) {
+      const values = { sourceId, pageName: p.name, pageToken: encrypt(p.access_token), subscribed: true, lastError: null };
+      const old = chosen.find((c) => c.pageId === p.id) ?? (await db.select().from(metaPage).where(and(eq(metaPage.workspaceId, workspaceId), eq(metaPage.pageId, p.id))))[0];
+      const [row] = old ? await db.update(metaPage).set({ pageToken: values.pageToken, pageName: p.name }).where(eq(metaPage.id, old.id)).returning() : await db.insert(metaPage).values({ workspaceId, pageId: p.id, ...values, subscribed: false }).returning();
+      const on = await switchMessages(row!, p.access_token, true);
+      await db.update(metaPage).set({ subscribed: true, sourceId, lastError: null }).where(eq(metaPage.id, row!.id));
+      if (on.instagramName) instagram = true;
+    }
+    return which === 'instagram' && !instagram ? 'no_instagram' : 'connected';
+  };
+
   /** Bring a Page's Messenger messages, and its Instagram account's direct messages, into the inbox, or stop. */
   app.put<{ Params: { id: string } }>('/api/lead-sources/:id/meta/messages', async (request) => {
     const ctx = await requireMember(request);
@@ -489,10 +532,7 @@ export async function leadSourceRoutes(app: FastifyInstance) {
     if (!page) throw badRequest('Choose this Page and save first.');
     const token = decrypt(page.pageToken);
     try {
-      const ig = on ? await pageInstagram(page.pageId, token) : null;
-      await subscribePage(page.pageId, token, on || (await othersMessage(page.pageId, ctx.workspace.id)));
-      const [row] = await db.update(metaPage).set({ messages: on, ...(on ? { instagramId: ig?.id ?? null, instagramName: ig?.username ?? null } : {}) }).where(eq(metaPage.id, page.id)).returning({ messages: metaPage.messages, instagramName: metaPage.instagramName });
-      return row;
+      return await switchMessages(page, token, on);
     } catch (err) {
       if (!(err instanceof MetaError)) throw err;
       // 10 and 200 to 299: the login did not include this permission.

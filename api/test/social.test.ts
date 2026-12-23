@@ -6,6 +6,7 @@ import { db, pool } from '../src/db/client.js';
 import { contact, document, lead, leadActivity, leadSource, metaPage, notification, socialChat } from '../src/db/schema/index.js';
 import { setClockOffset } from '../src/lib/clock.js';
 import { setMetaFetch } from '../src/lib/meta.js';
+import { env } from '../src/env.js';
 import { encrypt } from '../src/lib/secrets.js';
 import { metaWork } from '../src/routes/capture.js';
 import { call, firmWithMember, freshApp, type Client } from './helpers.js';
@@ -256,5 +257,57 @@ describe('Instagram and Messenger in the inbox', () => {
     expect((await put(false)).json().messages).toBe(false);
     expect(decodeURIComponent(subscribed.at(-1)!)).not.toContain('messages,');
     expect((await call(app, member, 'PUT', `/api/lead-sources/${sourceId}/meta/messages`, { pageId: PAGE, on: true })).statusCode).toBe(403);
+  });
+
+  it('Connect in the inbox goes to Facebook’s own login, asks for messages, and turns them on when it comes back', async () => {
+    const before = { ...env };
+    Object.assign(env, { META_APP_ID: 'app1', META_APP_SECRET: 'secret1', META_VERIFY_TOKEN: 'vt', META_CONFIG_ID: undefined });
+    try {
+      await db.execute(sql`truncate meta_page cascade`);
+      const { url } = (await call(app, owner, 'POST', '/api/inbox/connect', { app: 'instagram' })).json() as { url: string };
+      const login = new URL(url);
+      expect(login.hostname).toBe('www.facebook.com');
+      expect(login.searchParams.get('scope')).toContain('instagram_manage_messages');
+      expect((await call(app, member, 'POST', '/api/inbox/connect', { app: 'instagram' })).statusCode).toBe(403);
+      const back = async (q: string) => (await app.inject({ method: 'GET', url: `/api/integrations/meta/callback?state=${encodeURIComponent(login.searchParams.get('state')!)}&${q}` })).headers.location as string;
+      expect(await back('error_description=no')).toMatch(/\/app\/inbox\?meta=cancelled$/);
+      let linked = false;
+      setMetaFetch(async (input) => {
+        const u = String(input);
+        const json = (b: unknown) => new Response(JSON.stringify(b));
+        if (u.includes('oauth/access_token')) return json({ access_token: 'user-token', expires_in: 5_000_000 });
+        if (u.includes('me/accounts')) return json({ data: [{ id: PAGE, name: 'Rao Interiors', access_token: 'page-token' }] });
+        if (u.includes('me?fields')) return json({ id: '9', name: 'Asha Rao' });
+        if (u.includes('instagram_business_account')) return json(linked ? { instagram_business_account: { id: IG, username: 'raointeriors' } } : {});
+        return json({ success: true });
+      });
+      expect(await back('code=c1')).toMatch(/\/app\/inbox\?meta=no_instagram$/);
+      linked = true;
+      expect(await back('code=c2')).toMatch(/\/app\/inbox\?meta=connected$/);
+      const { channels } = (await call(app, owner, 'GET', '/api/inbox/channels')).json() as { channels: Array<{ key: string; connected: boolean }> };
+      expect(channels.filter((c) => c.connected).map((c) => c.key)).toEqual(['instagram', 'messenger']);
+    } finally {
+      Object.assign(env, before);
+    }
+  });
+
+  it('keeps one person in one conversation, with only the notes someone wrote', async () => {
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Nisha One', phone: '9876501301', source: 'referral' })).json().lead;
+    const [row] = await db.select({ contactId: lead.contactId }).from(lead).where(eq(lead.id, l.id));
+    const say = (path: string, body: object) => call(app, owner, 'POST', `${path}/activities`, body);
+    await say(`/api/leads/${l.id}`, { type: 'whatsapp', body: 'From the lead' });
+    await say(`/api/contacts/${row!.contactId}`, { type: 'whatsapp', body: 'From the contact' });
+    await say(`/api/contacts/${row!.contactId}`, { type: 'note', body: 'Prefers mornings' });
+    await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'whatsapp', optedOut: true });
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
+    await say(`/api/deals/${d.id}`, { type: 'whatsapp', body: 'From the pipeline' });
+    await say(`/api/deals/${d.id}`, { type: 'note', body: 'Wants walnut' });
+    // Without a number connected, sending is refused instead of said to be done.
+    expect((await say(`/api/deals/${d.id}`, { type: 'whatsapp', body: 'x', send: true })).statusCode).toBe(400);
+    const list = (await call(app, owner, 'GET', '/api/inbox')).json().conversations as Array<{ kind: string; id: string; lastBody: string }>;
+    expect(list.map((c) => [c.kind, c.id, c.lastBody])).toEqual([['lead', l.id, 'From the pipeline']]);
+    const lines = ['From the lead', 'From the contact', 'Prefers mornings', 'From the pipeline', 'Wants walnut'];
+    for (const at of [`lead/${l.id}`, `contact/${row!.contactId}`]) expect(((await call(app, owner, 'GET', `/api/inbox/${at}`)).json().messages as Array<{ body: string }>).map((m) => m.body)).toEqual(lines);
+    expect((await call(app, owner, 'GET', '/api/inbox/people?q=nisha')).json().people).toMatchObject([{ kind: 'lead', id: l.id }]);
   });
 });

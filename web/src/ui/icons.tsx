@@ -231,3 +231,25 @@ export function WhatsappIcon({ label, size, testId }: NewCoreIconProps) {
     </svg>
   );
 }
+
+/** Instagram's camera, in its own pink. */
+export function InstagramIcon({ label, size, testId }: NewCoreIconProps) {
+  const px = size === 'small' ? 14 : 18;
+  return (
+    <svg className="icon icon-instagram" width={px} height={px} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} data-testid={testId}>
+      <rect x="2.2" y="2.2" width="19.6" height="19.6" rx="5.6" />
+      <circle cx="12" cy="12" r="4.6" />
+      <circle cx="17.6" cy="6.4" r="1.3" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Messenger's bubble with its bolt, in its own blue. */
+export function MessengerIcon({ label, size, testId }: NewCoreIconProps) {
+  const px = size === 'small' ? 14 : 18;
+  return (
+    <svg className="icon icon-messenger" width={px} height={px} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" role={label ? 'img' : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} data-testid={testId}>
+      <path d="M12 0C5.24 0 0 4.95 0 11.64c0 3.5 1.43 6.52 3.77 8.61.2.18.32.43.32.69l.07 2.13c.02.68.72 1.12 1.34.85l2.38-1.05c.2-.09.43-.1.64-.05 1.09.3 2.26.46 3.48.46 6.76 0 12-4.95 12-11.64S18.76 0 12 0ZM4.8 15.04l3.52-5.59a1.8 1.8 0 0 1 2.6-.48l2.8 2.1c.26.2.61.2.87 0l3.78-2.87c.5-.38 1.17.22.83.76l-3.52 5.59a1.8 1.8 0 0 1-2.6.48l-2.8-2.1a.72.72 0 0 0-.87 0l-3.78 2.87c-.5.38-1.17-.22-.83-.76Z" />
+    </svg>
+  );
+}

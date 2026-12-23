@@ -10,6 +10,9 @@ import { safeEqual } from './secrets.js';
 /** Permissions Meta's lead ads guides list for reading leads through webhooks. */
 export const META_SCOPES = ['pages_show_list', 'pages_read_engagement', 'pages_manage_metadata', 'pages_manage_ads', 'leads_retrieval', 'business_management'];
 
+/** What reading and answering a Page's Messenger and its Instagram account's messages takes on top. */
+export const META_MESSAGE_SCOPES = ['pages_messaging', 'instagram_basic', 'instagram_manage_messages'];
+
 export const metaEnabled = () => Boolean(env.META_APP_ID && env.META_APP_SECRET && env.META_VERIFY_TOKEN);
 
 const graph = (path: string) => `https://graph.facebook.com/${env.META_GRAPH_VERSION}/${path.replace(/^\//, '')}`;
@@ -35,14 +38,14 @@ export function redirectUri() {
   return `${(env.PUBLIC_API_URL ?? env.BETTER_AUTH_URL).replace(/\/$/, '')}/api/integrations/meta/callback`;
 }
 
-export function loginUrl(state: string) {
+export function loginUrl(state: string, messages = false) {
   const params = new URLSearchParams({
     client_id: env.META_APP_ID!,
     redirect_uri: redirectUri(),
     state,
     response_type: 'code',
     // Facebook Login for Business apps name their permissions in a configuration; older apps pass a scope list.
-    ...(env.META_CONFIG_ID ? { config_id: env.META_CONFIG_ID } : { scope: META_SCOPES.join(',') }),
+    ...(env.META_CONFIG_ID ? { config_id: env.META_CONFIG_ID } : { scope: [...META_SCOPES, ...(messages ? META_MESSAGE_SCOPES : [])].join(',') }),
   });
   return `https://www.facebook.com/${env.META_GRAPH_VERSION}/dialog/oauth?${params}`;
 }

@@ -1,3 +1,4 @@
+import { useWhatsapp } from '../../lib/useWhatsapp';
 import { placeText } from '../../lib/map';
 import { useFirmKind } from '../../lib/firm-kind';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
@@ -130,6 +131,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const [addingTask, setAddingTask] = useState(logParam === 'task');
   const [tab, setTab] = useState<Tab>('overview');
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
+  const wa = useWhatsapp();
   const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | 'plan' | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [sideOpen, setSideOpen] = useSideColumn();
@@ -329,7 +331,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         }
         buttons={[
           // Calling opens "how did it go", so writing it down is one press once you hang up.
-          ...(person?.phone ? [{ key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${person.phone}`, onClick: () => { setTab('overview'); setComposer('call'); } }, { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp') }] : []),
+          ...(person?.phone ? [{ key: 'call', label: l.call, icon: PhoneIcon, href: `tel:${person.phone}`, onClick: () => { setTab('overview'); setComposer('call'); } }, { key: 'wa', label: l.whatsapp, icon: WhatsappIcon, ...wa.button(person.phone, () => setMessage('whatsapp')) }] : []),
           ...(person?.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(canLog ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setTab('overview'); setComposer('note'); } }] : []),
         ]}

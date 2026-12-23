@@ -1,3 +1,5 @@
+import { whatsappUrl } from '../lib/leads';
+import { useWhatsapp } from '../lib/useWhatsapp';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -9,7 +11,7 @@ import { inr } from '../lib/money';
 import type { Quotation } from '../lib/quotations';
 import { useSession } from '../session/SessionProvider';
 import Button, { LinkButton, LinkIconButton } from '../ui/Button';
-import { CheckMarkIcon, CommentIcon, CrossIcon, PhoneIcon, RupeeIcon } from '../ui/icons';
+import { CheckMarkIcon, CommentIcon, CrossIcon, PhoneIcon, RupeeIcon, WhatsappIcon } from '../ui/icons';
 import { BookingDialog } from './deals/BookingDialog';
 import { useHomeLists, type ClientUpdate } from './HomeWidgets';
 import { CallModal } from './tasks/CallModal';
@@ -39,6 +41,7 @@ export function ClientUpdates() {
   const list = useHomeLists().data?.updates ?? [];
   const [all, setAll] = useState(false);
   const [calling, setCalling] = useState<ClientUpdate | null>(null);
+  const wa = useWhatsapp();
   const [replying, setReplying] = useState<ClientUpdate | null>(null);
   // The booking window opens over Home, from a row here or from the notification that sent the person here.
   const [params, setParams] = useSearchParams();
@@ -80,7 +83,7 @@ export function ClientUpdates() {
         </>
       );
     }
-    if (u.kind === 'question') return u.leadId && u.phone ? <Button spacing="compact" onClick={() => setReplying(u)}>{labels.home.t.reply}</Button> : <LinkButton spacing="compact" href={u.href}>{t.open}</LinkButton>;
+    if (u.kind === 'question') return u.leadId && u.phone ? (wa.connected ? <Button spacing="compact" onClick={() => setReplying(u)}>{labels.home.t.reply}</Button> : <LinkButton spacing="compact" iconBefore={WhatsappIcon} href={whatsappUrl(u.phone)} target="_blank">{labels.home.t.reply}</LinkButton>) : <LinkButton spacing="compact" href={u.href}>{t.open}</LinkButton>;
     if (u.kind === 'drawing_changes') return <LinkButton spacing="compact" href={u.href}>{t.upload}</LinkButton>;
     if (u.kind === 'drawing_ok') return can('tasks.edit') && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void ticked(u)}>{labels.home.t.done}</Button>;
     return <Button spacing="compact" onClick={() => void seen(u).then(() => navigate(u.href))}>{t.open}</Button>;

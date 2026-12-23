@@ -10,6 +10,7 @@ import { now, sqlNow } from '../lib/clock.js';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { sendFromOrgNumber } from './whatsapp.js';
 import { cleanCustom, customBody, fieldsFor } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { dealFigures } from '../lib/figures.js';
@@ -1056,7 +1057,7 @@ export async function dealRoutes(app: FastifyInstance) {
     assertCan(ctx, 'deals.view');
     const current = await loadDeal(ctx, request.params.id);
     const b = z
-      .object({ body: z.string().trim().max(4000).default(''), type: z.enum(['note', 'call', 'meeting', 'whatsapp', 'email']).default('note'), outcome: z.enum(leadOptionKeys.callOutcome).nullish(), subject: z.string().trim().max(200).optional(), send: z.boolean().optional(), nextFollowUpAt: z.iso.datetime({ offset: true }).nullable().optional() })
+      .object({ body: z.string().trim().max(4000).default(''), type: z.enum(['note', 'call', 'meeting', 'whatsapp', 'email']).default('note'), outcome: z.enum(leadOptionKeys.callOutcome).nullish(), subject: z.string().trim().max(200).optional(), send: z.boolean().optional(), template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(15), params: z.array(z.string().max(1000)).max(20).default([]) }).optional(), nextFollowUpAt: z.iso.datetime({ offset: true }).nullable().optional() })
       .refine((x) => x.body || (x.type === 'call' && x.outcome), 'Write what happened.')
       .parse(request.body);
     const outcome = b.type === 'call' && b.outcome ? labelOf(leadOptions.callOutcomes, b.outcome) : null;
@@ -1068,10 +1069,19 @@ export async function dealRoutes(app: FastifyInstance) {
       await sendRecordEmail(ctx, c?.email ?? l?.email, b.subject || ctx.workspace.name, body);
       body = emailLog(b.subject || ctx.workspace.name, body);
     }
-    const [created] = await db
-      .insert(dealActivity)
-      .values({ workspaceId: ctx.workspace.id, dealId: current.id, type: b.type, body, createdBy: ctx.user.id })
-      .returning();
+    if (b.type === 'whatsapp' && b.send) {
+      const [c] = current.contactId ? await db.select({ phone: contact.phone }).from(contact).where(eq(contact.id, current.contactId)) : [];
+      const [l] = current.leadId ? await db.select({ phone: lead.phone }).from(lead).where(eq(lead.id, current.leadId)) : [];
+      const phone = l?.phone ?? c?.phone;
+      if (!phone) throw badRequest('Add a phone number first.');
+      await sendFromOrgNumber(ctx.workspace.id, phone, body, b.template);
+    }
+    const line = { workspaceId: ctx.workspace.id, body, createdBy: ctx.user.id };
+    // A WhatsApp message belongs to the conversation with the person, which is kept on the lead.
+    const [created] =
+      b.type === 'whatsapp' && current.leadId
+        ? await db.insert(leadActivity).values({ ...line, leadId: current.leadId, type: 'whatsapp', outcome: b.send ? null : 'opened' }).returning()
+        : await db.insert(dealActivity).values({ ...line, dealId: current.id, type: b.type, written: b.type === 'note' }).returning();
     await db.update(deal).set({ updatedAt: now() }).where(eq(deal.id, current.id));
     if (b.nextFollowUpAt !== undefined) await setFollowUp(ctx, current, b.nextFollowUpAt ? new Date(b.nextFollowUpAt) : null);
     else if (b.type === 'call' && doneWithCall((await followUpTask(current.id))[0]?.dueAt)) await setFollowUp(ctx, current, null);

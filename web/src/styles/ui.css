@@ -133,6 +133,11 @@
   color: var(--ds-text-inverse);
 }
 
+/* A logo on it is white like its words; its own colour cannot be seen there. */
+.btn-primary .icon {
+  color: currentcolor;
+}
+
 .btn-primary:hover {
   border-color: var(--ds-background-brand-bold-hovered);
   background-color: var(--ds-background-brand-bold-hovered);
@@ -164,13 +169,13 @@
   cursor: default;
 }
 
-:is([role="dialog"], [role="form"], form, .form, .page:has(form)) .btn-primary.is-waiting {
+:is([role="dialog"], [role="form"], form, .form, .page:has(form), :is(section, footer, li, .card):has(textarea)) .btn-primary.is-waiting {
   background-color: var(--ds-background-brand-bold);
   color: var(--ds-text-inverse);
   cursor: pointer;
 }
 
-:is([role="dialog"], [role="form"], form, .form, .page:has(form)) .btn-primary.is-waiting:hover {
+:is([role="dialog"], [role="form"], form, .form, .page:has(form), :is(section, footer, li, .card):has(textarea)) .btn-primary.is-waiting:hover {
   background-color: var(--ds-background-brand-bold-hovered);
 }
 

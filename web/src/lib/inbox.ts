@@ -22,7 +22,7 @@ export interface Conversation {
 }
 
 export interface Thread {
-  record: { kind: 'lead' | 'contact'; id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; nextFollowUpAt: string | null; number: number | null };
+  record: { kind: 'lead' | 'contact'; id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; /** Its stage once it is in the pipeline. */ stageName: string | null; nextFollowUpAt: string | null; number: number | null };
   windowOpen: boolean;
   /** The app the person last wrote on. */
   channel: ChatChannel;

@@ -1,3 +1,4 @@
+import { useWhatsapp } from '../../lib/useWhatsapp';
 import { placeText } from '../../lib/map';
 import { invoiceState } from '../../lib/invoices';
 import { projectState } from '../../lib/projects';
@@ -111,6 +112,7 @@ export function ContactRecord() {
   const logParam = params.get('log');
   const [log, setLog] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
+  const wa = useWhatsapp();
   const [window_, setWindow] = useState<'visit' | 'lead' | 'archive' | 'merge' | 'history' | 'erase' | null>(null);
   const [editing, setEditing] = useState<ContactFieldId | null>(null);
   const [addingTask, setAddingTask] = useState(logParam === 'task');
@@ -243,7 +245,7 @@ export function ContactRecord() {
           // Calling also readies the box below to write down how the call went.
           ...(x.phone ? [
             { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, onClick: () => { openTab('overview'); setLog('call'); } },
-            { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp') },
+            { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, ...wa.button(x.phone, () => setMessage('whatsapp')) },
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
