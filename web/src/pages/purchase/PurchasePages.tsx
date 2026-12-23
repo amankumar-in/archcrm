@@ -1,4 +1,4 @@
-import { AddIcon } from '../../ui/icons';
+import { AddIcon, EditIcon } from '../../ui/icons';
 import { ListSearch } from '../../components/ListSearch';
 import { DayPick } from '../../components/DayPick';
 import { Picks } from '../../ui/Picks';
@@ -636,7 +636,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         buttons={[]}
         primary={<>
             {data.seeCosts && !isMobile && !isNew && <LinkButton href={`/app/purchase/${o.id}/print`}>{t.print}</LinkButton>}
-            {canEditSent && !editSent && !isMobile && <Button onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
+            {canEditSent && !editSent && !isMobile && <Button iconBefore={EditIcon} onClick={() => setEditSent(true)}>{labels.common.edit}</Button>}
             {isDraft && editable && <Button isLoading={saving} onClick={saveDraft}>{t.saveDraft}</Button>}
             {awaited(o.status) && data.seeCosts && can('purchase.edit') && !isMobile && <Button onClick={() => setSending(true)}>{pv.sendVendor}</Button>}
             {isDraft && editable && (needsApproval(totals.total) ? <Button appearance="primary" onClick={() => setConfirm('sent')}>{labels.pay.submitForApproval}</Button> : <Button appearance="primary" isDisabled={!canSend} onClick={() => void openSend()}>{pv.sendVendor}</Button>)}

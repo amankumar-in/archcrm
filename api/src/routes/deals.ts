@@ -575,7 +575,9 @@ export async function dealRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>('/api/pipelines/:id/use', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
-    return { stages: await stageUse(ctx.workspace.id, z.uuid().parse(request.params.id)) };
+    const id = z.uuid().parse(request.params.id);
+    const [early] = await db.select({ c: count() }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), eq(lead.pipelineId, id), sql`${lead.status} <> 'converted'`));
+    return { stages: await stageUse(ctx.workspace.id, id), early: early?.c ?? 0 };
   });
 
   app.put<{ Params: { id: string } }>('/api/pipelines/:id', async (request) => {
@@ -648,7 +650,7 @@ export async function dealRoutes(app: FastifyInstance) {
     return reply.code(201).send({ pipeline: created });
   });
 
-  /** "Delete pipeline": only one without deals, and never the firm's last pipeline. */
+  /** Deletes a pipeline; its leads go to the one named in `to`. Never the last one. */
   app.delete<{ Params: { id: string } }>('/api/pipelines/:id', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
@@ -657,8 +659,24 @@ export async function dealRoutes(app: FastifyInstance) {
     if (!current) throw notFound('Pipeline');
     if (all.length === 1) throw badRequest('An organization needs at least one pipeline.');
     const [used] = await db.select({ c: count() }).from(deal).innerJoin(pipelineStage, eq(pipelineStage.id, deal.stageId)).where(eq(pipelineStage.pipelineId, current.id));
-    if ((used?.c ?? 0) > 0) throw badRequest(`Move its ${used!.c} lead${used!.c === 1 ? '' : 's'} to another pipeline before deleting it.`);
+    const to = z.object({ to: z.uuid().optional() }).parse(request.query).to;
+    const next = to ? all.find((p) => p.id === to && p.id !== current.id) : undefined;
+    if (to && !next) throw badRequest('Choose another pipeline.');
+    if ((used?.c ?? 0) > 0 && !next) throw badRequest(`Move its ${used!.c} lead${used!.c === 1 ? '' : 's'} to another pipeline before deleting it.`);
     await db.transaction(async (tx) => {
+      if (next) {
+        for (const from of current.stages) {
+          // The stage of the same name, else the first one there; booked stays booked and lost stays lost.
+          const same = next.stages.filter((x) => x.kind === from.kind);
+          const at = same.find((x) => x.name.toLowerCase() === from.name.toLowerCase()) ?? same[0]!;
+          const went = await tx.update(deal).set({ pipelineId: next.id, stageId: at.id }).where(and(eq(deal.workspaceId, ctx.workspace.id), eq(deal.stageId, from.id))).returning({ id: deal.id });
+          const note = from.name.toLowerCase() === at.name.toLowerCase() ? `Moved to the ${next.name} pipeline (${current.name} was deleted)` : `Moved from ${from.name} to ${at.name} (${next.name} pipeline, ${current.name} was deleted)`;
+          for (let i = 0; i < went.length; i += 500) await tx.insert(dealActivity).values(went.slice(i, i + 500).map((d) => ({ workspaceId: ctx.workspace.id, dealId: d.id, type: 'stage' as const, body: note, createdBy: ctx.user.id })));
+          await tx.execute(sql`update automation set trigger = jsonb_set(trigger, '{stageId}', to_jsonb(${at.id}::text)) where workspace_id = ${ctx.workspace.id} and trigger->>'stageId' = ${from.id}`);
+          await tx.execute(sql`update deal_approval set stage_id = ${at.id}, change = case when change ? 'stageId' then jsonb_set(change, '{stageId}', to_jsonb(${at.id}::text)) else change end where stage_id = ${from.id}`);
+        }
+        await tx.update(lead).set({ pipelineId: next.id }).where(and(eq(lead.workspaceId, ctx.workspace.id), eq(lead.pipelineId, current.id)));
+      }
       await tx.delete(pipelineStage).where(eq(pipelineStage.pipelineId, current.id));
       await tx.delete(pipeline).where(eq(pipeline.id, current.id));
     });
@@ -889,8 +907,10 @@ export async function dealRoutes(app: FastifyInstance) {
       const lostTo = body.lostTo ?? current.lostTo;
       const reason = to.kind === 'lost' ? `${await reasonLabel(ctx.workspace.id, 'lost', reasonKey)}${lostTo ? `, went with ${lostTo}` : ''}` : null;
       const paid = body.advanceAmount ?? current.advanceAmount;
+      // Another pipeline can have a stage of the same name, so it is named when it changes.
+      const elsewhere = to.pipelineId !== from.pipelineId ? (await loadPipelines(ctx.workspace.id)).find((p) => p.id === to.pipelineId)?.name : undefined;
       const booking = to.kind === 'won' && paid ? `, advance ${inr(paid)}` : '';
-      changes.push({ ...base, type: 'stage', body: `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : ''}${booking}` });
+      changes.push({ ...base, type: 'stage', body: elsewhere && from.name === to.name ? `Moved to the ${elsewhere} pipeline` : `Moved from ${from.name} to ${to.name}${reason ? ` (${reason})` : elsewhere ? ` (${elsewhere} pipeline)` : ''}${booking}` });
       if (to.kind === 'lost' && lostComment) changes.push({ ...base, type: 'note', body: lostComment });
     }
     if (body.value !== undefined && body.value !== current.value) {

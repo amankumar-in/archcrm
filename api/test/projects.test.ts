@@ -35,11 +35,12 @@ describe('projects', () => {
     // The lead's value is before GST; the contract is with it.
     expect(p).toMatchObject({ number: 1, name: 'Kulkarni 3 BHK', clientName: 'Asha Kulkarni', clientPhone: '+919876522222', contractValue: 1800000, status: 'planning', startDate: '2027-01-04' });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
-    expect(detail.stages).toHaveLength(8);
-    expect(detail.stages[0]).toMatchObject({ name: 'Design sign-off', plannedStart: '2027-01-04', plannedEnd: '2027-01-13' });
+    expect(detail.stages).toHaveLength(9);
+    expect(detail.stages[0]).toMatchObject({ name: 'Concept and 3D', plannedStart: '2027-01-04', plannedEnd: '2027-01-13' });
+    expect(detail.stages[1].name).toBe('Design sign-off');
     expect(detail.milestoneTotal).toBe(100);
     expect(detail.milestones.map((m: { label: string; due: number }) => `${m.label}:${m.due}`)).toEqual(['Advance:180000', 'On design sign-off:720000', 'On installation:720000', 'On handover:180000']);
-    expect(detail.project.targetDate).toBe(detail.stages[7].plannedEnd);
+    expect(detail.project.targetDate).toBe(detail.stages[8].plannedEnd);
     // Starting again from the same deal returns the existing project.
     expect((await call(app, owner, 'POST', '/api/projects', { dealId })).json().existing).toBe(true);
   });
@@ -66,15 +67,20 @@ describe('projects', () => {
     expect(done.json().stage).toMatchObject({ status: 'done', actualEnd: today });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     expect(detail.project.status).toBe('in_progress');
-    // Reporting on stage 2 started it; progress is weighted by days (10 of 79 done, 10 days half done).
+    // Reporting on stage 2 started it; progress is weighted by days (10 of 89 done, 10 days half done).
     expect(detail.stages[1].status).toBe('in_progress');
-    expect(detail.progress).toBe(19);
+    expect(detail.progress).toBe(17);
     expect(detail.reports).toHaveLength(1);
     const list = (await call(app, owner, 'GET', '/api/projects?status=active')).json().projects;
-    expect(list[0]).toMatchObject({ name: 'Kulkarni 3 BHK', progress: 19, lastReport: today });
+    expect(list[0]).toMatchObject({ name: 'Kulkarni 3 BHK', progress: 17, lastReport: today });
   });
 
   it('records payments against milestones and keeps the schedule at 100%', async () => {
+    const before = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
+    // The 3D being done asks for nothing yet: the payment falls due when the client signs off the design.
+    expect(before.milestones[1].isDue).toBe(false);
+    const signOff = before.stages[1];
+    await call(app, owner, 'PATCH', `/api/projects/${projectId}/stages/${signOff.id}`, { name: signOff.name, status: 'done', plannedStart: signOff.plannedStart, plannedEnd: signOff.plannedEnd });
     const detail = (await call(app, owner, 'GET', `/api/projects/${projectId}`)).json();
     const design = detail.milestones[1];
     expect(design.isDue).toBe(true);

@@ -11,7 +11,7 @@ import { Fragment, useState } from 'react';
 import { TextSelect } from '../../components/TextSelect';
 import { Picks } from '../../ui/Picks';
 import { useNavigate, useParams } from 'react-router';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { api } from '../../lib/api';
 import type { PermissionCatalog, Role } from '../../lib/types';
 import { labels } from '../../labels';
@@ -89,8 +89,9 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
     }
   };
 
+  const [confirm, confirmDialog] = useConfirm();
   const remove = async () => {
-    if (!window.confirm(s.deleteRoleConfirm(role?.name ?? ''))) return;
+    if (!(await confirm({ title: s.deleteRoleConfirm(role?.name ?? ''), action: labels.common.delete, danger: true }))) return;
     setError(null);
     try {
       await api(`/api/roles/${id}`, { method: 'DELETE' });
@@ -103,6 +104,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
 
   return (
     <>
+      {confirmDialog}
       <div><BackLink to="/app/settings/roles">{s.roles}</BackLink></div>
       <PageHeader title={role ? role.name : s.newRole} />
       <div className="stack">

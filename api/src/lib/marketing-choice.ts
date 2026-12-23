@@ -48,11 +48,13 @@ export async function setMarketingChoice(input: { workspaceId: string; channel: 
     const [cur] = await tx.select().from(marketingChoice).where(same).for('update');
     // Nobody is opted out until they say so, so a first "start" is not a change.
     const matches = <T extends typeof lead | typeof contact>(t: T) => and(eq(t.workspaceId, workspaceId), or(eq(t.phone, address), eq(t.altPhone, address)));
-    const line = async (leadId: string | null, contactId: string | null) => addConsent(tx, { workspaceId, leadId, contactId, phone: address, purpose: 'offers', agreed: !input.optedOut, way, told: input.proof?.told, note: input.proof?.note, givenAt: input.proof?.givenAt, recordedBy: input.userId });
+    // The office's own switch says nothing about what the client agreed to, so it is not recorded as their answer.
+    const own = input.source === 'person' && !input.proof;
+    const line = async (leadId: string | null, contactId: string | null) => own ? undefined : addConsent(tx, { workspaceId, leadId, contactId, phone: address, purpose: 'offers', agreed: !input.optedOut, way, told: input.proof?.told, note: input.proof?.note, givenAt: input.proof?.givenAt, recordedBy: input.userId });
     if ((cur?.optedOut ?? false) === input.optedOut) {
       // No change for campaigns, but a first yes is worth keeping, and so is anything a person writes down by hand.
       const known = await latestConsent(tx, workspaceId, 'offers', address);
-      if (input.proof || known !== !input.optedOut) {
+      if (!own && (input.proof || known !== !input.optedOut)) {
         const [l] = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(matches(lead)).orderBy(desc(lead.createdAt)).limit(1);
         const [c] = l?.contactId ? [{ id: l.contactId }] : await tx.select({ id: contact.id }).from(contact).where(matches(contact)).limit(1);
         await line(l?.id ?? null, c?.id ?? null);
@@ -66,7 +68,7 @@ export async function setMarketingChoice(input: { workspaceId: string; channel: 
       if (!added.length) return false;
     }
     const how = input.source === 'reply' ? ' They asked for this in a reply.' : input.source === 'provider' ? ` ${channelName[channel]} reported this.` : '';
-    const body = `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
+    const body = own ? `${input.optedOut ? 'Taken out of' : 'Included in'} ${channelName[channel]} campaigns.` : `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
     const leads = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(matches(lead)).orderBy(desc(lead.createdAt));
     const contacts = await tx.select({ id: contact.id }).from(contact).where(matches(contact));
     await line(leads[0]?.id ?? null, leads[0]?.contactId ?? contacts[0]?.id ?? null);

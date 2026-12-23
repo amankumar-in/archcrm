@@ -1,3 +1,4 @@
+import { EditIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import SectionMessage from '@atlaskit/section-message';
@@ -100,7 +101,7 @@ function Results({ d, onEdit }: { d: CampaignDetail; onEdit: () => void }) {
         actions={
           can('campaigns.create') ? (
             <span className="quick-actions">
-              {c.status === 'scheduled' && can('campaigns.edit') && <Button onClick={onEdit}>{labels.common.edit}</Button>}
+              {c.status === 'scheduled' && can('campaigns.edit') && <Button iconBefore={EditIcon} onClick={onEdit}>{labels.common.edit}</Button>}
               {(c.status === 'scheduled' || c.status === 'sending') && <Button onClick={() => void cancel()}>{c.status === 'sending' ? t.stop : t.unschedule}</Button>}
               <Button onClick={() => void copy()}>{t.copy}</Button>
             </span>

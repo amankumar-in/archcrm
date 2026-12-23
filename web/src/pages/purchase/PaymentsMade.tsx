@@ -1,3 +1,4 @@
+import { EditIcon } from '../../ui/icons';
 // Payments made to vendors (Zoho Books Payments Made): the list with numbers, a payment's page with Edit and Delete,
 // and a printable payment voucher.
 import { HsRecord } from '../../components/HsRecord';
@@ -134,7 +135,7 @@ export function PaymentMadePage() {
         buttons={[]}
         primary={<span className="quick-actions">
             <LinkButton href={`/app/purchase/payments/${p.id}/print`}>{t.voucher}</LinkButton>
-            {!p.creditId && can('purchase.edit') && <Button onClick={() => setEditing(true)}>{labels.common.edit}</Button>}
+            {!p.creditId && can('purchase.edit') && <Button iconBefore={EditIcon} onClick={() => setEditing(true)}>{labels.common.edit}</Button>}
             <MoreActions
               label={labels.common.more}
               items={[

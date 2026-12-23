@@ -1,3 +1,4 @@
+import { EmptyPipeline } from './PipelineMove';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -146,7 +147,10 @@ export function LeadsPhone() {
         )}
       </PhoneSearch>
       <ChipRow chips={chips} onClearAll={clear} />
-      {cards.length ? (
+      {board && !onBoard.length ? (
+        <EmptyPipeline rows={path.data.leads} pipeline={pipeline} pipelines={path.data.pipelines} onNew={can('leads.create') || can('deals.create') ? () => set({ create: '1' }) : undefined} />
+      ) : null}
+      {board && !onBoard.length ? null : cards.length ? (
         <ul className="card-list">
           {cards.map((x) => <LeadCard key={x.id} lead={x} stage={!board} />)}
         </ul>
@@ -162,7 +166,7 @@ export function LeadsPhone() {
           <SheetChoices key={k} title={titles[k]} options={(lists[k as keyof typeof lists] ?? []).map((o) => ({ value: o.key, label: o.label }))} value={params.get(k)?.split('|') ?? []} onChange={(v) => set({ [k]: v[0] ?? null })} />
         ))}
       </BottomSheet>
-      {params.get('create') === '1' && <LeadCreatePanel onClose={() => set({ create: null })} />}
+      {params.get('create') === '1' && <LeadCreatePanel pipelineId={board && path.data.pipelines.length > 1 ? pipeline.id : undefined} onClose={() => set({ create: null })} />}
     </div>
   );
 }

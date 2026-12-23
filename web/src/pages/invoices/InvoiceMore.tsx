@@ -1,3 +1,4 @@
+import { EditIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
 import { ListSearch } from '../../components/ListSearch';
 import { MoneyFiles } from '../../components/MoneyFiles';
@@ -831,7 +832,7 @@ export function RecurringPage() {
         buttons={[]}
         primary={can('invoices.edit') && (
             <span className="quick-actions">
-              <LinkButton href={`/app/invoices/recurring/${p.id}/edit`}>{labels.common.edit}</LinkButton>
+              <LinkButton iconBefore={EditIcon} href={`/app/invoices/recurring/${p.id}/edit`}>{labels.common.edit}</LinkButton>
               <Button appearance="primary" onClick={() => void act('create')}>{t.createNow}</Button>
               <MoreActions label={t.more} items={[p.status === 'active' ? { label: t.stop, onClick: () => void act('stop') } : { label: t.resume, onClick: () => void act('resume') }]} />
             </span>

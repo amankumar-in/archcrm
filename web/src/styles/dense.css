@@ -209,10 +209,21 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-100);
+  gap: var(--ds-space-150);
   padding: var(--ds-space-075) var(--ds-space-150);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-selected);
+}
+
+.bulk-count {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.bulkbar button {
+  flex: none;
+  white-space: nowrap;
 }
 
 .col-check {

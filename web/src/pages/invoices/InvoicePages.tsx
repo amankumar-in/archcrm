@@ -2,7 +2,7 @@ import { ListSearch } from '../../components/ListSearch';
 import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
-import { ChevronDownIcon, AddIcon } from '../../ui/icons';
+import { ChevronDownIcon, AddIcon, EditIcon } from '../../ui/icons';
 import Button, { LinkButton } from '../../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -677,7 +677,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 </Button>
               </>
             ) : (
-              canEditIssued && !isMobile && <Button onClick={() => setEditIssued(true)}>{labels.common.edit}</Button>
+              canEditIssued && !isMobile && <Button iconBefore={EditIcon} onClick={() => setEditIssued(true)}>{labels.common.edit}</Button>
             )}
             {inv.status !== 'draft' && !isMobile && <LinkButton href={`/app/invoices/${inv.id}/print?pdf=1`}>{q.print}</LinkButton>}
             {inv.status !== 'draft' && inv.status !== 'void' && (

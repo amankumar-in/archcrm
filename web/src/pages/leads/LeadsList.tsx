@@ -1,3 +1,4 @@
+import { EmptyPipeline, moveToPipeline } from './PipelineMove';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import EmptyState from '@atlaskit/empty-state';
@@ -108,8 +109,9 @@ function LeadsTable() {
 
   if (path.isPending && !path.data) return <Loading />;
   if (!path.data) return <ErrorNotice error={path.error} />;
-  const rows = path.data.leads;
   const pipeline = pipelineOf(pipelines, params.get('pipeline'))!;
+  // The board is of one pipeline, so every count on it is too.
+  const rows = view === 'board' ? path.data.leads.filter((x) => x.stagesId === pipeline.id) : path.data.leads;
   const opts = (list?: Array<{ key: string; label: string }>) => (list ?? []).map((o) => ({ value: o.label, label: o.label }));
   // Every stage once by name, in the order of the path: two pipelines may both have a "Site visit".
   const stageNames = [...new Set([...path.data.early.map((e) => e.name), ...pipelines.flatMap((x) => x.stages.filter((s) => s.kind !== 'lost').map((s) => s.name)), p.notNow, p.lost])];
@@ -135,9 +137,7 @@ function LeadsTable() {
     ...pipelines.flatMap((x) => x.stages.filter((s) => s.kind === 'open').map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${s.name} (${x.name})` : s.name, to: s as MoveTo }))),
   ];
   const canAdd = can('leads.create') || can('deals.create');
-  // Of the set on the board, like its columns.
-  const inSet = rows.filter((x) => x.stagesId === pipeline.id);
-  const ended = { won: inSet.filter((x) => x.kind === 'won').length, not_now: inSet.filter((x) => x.kind === 'not_now').length, lost: inSet.filter((x) => x.kind === 'lost').length };
+  const ended = { won: rows.filter((x) => x.kind === 'won').length, not_now: rows.filter((x) => x.kind === 'not_now').length, lost: rows.filter((x) => x.kind === 'lost').length };
   const seesMoney = can('deals.view');
   // What the open leads are worth together, beside the title: nobody should have to add up a column.
   const openWorth = seesMoney ? rows.reduce((sum, x) => sum + (x.kind === 'open' ? (x.value ?? 0) : 0), 0) : 0;
@@ -194,7 +194,10 @@ function LeadsTable() {
             instead={(list) =>
               // The lists of leads that ended stay a table: they have no stage left to show on a board.
               view === 'board' && (!list.length || list.some((x) => x.kind === 'open')) ? (
-                <LeadsBoard rows={list} path={path.data!} pipeline={pipeline} ended={ended} mayMove={mover.mayMove} onMove={mover.move} onOpenList={(kind) => navigate(listLink('/app/leads', { filters: [state(kind === 'won' ? 'won' : kind)] }))} />
+                <>
+                <EmptyPipeline rows={path.data!.leads} pipeline={pipeline} pipelines={pipelines} onNew={canAdd ? () => set('create', '1') : undefined} />
+                <LeadsBoard rows={list} path={path.data!} pipeline={pipeline} ended={ended} mayMove={mover.mayMove} onMove={mover.move} onOpenList={(kind) => navigate(listLink('/app/leads', { filters: [state(kind === 'won' ? 'won' : kind), ...(pipelines.length > 1 ? [{ col: 'pipeline', op: 'in' as const, value: pipeline.name }] : [])] }))} />
+                </>
               ) : null
             }
             empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
@@ -232,7 +235,7 @@ function LeadsTable() {
               { key: 'budget', label: t.col.budget!, hidden: true, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => labelOf(options?.budgets, x.budget) },
               { key: 'priority', label: t.col.priority!, hidden: true, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => labelOf(options?.priorities, x.priority) },
               ...(seesMoney ? [{ key: 'close', label: p.bookingDate, hidden: true, value: (x: PathRow) => x.expectedCloseDate, filter: 'date' as const, render: (x: PathRow) => (x.expectedCloseDate ? formatDate(x.expectedCloseDate) : '') }] : []),
-              { key: 'pipeline', label: labels.deals.pipeline, hidden: true, value: (x) => pipelines.find((y) => y.id === x.stagesId)?.name, filter: pipelines.map((y) => ({ value: y.name, label: y.name })), render: (x) => pipelines.find((y) => y.id === x.pipelineId)?.name },
+              { key: 'pipeline', label: labels.deals.pipeline, hidden: true, value: (x) => pipelines.find((y) => y.id === x.stagesId)?.name, filter: pipelines.map((y) => ({ value: y.name, label: y.name })), render: (x) => pipelines.find((y) => y.id === x.stagesId)?.name },
               { key: 'reason', label: p.reason, hidden: true, value: (x) => x.lostReason, render: (x) => x.lostReason },
               { key: 'lostTo', label: p.wentWith, hidden: true, value: (x) => x.lostTo, render: (x) => x.lostTo },
               { key: 'backOn', label: p.contactAgain, hidden: true, value: (x) => x.backOn, filter: 'date', render: (x) => (x.backOn ? formatDate(x.backOn) : '') },
@@ -254,6 +257,14 @@ function LeadsTable() {
                       const { done, left } = await mover.moveMany(list, to.to);
                       toast(p.movedMany(done, to.label), left.length ? { kind: 'warning', description: p.notMoved(left) } : {});
                     } },
+                    ...(pipelines.length > 1
+                      ? [{ label: p.toPipeline, choices: pipelines.map((x) => ({ value: x.id, label: x.name })), run: async (list: PathRow[], v?: string) => {
+                          const to = pipelines.find((x) => x.id === v)!;
+                          const { done, left } = await moveToPipeline(list, to);
+                          await refreshLeads(client);
+                          toast(p.movedMany(done, to.name), left.length ? { kind: 'warning', description: p.notMoved(left) } : {});
+                        } }]
+                      : []),
                     { label: t.bulkPriority, choices: (options?.priorities ?? []).map((x) => ({ value: x.key, label: x.label })), run: (list: PathRow[], v?: string) => bulk(list.filter((x) => x.leadId), 'priority', v ?? null) },
                   ]
                 : []),
@@ -267,7 +278,7 @@ function LeadsTable() {
       {open === 'restore' && <RestoreRecordsPanel object="leads" onClose={() => { setOpen(null); void refreshLeads(client); }} />}
       {open === 'import' && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { setOpen(null); set('import', null); void refreshLeads(client); }} />}
       {open === 'cards' && <CardFieldsPanel pipelineId={pipeline.id} pipelineName={pipeline.name} onClose={() => setOpen(null)} />}
-      {params.get('create') === '1' && <LeadCreatePanel onClose={() => set('create', null)} />}
+      {params.get('create') === '1' && <LeadCreatePanel pipelineId={view === 'board' && pipelines.length > 1 ? pipeline.id : undefined} onClose={() => set('create', null)} />}
       {mover.windows}
     </>
   );

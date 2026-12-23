@@ -1,3 +1,4 @@
+import { placeText } from '../../lib/map';
 import { RecordLink } from '../../components/RecordLink';
 import { MapPicture, placeHref, SetPlace } from '../../components/MapPlace';
 import { AddressField } from '../../components/AddressField';
@@ -324,7 +325,7 @@ export function VisitDetail() {
                   </form>
                 ) : (
                   <>
-                    {visit.address && <div className="prewrap-inline">{visit.address}</div>}
+                    {placeText(visit.address) && <div className="prewrap-inline">{visit.address}</div>}
                     <span className="hstack">
                     {canEdit && <button type="button" className="lk" onClick={() => setAddress({ address: visit.address ?? '', mapsUrl: visit.mapsUrl ?? '' })}>{visit.address ? labels.common.edit : v.addAddress}</button>}
                     {canEdit && !position && <button type="button" className="lk" onClick={() => setPinning(true)}>{labels.map.set}</button>}

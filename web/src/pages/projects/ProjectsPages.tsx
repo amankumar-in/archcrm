@@ -1,3 +1,4 @@
+import { placeText } from '../../lib/map';
 import { Counter } from '../../ui/Counter';
 import { nowIst } from '../purchase/pickers';
 import { ListSearch } from '../../components/ListSearch';
@@ -977,7 +978,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   <>
                     <dt>{t.siteAddress}</dt>
                     <dd className="prewrap-inline">
-                      {p.siteAddress} <MapPlace kind="project" id={p.id} address={p.siteAddress} />
+                      {placeText(p.siteAddress)} <MapPlace kind="project" id={p.id} address={p.siteAddress} />
                     </dd>
                     {data.placeOfSupply && (
                       <>

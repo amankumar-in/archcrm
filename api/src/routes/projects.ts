@@ -82,6 +82,7 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
   full_home: {
     label: 'Full home interiors',
     stages: [
+      { name: 'Concept and 3D', days: 10 },
       { name: 'Design sign-off', days: 10 },
       { name: 'Site preparation and civil work', days: 10 },
       { name: 'Electrical and plumbing', days: 7 },
@@ -93,14 +94,15 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
     ],
     milestones: [
       { label: 'Advance', percent: 10, stage: null },
-      { label: 'On design sign-off', percent: 40, stage: 0 },
-      { label: 'On installation', percent: 40, stage: 5 },
-      { label: 'On handover', percent: 10, stage: 7 },
+      { label: 'On design sign-off', percent: 40, stage: 1 },
+      { label: 'On installation', percent: 40, stage: 6 },
+      { label: 'On handover', percent: 10, stage: 8 },
     ],
   },
   modular: {
     label: 'Modular kitchen and wardrobes',
     stages: [
+      { name: 'Concept and 3D', days: 5 },
       { name: 'Design sign-off', days: 7 },
       { name: 'Factory production', days: 25 },
       { name: 'Site readiness (electrical and plumbing points)', days: 5 },
@@ -109,9 +111,9 @@ export const jobTemplates: Record<string, { label: string; stages: Array<{ name:
     ],
     milestones: [
       { label: 'Advance', percent: 10, stage: null },
-      { label: 'On design sign-off (production starts)', percent: 50, stage: 0 },
-      { label: 'On delivery and installation', percent: 35, stage: 3 },
-      { label: 'On handover', percent: 5, stage: 4 },
+      { label: 'On design sign-off (production starts)', percent: 50, stage: 1 },
+      { label: 'On delivery and installation', percent: 35, stage: 4 },
+      { label: 'On handover', percent: 5, stage: 5 },
     ],
   },
   renovation: {

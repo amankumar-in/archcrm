@@ -117,7 +117,6 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
           stages: [
             { name: 'Showroom visit', probability: 15, kind: 'open', requiredFields: [] },
             { name: 'Site visit', probability: 30, kind: 'open', requiredFields: [] },
-            { name: '3D design', probability: 45, kind: 'open', requiredFields: [] },
             { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
             { name: 'Negotiation', probability: 75, kind: 'open', requiredFields: [] },
             { name: 'Booked', probability: 100, kind: 'won', requiredFields: [] },

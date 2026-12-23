@@ -35,7 +35,7 @@ describe('one path from the first call to the booking', () => {
     const made = await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, { stageId: stages[2]!.id, value: 1200000 });
     expect(made.statusCode).toBe(201);
     const dealId = made.json().deal.id;
-    expect(await row(l.id)).toMatchObject({ dealId, stage: stages[2]!.id, stageName: 'Concept and 3D', value: 1200000, ref: 'L-0001', to: `/app/leads/${l.id}`, nextAt: '2099-01-02T05:30:00.000Z' });
+    expect(await row(l.id)).toMatchObject({ dealId, stage: stages[2]!.id, stageName: 'Quotation sent', value: 1200000, ref: 'L-0001', to: `/app/leads/${l.id}`, nextAt: '2099-01-02T05:30:00.000Z' });
     expect((await path()).length).toBe(1);
 
     // Undo: back before the pipeline, with its follow-up; the deal is set aside, not lost.
@@ -44,7 +44,7 @@ describe('one path from the first call to the booking', () => {
     const back = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
     expect(back.deal).toBeNull();
     expect(back.lead.nextFollowUpAt).toBe('2099-01-02T05:30:00.000Z');
-    expect(back.activities[0].body).toBe('Moved from Concept and 3D to Contacted');
+    expect(back.activities[0].body).toBe('Moved from Quotation sent to Contacted');
     expect((await call(app, owner, 'GET', `/api/deals?pipelineId=${pipelineId}`)).json().deals).toHaveLength(0);
 
     // Forward again: the same deal, with the value it had, in the stage asked for.
@@ -216,5 +216,27 @@ describe('one path from the first call to the booking', () => {
     expect(JSON.stringify(got)).toContain(`Moved from ${from.name} to Handover (${from.name} was removed)`);
     if (auto.statusCode === 201) expect(JSON.stringify((await call(app, owner, 'GET', '/api/automations')).json())).toContain(now.id);
     else expect(auto.json()).toBe('an automation was made');
+  });
+
+  it('deletes a pipeline that has leads by moving them to another one, and adds a lead straight into a pipeline', async () => {
+    const { owner } = await firmWithMember(app, 'site_supervisor');
+    const [home] = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; stages: Array<{ id: string; name: string }> }>;
+    const villas = (await call(app, owner, 'POST', '/api/pipelines', { name: 'Villas', stages: [{ name: 'Plot check', kind: 'open', probability: 30 }, { name: 'Negotiation', kind: 'open', probability: 60 }, { name: 'Booked', kind: 'won', probability: 100 }, { name: 'Lost', kind: 'lost', probability: 0 }] })).json().pipeline;
+    const make = async (name: string, phone: string) => (await call(app, owner, 'POST', '/api/leads', { name, phone, source: 'referral', pipelineId: villas.id })).json().lead;
+    const early = await make('Early Shah', '9876501236');
+    const later = await make('Later Shah', '9876501237');
+    expect((await call(app, owner, 'POST', '/api/leads', { name: 'X', phone: '9876501238', source: 'referral', pipelineId: crypto.randomUUID() })).statusCode).toBe(400);
+    const stages = ((await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; stages: Array<{ id: string; name: string }> }>).find((x) => x.id === villas.id)!.stages;
+    await call(app, owner, 'POST', `/api/leads/${later.id}/convert`, { stageId: stages[1]!.id });
+    expect((await call(app, owner, 'GET', `/api/pipelines/${villas.id}/use`)).json().early).toBe(1);
+    expect((await call(app, owner, 'DELETE', `/api/pipelines/${villas.id}`)).statusCode).toBe(400);
+    expect((await call(app, owner, 'DELETE', `/api/pipelines/${villas.id}?to=${villas.id}`)).statusCode).toBe(400);
+    expect((await call(app, owner, 'DELETE', `/api/pipelines/${villas.id}?to=${home!.id}`)).statusCode).toBe(204);
+    const rows = (await call(app, owner, 'GET', '/api/lead-path')).json().leads as Array<{ id: string; name: string; dealId: string; stagesId: string; stageName: string }>;
+    expect(rows.find((x) => x.name === 'Early Shah')).toMatchObject({ stagesId: home!.id });
+    expect(rows.find((x) => x.name === 'Later Shah')).toMatchObject({ stagesId: home!.id, stageName: 'Negotiation' });
+    const at = (await call(app, owner, 'GET', `/api/deals/${rows.find((x) => x.name === 'Later Shah')!.dealId}`)).json();
+    expect(JSON.stringify(at)).toContain('pipeline (Villas was deleted)');
+    expect(early.id).toBeTruthy();
   });
 });

@@ -8,7 +8,7 @@ export const modules = [
   { key: 'leads', label: 'Leads', actions: recordActions },
   { key: 'contacts', label: 'Contacts', actions: recordActions },
   { key: 'campaigns', label: 'Campaigns', actions: recordActions },
-  { key: 'deals', label: 'Pipeline', actions: recordActions },
+  { key: 'deals', label: 'Leads in the pipeline', actions: recordActions },
   { key: 'site_visits', label: 'Site visits', actions: recordActions },
   { key: 'projects', label: 'Projects', actions: recordActions },
   { key: 'tasks', label: 'Tasks', actions: recordActions },

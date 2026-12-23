@@ -1,3 +1,4 @@
+import { TextField } from '../../components/fields';
 import Button from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useEffect, useRef, useState } from 'react';
@@ -20,6 +21,13 @@ export function SketchEditor({ src, onSave, onClose }: { src: string; onSave: (p
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
   const drawing = useRef<Mark | null>(null);
+  /** Where on the photo words are being added, and the words. */
+  const [typing, setTyping] = useState<{ at: [number, number]; text: string } | null>(null);
+  const addText = () => {
+    const text = typing?.text.trim();
+    if (typing && text) setMarks([...marks, { tool: 'text', colour, at: typing.at, text: text.slice(0, 80) }]);
+    setTyping(null);
+  };
 
   // The photo is fetched as a blob so the canvas stays exportable (a cross-site image would lock it).
   useEffect(() => {
@@ -123,8 +131,7 @@ export function SketchEditor({ src, onSave, onClose }: { src: string; onSave: (p
             onPointerDown={(e) => {
               const p = point(e);
               if (tool === 'text') {
-                const text = window.prompt(s.textPrompt)?.trim();
-                if (text) setMarks([...marks, { tool: 'text', colour, at: p, text: text.slice(0, 80) }]);
+                setTyping({ at: p, text: '' });
                 return;
               }
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -151,7 +158,7 @@ export function SketchEditor({ src, onSave, onClose }: { src: string; onSave: (p
         <Button
           appearance="primary"
           isLoading={saving}
-          isDisabled={!marks.length}
+          isDisabled={!img || !marks.length}
           onClick={() => {
             setSaving(true);
             canvas.current?.toBlob(async (blob) => {
@@ -168,6 +175,22 @@ export function SketchEditor({ src, onSave, onClose }: { src: string; onSave: (p
           {s.save}
         </Button>
       </ModalFooter>
+      {typing && (
+        <ModalDialog width="small" onClose={() => setTyping(null)}>
+          <ModalHeader>
+            <ModalTitle>{s.textPrompt}</ModalTitle>
+          </ModalHeader>
+          <ModalBody>
+            <form id="sketch-text" onSubmit={(e) => { e.preventDefault(); addText(); }}>
+              <TextField id="sketch-words" label={s.text} required autoFocus value={typing.text} onChange={(text) => setTyping({ ...typing, text })} />
+            </form>
+          </ModalBody>
+          <ModalFooter>
+            <Button appearance="subtle" onClick={() => setTyping(null)}>{labels.common.cancel}</Button>
+            <Button appearance="primary" isDisabled={!typing.text.trim()} onClick={addText}>{s.textPrompt}</Button>
+          </ModalFooter>
+        </ModalDialog>
+      )}
     </ModalDialog>
   );
 }

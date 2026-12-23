@@ -23,7 +23,7 @@ describe('pipeline and deals', () => {
     const res = (await call(app, owner, 'GET', '/api/pipelines')).json();
     expect(res.pipelines.map((p: { name: string }) => p.name)).toEqual(['Residential', 'Commercial']);
     stages = res.pipelines[0].stages;
-    expect(stages.map((s) => s.name)).toEqual(['Site visit', 'Design brief', 'Concept and 3D', 'Quotation sent', 'Negotiation', 'Booked', 'Lost']);
+    expect(stages.map((s) => s.name)).toEqual(['Site visit', 'Design brief', 'Quotation sent', 'Negotiation', 'Booked', 'Lost']);
   });
 
   it('converts a lead once, marks it qualified and links both ways', async () => {
@@ -48,7 +48,7 @@ describe('pipeline and deals', () => {
     const lostOk = await call(app, owner, 'PATCH', `/api/deals/${dealId}`, { stageId: lost.id, lostReason: 'price' });
     expect(lostOk.json().deal.closedAt).not.toBeNull();
     const detail = (await call(app, owner, 'GET', `/api/deals/${dealId}`)).json();
-    expect(detail.activities[0].body).toBe('Moved from Quotation sent to Lost (Price too high)');
+    expect(detail.activities[0].body).toBe('Moved from Negotiation to Lost (Price too high)');
   });
 
   it('needs value and booking advance to mark booked', async () => {

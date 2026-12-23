@@ -1,3 +1,4 @@
+import { placeText } from '../../lib/map';
 import { invoiceState } from '../../lib/invoices';
 import { projectState } from '../../lib/projects';
 import { Measurements } from '../visits/Measurements';
@@ -279,7 +280,7 @@ export function ContactRecord() {
                 email: detail(c.email, 'email', x.email && <a className="lk" href={`mailto:${x.email}`}>{x.email}</a>, c.addEmail),
                 company: detail(r.company, 'company', d.company?.name ?? x.company),
                 city: detail(c.city, 'city', x.city),
-                address: detail(c.address, 'address', x.address && <>{x.address} <MapsLink address={[x.address, x.city].filter(Boolean).join(', ')} /></>, c.addAddress),
+                address: detail(c.address, 'address', x.address && <>{placeText(x.address)} <MapsLink address={[x.address, x.city].filter(Boolean).join(', ')} /></>, c.addAddress),
                 gstin: detail(c.gstin, 'gstin', x.gstin, supplier || x.company ? c.addGstin : undefined),
                 owner: detail(c.owner, 'name', x.ownerName),
                 since: detail(r.since, 'name', formatDate(x.createdAt)),

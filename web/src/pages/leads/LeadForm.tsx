@@ -112,17 +112,17 @@ export function LeadFormPage() {
 export interface LeadPerson { name: string; phone?: string | null; altPhone?: string | null; email?: string | null; city?: string | null }
 
 /** `person`: opened from someone already in Contacts, whose details are filled in. */
-export function LeadCreatePanel({ onClose, person }: { onClose: () => void; person?: LeadPerson }) {
+export function LeadCreatePanel({ onClose, person, pipelineId }: { onClose: () => void; person?: LeadPerson; /** Added from a pipeline's board, it belongs to that one. */ pipelineId?: string }) {
   const options = useLeadOptions();
   const members = useMembers();
   return (
     <CreatePanel title={l.newTitle} onClose={onClose}>
-      {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} person={round === 0 ? person : undefined} panel={{ onClose, onAnother: another }} />)}
+      {(round, another) => (options.isPending || members.isPending ? <Loading /> : <LeadForm key={round} person={round === 0 ? person : undefined} pipelineId={pipelineId} panel={{ onClose, onAnother: another }} />)}
     </CreatePanel>
   );
 }
 
-function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
+function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineId?: string; person?: LeadPerson; lead?: Lead; referredName?: string | null; panel?: { onClose: () => void; onAnother: () => void } }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, can } = useSession();
@@ -186,7 +186,7 @@ function LeadForm({ lead, referredName, panel, person }: { person?: LeadPerson; 
       }
       const res = lead
         ? await api<{ lead: Lead }>(`/api/leads/${lead.id}`, { method: 'PATCH', json: body })
-        : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, ...(branchId ? { branchId } : {}), custom, allowDuplicate } });
+        : await api<{ lead: Lead }>('/api/leads', { method: 'POST', json: { ...body, ...(pipelineId ? { pipelineId } : {}), ...(branchId ? { branchId } : {}), custom, allowDuplicate } });
       await refreshLeads(queryClient);
       markDirty(false);
       if (panel) {

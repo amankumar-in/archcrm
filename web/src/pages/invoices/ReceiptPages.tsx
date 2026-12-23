@@ -1,3 +1,4 @@
+import { EditIcon } from '../../ui/icons';
 import { MoneyFiles } from '../../components/MoneyFiles';
 // A payment received (Zoho's Payment Received page): its number, what it paid, the receipt, Edit, Delete, Refund of
 // money not yet on an invoice, and Email. Payments live on projects or on invoices, so the address carries which.
@@ -92,7 +93,7 @@ export function ReceiptPage() {
         buttons={[]}
         primary={<span className="quick-actions">
             <LinkButton href={`${receiptHref(r.src, r.id)}/print`}>{t.receipt}</LinkButton>
-            {edit && <Button onClick={() => setModal('edit')}>{labels.common.edit}</Button>}
+            {edit && <Button iconBefore={EditIcon} onClick={() => setModal('edit')}>{labels.common.edit}</Button>}
             <MoreActions
               label={labels.common.more}
               items={[

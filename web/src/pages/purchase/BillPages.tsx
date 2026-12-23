@@ -24,7 +24,7 @@ import { HsRecord } from '../../components/HsRecord';
 import { FilePick } from '../../components/FilePick';
 import { MoreActions } from '../../components/Record';
 import { Tabs } from '../../ui/Tabs';
-import { ChevronDownIcon } from '../../ui/icons';
+import { ChevronDownIcon, EditIcon } from '../../ui/icons';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
@@ -759,7 +759,7 @@ export function BillPage() {
         }
         buttons={[]}
         primary={<>
-            {b.status !== 'void' && can('purchase.edit') && <LinkButton href={`/app/purchase/bills/${b.id}/edit`}>{labels.common.edit}</LinkButton>}
+            {b.status !== 'void' && can('purchase.edit') && <LinkButton iconBefore={EditIcon} href={`/app/purchase/bills/${b.id}/edit`}>{labels.common.edit}</LinkButton>}
             {open && d.balance > 0 && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}

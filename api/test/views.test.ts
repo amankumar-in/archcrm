@@ -57,7 +57,7 @@ describe('shared list views', () => {
     const now = await views();
     expect(now.Quoted).toMatchObject({ filters: [{ col: 'status', op: 'in', value: 'Quotation sent|Lost' }], sort: { key: 'close', dir: 1 }, cols: ['status', 'value', 'd.cf.finish'] });
     // The Deals list held only what was in the pipeline, so the view still does.
-    expect(now.Mine.filters[1]).toMatchObject({ col: 'status', op: 'in', value: 'Site visit|Design brief|Concept and 3D|Quotation sent|Negotiation' });
+    expect(now.Mine.filters[1]).toMatchObject({ col: 'status', op: 'in', value: 'Site visit|Design brief|Quotation sent|Negotiation' });
     expect(now.Mine.sort).toBeNull();
     expect(now['Old open'].filters[0].value).toBe('New|No reply yet|Contacted');
     // Changed and saved, it is a Leads view like any other, and reads back as it was saved.

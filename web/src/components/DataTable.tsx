@@ -570,7 +570,18 @@ export function DataTable<R>({
       {/* Selecting rows lays the bulk actions over the toolbar, as HubSpot does, so the table does not move. */}
       {pickedRows.length > 0 && (
         <div className="bulkbar" role="region" aria-label={t.selected(pickedRows.length)}>
-          <strong>{t.selected(pickedRows.length)}</strong>
+          <span className="bulk-count">
+            <strong>{t.selected(pickedRows.length)}</strong>
+            <IconButton
+              spacing="compact"
+              icon={CrossIcon}
+              label={t.clearSelection}
+              onClick={() => {
+                setSelected(new Set());
+                setAllMatching(false);
+              }}
+            />
+          </span>
           {!allMatching && allOnPage && filtered.length > shown.length && (
             <Button spacing="compact" onClick={() => setAllMatching(true)}>
               {t.selectAll(noun(filtered.length))}
@@ -584,7 +595,7 @@ export function DataTable<R>({
                 key={b.label}
                 shouldRenderToParent
                 trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                  <Button {...props} ref={triggerRef} spacing="compact" isDisabled={busy}>
+                  <Button {...props} ref={triggerRef} spacing="compact" isDisabled={busy} iconAfter={ChevronDownIcon}>
                     {b.label}
                   </Button>
                 )}
@@ -605,17 +616,6 @@ export function DataTable<R>({
           )}
           <Button spacing="compact" onClick={() => exportCsv()}>
             {t.exportSelected}
-          </Button>
-          <span className="spacer" />
-          <Button
-            appearance="subtle"
-            spacing="compact"
-            onClick={() => {
-              setSelected(new Set());
-              setAllMatching(false);
-            }}
-          >
-            {t.clearSelection}
           </Button>
         </div>
       )}

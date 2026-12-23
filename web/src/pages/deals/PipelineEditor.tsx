@@ -35,13 +35,14 @@ interface Draft {
  * "Add stage" at the end. The first ones every lead starts in, and Booked and Lost, are there but fixed. What few firms
  * need (win chance, a limit of days, what must be filled in, approval) is behind "Rules" on each stage.
  */
-export function PipelineEditor({ pipeline, copyFrom, first, several, onClose, onSaved, onDeleted }: { onSaved: (id: string) => void; /** Null: a new one, empty until someone types; nothing is stored before Save. */ pipeline: Pipeline | null; /** A new one can start from the stages of the set in view. */ copyFrom?: Pipeline; /** The names every lead starts with, whichever set it is in. */ first: string[]; /** There are other sets, so this one's name matters. */ several: boolean; onClose: () => void; onDeleted: () => void }) {
+export function PipelineEditor({ pipeline, copyFrom, first, others, onClose, onSaved, onDeleted }: { onSaved: (id: string) => void; /** Null: a new one, empty until someone types; nothing is stored before Save. */ pipeline: Pipeline | null; /** A new one can start from the stages of the set in view. */ copyFrom?: Pipeline; /** The names every lead starts with, whichever set it is in. */ first: string[]; /** The other pipelines: with any, this one's name matters, and they can take its leads. */ others: Array<{ id: string; name: string }>; onClose: () => void; onDeleted: () => void }) {
+  const several = others.length > 0;
   const queryClient = useQueryClient();
   const [askConfirm, confirmDialog] = useConfirm();
   const [name, setName] = useState(pipeline?.name ?? '');
   const [withProbability, setWithProbability] = useState(pipeline?.probabilityEnabled ?? true);
   const dealFields = useFields('deal');
-  const use = useQuery({ queryKey: ['pipelines', pipeline?.id, 'use'], enabled: Boolean(pipeline), staleTime: 0, queryFn: () => api<{ stages: Array<{ id: string; leads: number; aside: number; automations: number }> }>(`/api/pipelines/${pipeline!.id}/use`) });
+  const use = useQuery({ queryKey: ['pipelines', pipeline?.id, 'use'], enabled: Boolean(pipeline), staleTime: 0, queryFn: () => api<{ early: number; stages: Array<{ id: string; leads: number; aside: number; automations: number }> }>(`/api/pipelines/${pipeline!.id}/use`) });
   const inStage = (s: Draft) => use.data?.stages.find((x) => x.id === s.id);
   const requiredOptions = [
     { key: 'value', label: t.reqValue },
@@ -127,16 +128,21 @@ export function PipelineEditor({ pipeline, copyFrom, first, several, onClose, on
       setSaving(false);
     }
   };
+  const inside = (use.data?.stages ?? []).reduce((n, x) => n + x.leads + x.aside, use.data?.early ?? 0);
+  const [deleting, setDeleting] = useState<{ to: string } | null>(null);
   const remove = async () => {
-    if (!pipeline) return;
-    if (!(await askConfirm({ title: t.deleteTitle(pipeline.name), body: t.deleteBody, action: t.deletePipeline, danger: true }))) return;
+    if (!pipeline || !deleting) return;
+    setSaving(true);
     try {
-      await api(`/api/pipelines/${pipeline.id}`, { method: 'DELETE', quiet: true });
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
+      await api(`/api/pipelines/${pipeline.id}${inside ? `?to=${deleting.to}` : ''}`, { method: 'DELETE', quiet: true });
+      await Promise.all(['deals', 'pipelines', 'lead-path'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
       toast(t.deleted(pipeline.name));
       onDeleted();
     } catch (e) {
+      setDeleting(null);
       setError(e as Error);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -222,10 +228,25 @@ export function PipelineEditor({ pipeline, copyFrom, first, several, onClose, on
           <Checkbox label={t.useChances} isChecked={withProbability} onChange={(e) => setWithProbability(e.currentTarget.checked)} />
         </div>
         {confirmDialog}
+        {deleting && pipeline && (
+          <Window width="small" onClose={() => setDeleting(null)}>
+            <ModalHeader>
+              <ModalTitle>{t.deleteTitle(pipeline.name)}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              {inside > 0 && <p className="strong">{t.deleteMoves(inside)} <TextSelect label={t.deleteTo} value={deleting.to} onChange={(to) => setDeleting({ to })} options={others.map((x) => ({ key: x.id, label: x.name }))} /></p>}
+              <p>{t.deleteBody}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button appearance="subtle" onClick={() => setDeleting(null)}>{labels.common.cancel}</Button>
+              <Button appearance="danger" isLoading={saving} onClick={() => void remove()}>{t.deletePipeline}</Button>
+            </ModalFooter>
+          </Window>
+        )}
       </ModalBody>
       <ModalFooter>
         <span className="se-other">
-          {several && pipeline && <Button appearance="subtle" onClick={() => void remove()}>{t.deletePipeline}</Button>}
+          {several && pipeline && <Button appearance="subtle" onClick={() => setDeleting({ to: others[0]!.id })} isDisabled={!use.data}>{t.deletePipeline}</Button>}
         </span>
         <Button appearance="subtle" onClick={() => void close()}>{labels.common.cancel}</Button>
         <Button appearance="primary" isLoading={saving} isDisabled={!name.trim() || stages.some((s) => !s.name.trim())} onClick={() => void save()}>{labels.common.save}</Button>

@@ -77,3 +77,6 @@ export const lastCentre = (): Point | null => {
 };
 export const keepCentre = (p: Point) => localStorage.setItem(LAST, JSON.stringify(p));
 export const INDIA = { center: [78.9, 22.6] as [number, number], zoom: 3.8 };
+
+/** An address to read: a pasted map link is not words, and the page already links to the map beside it. */
+export const placeText = (address: string | null | undefined) => (address && !/^https?:\/\/\S+$/.test(address.trim()) ? address : null);

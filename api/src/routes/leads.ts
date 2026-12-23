@@ -103,6 +103,7 @@ const createBody = z
     status: leadFields.status.default('new'),
     priority: leadFields.priority.default('warm'),
     allowDuplicate: z.boolean().optional(),
+    pipelineId: z.uuid().nullish(),
   })
   .refine((v) => v.status !== 'unqualified' || v.unqualifiedReason, {
     path: ['unqualifiedReason'],
@@ -472,6 +473,7 @@ export async function leadRoutes(app: FastifyInstance) {
 
     const ownerId = body.ownerId === undefined ? ctx.user.id : body.ownerId;
     if (ownerId) await assertActiveMember(ctx, ownerId);
+    if (body.pipelineId && !(await loadPipelines(ctx.workspace.id)).some((p) => p.id === body.pipelineId)) throw badRequest('Choose one of your organization’s pipelines.');
     if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
     if (body.status !== 'unqualified') body.unqualifiedReason = null;
@@ -609,10 +611,7 @@ export async function leadRoutes(app: FastifyInstance) {
     if (customNext) await db.update(lead).set({ custom: customNext }).where(eq(lead.id, current.id));
     // Which stages it will go through, chosen before it is in any of them.
     const chosen = z.object({ pipelineId: z.uuid().nullish() }).parse(request.body).pipelineId;
-    if (chosen !== undefined) {
-      if (chosen && !(await loadPipelines(ctx.workspace.id)).some((p) => p.id === chosen)) throw badRequest('Choose one of your organization’s pipelines.');
-      await db.update(lead).set({ pipelineId: chosen }).where(eq(lead.id, current.id));
-    }
+    if (chosen && !(await loadPipelines(ctx.workspace.id)).some((p) => p.id === chosen)) throw badRequest('Choose one of your organization’s pipelines.');
 
     const status = body.status ?? current.status;
     const reason = body.unqualifiedReason !== undefined ? body.unqualifiedReason : current.unqualifiedReason;
@@ -634,7 +633,9 @@ export async function leadRoutes(app: FastifyInstance) {
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
     if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
-    if (!(body.phone !== undefined ? body.phone : current.phone) && !(body.email !== undefined ? body.email : current.email)) throw badRequest(NO_WAY_TO_REACH);
+    // Only when the number or e-mail is what changes: a lead that never had one can still be moved and worked on.
+    if ((body.phone !== undefined || body.email !== undefined) && !(body.phone !== undefined ? body.phone : current.phone) && !(body.email !== undefined ? body.email : current.email)) throw badRequest(NO_WAY_TO_REACH);
+    if (chosen !== undefined) await db.update(lead).set({ pipelineId: chosen }).where(eq(lead.id, current.id));
 
     const changes: Array<typeof leadActivity.$inferInsert> = [];
     const base = { workspaceId: ctx.workspace.id, leadId: current.id, createdBy: ctx.user.id };

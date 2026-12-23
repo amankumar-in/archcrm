@@ -36,8 +36,8 @@ export function PipelineChoice({ path, pipeline, onChange, compact }: { path: Le
     <>
       {(several || may) && <TextSelect label={labels.deals.pipeline} value={pipeline.id} onChange={(k) => (k === 'new' || k === 'edit' ? setOpen(k) : onChange(k))} options={options} />}
       {may && !compact && <Button onClick={() => setOpen('edit')}>{labels.leadPath.editStages}</Button>}
-      {showing === 'edit' && <PipelineEditor key={pipeline.id} pipeline={pipeline} first={first} several={several} onSaved={() => undefined} onClose={close} onDeleted={() => { onChange(null); close(); }} />}
-      {showing === 'new' && <PipelineEditor pipeline={null} copyFrom={pipeline} first={first} several onSaved={onChange} onClose={close} onDeleted={close} />}
+      {showing === 'edit' && <PipelineEditor key={pipeline.id} pipeline={pipeline} first={first} others={path.pipelines.filter((x) => x.id !== pipeline.id)} onSaved={() => undefined} onClose={close} onDeleted={() => { onChange(null); close(); }} />}
+      {showing === 'new' && <PipelineEditor pipeline={null} copyFrom={pipeline} first={first} others={path.pipelines} onSaved={onChange} onClose={close} onDeleted={close} />}
     </>
   );
 }

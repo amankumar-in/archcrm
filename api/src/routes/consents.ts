@@ -57,7 +57,7 @@ export async function consentRoutes(app: FastifyInstance) {
       .where(linesAbout(ctx.workspace.id, who))
       .orderBy(...newestFirst)
       .limit(200);
-    const [choice] = who.phone ? await db.select({ optedOut: marketingChoice.optedOut }).from(marketingChoice).where(and(eq(marketingChoice.workspaceId, ctx.workspace.id), eq(marketingChoice.channel, 'whatsapp'), eq(marketingChoice.address, who.phone))) : [];
+    const [choice] = who.phone ? await db.select({ optedOut: marketingChoice.optedOut, source: marketingChoice.source }).from(marketingChoice).where(and(eq(marketingChoice.workspaceId, ctx.workspace.id), eq(marketingChoice.channel, 'whatsapp'), eq(marketingChoice.address, who.phone))) : [];
     const state = (p: ConsentPurpose) => {
       const last = lines.find((x) => x.purpose === p);
       return last ? (last.agreed ? 'agreed' : 'stopped') : 'none';
@@ -65,7 +65,7 @@ export async function consentRoutes(app: FastifyInstance) {
     return {
       contact: state('contact'),
       // Campaigns obey the opt-out, so it wins over a later tick on a form.
-      offers: choice?.optedOut ? 'stopped' : state('offers'),
+      offers: choice?.optedOut && choice.source !== 'person' ? 'stopped' : state('offers'),
       offersOn: who.phone ? !choice?.optedOut : null,
       lines,
     };

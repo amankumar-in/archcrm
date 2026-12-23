@@ -154,4 +154,15 @@ describe('Consent records', () => {
     expect((await call(app, owner, 'GET', '/api/privacy/export')).json().consent_record.length).toBeGreaterThan(8);
     expect(await db.select().from(marketingChoice).where(eq(marketingChoice.address, '+919820010001'))).toHaveLength(1);
   });
+
+  it('keeps the office’s campaign switch apart from what the client agreed to', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Switch Rao', phone: '9876501299', source: 'referral' })).json().lead;
+    const see = async () => (await call(app, owner, 'GET', `/api/consents/lead/${l.id}`)).json();
+    expect(await see()).toMatchObject({ offers: 'none', offersOn: true, lines: [] });
+    await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'whatsapp', optedOut: true });
+    expect(await see()).toMatchObject({ offers: 'none', offersOn: false, lines: [] });
+    await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'whatsapp', optedOut: false });
+    expect(await see()).toMatchObject({ offers: 'none', offersOn: true, lines: [] });
+  });
 });

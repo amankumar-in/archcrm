@@ -1,3 +1,4 @@
+import { placeText } from '../../lib/map';
 import { useFirmKind } from '../../lib/firm-kind';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -270,7 +271,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
           person
             ? {
                 propertyType: <Row label={firm.lead.propertyType}>{labelOf(options?.propertyTypes, person.propertyType)}</Row>,
-                location: <Row label={labels.leadRecord.location}>{site || place ? <>{site ?? place} {leadId && (site || person.locality) && <MapPlace kind="lead" id={leadId} address={site ?? place} />}</> : null}</Row>,
+                location: <Row label={labels.leadRecord.location}>{site || place ? <>{placeText(site ?? place)} {leadId && (site || person.locality) && <MapPlace kind="lead" id={leadId} address={site ?? place} />}</> : null}</Row>,
                 source: <Row label={l.source}>{[labelOf(options?.sources, person.source), lead?.sourceDetail].filter(Boolean).join(': ')}</Row>,
                 budget: <Row label={firm.lead.budget}>{labelOf(options?.budgets, person.budget)}</Row>,
                 carpetArea: firm.asks('carpetArea', person.carpetArea) && <Row label={l.carpetArea}>{person.carpetArea ? person.carpetArea.toLocaleString('en-IN') : ''}</Row>,
