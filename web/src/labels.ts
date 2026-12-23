@@ -1558,7 +1558,7 @@ const en = {
     noMatch: 'Nothing here matches. Try another filter or search.',
     openChat: 'Open chat in WhatsApp',
     newMessage: 'New message',
-    connectWhy: 'Connect to get replies here',
+    connectWhy: 'Connect to chat from here',
     connectApp: (app: string) => `Connect ${app}`,
     connectResult: {
       connected: 'Connected. New messages will arrive here.',
