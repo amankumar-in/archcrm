@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { API_URL } from '../config';
 import { activeWorkspace, api, ApiError } from './api';
 import { labels } from '../labels';
+import { formatDate } from './leads';
 
 export interface ProjectRow {
   coverUrl?: string | null;
@@ -202,4 +203,12 @@ export interface ProjectFigures {
   marginPct: number | null;
   /** Returned to the client; `received` is already less this. */
   refunded: number;
+}
+
+/** A stage's dates as they happened: the day it was finished, the day it started and is due, else the plan. The same words for the team and the client. */
+export function stageDates(s: Pick<Stage, 'status' | 'plannedStart' | 'plannedEnd' | 'actualStart' | 'actualEnd'>): string {
+  const pv = labels.projectView;
+  if (s.status === 'done') return s.actualEnd ? pv.doneOn(formatDate(s.actualEnd)) : '';
+  if (s.status === 'in_progress' && s.actualStart) return [pv.startedOn(formatDate(s.actualStart)), s.plannedEnd && pv.dueOn(formatDate(s.plannedEnd))].filter(Boolean).join(' · ');
+  return s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : s.plannedEnd ? formatDate(s.plannedEnd) : '';
 }

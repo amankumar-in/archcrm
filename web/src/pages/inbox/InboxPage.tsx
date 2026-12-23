@@ -258,7 +258,8 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <div className="inbox-open-chat">
             <LinkButton appearance="primary" iconBefore={WhatsappIcon} href={whatsappUrl(record.phone!)} target="_blank">{t.openChat}</LinkButton>
             {/* The other way: not a second button, but what makes this one unnecessary. On a computer the foot of the list says it. */}
-            {isMobile && <span className="muted"><Link className="lk" to="/app/settings/whatsapp">{t.connect}</Link> {t.connectFor}</span>}
+            {/* Aman asked for this line here, on every screen: it is not a repeat to be tidied away. */}
+            <span className="muted"><Link className="lk" to="/app/settings/whatsapp">{t.connect}</Link> {t.connectFor}</span>
           </div>
         ) : mode === 'reply' && !chat && !connected ? (
           <p className="inbox-window">{t.noPhone}</p>

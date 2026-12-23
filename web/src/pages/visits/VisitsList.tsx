@@ -14,7 +14,7 @@ import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { Initials } from '../../components/Initials';
 import { TextSelect } from '../../components/TextSelect';
-import { ViewPicker } from '../../components/ViewPicker';
+import { ViewPicker, ViewSwitch } from '../../components/ViewPicker';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
@@ -59,14 +59,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
   const whose = <TextSelect label={v.assignedTo} options={[{ key: 'all', label: v.everyone }, { key: 'me', label: v.mine }]} value={assigned === 'me' ? 'me' : 'all'} onChange={(x) => set('assigned', x)} />;
   const views = (
     <div className="visit-views">
-      <div className="seg" role="group" aria-label={v.title}>
-        {tabs.map((t) => (
-          <button key={t.key} type="button" aria-pressed={range === t.key} className={range === t.key ? 'is-on' : undefined} onClick={() => set('range', t.key)}>
-            {t.label}
-            {t.key === 'overdue' && overdue > 0 && <span className="visit-count">{overdue}</span>}
-          </button>
-        ))}
-      </div>
+      <ViewSwitch label={v.title} views={tabs.map((x) => ({ ...x, count: x.key === 'overdue' ? overdue : undefined }))} active={range} onChange={(k) => set('range', k)} />
       {whose}
     </div>
   );
@@ -94,6 +87,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
         ) : (
           <DataTable
             id="visit-list"
+            ownViews
             noun={v.count}
             rows={rows}
             rowKey={(x) => x.id}

@@ -1142,7 +1142,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     reply.header('X-Robots-Tag', 'noindex');
     const extra = await extraMoney(p);
     const [stages, money, tools] = await Promise.all([
-      db.select({ id: projectStage.id, name: projectStage.name, status: projectStage.status, plannedStart: projectStage.plannedStart, plannedEnd: projectStage.plannedEnd, progress: projectStage.progress }).from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
+      db.select({ id: projectStage.id, name: projectStage.name, status: projectStage.status, plannedStart: projectStage.plannedStart, plannedEnd: projectStage.plannedEnd, actualStart: projectStage.actualStart, actualEnd: projectStage.actualEnd, progress: projectStage.progress }).from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position)),
       projectMoney(p),
       toolsView(p, true),
     ]);

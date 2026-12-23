@@ -1,7 +1,7 @@
 import { ViewDialog } from './ViewDialog';
 import { FilterSheet, narrowing, type FilterGroup } from './FilterSheet';
 import { ChipRow, PhoneListBar } from './Phone';
-import { ViewPicker } from './ViewPicker';
+import { SavedViewsContext, ViewPicker } from './ViewPicker';
 import { useIsMobile } from '../shell/use-is-mobile';
 import { useSession } from '../session/SessionProvider';
 import { PeopleGroupIcon } from '../ui/icons';
@@ -105,6 +105,8 @@ export interface ViewState {
   match: 'all' | 'any';
   sort: { key: string; dir: 1 | -1 } | null;
   cols: string[] | null;
+  /** The list's own view (Accepted, Overdue) a saved view was made on. */
+  own?: string;
 }
 export interface SavedView {
   id: string;
@@ -207,6 +209,7 @@ export function DataTable<R>({
   bulk = [],
   selectable = true,
   toolbar,
+  ownViews,
   exportName,
   empty,
   rowActions,
@@ -477,17 +480,20 @@ export function DataTable<R>({
   };
 
   const saved = views.data?.views ?? [];
+  const [ownNow, setOwnNow] = useState<string>();
   const openView = (v: SavedView | null) => {
     setViewId(v?.id ?? null);
-    update(v ? decode(v.query) : EMPTY);
+    update(v ? { ...decode(v.query), own: undefined } : EMPTY);
   };
   const openBuiltIn = (key: string, st: Partial<ViewState>) => {
     setViewId(`builtin:${key}`);
     update({ ...EMPTY, ...st });
   };
   const activeView = saved.find((v) => v.id === viewId);
+  /** Hands the saved views to the list's own picker or switch. */
+  const inPicker = ownViews ? { views: saved.map((v) => ({ key: v.id, label: v.name, own: decode(v.query).own })), active: activeView?.id ?? null, open: (key: string | null) => openView(saved.find((v) => v.id === key) ?? null), setOwn: setOwnNow } : null;
   const activeBuiltIn = builtIn.find((v) => `builtin:${v.key}` === viewId);
-  const baseline = activeView ? activeView.query : encode(activeBuiltIn ? { ...EMPTY, ...activeBuiltIn.state } : EMPTY);
+  const baseline = activeView ? encode({ ...decode(activeView.query), own: undefined }) : encode(activeBuiltIn ? { ...EMPTY, ...activeBuiltIn.state } : EMPTY);
   // A built-in list can depend on choices that load after the page (the open statuses). Until someone changes it, the
   // rows follow the list's own definition, so the tab and what it shows always agree.
   const [lastBaseline, setLastBaseline] = useState(baseline);
@@ -674,6 +680,31 @@ export function DataTable<R>({
     </>
   );
 
+  /** For the saved view that is open: who sees it, and taking it away. */
+  const VIEW_TOOLS = activeView && (
+    <>
+      {activeView?.canEdit && (
+        <Button spacing="compact" onClick={() => setViewDialog('edit')}>
+          {t.shareView}
+        </Button>
+      )}
+      {activeView && !activeView.mine && <span className="cell-sub">{t.sharedBy(activeView.by ?? t.someoneLeft)}</span>}
+      {activeView?.canEdit && (
+        <Button
+          appearance="subtle"
+          spacing="compact"
+          onClick={async () => {
+            if (!(await askConfirm({ title: t.deleteSharedTitle(activeView.name), body: activeView.shared || activeView.sharedWith.length > 0 ? t.deleteSharedBody : t.deleteOwnBody, action: t.deleteView, danger: true }))) return;
+            await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
+            await queryClient.invalidateQueries({ queryKey: ['views', id] });
+            openView(null);
+          }}
+        >
+          {t.deleteView}
+        </Button>
+      )}
+    </>
+  );
   /** Keeps what is filtered and sorted now as a tab of its own, or in the one that is open. */
   const SAVE_VIEW = (
     <>
@@ -683,7 +714,7 @@ export function DataTable<R>({
         onClick={async () => {
           if (!activeView?.canEdit) return setViewDialog('new');
           try {
-            await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
+            await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode({ ...state, own: ownNow }) } });
             await queryClient.invalidateQueries({ queryKey: ['views', id] });
             toast(t.viewSaved(activeView.name), { kind: 'success' });
           } catch (err) {
@@ -738,7 +769,7 @@ export function DataTable<R>({
     ];
     return (
       <>
-        <PhoneListBar picker={picker || undefined} search={phone.search} filterCount={shownFilters.length} onFilter={canSheet ? () => setSheet(true) : undefined} />
+        <SavedViewsContext.Provider value={inPicker}><PhoneListBar picker={picker || undefined} search={phone.search} filterCount={shownFilters.length} onFilter={canSheet ? () => setSheet(true) : undefined} /></SavedViewsContext.Provider>
         <ChipRow chips={chips} onClearAll={() => { update({ filters: state.filters.filter(ofTab) }); phone.chips?.forEach((c) => c.onRemove()); }} />
         {filtered.length === 0 ? none : phone.list(groupedRows)}
         {sheetNode}
@@ -803,7 +834,7 @@ export function DataTable<R>({
 
       {/* One line: the saved lists on the left; search, filter and columns on the right. */}
       <div className="dt-bar">
-      {(builtIn.length > 0 || saved.length > 0) && (
+      {!ownViews && (builtIn.length > 0 || saved.length > 0) && (
       <div className="tabs dt-views" role="tablist" aria-label={t.views}>
         <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
           {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
@@ -829,31 +860,13 @@ export function DataTable<R>({
             </button>
           );
         })}
-        {activeView?.canEdit && (
-          <Button spacing="compact" onClick={() => setViewDialog('edit')}>
-            {t.shareView}
-          </Button>
-        )}
-        {activeView && !activeView.mine && <span className="cell-sub">{t.sharedBy(activeView.by ?? t.someoneLeft)}</span>}
-        {activeView?.canEdit && (
-          <Button
-            appearance="subtle"
-            spacing="compact"
-            onClick={async () => {
-              if (!(await askConfirm({ title: t.deleteSharedTitle(activeView.name), body: activeView.shared || activeView.sharedWith.length > 0 ? t.deleteSharedBody : t.deleteOwnBody, action: t.deleteView, danger: true }))) return;
-              await api(`/api/views/${activeView.id}`, { method: 'DELETE' });
-              await queryClient.invalidateQueries({ queryKey: ['views', id] });
-              openView(null);
-            }}
-          >
-            {t.deleteView}
-          </Button>
-        )}
+        {VIEW_TOOLS}
       </div>
       )}
       <div className="toolbar dt-toolbar">
         {/* What you are looking at comes first, then finding something in it. */}
-        {toolbar}
+        <SavedViewsContext.Provider value={inPicker}>{toolbar}</SavedViewsContext.Provider>
+        {ownViews && VIEW_TOOLS}
         {search && (
           <span className="dt-search">
             <Textfield
@@ -1305,7 +1318,7 @@ export function DataTable<R>({
         <ViewDialog
           module={id}
           view={viewDialog === 'edit' ? activeView : undefined}
-          query={encode(state)}
+          query={encode({ ...state, own: ownNow })}
           onClose={() => setViewDialog(null)}
           onSaved={async (v) => {
             await queryClient.invalidateQueries({ queryKey: ['views', id] });

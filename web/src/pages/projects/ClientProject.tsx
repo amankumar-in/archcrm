@@ -13,6 +13,7 @@ import { API_URL } from '../../config';
 import { formatDate, formatDateTime, formatFullDate, formatPhone } from '../../lib/leads';
 import { inr0 } from '../../lib/quotations';
 import { labels } from '../../labels';
+import { stageDates } from '../../lib/projects';
 import { DocumentsCard, PhotosCard, PortalHead, type Brand, type PortalDocument, type PortalPhoto } from '../portal/parts';
 
 const t = labels.ptools;
@@ -24,7 +25,7 @@ interface Portal {
   firm: { name: string; phone: string | null; email: string | null };
   project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
   progress: number;
-  stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
+  stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; actualStart: string | null; actualEnd: string | null; progress: number }>;
   payments: { contract: number | null; received: number; refunded: number; balance: number | null; changes: number; extra: { received: number; due: number }; due: number; schedule: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
   selections: Array<{ id: string; title: string; room: string | null; allowance: number; dueDate: string | null; status: string; chosenOptionId: string | null; options: Array<{ id: string; name: string; brand: string | null; description: string | null; price: number }> }>;
@@ -106,7 +107,7 @@ export function ClientProject() {
             <li key={s.id} className={`portal-stage portal-stage-${s.status}`}>
               <span className="portal-stage-dot" aria-hidden="true" />
               <span className="portal-stage-name">{s.name}</span>
-              <span className="muted">{s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : ''}</span>
+              <span className="muted">{stageDates(s)}</span>
             </li>
           ))}
         </ol>

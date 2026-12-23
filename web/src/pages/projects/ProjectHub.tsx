@@ -313,7 +313,8 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
   const next = open.filter((s) => s.status === 'not_started' && !isLate(s, data.today)).slice(0, 2);
   const going = data.stages.filter((s) => s.status !== 'done' && (s.status === 'in_progress' || isLate(s, data.today) || next.includes(s)));
   const kept = useKept(going.map((s) => s.id));
-  const now = data.stages.filter((s) => going.includes(s) || (s.status === 'done' && kept.has(s.id)));
+  const last = open.length ? [] : [...data.stages].sort((a, b) => (a.actualEnd ?? '').localeCompare(b.actualEnd ?? '')).slice(-3);
+  const now = data.stages.filter((s) => going.includes(s) || last.includes(s) || (s.status === 'done' && kept.has(s.id)));
   const referral = () => {
     const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name, closeout?.reviewUrl ?? null);
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
@@ -343,7 +344,7 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
           </ul>
         </Card>
       )}
-      {/* With every stage done the progress tile says so; an empty card would only repeat it. */}
+      {/* With every stage done, what was finished last; never a blank page. */}
       {now.length > 0 && (
         <Card title={t.schedule} actions={<Link className="lk" to={`${base}/schedule`}>{pv.allStages(data.stages.length)}</Link>}>
           <StageList data={data} stages={now} justDone={kept} onEdit={onStage} onSet={onSet} />

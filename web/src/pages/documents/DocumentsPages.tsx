@@ -279,6 +279,7 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove, phone }: { docs: Doc
   return (
     <DataTable
       id="documents"
+      ownViews
       noun={t.count}
       rows={docs}
       rowKey={(d) => d.id}

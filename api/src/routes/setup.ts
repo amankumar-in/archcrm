@@ -41,7 +41,7 @@ export async function setupRoutes(app: FastifyInstance) {
             .orderBy(desc(sql`${quotation.status} = 'accepted'`), asc(quotation.createdAt)).limit(1)
         : [],
       may('projects.view')
-        ? db.select({ id: project.id, name: project.name, clientName: project.clientName }).from(project).where(and(eq(project.workspaceId, w.id), projectScope(ctx))).orderBy(sql`${project.status} = 'completed'`, asc(project.createdAt)).limit(5)
+        ? db.select({ id: project.id, name: project.name, clientName: project.clientName }).from(project).where(and(eq(project.workspaceId, w.id), projectScope(ctx), sql`${project.status} not in ('completed', 'cancelled')`)).orderBy(asc(project.createdAt)).limit(5)
         : [],
       db.select({ prefs: membership.notifyPrefs }).from(membership).where(and(eq(membership.workspaceId, w.id), eq(membership.userId, me))),
       db.execute(sql`select

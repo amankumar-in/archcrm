@@ -62,7 +62,7 @@ import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
-import { ViewPicker } from '../../components/ViewPicker';
+import { ViewPicker, ViewSwitch } from '../../components/ViewPicker';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { MapPlace } from '../../components/MapPlace';
 import { useSession } from '../../session/SessionProvider';
@@ -101,19 +101,13 @@ export function ProjectsList() {
     setParams(next, { replace: true });
   };
   const tabs = [
-    { key: 'active', label: t.active },
-    { key: 'completed', label: t.status.completed },
-    { key: 'all', label: t.all },
+    { key: 'active', label: t.active! },
+    { key: 'completed', label: t.status.completed! },
+    { key: 'all', label: t.all! },
   ];
   const projects = query.data?.projects ?? [];
   const seg = (
-    <div className="seg" role="group">
-      {tabs.map((tab) => (
-        <button key={tab.key} type="button" aria-pressed={status === tab.key} className={status === tab.key ? 'is-on' : undefined} onClick={() => set('status', tab.key === 'active' ? '' : tab.key)}>
-          {tab.label}
-        </button>
-      ))}
-    </div>
+    <ViewSwitch label={t.title} views={tabs} active={status} onChange={(k) => set('status', k === 'active' ? '' : k)} />
   );
   const searchBox = (
     <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
@@ -130,6 +124,7 @@ export function ProjectsList() {
         ) : (
           <DataTable
             id="projects"
+            ownViews
             noun={t.count}
             rows={projects}
             rowKey={(p) => p.id}
