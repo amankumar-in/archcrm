@@ -14,6 +14,7 @@ import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
 import { Initials } from '../../components/Initials';
 import { TextSelect } from '../../components/TextSelect';
+import { ViewPicker } from '../../components/ViewPicker';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { oneLineAddress } from '../../lib/quotations';
@@ -55,6 +56,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
   const isMobile = useIsMobile();
   const book = can('site_visits.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{v.schedule}</Button>;
   const empty = <EmptyState header={range === 'overdue' ? v.noneOverdue : v.empty} primaryAction={range === 'overdue' ? undefined : book || undefined} />;
+  const whose = <TextSelect label={v.assignedTo} options={[{ key: 'all', label: v.everyone }, { key: 'me', label: v.mine }]} value={assigned === 'me' ? 'me' : 'all'} onChange={(x) => set('assigned', x)} />;
   const views = (
     <div className="visit-views">
       <div className="seg" role="group" aria-label={v.title}>
@@ -65,7 +67,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
           </button>
         ))}
       </div>
-      <TextSelect label={v.assignedTo} options={[{ key: 'all', label: v.everyone }, { key: 'me', label: v.mine }]} value={assigned === 'me' ? 'me' : 'all'} onChange={(x) => set('assigned', x)} />
+      {whose}
     </div>
   );
   // A link from another page is one step in the history, so closing goes back to it.
@@ -89,14 +91,24 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
       <div className="list-panel">
         {visits.isPending && !visits.data ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            {views}
-            {rows.length === 0 ? (
-              empty
-            ) : (
-              <ul className="card-list">
-                {rows.map((x) => (
+        ) : (
+          <DataTable
+            id="visit-list"
+            noun={v.count}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/site-visits/${x.id}`}
+            exportName="site-visits"
+            phone={{
+              picker: (
+                <>
+                  <ViewPicker label={v.title} views={tabs.map((t) => ({ key: t.key, label: t.label, count: t.key === 'overdue' && overdue > 0 ? overdue : undefined }))} active={range} onChange={(k) => set('range', k)} />
+                  {whose}
+                </>
+              ),
+              list: (shown) => (
+                <ul className="card-list">
+                {shown.map((x) => (
                   <li key={x.id} className="lead-card-item visit-card">
                     <Link to={`/app/site-visits/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
@@ -112,16 +124,8 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
                   </li>
                 ))}
               </ul>
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="visit-list"
-            noun={v.count}
-            rows={rows}
-            rowKey={(x) => x.id}
-            rowHref={(x) => `/app/site-visits/${x.id}`}
-            exportName="site-visits"
+              ),
+            }}
             empty={empty}
             toolbar={views}
             columns={[

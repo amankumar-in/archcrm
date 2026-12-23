@@ -234,7 +234,6 @@ export function BillsList() {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const isMobile = useIsMobile();
   const through = usePaidThrough();
   const view = params.get('view') ?? 'all';
   const [paying, setPaying] = useState<BillRow[] | null>(null);
@@ -264,14 +263,14 @@ export function BillsList() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar">{picker}</div>
-            {rows.length === 0 ? (
-              empty
-            ) : (
-              <PhoneRows
-                rows={rows.map((b) => ({
+        ) : (
+          <DataTable
+            id="purchase-bills"
+            phone={{
+              picker: picker,
+              list: (shown) => (
+                <PhoneRows
+                rows={shown.map((b) => ({
                   key: b.id,
                   to: `/app/purchase/bills/${b.id}`,
                   title: b.vendorName,
@@ -280,11 +279,8 @@ export function BillsList() {
                   tag: tag(b),
                 }))}
               />
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="purchase-bills"
+              ),
+            }}
             ownViews
             noun={(n) => `${n} ${n === 1 ? 'bill' : 'bills'}`}
             rows={rows}

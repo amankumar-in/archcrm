@@ -62,6 +62,7 @@ import { mediaSrc, ProjectGallery } from '../../components/media/Gallery';
 import { TaskBoardPage } from '../tasks/TaskBoard';
 import { Budget, ChangeOrders, Rfis, Selections, Timeline, useClientLink, useProjectTools } from './ProjectTools';
 import { toast } from '../../components/Toast';
+import { ViewPicker } from '../../components/ViewPicker';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { MapPlace } from '../../components/MapPlace';
 import { useSession } from '../../session/SessionProvider';
@@ -105,7 +106,6 @@ export function ProjectsList() {
     { key: 'all', label: t.all },
   ];
   const projects = query.data?.projects ?? [];
-  const isMobile = useIsMobile();
   const seg = (
     <div className="seg" role="group">
       {tabs.map((tab) => (
@@ -127,17 +127,20 @@ export function ProjectsList() {
       <div className="list-panel">
         {query.isPending && !query.data ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar">
-              {seg}
-              {searchBox}
-            </div>
-            {projects.length === 0 ? (
-              empty
-            ) : (
-              <ul className="project-list">
-                {projects.map((p) => (
+        ) : (
+          <DataTable
+            id="projects"
+            noun={t.count}
+            rows={projects}
+            rowKey={(p) => p.id}
+            rowHref={(p) => `/app/projects/${p.id}`}
+            exportName="projects"
+            phone={{
+              picker: <ViewPicker label={t.title} views={tabs.map((x) => ({ key: x.key, label: x.label ?? x.key }))} active={status} onChange={(k) => set('status', k === 'active' ? '' : k)} />,
+              search: { value: search, onChange: (v) => { setSearch(v); set('q', v.trim()); }, placeholder: t.search },
+              list: (shown) => (
+                <ul className="project-list">
+                {shown.map((p) => (
                   <li key={p.id}>
                     <Link to={`/app/projects/${p.id}`} className="project-card">
                       <span className="project-card-head">
@@ -154,16 +157,8 @@ export function ProjectsList() {
                   </li>
                 ))}
               </ul>
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="projects"
-            noun={t.count}
-            rows={projects}
-            rowKey={(p) => p.id}
-            rowHref={(p) => `/app/projects/${p.id}`}
-            exportName="projects"
+              ),
+            }}
             empty={empty}
             toolbar={<>{seg}{searchBox}</>}
             columns={[

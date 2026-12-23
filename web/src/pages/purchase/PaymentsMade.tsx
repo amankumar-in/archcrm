@@ -3,7 +3,6 @@ import { EditIcon } from '../../ui/icons';
 // and a printable payment voucher.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -47,7 +46,6 @@ interface MadeRow {
 
 export function PaymentsMade() {
   const { can } = useSession();
-  const isMobile = useIsMobile();
   const [paying, setPaying] = useState(false);
   const q = useQuery({ queryKey: ['payments-made'], queryFn: () => api<{ payments: MadeRow[] }>('/api/payments-made') });
   const rows = q.data?.payments ?? [];
@@ -60,18 +58,15 @@ export function PaymentsMade() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar"><PaymentsViews active="payments" /></div>
-            {rows.length === 0 ? (
-            empty
-          ) : (
-            <PhoneRows rows={rows.map((p) => ({ key: p.id, to: `/app/purchase/payments/${p.id}`, title: p.vendorName, meta: [formatDate(p.paidOn), p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode), p.vendorBillNumber ?? p.billNumber], amount: inr0(p.amount) }))} />
-          )}
-          </>
         ) : (
           <DataTable
             id="payments-made"
+            phone={{
+              picker: <PaymentsViews active="payments" />,
+              list: (shown) => (
+                <PhoneRows rows={shown.map((p) => ({ key: p.id, to: `/app/purchase/payments/${p.id}`, title: p.vendorName, meta: [formatDate(p.paidOn), p.fromCredit ? t.paidFromCredit : (modes[p.mode] ?? p.mode), p.vendorBillNumber ?? p.billNumber], amount: inr0(p.amount) }))} />
+              ),
+            }}
             toolbar={<PaymentsViews active="payments" />}
             ownViews
             noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}

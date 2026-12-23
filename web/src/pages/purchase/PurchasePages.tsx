@@ -82,7 +82,6 @@ export function PurchaseList() {
   // What is late comes first: it is what gets chased.
   const late = fetched.filter((o) => delivery(o).late);
   const orders = status === 'late' ? late : [...late, ...fetched.filter((o) => !delivery(o).late)];
-  const isMobile = useIsMobile();
   // Zoho's PO views: by status and by how much has been billed.
   const viewKeys = can('costs.view') ? ['open', 'late', 'draft', 'pending_approval', 'received', 'partly_billed', 'billed', 'cancelled', 'all'] : ['open', 'late', 'received', 'all'];
   const seg = <ViewPicker label={t.title} views={viewKeys.map((key) => ({ key, label: labels.pay.orderViews[key] ?? key, count: key === 'late' && asked === 'open' && late.length ? late.length : undefined }))} active={status} onChange={(k) => set('status', k === 'open' ? '' : k)} />;
@@ -106,16 +105,13 @@ export function PurchaseList() {
         <ErrorNotice error={query.error} />
         {query.isPending && !query.data ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); set('q', search.trim()); }}>
-              {seg}
-              {searchBox}
-            </form>
-            {orders.length === 0 ? empty : <OrderList orders={orders} />}
-          </>
         ) : (
-          <OrderTable orders={orders} empty={empty} toolbar={<>{seg}{searchBox}</>} />
+          <OrderTable
+            orders={orders}
+            empty={empty}
+            toolbar={<>{seg}{searchBox}</>}
+            phone={{ picker: seg, search: { value: search, onChange: (v) => { setSearch(v); set('q', v.trim()); }, placeholder: t.search }, list: (shown) => <OrderList orders={shown} /> }}
+          />
         )}
       </div>
     </>
@@ -185,7 +181,7 @@ function OpenRequests() {
   );
 }
 
-function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactNode; toolbar: ReactNode }) {
+function OrderTable({ orders, empty, toolbar, phone }: { orders: PoRow[]; empty: ReactNode; toolbar: ReactNode; phone?: Parameters<typeof DataTable<PoRow>>[0]['phone'] }) {
   const { can } = useSession();
   return (
     <DataTable
@@ -196,6 +192,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
       rowKey={(o) => o.id}
       rowHref={(o) => `/app/purchase/${o.id}`}
       exportName="purchase-orders"
+      phone={phone}
       empty={empty}
       toolbar={toolbar}
       columns={[

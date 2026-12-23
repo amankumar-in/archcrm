@@ -1,7 +1,5 @@
-import { Tabs } from '../../ui/Tabs';
 import { fieldColumns, useFields } from '../../lib/fields';
 import { CustomFieldInputs } from '../../components/CustomFields';
-import { PhoneSearch } from '../../components/Phone';
 import { ChevronDownIcon } from '../../ui/icons';
 import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
@@ -54,7 +52,6 @@ export function ContactsList() {
   if (type) query.set('type', type);
   query.set('pageSize', '1000');
   const list = useQuery({ queryKey: ['contacts', query.toString()], queryFn: () => api<{ contacts: ContactSummary[] }>(`/api/contacts?${query}`), placeholderData: keepPreviousData });
-  const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
   const [importing, setImporting] = useState(params.get('import') === '1');
@@ -87,17 +84,12 @@ export function ContactsList() {
   return (
     <>
       {isMobile ? (
-        <PhoneSearch value={search} onChange={setSearch} placeholder={c.search}>
-        {(icons) => (
         <div className="ph-titlebar">
           <h1 className="ph-title">{c.title}</h1>
           <span className="fill" />
-          {icons}
           {can('contacts.create') && <Button appearance="primary" onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
           <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }]} />
         </div>
-        )}
-        </PhoneSearch>
       ) : <PageHeader crumbs={[{ label: labels.sections.sales }]} title={c.title} actions={
           <span className="quick-actions">
             {can('contacts.create') && can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
@@ -110,31 +102,25 @@ export function ContactsList() {
       {restoring && <RestoreRecordsPanel object="contacts" onClose={() => setRestoring(false)} />}
       {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => { setImporting(false); setParams((p) => { p.delete('import'); return p; }, { replace: true }); }} />}
       <div className="list-panel">
-      {isMobile && (
-        <>
-          {/* Saved views as tabs, then one search with a filter sheet, the count and sort line. */}
-          <Tabs
-            label={c.type}
-            value={type}
-            tabs={typeOptions.map((o) => ({ key: o.value, label: o.label }))}
-            onChange={(value) => {
-              const next = new URLSearchParams(params);
-              if (value) next.set('type', value);
-              else next.delete('type');
-              setParams(next, { replace: true });
-            }}
-          />
-        </>
-      )}
       <ErrorNotice error={list.error} />
       {list.isPending && !list.data ? (
         <Loading />
-      ) : isMobile && rows.length === 0 ? (
-        nothing
       ) : (
-        isMobile ? (
-          <ul className="card-list">
-            {rows.map((x) => (
+          <DataTable
+            id="contacts"
+            noun={c.count}
+            empty={nothing}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/contacts/${x.id}`}
+            exportName="contacts"
+            phone={{
+              search: { value: search, onChange: setSearch, placeholder: c.search },
+              // A link may have narrowed it to one type.
+              chips: type ? [{ key: 'type', label: `${c.type}: ${labelOf(types, type)}`, onRemove: () => setParams((p) => { p.delete('type'); return p; }, { replace: true }) }] : [],
+              list: (shown) => (
+                <ul className="card-list">
+            {shown.map((x) => (
               <SwipeRow
                 key={x.id}
                 className="lead-card-item"
@@ -163,15 +149,8 @@ export function ContactsList() {
               </SwipeRow>
             ))}
           </ul>
-        ) : (
-          <DataTable
-            id="contacts"
-            noun={c.count}
-            empty={nothing}
-            rows={rows}
-            rowKey={(x) => x.id}
-            rowHref={(x) => `/app/contacts/${x.id}`}
-            exportName="contacts"
+              ),
+            }}
             columns={[
               {
                 key: 'name',
@@ -255,7 +234,6 @@ export function ContactsList() {
             ]}
             quick={['owner', 'lifecycle', 'tags', 'city', 'activity']}
           />
-        )
       )}
       </div>
     </>

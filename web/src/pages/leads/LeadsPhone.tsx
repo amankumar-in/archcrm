@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { ImportWizard } from '../../components/ImportWizard';
-import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
-import { BottomSheet, ChipRow, PhoneSearch, SheetChoices } from '../../components/Phone';
+import { FilterSheet, held, narrowing, type FilterGroup } from '../../components/FilterSheet';
+import { usePeopleText } from '../../components/People';
+import { ChipRow, PhoneListBar } from '../../components/Phone';
 import { TextSelect } from '../../components/TextSelect';
 import { decode, type SavedView } from '../../components/DataTable';
 import { labels } from '../../labels';
@@ -28,9 +29,11 @@ const l = labels.leads;
 const t = labels.leadsList;
 const p = labels.leadPath;
 type ListKey = 'open' | 'mine' | 'new' | 'overdue' | 'won' | 'not_now' | 'lost' | 'all';
-const FILTERS = ['owner', 'source', 'priority', 'followUp', 'service'] as const;
-/** Set only by a link from elsewhere (a chart's week, a stage), and taken off like the others. */
-const FROM_LINK = ['stage', 'from', 'to', 'days'] as const;
+const FILTERS = ['owner', 'stage', 'followUp', 'source', 'days', 'priority', 'service', 'inPipeline'] as const;
+/** Set only by a link from elsewhere (a chart's week), and taken off like the others. */
+const FROM_LINK = ['from', 'to'] as const;
+/** "Last 7 days", as on the computer's Created filter. */
+const DAYS = [1, 7, 30, 90];
 const STEP = 25;
 
 /** Leads on a phone: the same lists as the computer, one card a lead, and the board as one stage at a time. */
@@ -82,22 +85,28 @@ export function LeadsPhone() {
   const asked = params.get('status') ?? 'open';
   const list = (asked in inList ? asked : 'open') as ListKey;
   const owners = params.get('owner');
-  const wanted = owners === 'me' ? [user?.id] : owners && owners !== 'unassigned' ? expand(owners) : null;
+  /** Several people may be picked, among them "Me" and "Unassigned". */
+  const wanted = owners ? owners.split('|').flatMap((v) => (v === 'me' ? [user?.id ?? ''] : v === 'unassigned' ? [''] : expand(v))) : null;
   /** Any of the values asked for, or nothing asked. */
   const has = (key: string, value: string | null) => !params.get(key) || params.get(key)!.split('|').includes(value ?? '');
-  const filtered = rows
-    .filter(
-      (x) =>
-        (!owners || (owners === 'unassigned' ? !x.ownerId : (wanted ?? []).includes(x.ownerId ?? ''))) &&
-        has('source', x.source) &&
-        has('priority', x.priority) &&
-        has('service', x.service) &&
-        has('followUp', nextState(x)) &&
-        has('stage', x.kind === 'lost' ? p.lost : x.kind === 'not_now' ? p.notNow : x.stageName) &&
-        (!params.get('from') || x.createdAt >= new Date(`${params.get('from')!.slice(0, 10)}T00:00:00`).toISOString()) &&
-        (!params.get('to') || x.createdAt <= new Date(`${params.get('to')!.slice(0, 10)}T23:59:59`).toISOString()) &&
-        (!params.get('days') || Date.parse(x.createdAt) >= openedAt - Number(params.get('days')) * 86_400_000),
+  const stageOf = (x: PathRow) => (x.kind === 'lost' ? p.lost : x.kind === 'not_now' ? p.notNow : x.stageName);
+  /** Whether a lead passes what is chosen, leaving one filter out to see what else it could be. */
+  const passes = (x: PathRow, but?: string) => {
+    const is = (key: string, value: string | null) => but === key || has(key, value);
+    return (
+      (but === 'owner' || !wanted || wanted.includes(x.ownerId ?? '')) &&
+      is('source', x.source) &&
+      is('priority', x.priority) &&
+      is('service', x.service) &&
+      is('followUp', nextState(x)) &&
+      is('stage', stageOf(x)) &&
+      is('inPipeline', x.stagesId) &&
+      (!params.get('from') || x.createdAt >= new Date(`${params.get('from')!.slice(0, 10)}T00:00:00`).toISOString()) &&
+      (!params.get('to') || x.createdAt <= new Date(`${params.get('to')!.slice(0, 10)}T23:59:59`).toISOString()) &&
+      (but === 'days' || !params.get('days') || Date.parse(x.createdAt) >= openedAt - Number(params.get('days')) * 86_400_000)
     );
+  };
+  const filtered = rows.filter((x) => passes(x));
   // What needs someone first: nothing planned, then the most overdue, then the soonest.
   const order = (x: PathRow) => (nextState(x) === 'closed' ? -new Date(x.createdAt).getTime() : x.nextAt ? new Date(x.nextAt).getTime() : 0);
   const shown = filtered.filter(inList[list]).sort((a, b) => order(a) - order(b));
@@ -106,12 +115,47 @@ export function LeadsPhone() {
   const lanes = [...path.data.early.map((e) => ({ key: e.key as string, name: e.name })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name }))].map((x) => ({ ...x, rows: onBoard.filter((r) => r.stage === x.key).sort((a, b) => order(a) - order(b)) }));
   const at = lanes.find((x) => x.key === lane) ?? lanes.find((x) => x.rows.length) ?? lanes[0]!;
   const cards = board ? at.rows : shown.slice(0, n);
-  const lists = { source: options?.sources, priority: options?.priorities, service: options?.offered.services, followUp: (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ key: key as string, label: t.follow[key]! })) };
-  const titles: Record<(typeof FILTERS)[number], string> = { owner: t.owner, source: t.source, priority: t.priority, followUp: t.follow.label!, service: t.requirement };
-  const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => ({ key: k, label: `${titles[k]}: ${k === 'owner' ? (owners === 'me' ? l.me : owners === 'unassigned' ? l.unassigned : ownerText(owners!)) : params.get(k)!.split('|').map((v) => labelOf(lists[k], v)).join(', ')}`, onRemove: () => set({ [k]: null }) }));
+  // The filter's choices are the computer's columns, and only what the open list holds is offered.
+  const base = board ? rows.filter((x) => x.kind === 'open' && x.stagesId === pipeline.id) : rows.filter(inList[list]);
+  const opts = (of?: Array<{ key: string; label: string }>) => (of ?? []).map((o) => ({ value: o.key, label: o.label }));
+  const picked = (key: string) => params.get(key)?.split('|') ?? [];
+  /** What the other choices leave, so no choice comes back empty. */
+  const left = (key: string) => base.filter((x) => passes(x, key));
+  const group = (key: (typeof FILTERS)[number], title: string, of: (x: PathRow) => string | null | undefined, choices: Array<{ value: string; label: string }>): FilterGroup => ({ key, title, options: held(left(key), of, choices, picked(key)), value: picked(key), onChange: (v) => set({ [key]: v.join('|') || null }) });
+  const theirs = left('owner');
+  const owned = [...new Map(theirs.filter((x) => x.ownerId && x.ownerId !== user?.id).map((x) => [x.ownerId!, x.ownerName ?? ''])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'en-IN')).map(([value, label]) => ({ value, label }));
+  const ownerChoices = [
+    ...(theirs.some((x) => x.ownerId === user?.id) || picked('owner').includes('me') ? [{ value: 'me', label: l.me }] : []),
+    ...owned,
+    ...(theirs.some((x) => !x.ownerId) || picked('owner').includes('unassigned') ? [{ value: 'unassigned', label: l.unassigned }] : []),
+  ];
+  // A link may name a team, or a person who holds none of these: it stays, to be taken off.
+  for (const v of picked('owner')) if (!ownerChoices.some((c) => c.value === v)) ownerChoices.push({ value: v, label: ownerText(v) });
+  const stageNames = [...new Set([...path.data.early.map((e) => e.name), ...path.data.pipelines.flatMap((x) => x.stages.filter((s) => s.kind !== 'lost').map((s) => s.name)), p.notNow, p.lost])];
+  const days = DAYS.filter((d) => picked('days')[0] === String(d) || left('days').some((x) => Date.parse(x.createdAt) >= openedAt - d * 86_400_000));
+  const groups = narrowing([
+    { key: 'owner', title: t.col.owner!, options: ownerChoices, value: picked('owner'), onChange: (v) => set({ owner: v.join('|') || null }) },
+    // The board's columns are its stages.
+    ...(board ? [] : [group('stage', p.stage, stageOf, stageNames.map((n) => ({ value: n, label: n })))]),
+    group('followUp', t.follow.label!, (x) => nextState(x), (['none', 'overdue', 'today', 'later'] as const).map((key) => ({ value: key as string, label: t.follow[key]! }))),
+    group('source', t.col.source!, (x) => x.source, opts(options?.sources)),
+    { key: 'days', title: t.col.created!, single: true, options: days.map((d) => ({ value: String(d), label: labels.table.lastNDays(d) })), value: picked('days'), onChange: (v) => set({ days: v[0] ?? null }) },
+    group('priority', t.col.priority!, (x) => x.priority, opts(options?.priorities)),
+    group('service', t.requirement, (x) => x.service, opts(options?.offered.services)),
+    ...(board || path.data.pipelines.length < 2 ? [] : [group('inPipeline', labels.deals.pipeline, (x) => x.stagesId, path.data.pipelines.map((y) => ({ value: y.id, label: y.name })))]),
+  ]);
+  const chips: Array<{ key: string; label: string; onRemove: () => void }> = FILTERS.filter((k) => params.get(k)).map((k) => {
+    const g = groups.find((x) => x.key === k);
+    const said = picked(k).map((v) => (k === 'days' ? labels.table.lastNDays(Number(v)) : (g?.options.find((o) => o.value === v)?.label ?? v))).join(', ');
+    const title = g?.title ?? (k === 'stage' ? p.stage : k === 'days' ? t.col.created! : '');
+    return { key: k, label: title ? `${title}: ${said}` : said, onRemove: () => set({ [k]: null }) };
+  });
   const linked = FROM_LINK.filter((k) => params.get(k));
-  if (linked.length) chips.push({ key: 'link', label: params.get('stage')?.replaceAll('|', ', ') ?? (params.get('days') ? labels.table.lastNDays(Number(params.get('days'))) : [params.get('from'), params.get('to')].filter((x) => x !== null).map((x) => formatDate(x)).join(' to ')), onRemove: () => set(Object.fromEntries(FROM_LINK.map((k) => [k, null]))) });
+  if (linked.length) chips.push({ key: 'link', label: linked.map((k) => formatDate(params.get(k)!)).join(' to '), onRemove: () => set({ from: null, to: null }) });
   const clear = () => set(Object.fromEntries([...FILTERS, ...FROM_LINK].map((k) => [k, null])));
+  const shownCount = board ? onBoard.length : shown.length;
+  // A short list is read at a glance. Once something narrows it, the button stays so it can be taken off.
+  const canFilter = groups.length > 0 && (chips.length > 0 || Boolean(q) || base.length > 12);
   return (
     <div className="ph-page">
       {params.get('import') === '1' && can('leads.create') && can('data.import') && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { set({ import: null }); void path.refetch(); }} />}
@@ -123,31 +167,32 @@ export function LeadsPhone() {
         </div>
         {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
       </div>
-      <PhoneSearch value={search} onChange={setSearch} placeholder={t.search} filterCount={chips.length} onFilter={() => setSheet(true)}>
-        {(icons) => (
-          <div className="hstack ph-pickers">
-            {board ? (
+      <PhoneListBar
+        search={{ value: search, onChange: setSearch, placeholder: t.search }}
+        filterCount={chips.length}
+        onFilter={canFilter ? () => setSheet(true) : undefined}
+        picker={
+          board ? (
+            <>
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
-            ) : (
-              <TextSelect
-                label={t.view}
-                value={kept ? `saved:${kept.view.id}` : list}
-                onChange={(k) => {
-                  const view = saved.find((v) => `saved:${v.view.id}` === k);
-                  if (view) setParams(new URLSearchParams([...view.query, ['saved', view.view.id]]), { replace: true });
-                  // A saved view's own filters go with it.
-                  else if (kept) setParams(new URLSearchParams(k === 'open' ? {} : { status: k }), { replace: true });
-                  else set({ status: k === 'open' ? null : k });
-                }}
-                options={[...(Object.keys(names) as ListKey[]).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
-              />
-            )}
-            {board && <PipelineChoice compact path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />}
-            <span className="fill" />
-            {icons}
-          </div>
-        )}
-      </PhoneSearch>
+              <PipelineChoice compact path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
+            </>
+          ) : (
+            <TextSelect
+              label={t.view}
+              value={kept ? `saved:${kept.view.id}` : list}
+              onChange={(k) => {
+                const view = saved.find((v) => `saved:${v.view.id}` === k);
+                if (view) setParams(new URLSearchParams([...view.query, ['saved', view.view.id]]), { replace: true });
+                // A saved view's own filters go with it.
+                else if (kept) setParams(new URLSearchParams(k === 'open' ? {} : { status: k }), { replace: true });
+                else set({ status: k === 'open' ? null : k });
+              }}
+              options={[...(Object.keys(names) as ListKey[]).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
+            />
+          )
+        }
+      />
       <ChipRow chips={chips} onClearAll={clear} />
       {board && !onBoard.length ? (
         <EmptyPipeline rows={path.data.leads} pipeline={pipeline} pipelines={path.data.pipelines} onNew={can('leads.create') || can('deals.create') ? () => set({ create: '1' }) : undefined} />
@@ -158,18 +203,15 @@ export function LeadsPhone() {
         </ul>
       ) : q ? (
         <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => setSearch('')}>{t.clearSearch}</Button>} />
-      ) : rows.length || chips.length ? (
+      ) : chips.length ? (
+        <EmptyState header={labels.table.noMatchTitle} primaryAction={<Button onClick={clear}>{labels.table.clearAll}</Button>} />
+      ) : rows.length ? (
         <p className="t-detail ph-none">{labels.table.noneIn('leads', board ? at.name : names[list])}</p>
       ) : (
         <EmptyState header={l.empty} description={l.emptyBody} />
       )}
       {!board && shown.length > n && <button type="button" className="ph-more" onClick={() => setN(n + STEP)}>{l.loadMore}</button>}
-      <BottomSheet open={sheet} title={labels.phone.filters} footer="done" onClose={() => setSheet(false)} onClear={clear}>
-        <PeopleChoices title={t.owner} teams extra={mineOrNone} value={owners} onChange={(v) => set({ owner: v })} />
-        {FILTERS.filter((k) => k !== 'owner').map((k) => (
-          <SheetChoices key={k} title={titles[k]} options={(lists[k as keyof typeof lists] ?? []).map((o) => ({ value: o.key, label: o.label }))} value={params.get(k)?.split('|') ?? []} onChange={(v) => set({ [k]: v[0] ?? null })} />
-        ))}
-      </BottomSheet>
+      <FilterSheet open={sheet} groups={groups} show={labels.table.showN(t.count(shownCount))} onClear={clear} onClose={() => setSheet(false)} />
       {params.get('create') === '1' && <LeadCreatePanel pipelineId={board && path.data.pipelines.length > 1 ? pipeline.id : undefined} onClose={() => set({ create: null })} />}
     </div>
   );

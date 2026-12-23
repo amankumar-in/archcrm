@@ -68,7 +68,6 @@ export function useCreateInvoice() {
 
 export function InvoiceList() {
   const { can } = useSession();
-  const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
   const tab = params.get('tab') ?? 'all';
@@ -148,17 +147,20 @@ export function InvoiceList() {
       <div className="list-panel">
         {list.isPending && !list.data ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar is-line">
-          <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />
-          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-            </div>
-            {rows.length === 0 ? (
-              asked ? noMatch : <EmptyState header={tab !== 'all' ? t.noneFound : t.empty} />
-            ) : (
-              <ul className="card-list">
-            {rows.map((r) => (
+        ) : (
+          <DataTable
+            id="invoices"
+            noun={t.count}
+            rows={rows}
+            rowKey={(r) => r.id}
+            rowHref={(r) => `/app/invoices/${r.id}`}
+            exportName="invoices"
+            phone={{
+              picker: <ViewPicker label={t.title} views={Object.entries(t.tabs).map(([key, label]) => ({ key, label }))} active={tab} onChange={(k) => setParams(new URLSearchParams(k === 'all' ? {} : { tab: k }), { replace: true })} />,
+              search: { value: search, onChange: setSearch, placeholder: t.search },
+              list: (shown) => (
+                <ul className="card-list">
+            {shown.map((r) => (
               <li key={r.id} className="lead-card-item">
                 <Link to={`/app/invoices/${r.id}`} className="lead-card">
                   <span className="lead-card-top">
@@ -177,16 +179,8 @@ export function InvoiceList() {
               </li>
             ))}
           </ul>
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="invoices"
-            noun={t.count}
-            rows={rows}
-            rowKey={(r) => r.id}
-            rowHref={(r) => `/app/invoices/${r.id}`}
-            exportName="invoices"
+              ),
+            }}
             empty={
               asked ? noMatch : tab !== 'all' ? (
                 <EmptyState

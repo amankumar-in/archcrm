@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { DataTable, type Column } from '../../components/DataTable';
-import { BottomSheet, Fab, PhoneSearchBar, SheetChoices } from '../../components/Phone';
+import { Fab } from '../../components/Phone';
 import { labels } from '../../labels';
 import { useCampaigns, type CampaignRow } from '../../lib/campaigns';
 import { formatDateTime } from '../../lib/leads';
@@ -23,8 +23,6 @@ export function CampaignsPage() {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
-  const [statuses, setStatuses] = useState<string[]>([]);
-  const [sheet, setSheet] = useState(false);
   const add = can('campaigns.create') ? (
     <Button appearance="primary" onClick={() => navigate('/app/campaigns/new')}>
       {t.create}
@@ -43,27 +41,35 @@ export function CampaignsPage() {
     { key: 'by', label: t.col.by, value: (c) => c.by, secondary: true, render: (c) => c.by ?? '' },
   ];
   const empty = <EmptyState header={t.emptyTitle} primaryAction={isMobile ? add : undefined} />;
-  if (isMobile) {
-    const rows = (q.data?.campaigns ?? []).filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase()) && (!statuses.length || statuses.includes(c.status)));
-    return (
-      <div className="ph-page">
+  // A phone also finds one by name.
+  const found = (q.data?.campaigns ?? []).filter((c) => !isMobile || c.name.toLowerCase().includes(search.trim().toLowerCase()));
+  return (
+    <div className={isMobile ? 'ph-page' : undefined}>
+      {isMobile ? (
         <div className="ph-titlebar">
           <h1 className="ph-title">{t.title}</h1>
         </div>
+      ) : <PageHeader title={t.title} actions={add} />}
+      <div className="list-panel">
         <ErrorNotice error={q.error} />
         {q.isPending ? (
           <Loading />
-        ) : !q.data?.campaigns.length ? (
-          empty
         ) : (
-          <>
-            <PhoneSearchBar value={search} onChange={setSearch} placeholder={t.search} filterCount={statuses.length ? 1 : 0} onFilter={() => setSheet(true)} />
-            <BottomSheet open={sheet} title={labels.phone.filters} onClose={() => setSheet(false)} onClear={() => setStatuses([])}>
-              <SheetChoices title={t.col.status} options={Object.entries(t.status).map(([value, label]) => ({ value, label }))} value={statuses} onChange={setStatuses} />
-            </BottomSheet>
-            {rows.length === 0 && <p className="muted">{t.noMatch}</p>}
-            <ul className="card-list">
-              {rows.map((c) => (
+          <DataTable
+            id="campaigns"
+            rows={found}
+            columns={columns}
+            rowKey={(c) => c.id}
+            rowHref={(c) => `/app/campaigns/${c.id}`}
+            noun={(n) => t.count(n)}
+            quick={['status', 'channel', 'when']}
+            exportName="campaigns"
+            empty={isMobile && search.trim() ? <p className="muted">{t.noMatch}</p> : empty}
+            phone={{
+              search: { value: search, onChange: setSearch, placeholder: t.search },
+              list: (shown) => (
+                <ul className="card-list">
+              {shown.map((c) => (
                 <li key={c.id} className="lead-card-item">
                   <Link to={`/app/campaigns/${c.id}`} className="lead-card">
                     <span className="lead-card-body">
@@ -78,33 +84,12 @@ export function CampaignsPage() {
                 </li>
               ))}
             </ul>
-            {can('campaigns.create') && <Fab label={t.create} onClick={() => navigate('/app/campaigns/new')} />}
-          </>
-        )}
-      </div>
-    );
-  }
-  return (
-    <>
-      <PageHeader title={t.title} actions={add} />
-      <div className="list-panel">
-        <ErrorNotice error={q.error} />
-        {q.isPending ? (
-          <Loading />
-        ) : (
-          <DataTable
-            id="campaigns"
-            rows={q.data?.campaigns ?? []}
-            columns={columns}
-            rowKey={(c) => c.id}
-            rowHref={(c) => `/app/campaigns/${c.id}`}
-            noun={(n) => t.count(n)}
-            quick={['status', 'channel', 'when']}
-            exportName="campaigns"
-            empty={empty}
+              ),
+            }}
           />
         )}
       </div>
-    </>
+      {isMobile && Boolean(q.data?.campaigns.length) && can('campaigns.create') && <Fab label={t.create} onClick={() => navigate('/app/campaigns/new')} />}
+    </div>
   );
 }

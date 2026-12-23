@@ -172,6 +172,13 @@ export function ReportsPage() {
   const groups = ['sales', 'team', 'money'];
   // A phone has room for the counts and their share; the step-to-step rate is in the export.
   const shownColumns = (data?.columns ?? []).filter((c) => !(isMobile && !customId && key === 'funnel' && c.key === 'fromPrevious'));
+  // Across the page the client sits under the project, and an age with nothing in it takes no column, so a report
+  // fits a laptop.
+  const under = shownColumns.some((c) => c.key === 'project') && shownColumns.some((c) => c.key === 'client');
+  // Project margin has ten figures: the ones that are part of another sit under it.
+  const inside: Record<string, string[]> = !customId && key === 'margin' ? { contractValue: ['contractBeforeGst'], costs: ['purchases', 'labour'], materialMargin: ['marginPct'] } : {};
+  const tucked = new Set(Object.values(inside).flat());
+  const tableColumns = shownColumns.filter((c) => !tucked.has(c.key) && !(under && c.key === 'client') && !(!customId && key === 'collections' && /^d\d+$/.test(c.key) && !data?.rows.some((r) => r[c.key])));
   return (
     <>
       <PageHeader
@@ -285,10 +292,10 @@ export function ReportsPage() {
                   />
                 ) : (
                   <div className="table-wrap">
-                    <table className="dtable">
+                    <table className="dtable report-table">
                       <thead>
                         <tr>
-                          {shownColumns.map((c) => (
+                          {tableColumns.map((c) => (
                             <th key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r' : undefined}>
                               {c.label ?? named(t.col, c.key)}
                             </th>
@@ -298,7 +305,7 @@ export function ReportsPage() {
                       <tbody>
                         {data.rows.map((r, i) => (
                           <tr key={i}>
-                            {shownColumns.map((c, ci) => {
+                            {tableColumns.map((c, ci) => {
                               const text = c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format, true);
                               return (
                                 <td key={c.key} className={c.format !== 'text' || NUMERIC_TEXT.has(c.key) ? 'r num' : undefined}>
@@ -309,6 +316,11 @@ export function ReportsPage() {
                                   ) : (
                                     text
                                   )}
+                                  {under && c.key === 'project' && r.client && !String(text).endsWith(String(r.client)) && <span className="cell-sub">{r.client}</span>}
+                                  {(inside[c.key] ?? []).map((k) => {
+                                    const part = shownColumns.find((x) => x.key === k);
+                                    return part && r[k] && r[k] !== '—' ? <span key={k} className="cell-sub">{k === 'marginPct' ? fmt(r[k], part.format, true) : `${part.label ?? named(t.col, k)} ${fmt(r[k], part.format, true)}`}</span> : null;
+                                  })}
                                 </td>
                               );
                             })}

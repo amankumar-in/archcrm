@@ -27,46 +27,12 @@
   outline: none;
 }
 
-.ph-filter-btn {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  border: 0;
-  border-radius: var(--ds-radius-full);
-  background-color: var(--ds-background-neutral);
-  color: var(--ds-icon);
-  cursor: pointer;
-}
-
-.ph-filter-btn.is-on {
-  background-color: var(--ds-background-selected);
-  color: var(--ds-icon-selected);
-}
-
-.ph-filter-count {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  min-inline-size: 1.25rem;
-  padding: 0 var(--ds-space-050);
-  border-radius: var(--ds-radius-full);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
-  font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
-}
-
 .ph-chips {
   display: flex;
   gap: var(--ds-space-075);
   margin-inline: calc(-1 * var(--ds-space-200));
   padding: var(--ds-space-100) var(--ds-space-200);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
 }
 
 .ph-chip {
@@ -216,6 +182,11 @@
   background-color: var(--ds-background-selected);
   color: var(--ds-text-selected);
   font-weight: var(--ds-font-weight-semibold);
+}
+
+.ph-choices-more {
+  align-self: center;
+  min-block-size: 2.5rem;
 }
 
 .ph-fab {
@@ -581,19 +552,6 @@ body.ph-sheet-open {
 /* Narrow time gutter on a phone: the red line and dot say "now", the time pill would be cut off. */
 .gc-phone .gc-now-pill {
   display: none;
-}
-
-.ph-titlebar .ph-search-field {
-  min-block-size: 2.5rem;
-}
-
-.ph-icon-badge {
-  position: relative;
-  display: inline-flex;
-}
-
-.ph-icon-badge .ph-filter-count {
-  pointer-events: none;
 }
 
 .ph-agenda-date-sm {

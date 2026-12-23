@@ -604,7 +604,6 @@ function SelectionModal({ data, sel, onClose }: { data: ProjectDetail; sel: Sele
           </div>
           <WhenField id="sel-due" label={t.due} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           <div className="selection-catalogue">
-            <span className="field-label">{t.fromCatalogue}</span>
             <div className="selection-catalogue-row">
               <Textfield aria-label={labels.quotes.qty} isCompact inputMode="decimal" value={qty} onChange={(e) => setQty(e.currentTarget.value)} elemAfterInput={<span className="input-affix">{labels.quotes.qty}</span>} />
               <div className="selection-catalogue-pick">

@@ -99,31 +99,20 @@ export function DocumentsPage() {
       <PageHeader crumbs={[{ label: labels.sections.files }]} title={t.title} actions={can('documents.create') && <span className="quick-actions">{isMobile ? <MoreActions label={labels.invoices.more} items={[{ label: labels.contracts.create, onClick: () => setContracting(true) }]} /> : <Button onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}<Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button></span>} />
       {docView === 'all' && view !== 'files' && view !== 'storage' && !params.get('q') && <FolderBar folderId={folderId} onOpen={(id) => set('folder', id)} />}
       <div className="list-panel">
-        {isMobile && (
-        <form
-          className="toolbar"
-          role="search"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set('q', search.trim());
-          }}
-        >
-          <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-          <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
-          <TextSelect label={t.allStatuses} options={statusOptions} value={status} onChange={(v) => set('status', v)} />
-        </form>
-        )}
         <ErrorNotice error={query.error} />
         {query.isPending && !query.data ? (
           <Loading />
-        ) : isMobile && docs.length === 0 ? (
-          <EmptyState header={t.empty} description={t.emptyBody} primaryAction={can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />
-        ) : isMobile ? (
-          <DocumentList docs={docs} showClient />
-        ) : view === 'files' || view === 'storage' ? (
+        ) : !isMobile && (view === 'files' || view === 'storage') ? (
           <AllFiles view={view} q={params.get('q') ?? ''} picker={picker} />
         ) : (
-          <DocumentTable docs={docs} bin={view === 'bin'} onMove={setMoving} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} />} toolbar={<>
+          <DocumentTable docs={docs} bin={view === 'bin'} onMove={setMoving} empty={<EmptyState header={view === 'bin' ? t.binEmpty : t.empty} description={view === 'bin' ? t.binEmptyBody : t.emptyBody} primaryAction={view !== 'bin' && can('documents.create') ? <Button appearance="primary" onClick={() => setUploading(true)}>{t.upload}</Button> : undefined} />} phone={{
+            search: { value: search, onChange: (v) => { setSearch(v); set('q', v.trim()); }, placeholder: t.search },
+            chips: [
+              ...(category ? [{ key: 'category', label: `${t.category}: ${typeOptions.find((o) => o.key === category)?.label ?? category}`, onRemove: () => set('category', '') }] : []),
+              ...(status ? [{ key: 'state', label: `${labels.leads.status}: ${t.status[status] ?? status}`, onRemove: () => set('status', '') }] : []),
+            ],
+            list: (shown) => <DocumentList docs={shown} showClient />,
+          }} toolbar={<>
           {picker}
           <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
           <TextSelect label={t.category} options={typeOptions} value={category} onChange={(v) => set('category', v)} />
@@ -280,9 +269,11 @@ function MoveModal({ docs, onClose }: { docs: DocumentRow[]; onClose: () => void
   );
 }
 
-function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode; bin?: boolean; onMove?: (list: DocumentRow[]) => void }) {
+function DocumentTable({ docs, empty, toolbar, bin, onMove, phone }: { docs: DocumentRow[]; empty: ReactNode; toolbar: ReactNode; bin?: boolean; onMove?: (list: DocumentRow[]) => void; phone?: Parameters<typeof DataTable<DocumentRow>>[0]['phone'] }) {
   const queryClient = useQueryClient();
   const { can } = useSession();
+  // On a computer the two lists beside the search box choose type and status; on a phone Filter does.
+  const isMobile = useIsMobile();
   const cats = Object.values(t.categories).map((v) => ({ value: v, label: v }));
   const stats = Object.values(t.status).map((v) => ({ value: v, label: v }));
   return (
@@ -293,6 +284,7 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRo
       rowKey={(d) => d.id}
       rowHref={(d) => `/app/documents/${d.id}`}
       exportName="documents"
+      phone={phone}
       empty={empty}
       toolbar={toolbar}
       columns={[
@@ -322,12 +314,12 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRo
             </span>
           ),
         },
-        { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
+        { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: isMobile ? cats : undefined, render: (d) => t.categories[d.category] },
         { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
         { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
         { key: 'size', label: t.colSize, align: 'end', hidden: true, value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
-        { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: stats, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
+        { key: 'status', label: labels.leads.status, value: (d) => t.status[d.status] ?? d.status, filter: isMobile ? stats : undefined, render: (d) => <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge> },
       ]}
       rowActions={
         bin && can('documents.delete')

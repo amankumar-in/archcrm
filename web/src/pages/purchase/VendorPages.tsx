@@ -63,7 +63,6 @@ export function VendorsList() {
   const { can } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const isMobile = useIsMobile();
   const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ['vendors', view], queryFn: () => api<{ vendors: VendorRow[]; owed: number }>(`/api/vendors?view=${view}`) });
   const rows = q.data?.vendors ?? [];
@@ -84,14 +83,14 @@ export function VendorsList() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar">{picker}</div>
-            {rows.length === 0 ? (
-              empty
-            ) : (
-              <PhoneRows
-                rows={rows.map((v) => ({
+        ) : (
+          <DataTable
+            id="vendors"
+            phone={{
+              picker: picker,
+              list: (shown) => (
+                <PhoneRows
+                rows={shown.map((v) => ({
                   key: v.id,
                   to: `/app/purchase/vendors/${v.id}`,
                   title: v.company ?? v.name,
@@ -99,11 +98,8 @@ export function VendorsList() {
                   amount: v.payables > 0 ? <span className={v.overdue > 0 ? 'text-danger' : undefined}>{inr0(v.payables)}</span> : null,
                 }))}
               />
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="vendors"
+              ),
+            }}
             ownViews
             noun={(n) => `${n} ${n === 1 ? 'vendor' : 'vendors'}`}
             rows={rows}

@@ -4,6 +4,7 @@ import Button from '../ui/Button';
 import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { ChevronDownIcon } from '../ui/icons';
+import { useState } from 'react';
 
 export interface View {
   key: string;
@@ -13,8 +14,12 @@ export interface View {
 
 export function ViewPicker({ label, views, active, onChange }: { label: string; views: View[]; active: string; onChange: (key: string) => void }) {
   const current = views.find((v) => v.key === active) ?? views[0];
+  // Choosing a view is the whole job, so the list of them closes on it.
+  const [open, setOpen] = useState(false);
   return (
     <DropdownMenu<HTMLButtonElement>
+      isOpen={open}
+      onOpenChange={(e) => setOpen(e.isOpen)}
       placement="bottom-start"
       shouldRenderToParent
       trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
@@ -28,7 +33,7 @@ export function ViewPicker({ label, views, active, onChange }: { label: string; 
     >
       <DropdownItemRadioGroup id="views" title={label}>
         {views.map((v) => (
-          <DropdownItemRadio key={v.key} id={v.key} isSelected={v.key === active} onClick={() => onChange(v.key)}>
+          <DropdownItemRadio key={v.key} id={v.key} isSelected={v.key === active} onClick={() => { setOpen(false); onChange(v.key); }}>
             <span className="view-picker-item">
               <span>{v.label}</span>
               {v.count !== undefined && <span className="muted">{v.count}</span>}

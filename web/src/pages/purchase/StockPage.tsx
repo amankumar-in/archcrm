@@ -24,7 +24,6 @@ import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PhoneRows, PurchaseHead } from './parts';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { num, ProjectSelect } from './pickers';
 
 const t = labels.stock;
@@ -69,7 +68,6 @@ export function StockPage() {
       navigate(`/app/purchase/${await openUnsaved('purchase-orders', '/api/purchase-orders', { locationId: place!.id, items: low.map((s) => ({ description: s.material, unit: s.unit, quantity: Math.ceil((s.minimum! - s.inStock) * 1000) / 1000 })) })}`);
     });
   const canMove = can('purchase.edit') && place && !place.closedAt;
-  const isMobile = useIsMobile();
   const picker = all.length > 1 && place ? <ViewPicker label={t.title} views={all.map((l) => ({ key: l.id, label: l.closedAt ? `${l.name} (${t.closed})` : l.name }))} active={place.id} onChange={(k) => setParams({ place: k })} /> : undefined;
   const placeMenu = office && place && (
     <MoreActions
@@ -138,11 +136,12 @@ export function StockPage() {
             <Loading />
           ) : (
             <div className="list-panel">
-              {isMobile ? (
-                <>
-                {!q.data?.stock.length && <EmptyState header={t.empty} description={t.emptyBody} />}
-                <PhoneRows
-                  rows={(q.data?.stock ?? []).map((row) => ({
+              <DataTable
+                id="warehouse-stock"
+                phone={{
+                  list: (shown) => (
+                    <PhoneRows
+                  rows={shown.map((row) => ({
                     key: `${row.material}|${row.unit}`,
                     onClick: () => canMove && setMoving({ row, kind: 'transfer_out' }),
                     title: row.material,
@@ -151,10 +150,8 @@ export function StockPage() {
                     tag: row.low ? <Lozenge appearance="moved">{t.low}</Lozenge> : null,
                   }))}
                 />
-                </>
-              ) : (
-              <DataTable
-                id="warehouse-stock"
+                  ),
+                }}
                 noun={t.count}
                 rows={q.data?.stock ?? []}
                 rowKey={(s) => `${s.material}|${s.unit}`}
@@ -170,7 +167,6 @@ export function StockPage() {
                   ...(office ? [{ key: 'rate', label: t.lastRate, align: 'end' as const, value: (s: WarehouseRow) => s.rate, filter: 'number' as const, render: (s: WarehouseRow) => (s.rate === null ? '' : inr2(s.rate)) }, { key: 'value', label: t.value, align: 'end' as const, value: (s: WarehouseRow) => s.value, filter: 'number' as const, render: (s: WarehouseRow) => (s.value === null ? '' : inr2(s.value)) }] : []),
                 ]}
               />
-              )}
             </div>
           )}
           {(q.data?.moves ?? []).length > 0 && (

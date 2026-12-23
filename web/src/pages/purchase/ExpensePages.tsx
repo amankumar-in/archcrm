@@ -14,7 +14,6 @@ import { DataTable } from '../../components/DataTable';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import { MoneyField, SelectField, TextField } from '../../components/fields';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { Picks } from '../../ui/Picks';
 import { ChevronDownIcon, AddIcon } from '../../ui/icons';
 import { activeWorkspace, api } from '../../lib/api';
@@ -73,7 +72,6 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
   const [params, setParams] = useSearchParams();
   const { can } = useSession();
   const queryClient = useQueryClient();
-  const isMobile = useIsMobile();
   const view = projectId ? 'all' : (params.get('view') ?? 'all');
   const shows = projectId ? 'expenses' : (params.get('show') ?? 'expenses');
   // Create's "Expense" lands here with ?new=1, and &project= when it was pressed on a job.
@@ -116,14 +114,14 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            {(picker || total) && <div className="toolbar">{picker}{total}</div>}
-            {rows.length === 0 ? (
-              empty
-            ) : (
-              <PhoneRows
-                rows={rows.map((e) => ({
+        ) : (
+          <DataTable
+            id={projectId ? 'project-expenses' : 'expenses'}
+            phone={{
+              picker: (picker || total) ? <>{picker}{total}</> : undefined,
+              list: (shown) => (
+                <PhoneRows
+                rows={shown.map((e) => ({
                   key: e.id,
                   onClick: () => setEditing(e),
                   title: e.description,
@@ -132,11 +130,8 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
                   tag: <ExpenseTag e={e} />,
                 }))}
               />
-            )}
-          </>
-        ) : (
-          <DataTable
-            id={projectId ? 'project-expenses' : 'expenses'}
+              ),
+            }}
             ownViews
             noun={(n) => `${n} ${n === 1 ? 'expense' : 'expenses'}`}
             rows={rows}

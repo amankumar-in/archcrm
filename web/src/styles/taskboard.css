@@ -1246,28 +1246,13 @@ h2.mw-head.is-late {
   text-decoration: line-through;
 }
 
-.tb-phone-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
-
-.tb-sheet {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--ds-space-200);
-}
-
 .tb-embedded {
   display: flex;
   justify-content: flex-end;
 }
 
 /* Every filter beside the board is words and an arrow, the person picker included. */
-.tb-filters .dt-quick-btn,
-.tb-sheet .dt-quick-btn {
+.tb-filters .dt-quick-btn {
   border-color: transparent;
   background-color: transparent;
 }

@@ -1,12 +1,13 @@
+import { FilterSheet, narrowing, type FilterGroup } from '../../components/FilterSheet';
 import { RecordLink } from '../../components/RecordLink';
 import { ListSearch } from '../../components/ListSearch';
-import { BottomSheet, ChipRow } from '../../components/Phone';
+import { BottomSheet, ChipRow, PhoneListBar } from '../../components/Phone';
 import { PeopleMenu, usePeopleText } from '../../components/People';
 import { TextSelect } from '../../components/TextSelect';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { DropdownItem, DropdownItemGroup, } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { AddIcon, AttachmentIcon, CalendarIcon, CheckboxCheckedIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CommentIcon, FilterIcon, FlagIcon, LocationIcon, OfficeBuildingIcon, RefreshIcon, SearchIcon, ShowMoreHorizontalIcon, CrossIcon } from '../../ui/icons';
+import { AddIcon, AttachmentIcon, CalendarIcon, CheckboxCheckedIcon, CheckCircleIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CommentIcon, FlagIcon, LocationIcon, OfficeBuildingIcon, RefreshIcon, ShowMoreHorizontalIcon, CrossIcon } from '../../ui/icons';
 import { toast } from '../../components/Toast';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { API_URL } from '../../config';
@@ -28,7 +29,7 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { activeWorkspace, api } from '../../lib/api';
@@ -105,7 +106,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const [editingColumns, setEditingColumns] = useState(false);
   const [insights, setInsights] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(() => Boolean(params.get('q')));
+  const [openedAt] = useState(() => Date.now());
   // The column a new task starts in: the one whose button was pressed, or the one on screen on a phone.
   const [newIn, setNewIn] = useState<string | null>(null);
   const [phoneColumn, setPhoneColumn] = useState<string | null>(null);
@@ -134,6 +135,10 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     await queryClient.invalidateQueries({ queryKey: ['menu-counts'] });
   };
   // On Tasks a project narrows the list; a project's own board asks the server for only its tasks.
+  // What the phone's filter may offer: the same tasks with nothing chosen, so no choice comes back empty.
+  const whole = new URLSearchParams({ scope: qs.get('scope')! });
+  if (scope === 'project' && projectId) whole.set('projectId', projectId);
+  const offer = useQuery({ queryKey: ['task-board', whole.toString()], queryFn: () => api<BoardData>(`/api/task-board?${whole.toString()}`), enabled: isMobile, placeholderData: keepPreviousData });
   const data = query.data && projectId ? (scope === 'project' ? { ...query.data, oneProject: true } : { ...query.data, tasks: query.data.tasks.filter((x) => x.projectId === projectId) }) : query.data;
   // Snags and RFIs open on their project; tasks open in the task view (one place to open any work item).
   const openItem = (id: string) => {
@@ -254,58 +259,77 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   );
 
   if (isMobile) {
+    const all = offer.data?.tasks ?? [];
+    const due = (x: BoardTask, when: string) => {
+      if (when === 'none') return !x.dueAt;
+      if (!x.dueAt || x.status === 'done') return false;
+      const at = new Date(x.dueAt).getTime();
+      if (when === 'overdue') return isOverdueTask(x);
+      const start = new Date(openedAt).setHours(0, 0, 0, 0);
+      return at >= start && at < start + (when === 'today' ? 1 : 7) * 86_400_000;
+    };
+    /** What the other choices leave, so no choice comes back empty. */
+    const left = (but: string) =>
+      all.filter(
+        (x) =>
+          (but === 'project' || scope === 'project' || !projectId || x.projectId === projectId) &&
+          (but === 'assignee' || !params.get('assignee') || !/^([0-9a-z-]{20,}|none)$/i.test(params.get('assignee')!) || (x.assignedTo ?? 'none') === params.get('assignee')) &&
+          (but === 'priority' || !params.get('priority') || x.priority === params.get('priority')) &&
+          (but === 'due' || !params.get('due') || due(x, params.get('due')!)) &&
+          (but === 'label' || !pickedLabels.length || x.labels.some((id) => pickedLabels.includes(id))),
+      );
+    const one = (key: string, title: string, options: Array<{ value: string; label: string }>): FilterGroup => ({ key, title, single: true, options, value: params.get(key) ? [params.get(key)!] : [], onChange: (v) => set({ [key]: v[0] ?? null }) });
+    const named = (list: Array<[string, string]>) => [...new Map(list).entries()].sort((x, y) => x[1].localeCompare(y[1], 'en-IN')).map(([value, label]) => ({ value, label }));
+    const held = (value: string, options: Array<{ value: string; label: string }>) => (value && !options.some((o) => o.value === value) ? [{ value, label: value === 'none' ? b.unassigned : personText(value) }] : []);
+    const theirs = left('assignee');
+    const people = [
+      ...(theirs.some((x) => !x.assignedTo) ? [{ value: 'none', label: b.unassigned }] : []),
+      ...named(theirs.flatMap((x): Array<[string, string]> => (x.assignedTo ? [[x.assignedTo, x.assignedName ?? '']] : []))),
+    ];
+    const tags = offer.data?.labels.filter((x) => pickedLabels.includes(x.id) || left('label').some((y) => y.labels.includes(x.id))) ?? [];
+    const groups = narrowing([
+      ...(scope === 'project' ? [] : [one('project', b.project, named(left('project').flatMap((x): Array<[string, string]> => (x.projectId ? [[x.projectId, x.projectName ?? '']] : []))))]),
+      ...(byPerson ? [one('assignee', b.whose, [...people, ...held(params.get('assignee') ?? '', people)])] : []),
+      one('due', b.due, Object.entries(b.dues).filter(([key]) => params.get('due') === key || left('due').some((x) => due(x, key))).map(([value, label]) => ({ value, label }))),
+      one('priority', b.priority, Object.entries(t.priorities).filter(([key]) => params.get('priority') === key || left('priority').some((x) => x.priority === key)).map(([value, label]) => ({ value, label }))),
+      { key: 'label', title: b.label, options: tags.map((x) => ({ value: x.id, label: x.name })), value: pickedLabels, onChange: (v) => set({ label: v.join(',') || null }) },
+      ...(view === 'board' ? [{ key: 'sort', title: b.sortBy, single: true, options: (Object.keys(b.sorts) as Sort[]).map((key) => ({ value: key, label: b.sorts[key]! })), value: [sort], onChange: (v: string[]) => set({ sort: v[0] && v[0] !== defaultSort ? v[0] : null }) }] : []),
+    ]);
     const filterCount = filters.filter((k) => params.get(k)).length + (scope !== 'project' && projectId ? 1 : 0) + (sort !== defaultSort ? 1 : 0);
     const chips = [
-      params.get('assignee') && { key: 'assignee', label: personText(params.get('assignee')!), onRemove: () => set({ assignee: null }) },
-      ...pickedLabels.map((id) => ({ key: `l${id}`, label: data?.labels.find((x) => x.id === id)?.name ?? b.label, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
-      params.get('priority') && { key: 'priority', label: t.priorities[params.get('priority')!] ?? '', onRemove: () => set({ priority: null }) },
-      params.get('due') && { key: 'due', label: b.dues[params.get('due')!] ?? '', onRemove: () => set({ due: null }) },
+      scope !== 'project' && projectId && { key: 'project', label: `${b.project}: ${project?.name ?? ''}`, onRemove: () => set({ project: null }) },
+      params.get('assignee') && { key: 'assignee', label: `${b.whose}: ${params.get('assignee') === 'none' ? b.unassigned : personText(params.get('assignee')!)}`, onRemove: () => set({ assignee: null }) },
+      ...pickedLabels.map((id) => ({ key: `l${id}`, label: `${b.label}: ${(offer.data ?? data)?.labels.find((x) => x.id === id)?.name ?? ''}`, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
+      params.get('priority') && { key: 'priority', label: `${b.priority}: ${t.priorities[params.get('priority')!] ?? ''}`, onRemove: () => set({ priority: null }) },
+      params.get('due') && { key: 'due', label: `${b.due}: ${b.dues[params.get('due')!] ?? ''}`, onRemove: () => set({ due: null }) },
       sort !== defaultSort && { key: 'sort', label: b.sorts[sort], onRemove: () => set({ sort: null }) },
     ].filter(Boolean) as Array<{ key: string; label: string; onRemove: () => void }>;
+    // A short list is read at a glance. Once something narrows it, the button stays so it can be taken off.
+    const canFilter = !approving && groups.length > 0 && (filterCount > 0 || Boolean(search) || all.length > 12);
+    const listBar = (picker: ReactNode, action?: ReactNode) => (
+      <PhoneListBar picker={picker} action={action} search={{ value: search, onChange: (v) => set({ q: v || null }), placeholder: b.searchDots }} filterCount={filterCount} onFilter={canFilter ? () => setShowFilters(true) : undefined} />
+    );
+    const addButton = can('tasks.create') && data && (
+      <Button appearance="primary" onClick={() => addIn(null)}>
+        {b.createTask}
+      </Button>
+    );
     return (
       <div className="taskboard-page ph-page">
-        {/* Title, Add task, search, filter and more on one row; whose tasks and the view on the next. */}
-        {searchOpen ? (
-          <div className="ph-titlebar">
-            <label className="ph-search-field">
-              <SearchIcon label="" color="currentColor" />
-              <input type="search" inputMode="search" autoFocus value={search} placeholder={b.searchDots} aria-label={b.search} onChange={(e) => set({ q: e.currentTarget.value || null })} />
-            </label>
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                setSearchOpen(false);
-                set({ q: null });
-              }}
-            >
-              {labels.common.cancel}
-            </button>
-          </div>
+        {/* The title and its buttons; under them whose tasks, the view, search and filter. Inside a project the page
+            already carries the name. */}
+        {embedded ? (
+          listBar(views, addButton)
         ) : (
-          <div className="ph-titlebar">
-            {/* Inside a project the page already carries the name. */}
-            {embedded ? views : <h1 className="ph-title">{title}</h1>}
-            <span className="spacer" />
-            <IconButton appearance="subtle" icon={SearchIcon} label={b.search} onClick={() => setSearchOpen(true)} />
-            <span className="ph-icon-badge">
-              <IconButton appearance="subtle" icon={FilterIcon} label={filterCount ? labels.phone.filtersN(filterCount) : labels.phone.filters} isSelected={filterCount > 0} onClick={() => setShowFilters(true)} />
-              {filterCount > 0 && <span className="ph-filter-count">{filterCount}</span>}
-            </span>
-            {can('tasks.create') && data && (
-              <Button appearance="primary" onClick={() => addIn(null)}>
-                {b.createTask}
-              </Button>
-            )}
-            {!embedded && more}
-          </div>
-        )}
-        {!embedded && (
-          <div className="tb-phone-row">
-            {whose}
-            <span className="spacer" />
-            {views}
-          </div>
+          <>
+            <div className="ph-titlebar">
+              <h1 className="ph-title">{title}</h1>
+              <span className="spacer" />
+              {addButton}
+              {more}
+            </div>
+            {listBar(<>{whose}{views}</>)}
+          </>
         )}
         <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null, ...(scope === 'project' ? {} : { project: null }) })} />
         <ErrorNotice error={query.error} />
@@ -320,16 +344,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         ) : (
           <PhoneList data={data} byPerson={byPerson} showRecord={scope !== 'project'} onOpen={openItem} onDone={toggleDone} />
         )}
-        <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null, ...(scope === 'project' ? {} : { project: null }) })}>
-          <div className="tb-sheet">
-            {boards}
-            {personChoice}
-            {dueChoice}
-            {priorityChoice}
-            {tagChoice}
-            {view === 'board' && sortChoice}
-          </div>
-        </BottomSheet>
+        <FilterSheet open={showFilters} groups={groups} show={labels.table.showN(b.taskCount(data?.tasks.length ?? 0))} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null, ...(scope === 'project' ? {} : { project: null }) })} />
         {insights && data && (
           <BottomSheet open title={b.insights} onClose={() => setInsights(false)}>
             <Insights data={data} onShow={(due) => { setInsights(false); set({ due }); }} onClose={() => setInsights(false)} />

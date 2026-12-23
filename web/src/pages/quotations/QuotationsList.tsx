@@ -6,7 +6,6 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api, openUnsaved } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -82,7 +81,6 @@ export function QuotationsList() {
   const all = (list.data?.quotations ?? []).map((x) => ({ ...x, shown: displayStatus(x) }));
   const counts = Object.fromEntries(tabKeys.map((k) => [k, k === 'all' || k === 'superseded' ? all.length : all.filter((x) => x.shown === k || (k === 'sent' && (x.shown === 'viewed' || x.shown === 'expired'))).length]));
   const rows = tab === 'all' || tab === 'superseded' ? all : all.filter((x) => x.shown === tab || (tab === 'sent' && (x.shown === 'viewed' || x.shown === 'expired')));
-  const isMobile = useIsMobile();
   // Zoho's view picker, the same control as every money list.
   const tabs = (
     <ViewPicker
@@ -123,14 +121,17 @@ export function QuotationsList() {
       <div className="list-panel">
         {list.isPending && !list.data ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar is-line">{tabs}{search_}</div>
-            {rows.length === 0 ? (
-              empty
-            ) : (
+        ) : (
+          <DataTable
+            id="quotations"
+            noun={t.count}
+            rows={rows}
+            rowKey={(x) => x.id}
+            rowHref={(x) => `/app/quotations/${x.id}`}
+            exportName="quotations"
+            phone={{ picker: tabs, search: { value: search, onChange: setSearch, placeholder: t.search }, list: (shown) => (
               <ul className="card-list">
-                {rows.map((x) => (
+                {shown.map((x) => (
                   <li key={x.id}>
                     <Link to={`/app/quotations/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
@@ -147,16 +148,7 @@ export function QuotationsList() {
                   </li>
                 ))}
               </ul>
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="quotations"
-            noun={t.count}
-            rows={rows}
-            rowKey={(x) => x.id}
-            rowHref={(x) => `/app/quotations/${x.id}`}
-            exportName="quotations"
+            ) }}
             empty={empty}
             ownViews
             toolbar={<>{tabs}{search_}</>}

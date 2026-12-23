@@ -305,6 +305,20 @@
   white-space: normal;
 }
 
+/* A report is read across: headings and names take two lines, so the last column is not cut off on a laptop. */
+.dtable.report-table :is(th, td) {
+  padding-inline: var(--ds-space-075);
+}
+
+.dtable.report-table :is(th, td, .cell-sub) {
+  white-space: normal;
+}
+
+.dtable.report-table td:first-child {
+  min-inline-size: 7rem;
+  overflow-wrap: anywhere;
+}
+
 /* Settings: a menu of settings pages on the left (Jira, HubSpot). */
 .settings-layout {
   display: grid;

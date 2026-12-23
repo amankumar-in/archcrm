@@ -16,13 +16,16 @@
 
 .gantt {
   display: grid;
-  grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+
+  /* As wide as the longest stage name, so none is cut. */
+  grid-template-columns: fit-content(20rem) minmax(0, 1fr);
   border: var(--ds-border-width) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
   overflow: hidden;
 }
 
 .gantt-names {
+  min-inline-size: 9rem;
   margin: 0;
   padding: 0;
   padding-block-start: var(--ds-space-600);

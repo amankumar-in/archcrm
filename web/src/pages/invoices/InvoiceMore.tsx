@@ -38,7 +38,6 @@ import { emptyPayment, PaymentWindow, SettleTable, type PaymentValues } from '..
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme } from '../../components/paper';
 import { useSession } from '../../session/SessionProvider';
-import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
 import { settleAmount } from '../../lib/money';
@@ -78,7 +77,6 @@ export function PaymentsReceived() {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const view = params.get('view') ?? 'all';
-  const isMobile = useIsMobile();
   const [search, setSearch] = useState('');
   const [receiving, setReceiving] = useState(false);
   const needle = search.trim().toLowerCase();
@@ -100,14 +98,20 @@ export function PaymentsReceived() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          <>
-            <div className="toolbar is-line">{toolbar}</div>
-            {rows.length === 0 ? (
-              empty
-            ) : (
-              <ul className="card-list">
-                {rows.map((p) => (
+        ) : (
+          <DataTable
+            id="payments-received"
+            noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
+            rows={rows}
+            rowKey={(p) => `${p.type}-${p.id}`}
+            rowHref={pageOf}
+            exportName="payments-received"
+            phone={{
+              picker: <ViewPicker label={t.sections.payments} views={Object.keys(t.paymentViews).map((key) => ({ key, label: t.paymentViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />,
+              search: { value: search, onChange: setSearch, placeholder: t.searchPayments },
+              list: (shown) => (
+                <ul className="card-list">
+                {shown.map((p) => (
                   <li key={`${p.type}-${p.id}`} className="lead-card-item">
                     <Link to={pageOf(p)} className="lead-card">
                       <span className="lead-card-top">
@@ -120,16 +124,8 @@ export function PaymentsReceived() {
                   </li>
                 ))}
               </ul>
-            )}
-          </>
-        ) : (
-          <DataTable
-            id="payments-received"
-            noun={(n) => `${n} ${n === 1 ? 'payment' : 'payments'}`}
-            rows={rows}
-            rowKey={(p) => `${p.type}-${p.id}`}
-            rowHref={pageOf}
-            exportName="payments-received"
+              ),
+            }}
             ownViews
             toolbar={toolbar}
             empty={empty}
@@ -761,7 +757,6 @@ const statusLook: Record<string, 'success' | 'default' | 'removed'> = { active: 
 export function RecurringList() {
   const { can } = useSession();
   const q = useQuery({ queryKey: ['recurring-invoices'], queryFn: () => api<{ profiles: Profile[] }>('/api/recurring-invoices') });
-  const isMobile = useIsMobile();
   return (
     <>
       <PageHeader crumbs={[]} title={t.title} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
@@ -770,15 +765,10 @@ export function RecurringList() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
-        ) : isMobile ? (
-          (q.data?.profiles.length ?? 0) === 0 ? (
-            <EmptyState header={t.noProfiles} />
-          ) : (
-            <PhoneRows rows={q.data!.profiles.map((p) => ({ key: p.id, to: `/app/invoices/recurring/${p.id}`, title: p.profileName, meta: [p.clientName, t.frequency(p.every, p.unit), p.status === 'active' ? p.nextOn && `${t.nextOn} ${formatDate(p.nextOn)}` : t.profileStatus[p.status]], amount: inr2(p.amount ?? 0) }))} />
-          )
         ) : (
           <DataTable
             id="recurring-invoices"
+            phone={{ list: (shown) => <PhoneRows rows={shown.map((p) => ({ key: p.id, to: `/app/invoices/recurring/${p.id}`, title: p.profileName, meta: [p.clientName, t.frequency(p.every, p.unit), p.status === 'active' ? p.nextOn && `${t.nextOn} ${formatDate(p.nextOn)}` : t.profileStatus[p.status]], amount: inr2(p.amount ?? 0) }))} /> }}
             noun={(n) => `${n} ${n === 1 ? 'profile' : 'profiles'}`}
             rows={q.data?.profiles ?? []}
             rowKey={(p) => p.id}

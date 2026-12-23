@@ -215,36 +215,6 @@ export function PeopleList({ value, onToggle, multi = true, ...scope }: Scope & 
   );
 }
 
-/**
- * The picker inside a phone sheet: the choice on one line, and the list opens in the sheet itself. A floating menu
- * would close as soon as the keyboard moves the page.
- */
-export function PeopleChoices({ title, value, onChange, ...scope }: Scope & { title: string; value: string | null | undefined; onChange: (v: string | null) => void }) {
-  const [open, setOpen] = useState(!title);
-  const text = usePeopleText();
-  return (
-    <fieldset className="ph-choices">
-      {title && <legend>{title}</legend>}
-      {title && (
-        <button type="button" className={value ? 'ph-choice is-on' : 'ph-choice'} aria-expanded={open} aria-label={`${title}: ${value ? text(value) : t.choose}`} onClick={() => setOpen(!open)}>
-          {value ? text(value) : t.choose}
-        </button>
-      )}
-      {open && (
-        <PeopleList
-          {...scope}
-          multi={false}
-          value={value ? [value] : []}
-          onToggle={(v) => {
-            onChange(v === value ? null : v);
-            if (title) setOpen(false);
-          }}
-        />
-      )}
-    </fieldset>
-  );
-}
-
 /** Me and Unassigned, above the people in an owner filter. */
 export const mineOrNone: Extra[] = [{ value: 'me', label: labels.leads.me }, { value: 'unassigned', label: labels.leads.unassigned }];
 

@@ -1,4 +1,8 @@
 import { ViewDialog } from './ViewDialog';
+import { FilterSheet, narrowing, type FilterGroup } from './FilterSheet';
+import { ChipRow, PhoneListBar } from './Phone';
+import { ViewPicker } from './ViewPicker';
+import { useIsMobile } from '../shell/use-is-mobile';
 import { useSession } from '../session/SessionProvider';
 import { PeopleGroupIcon } from '../ui/icons';
 import { useBranches } from '../lib/branches';
@@ -216,6 +220,7 @@ export function DataTable<R>({
   defaultView,
   defaultSort,
   instead,
+  phone,
 }: {
   /** Module key: saved views and column choices are stored under it. */
   id: string;
@@ -255,7 +260,18 @@ export function DataTable<R>({
   defaultSort?: { key: string; dir: 1 | -1 };
   /** Draws the rows the filters let through another way (a board) under the same lists, search and filters. Null keeps the table. */
   instead?: (rows: R[]) => ReactNode;
+  /** On a phone: cards in place of the table, under the same lists and the same filter choices. */
+  phone?: {
+    list: (rows: R[]) => ReactNode;
+    /** The list's own picker of lists, where it has one; otherwise the table's saved and ready-made lists. */
+    picker?: ReactNode;
+    search?: { value: string; onChange: (v: string) => void; placeholder: string };
+    /** What narrows the list from outside the table (a link's address), as words that can be taken off. */
+    chips?: Array<{ key: string; label: string; onRemove: () => void }>;
+  };
 }) {
+  const isMobile = useIsMobile();
+  const [sheet, setSheet] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   // Every list whose records belong to a branch gets the Branch column and filter, once there is more than one.
@@ -505,17 +521,31 @@ export function DataTable<R>({
     else openView(null);
   };
   const other = instead?.(groupedRows) ?? null;
+  /** A filter that is on, in words. */
+  const filterText = (f: Condition) => {
+    const col = byKey.get(f.col)!;
+    const vals = f.value.split('|').map((v) => (col.filter === 'people' ? peopleText(v) : v));
+    return f.op === 'in' || f.op === 'is' ? `${col.label}: ${vals.join(', ')}` : f.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(f.value))}` : f.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(f.value))}` : `${col.label} ${(t.ops[f.op] ?? '')}${needsValue(f.op) ? ` ${vals.join(', ')}` : ''}`;
+  };
   // A list that can be read at a glance keeps quiet: no All tab, Filter, Columns, count or pages until there is
   // something to narrow. Anything the person has already set on it brings the tools back.
   const short = rows.length <= 12 && !search && !saved.length && !state.filters.length && !state.cols;
   const quickCond = (key: string) => state.filters.find((f) => f.col === key && fromRow(f, QUICK_KEYS));
+  /** Only what the open list holds can be chosen; what is already chosen stays, to be taken off. */
+  const inTab = rows.filter((r) => state.filters.filter(ofTab).every((f) => { const c = byKey.get(f.col); return !c?.value || test(c.value(r), f, c.filter ?? 'text'); }));
+  /** What the other choices leave, so no choice comes back empty. */
+  const left = (key: string) => matchRows(state.filters.filter((f) => ofTab(f) || f.col !== key), state.match);
   /** Days back for what has happened, days ahead for what is due: whichever this column has. */
   const dayChoices = (col: Column<R>) => {
     const at = rows.map((r) => new Date(String(col.value!(r) ?? '')).getTime()).filter((x) => !Number.isNaN(x));
     const tomorrow = new Date().setHours(24, 0, 0, 0);
     const ahead = at.some((x) => x >= tomorrow);
     const back = !ahead || at.some((x) => x < tomorrow);
-    return [...(back ? QUICK_DAYS.map((n) => ({ op: 'lastDays' as const, n })) : [{ op: 'lastDays' as const, n: 1 }]), ...(ahead ? [7, 30].map((n) => ({ op: 'nextDays' as const, n })) : [])];
+    const all = [...(back ? QUICK_DAYS.map((n) => ({ op: 'lastDays' as const, n })) : [{ op: 'lastDays' as const, n: 1 }]), ...(ahead ? [7, 30].map((n) => ({ op: 'nextDays' as const, n })) : [])];
+    // Days that hold nothing are not offered.
+    const cond = quickCond(col.key);
+    const there = left(col.key);
+    return all.filter(({ op, n }) => (cond?.op === op && cond.value === String(n)) || there.some((r) => test(col.value!(r), { col: col.key, op, value: String(n) }, 'date')));
   };
   /** The panel opens with a first rule ready to fill in, and leaves nothing half-filled behind. */
   const openRules = () => {
@@ -529,11 +559,43 @@ export function DataTable<R>({
     if (state.filters.some((f) => needsValue(f.op) && f.value === '')) update({ filters: state.filters.filter((f) => !needsValue(f.op) || f.value !== '') });
     setShowFilters(false);
   };
-  /** Only what the open list holds can be chosen, so a choice never comes back empty; what is already chosen stays, to be taken off. */
-  const inTab = rows.filter((r) => state.filters.filter(ofTab).every((f) => { const c = byKey.get(f.col); return !c?.value || test(c.value(r), f, c.filter ?? 'text'); }));
-  const offered = (col: Column<R>) => (Array.isArray(col.filter) ? col.filter.filter((o) => quickCond(col.key)?.value.split('|').includes(o.value) || inTab.some((r) => test(col.value!(r), { col: col.key, op: 'in', value: o.value }, col.filter!))) : []);
+  const offered = (col: Column<R>) => {
+    if (!Array.isArray(col.filter)) return [];
+    const there = left(col.key);
+    return col.filter.filter((o) => quickCond(col.key)?.value.split('|').includes(o.value) || there.some((r) => test(col.value!(r), { col: col.key, op: 'in', value: o.value }, col.filter!)));
+  };
   const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && fromRow(f, QUICK_KEYS))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);
+  // The phone's filter: the same columns and the same choices as the row of dropdowns on a computer.
+  const groups: FilterGroup[] = !isMobile ? [] : narrowing(quick.flatMap((key): FilterGroup[] => {
+    const col = byKey.get(key);
+    if (!col?.value) return [];
+    const cond = quickCond(key);
+    const picked = cond?.op === 'in' ? cond.value.split('|') : [];
+    const several = (v: string[]) => setQuick(key, v.length ? { col: key, op: 'in', value: v.join('|') } : null);
+    if (Array.isArray(col.filter)) return [{ key, title: col.label, options: offered(col), value: picked, onChange: several }];
+    if (col.filter === 'people') {
+      const there = [...new Set(left(key).map((r) => String(col.value!(r) ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en-IN'));
+      const mine = there.includes(me) || picked.includes('me') ? ME : [];
+      const options = [...mine, ...there.filter((n) => n !== me).map((n) => ({ value: n, label: n }))];
+      return [{ key, title: col.label, options: [...options, ...picked.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: peopleText(v) }))], value: picked, onChange: several }];
+    }
+    if (col.filter !== 'date') return [];
+    return [{
+      key,
+      title: col.label,
+      single: true,
+      options: dayChoices(col).map(({ op, n }) => ({ value: `${op}:${n}`, label: op === 'lastDays' ? t.lastNDays(n) : t.nextNDays(n) })),
+      value: cond && (cond.op === 'lastDays' || cond.op === 'nextDays') ? [`${cond.op}:${cond.value}`] : [],
+      onChange: (v) => {
+        const [op, n] = (v[0] ?? '').split(':');
+        setQuick(key, op ? { col: key, op: op as Op, value: n! } : null);
+      },
+    }];
+  }));
+  // A short list is read at a glance. Once something narrows it, the button stays so it can be taken off.
+  const canSheet = groups.length > 0 && (shownFilters.length > 0 || Boolean(phone?.search?.value) || inTab.length > 12);
+  const sheetNode = isMobile && <FilterSheet open={sheet} groups={groups} show={t.showN(noun(filtered.length))} onClear={() => update({ filters: state.filters.filter(ofTab) })} onClose={() => setSheet(false)} />;
 
   const columnsMenu = (trigger: 'icon' | 'add') => (
     <DropdownMenu<HTMLButtonElement>
@@ -633,6 +695,56 @@ export function DataTable<R>({
       </Button>
     </>
   );
+  const none = (
+        <div className="dt-empty">
+          {rows.length === 0 ? (
+            empty
+          ) : (
+            // HubSpot: a view with nothing in it says so and offers to clear the filters.
+            // A ready-made view with nothing in it is usually good news; say it plainly ("No overdue follow-ups").
+            activeBuiltIn && !changed ? (
+              <p className="dt-none">{t.noneIn(noun(2).replace(/^\d+\s*/, ''), activeBuiltIn.label)}</p>
+            ) : (
+              <EmptyState
+                header={t.noMatchTitle}
+                description={t.noMatchBody}
+                primaryAction={state.filters.length > 0 ? <Button onClick={() => update({ filters: [] })}>{t.clearAll}</Button> : undefined}
+              />
+            )
+          )}
+        </div>
+  );
+  if (isMobile && phone) {
+    const lists = [
+      { key: '', label: t.allNoun(noun(2).replace(/^\d+\s*/, '')), count: rows.length },
+      ...builtIn.map((v) => ({ key: `builtin:${v.key}`, label: v.label, count: matchRows(v.state.filters ?? [], v.state.match ?? 'all').length })),
+      ...saved.map((v) => ({ key: v.id, label: v.name, count: matchRows(decode(v.query).filters, decode(v.query).match).length })),
+    ];
+    const picker = phone.picker ?? (lists.length > 1 && (
+      <ViewPicker
+        label={t.views}
+        views={lists}
+        active={viewId ?? ''}
+        onChange={(k) => {
+          const ready = builtIn.find((v) => `builtin:${v.key}` === k);
+          if (ready) openBuiltIn(ready.key, ready.state);
+          else openView(saved.find((v) => v.id === k) ?? null);
+        }}
+      />
+    ));
+    const chips = [
+      ...(phone.chips ?? []),
+      ...shownFilters.filter((f) => byKey.has(f.col)).map((f) => ({ key: `${f.col}-${f.op}-${f.value}`, label: filterText(f), onRemove: () => update({ filters: state.filters.filter((x) => x !== f) }) })),
+    ];
+    return (
+      <>
+        <PhoneListBar picker={picker || undefined} search={phone.search} filterCount={shownFilters.length} onFilter={canSheet ? () => setSheet(true) : undefined} />
+        <ChipRow chips={chips} onClearAll={() => { update({ filters: state.filters.filter(ofTab) }); phone.chips?.forEach((c) => c.onRemove()); }} />
+        {filtered.length === 0 ? none : phone.list(groupedRows)}
+        {sheetNode}
+      </>
+    );
+  }
   return (
     <div className="dt">
       <div className="dt-toolbar-wrap">
@@ -754,8 +866,8 @@ export function DataTable<R>({
             />
           </span>
         )}
-        {!short && canFilter && (
-          <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
+        {(isMobile ? canSheet : !short && canFilter) && (
+          <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={isMobile ? sheet : showQuick} onClick={() => (isMobile ? setSheet(true) : setShowQuick((x) => !x))}>
             {t.filter}
           </Button>
         )}
@@ -771,9 +883,7 @@ export function DataTable<R>({
         {shownFilters.map((f, i) => {
           const col = byKey.get(f.col);
           if (!col) return null;
-          const kind = col.filter ?? 'text';
-          const vals = f.value.split('|').map((v) => (kind === 'people' ? peopleText(v) : v));
-          const text = f.op === 'in' || f.op === 'is' ? `${col.label}: ${vals.join(', ')}` : f.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(f.value))}` : f.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(f.value))}` : `${col.label} ${(t.ops[f.op] ?? '')}${needsValue(f.op) ? ` ${vals.join(', ')}` : ''}`;
+          const text = filterText(f);
           return (
             <span key={`${f.col}-${f.op}-${i}`} className="chip chip-sm dt-chip">
               <span className="dt-chip-text">{text}</span>
@@ -801,7 +911,7 @@ export function DataTable<R>({
           if (!col) return null;
           const cond = quickCond(key);
           const kind = col.filter ?? 'text';
-          if (Array.isArray(kind) && offered(col).length < 2 && !cond) return null;
+          if (!cond && (Array.isArray(kind) ? offered(col).length < 2 : kind === 'date' && !dayChoices(col).length)) return null;
           const picked = cond?.op === 'in' ? cond.value.split('|') : [];
           const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : cond.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? (kind === 'people' ? peopleText(picked[0]!) : picked[0]) : t.nSelected(picked.length)}`;
           if (kind === 'people')
@@ -877,6 +987,7 @@ export function DataTable<R>({
       )}
       </div>
 
+      {sheetNode}
       {showFilters &&
         createPortal(
           <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && closeRules()}>
@@ -979,23 +1090,7 @@ export function DataTable<R>({
         )}
 
       {other ?? (filtered.length === 0 ? (
-        <div className="dt-empty">
-          {rows.length === 0 ? (
-            empty
-          ) : (
-            // HubSpot: a view with nothing in it says so and offers to clear the filters.
-            // A ready-made view with nothing in it is usually good news; say it plainly ("No overdue follow-ups").
-            activeBuiltIn && !changed ? (
-              <p className="dt-none">{t.noneIn(noun(2).replace(/^\d+\s*/, ''), activeBuiltIn.label)}</p>
-            ) : (
-              <EmptyState
-                header={t.noMatchTitle}
-                description={t.noMatchBody}
-                primaryAction={state.filters.length > 0 ? <Button onClick={() => update({ filters: [] })}>{t.clearAll}</Button> : undefined}
-              />
-            )
-          )}
-        </div>
+        none
       ) : (
         <div className="table-wrap card dt-card">
           <table className="dtable">

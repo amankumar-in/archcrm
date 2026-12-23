@@ -14,7 +14,7 @@ import { inr2 } from '../../lib/quotations';
 import { formatDate } from '../../lib/leads';
 import { labels } from '../../labels';
 import { PhoneRows, PurchaseHead } from './parts';
-import { useIsMobile } from '../../shell/use-is-mobile';
+import { TextSelect } from '../../components/TextSelect';
 
 const r = labels.pay.rates;
 
@@ -35,13 +35,13 @@ export function RatesPage() {
   const list = useQuery({ queryKey: ['purchase-rates', q, days], queryFn: () => api<{ items: RateItem[] }>(`/api/purchase/rates?days=${days}${q ? `&q=${encodeURIComponent(q)}` : ''}`), placeholderData: keepPreviousData });
   const periods = Object.entries(r.periods).map(([value, label]) => ({ value, label }));
   const items = list.data?.items ?? [];
-  const isMobile = useIsMobile();
   const empty = q ? <NoSearchMatch q={q} onClear={() => setSearch('')} /> : <EmptyState header={r.empty} description={r.emptyBody} />;
+  const setDays = (v: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', v); return n; }, { replace: true });
   const filters = (
     <>
       <ListSearch aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
       <div className="toolbar-select">
-        <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setParams((p) => { const n = new URLSearchParams(p); n.set('days', o?.value ?? '365'); return n; }, { replace: true })} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
+        <Select spacing="compact" aria-label={r.period} options={periods} value={periods.find((p) => p.value === days)} onChange={(o) => setDays(o?.value ?? '365')} menuPosition="fixed" menuPortalTarget={document.body} classNamePrefix="modal-select" />
       </div>
     </>
   );
@@ -53,18 +53,15 @@ export function RatesPage() {
         <Loading />
       ) : (
         <div className="list-panel">
-          {isMobile ? (
-            <>
-              <div className="toolbar">{filters}</div>
-              {items.length === 0 ? (
-                empty
-              ) : (
-                <PhoneRows rows={items.map((x) => ({ key: x.key, onClick: () => setOpen(x), title: x.description, meta: x.best ? [x.best.vendorName, x.last ? formatDate(x.last.date) : null] : [x.agreed[0]?.vendorName, x.agreed[0] ? labels.rateCard.agreed : null], amount: x.best ? r.perUnit(inr2(x.best.rate), x.unit) : x.agreed[0] ? r.perUnit(inr2(x.agreed[0].rate), x.unit) : null }))} />
-              )}
-            </>
-          ) : (
           <DataTable
             id="purchase-rates"
+            phone={{
+              picker: <TextSelect label={r.period} options={periods.map((p) => ({ key: p.value, label: p.label }))} value={days} onChange={setDays} />,
+              search: { value: search, onChange: setSearch, placeholder: r.search },
+              list: (shown) => (
+                <PhoneRows rows={shown.map((x) => ({ key: x.key, onClick: () => setOpen(x), title: x.description, meta: x.best ? [x.best.vendorName, x.last ? formatDate(x.last.date) : null] : [x.agreed[0]?.vendorName, x.agreed[0] ? labels.rateCard.agreed : null], amount: x.best ? r.perUnit(inr2(x.best.rate), x.unit) : x.agreed[0] ? r.perUnit(inr2(x.agreed[0].rate), x.unit) : null }))} />
+              ),
+            }}
             noun={r.count}
             rows={items}
             rowKey={(x) => x.key}
@@ -83,7 +80,6 @@ export function RatesPage() {
               { key: 'orders', hidden: true, label: r.orders, align: 'end', value: (x) => x.orders, filter: 'number', render: (x) => x.orders },
             ]}
           />
-          )}
         </div>
       )}
       {open && (

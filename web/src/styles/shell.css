@@ -77,6 +77,21 @@
   }
 }
 
+/* A menu that would lie across the bar (MobileTabBar says which) sits just above it. The menu's own placing is
+   written on the element, so it takes !important to move it. */
+@media (width < 48rem) {
+  .above-tabbar {
+    position: fixed !important;
+    inset: auto var(--ds-space-100) calc(var(--tabbar-height) + var(--ds-space-100)) auto !important;
+    transform: none !important;
+  }
+
+  .above-tabbar [role='menu'] {
+    max-block-size: calc(100dvh - var(--tabbar-height) - var(--ds-space-300)) !important;
+    overflow-y: auto;
+  }
+}
+
 .tabbar-item {
   display: flex;
   flex-direction: column;

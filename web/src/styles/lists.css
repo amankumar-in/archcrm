@@ -437,20 +437,26 @@
   cursor: pointer;
 }
 
-/* The list, its order, search and filter on one phone line. */
-.ph-pickers {
-  flex-wrap: nowrap;
-  gap: var(--ds-space-100);
+/* Which list, search and Filter on one phone line, under the title of every list. */
+.ph-listbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: 2.75rem;
 }
 
-.ph-pickers > .ph-picker {
-  gap: var(--ds-space-025);
-  min-inline-size: 0;
+.ph-listbar .ph-picker,
+.ph-listbar .btn {
   white-space: nowrap;
 }
 
-.ph-pickers > .btn {
-  inline-size: 2.25rem;
+.ph-listbar + .ph-search-field {
+  flex: none;
+}
+
+.ph-listbar .ph-picker {
+  gap: var(--ds-space-025);
+  min-inline-size: 0;
 }
 
 /* A choice in a sheet. */

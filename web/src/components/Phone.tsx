@@ -13,41 +13,37 @@ const p = labels.phone;
  * Phone patterns from Jira, Trello and HubSpot mobile: one search with a single Filter button, active filters as a
  * scrolling chip row, a bottom sheet for the filters themselves, and a floating add button.
  */
-export function PhoneSearchBar({ value, onChange, placeholder, filterCount = 0, onFilter }: { value: string; onChange: (v: string) => void; placeholder: string; filterCount?: number; /** Without it, the search box stands alone. */ onFilter?: () => void }) {
-  return (
-    <div className="ph-search">
-      <label className="ph-search-field">
-        <SearchIcon label="" color="currentColor" />
-        <input type="search" inputMode="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.currentTarget.value)} />
-      </label>
-      {/* The word, not just the icon: testers did not recognise the icon alone. */}
-      {onFilter && <button type="button" className={filterCount ? 'btn ph-filter-word is-selected' : 'btn ph-filter-word'} onClick={onFilter}>
-        <FilterIcon label="" color="currentColor" />
-        {p.filter}
-        {filterCount > 0 && <span className="cnt">{filterCount}</span>}
-      </button>}
-    </div>
+/**
+ * The one line under a phone list's title: what list this is on the left, search and Filter on the right. A list with
+ * nothing to choose from shows the search box itself in that room.
+ */
+export function PhoneListBar({ picker, search, filterCount = 0, onFilter, action }: { picker?: ReactNode; search?: { value: string; onChange: (v: string) => void; placeholder: string }; filterCount?: number; /** Without it there is nothing to filter by, so no button. */ onFilter?: () => void; /** The add button, where the title has no line of its own. */ action?: ReactNode }) {
+  const [open, setOpen] = useState(Boolean(search?.value));
+  // The word, not just the icon: testers did not recognise the icon alone.
+  const filter = onFilter && (
+    <button type="button" className={filterCount ? 'btn ph-filter-word is-selected' : 'btn ph-filter-word'} onClick={onFilter}>
+      <FilterIcon label="" color="currentColor" />
+      {p.filter}
+      {filterCount > 0 && <span className="cnt">{filterCount}</span>}
+    </button>
   );
-}
-
-/** Search as an icon beside the title; the box takes a line only while it is in use. */
-export function PhoneSearch({ value, onChange, placeholder, filterCount = 0, onFilter, children }: { value: string; onChange: (v: string) => void; placeholder: string; filterCount?: number; onFilter?: () => void; /** The line the icons sit on. */ children: (icons: ReactNode) => ReactNode }) {
-  const [open, setOpen] = useState(Boolean(value));
-  const icons = (
-    <>
-      <IconButton appearance="subtle" icon={open ? CrossIcon : SearchIcon} label={open ? labels.common.close : placeholder} isTooltipDisabled onClick={() => { if (open) onChange(''); setOpen(!open); }} />
-      {onFilter && <IconButton appearance="subtle" icon={FilterIcon} isSelected={filterCount > 0} label={p.filter} isTooltipDisabled onClick={onFilter} />}
-    </>
+  const box = search && (
+    <label className="ph-search-field">
+      <SearchIcon label="" color="currentColor" />
+      <input autoFocus={Boolean(picker || action)} type="search" inputMode="search" value={search.value} placeholder={search.placeholder} aria-label={search.placeholder} onChange={(e) => search.onChange(e.currentTarget.value)} />
+    </label>
   );
+  if (!picker && !action) return search || onFilter ? <div className="ph-search">{box || <span className="fill" />}{filter}</div> : null;
   return (
     <>
-      {children(icons)}
-      {open && (
-        <label className="ph-search-field">
-          <SearchIcon label="" color="currentColor" />
-          <input autoFocus type="search" inputMode="search" value={value} placeholder={placeholder} aria-label={placeholder} onChange={(e) => onChange(e.currentTarget.value)} />
-        </label>
-      )}
+      <div className="ph-listbar">
+        {picker}
+        <span className="fill" />
+        {search && <IconButton appearance="subtle" icon={open ? CrossIcon : SearchIcon} label={open ? labels.common.close : search.placeholder} isTooltipDisabled onClick={() => { if (open) search.onChange(''); setOpen(!open); }} />}
+        {filter}
+        {action}
+      </div>
+      {open && box}
     </>
   );
 }
@@ -74,8 +70,8 @@ export function ChipRow({ chips, onClearAll }: { chips: Array<{ key: string; lab
 }
 
 /** A sheet that slides up from the bottom (filters, sort, choices), as on Jira and HubSpot mobile. */
-/** footer: 'results' for filters (Show results), 'done' for settings applied as you tap, 'none' for a menu of actions. */
-export function BottomSheet({ open, title, onClose, onClear, footer = 'results', children }: { open: boolean; title: string; onClose: () => void; onClear?: () => void; footer?: 'results' | 'done' | 'none'; children: ReactNode }) {
+/** footer: 'done' for choices applied as you tap (doneLabel says what you get), 'none' for a menu of actions. */
+export function BottomSheet({ open, title, onClose, onClear, footer = 'done', doneLabel, children }: { open: boolean; title: string; onClose: () => void; onClear?: () => void; footer?: 'done' | 'none'; doneLabel?: string; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -104,7 +100,7 @@ export function BottomSheet({ open, title, onClose, onClear, footer = 'results',
         {footer !== 'none' && (
           <footer className="ph-sheet-foot">
             <button type="button" className="ph-sheet-done" onClick={onClose}>
-              {footer === 'done' ? p.doneShort : p.done}
+              {doneLabel ?? p.doneShort}
             </button>
           </footer>
         )}
@@ -116,11 +112,14 @@ export function BottomSheet({ open, title, onClose, onClear, footer = 'results',
 
 /** A group of choices inside a sheet: big tap targets, one tap to pick (or several with multi). */
 export function SheetChoices({ title, options, value, onChange, multi = false }: { title: string; options: Array<{ value: string; label: string }>; value: string[]; onChange: (v: string[]) => void; multi?: boolean }) {
+  // A long list, such as every client, shows its first few; the rest open in place.
+  const [every, setEvery] = useState(false);
+  const shown = every || options.length <= 10 ? options : options.filter((o, i) => i < 8 || value.includes(o.value));
   return (
     <fieldset className="ph-choices">
       <legend>{title}</legend>
       <div className="ph-choice-list">
-        {options.map((o) => {
+        {shown.map((o) => {
           const on = value.includes(o.value);
           return (
             <button
@@ -134,6 +133,7 @@ export function SheetChoices({ title, options, value, onChange, multi = false }:
             </button>
           );
         })}
+        {shown.length < options.length && <button type="button" className="lk ph-choices-more" onClick={() => setEvery(true)}>{p.showAll(options.length)}</button>}
       </div>
     </fieldset>
   );
