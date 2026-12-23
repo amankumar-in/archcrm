@@ -4,11 +4,13 @@ import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactActivity, inboxRead, lead, leadActivity, socialChat, user, whatsappAccount } from '../db/schema/index.js';
+import { contact, contactActivity, inboxRead, lead, leadActivity, leadSource, metaPage, socialChat, user, whatsappAccount } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { contactBase, leadBase } from '../lib/counts.js';
 import { notFound } from '../lib/errors.js';
+import { env } from '../env.js';
+import { metaEnabled } from '../lib/meta.js';
 import { chatOpen, chatsOf, moveChat, replyOnSocial, type Chat } from '../lib/social.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
 
@@ -164,6 +166,26 @@ export async function inboxRoutes(app: FastifyInstance) {
       else await db.update(lead).set({ updatedAt: now() }).where(eq(lead.id, t.id));
     }
     return reply.code(201).send({ id });
+  });
+
+  /** Which apps' messages arrive here, and where someone who may change settings connects the others. */
+  app.get('/api/inbox/channels', async (request) => {
+    const ctx = await requireMember(request);
+    const ws = ctx.workspace.id;
+    const [wa] = await db.select({ id: whatsappAccount.id }).from(whatsappAccount).where(eq(whatsappAccount.workspaceId, ws)).limit(1);
+    const pages = await db.select({ name: metaPage.pageName, instagram: metaPage.instagramName, instagramId: metaPage.instagramId }).from(metaPage).where(and(eq(metaPage.workspaceId, ws), eq(metaPage.subscribed, true), eq(metaPage.messages, true)));
+    const [source] = await db.select({ id: leadSource.id }).from(leadSource).where(and(eq(leadSource.workspaceId, ws), sql`${leadSource.kind} like 'meta%'`)).limit(1);
+    const insta = pages.find((p) => p.instagramId);
+    const ready = metaEnabled() && env.META_MESSAGES === 'on';
+    const social = source ? `/app/settings/lead-sources/${source.id}` : '/app/settings/lead-sources';
+    return {
+      mayConnect: ctx.permissions.has('settings.workspace'),
+      channels: [
+        { key: 'whatsapp', connected: Boolean(wa), name: null, ready: true, to: '/app/settings/whatsapp' },
+        { key: 'instagram', connected: Boolean(insta), name: insta?.instagram ? `@${insta.instagram}` : null, ready, to: social },
+        { key: 'messenger', connected: pages.length > 0, name: pages[0]?.name ?? null, ready, to: social },
+      ],
+    };
   });
 
   /** Leads and contacts a chat could belong to, by name or number. */

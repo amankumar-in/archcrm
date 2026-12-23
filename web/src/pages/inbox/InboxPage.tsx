@@ -18,6 +18,7 @@ import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions, whatsapp
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { InboxChannels } from './InboxChannels';
 import { NewMessage } from './FindPerson';
 import { MoveChatDialog } from './MoveChatDialog';
 
@@ -104,6 +105,7 @@ export function InboxPage() {
                 })}
               </ul>
             )}
+            <InboxChannels />
           </aside>
         )}
         {showThread &&

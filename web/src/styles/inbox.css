@@ -429,3 +429,24 @@ button.inbox-person:disabled {
 .inbox-list > .tabs {
   padding-inline: var(--ds-space-150);
 }
+
+.inbox-list > .inbox-empty {
+  flex: 1;
+}
+
+.inbox-channels {
+  flex: none;
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-200);
+  border-top: var(--ds-border-width) solid var(--ds-border);
+  list-style: none;
+}
+
+.inbox-channels > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-150);
+  min-height: 1.75rem;
+  margin: 0;
+}

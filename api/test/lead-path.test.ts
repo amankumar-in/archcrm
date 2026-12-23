@@ -246,6 +246,9 @@ describe('one path from the first call to the booking', () => {
     await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'whatsapp', body: 'Saturday 11 am?' });
     await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'note', body: 'Prefers mornings' });
     const { messages } = (await call(app, owner, 'GET', `/api/inbox/lead/${l.id}`)).json() as { messages: Array<{ kind: string; opened: boolean }> };
+    const { channels, mayConnect } = (await call(app, owner, 'GET', '/api/inbox/channels')).json() as { mayConnect: boolean; channels: Array<{ key: string; connected: boolean; ready: boolean }> };
+    expect(mayConnect).toBe(true);
+    expect(channels.map((c) => [c.key, c.connected, c.ready])).toEqual([['whatsapp', false, true], ['instagram', false, false], ['messenger', false, false]]);
     expect(messages.map((m) => [m.kind, m.opened])).toEqual([['out', true], ['note', false]]);
   });
 });
