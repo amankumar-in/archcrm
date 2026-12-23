@@ -252,8 +252,10 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
             {t.socialClosed(app, chat.closedAt ? formatDateTime(chat.closedAt) : null)} {t.socialClosedHelp(Boolean(record.phone))}
           </p>
         ) : byHand ? (
-          <div>
+          <div className="inbox-open-chat">
             <LinkButton appearance="primary" iconBefore={WhatsappIcon} href={whatsappUrl(record.phone!)} target="_blank">{t.openChat}</LinkButton>
+            {/* The other way: not a second button, but what makes this one unnecessary. */}
+            <span className="muted"><Link className="lk" to="/app/settings/whatsapp">{t.connect}</Link> {t.connectFor}</span>
           </div>
         ) : mode === 'reply' && !chat && !connected ? (
           <p className="inbox-window">{t.noPhone}</p>

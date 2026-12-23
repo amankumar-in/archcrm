@@ -1557,6 +1557,7 @@ const en = {
     emptyBody: 'When someone writes to you on WhatsApp, Instagram or Messenger, or you message a lead from ArchCRM, the conversation shows here.',
     noMatch: 'Nothing here matches. Try another filter or search.',
     openChat: 'Open chat in WhatsApp',
+    connectFor: 'to send and get replies here',
     newMessage: 'New message',
     connectWhy: 'Connect to chat from here',
     connectApp: (app: string) => `Connect ${app}`,

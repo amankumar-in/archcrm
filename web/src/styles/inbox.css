@@ -324,6 +324,13 @@ button.inbox-person:disabled {
   cursor: default;
 }
 
+.inbox-open-chat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100) var(--ds-space-200);
+}
+
 .inbox-none {
   margin: auto;
 }
