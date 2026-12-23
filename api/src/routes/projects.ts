@@ -622,6 +622,9 @@ export async function projectRoutes(app: FastifyInstance) {
     const plan = await schedule(p, payments);
     // The invoice of each payment step, so one already raised is shown instead of being raised again.
     const billing = money ? await stepInvoices(db, p, milestones) : null;
+    // Counted as it is when the project is closed: once the invoices cover all that was agreed, no step is left to bill,
+    // also when they were raised without naming a step.
+    const allBilled = money && milestones.length > 0 && (await unbilledOn(p)).amount === 0;
     return {
       canSeeMoney: money,
       deliveries,
@@ -663,7 +666,8 @@ export async function projectRoutes(app: FastifyInstance) {
       milestones: milestones.map((m) => ({
         ...m,
         invoice: billing?.get(m.id)?.invoice ?? null,
-        canBill: p.status !== 'cancelled' && (billing?.get(m.id)?.canBill ?? false),
+        canBill: p.status !== 'cancelled' && !allBilled && (billing?.get(m.id)?.canBill ?? false),
+        billed: allBilled,
         stageName: stages.find((s) => s.id === m.stageId)?.name ?? null,
         due: plan.find((s) => s.id === m.id)?.due ?? null,
         received: plan.find((s) => s.id === m.id)?.received ?? 0,

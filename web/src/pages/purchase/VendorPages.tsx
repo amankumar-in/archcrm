@@ -339,7 +339,7 @@ export function VendorPage() {
             {tab === 'rates' && can('quotations.view') && <VendorItems vendorId={v.id} />}
             {tab === 'credits' && (
               <Panel>
-                <CreditsTable credits={d.credits} onChange={refresh} />
+                <CreditsTable credits={d.credits.map((c) => ({ ...c, vendorName: d.vendor.company ?? d.vendor.name }))} onChange={refresh} />
               </Panel>
             )}
             {tab === 'payments' && (

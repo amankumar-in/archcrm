@@ -105,6 +105,16 @@ function scope(ctx: WorkspaceContext): SQL | undefined {
   return people ? or(inArray(invoice.createdBy, people), sql`${invoice.projectId} in (select id from project where ${inArray(sql`manager_id`, people)})`) : undefined;
 }
 
+/**
+ * What a paper made from another takes from it: whom it is for, where, and which job. Named one by one, so what happened
+ * to the first (sent, seen, chased, approved, registered for e-invoicing, its payment link) never shows on the new one.
+ */
+const paperFor = (inv: Invoice) => ({
+  workspaceId: inv.workspaceId, branchId: inv.branchId, series: inv.series, contactId: inv.contactId, projectId: inv.projectId, dealId: inv.dealId, quotationId: inv.quotationId,
+  clientName: inv.clientName, clientAddress: inv.clientAddress, siteAddress: inv.siteAddress, clientGstin: inv.clientGstin, clientPhone: inv.clientPhone, clientEmail: inv.clientEmail,
+  placeOfSupply: inv.placeOfSupply, terms: inv.terms,
+});
+
 export async function loadInvoice(ctx: WorkspaceContext, id: string) {
   const parsed = z.uuid().safeParse(id);
   if (!parsed.success) throw notFound('Invoice');
@@ -916,7 +926,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.kind !== 'proforma' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Only an issued proforma can be turned into a tax invoice.');
     const [existing] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.proformaId, inv.id), sql`${invoice.status} <> 'void'`));
     if (existing) return reply.code(200).send({ invoice: existing, existing: true });
-    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, ...rest } = inv;
+    const { subtotal, discountTotal, taxable, cgst, sgst, igst, roundOff, total, notes, milestoneId } = inv;
+    const rest = { ...paperFor(inv), subtotal, discountTotal, taxable, cgst, sgst, igst, roundOff, total, notes, milestoneId };
     const date = istToday();
     const [q] = inv.quotationId ? await db.select().from(quotation).where(eq(quotation.id, inv.quotationId)) : [];
     const [m] = inv.milestoneId ? await db.select().from(projectMilestone).where(eq(projectMilestone.id, inv.milestoneId)) : [];
@@ -952,7 +963,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Raise a credit note against an issued tax invoice.');
     const [draft] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.status, 'draft')));
     if (draft) return reply.code(200).send({ invoice: draft, existing: true });
-    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, proformaId: _p, ...rest } = inv;
+    const rest = paperFor(inv);
     const date = istToday();
     const [row] = await db
       .insert(invoice)
@@ -975,7 +986,7 @@ export async function invoiceRoutes(app: FastifyInstance) {
     if (inv.kind !== 'tax' || inv.status === 'draft' || inv.status === 'void') throw badRequest('Raise a debit note against an issued tax invoice.');
     const [draft] = await db.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.creditForId, inv.id), eq(invoice.kind, 'debit_note'), eq(invoice.status, 'draft')));
     if (draft) return reply.code(200).send({ invoice: draft, existing: true });
-    const { id: _i, seq: _s, fy: _f, number: _n, status: _st, shareToken: _t, issuedAt: _ia, voidedAt: _va, voidReason: _vr, createdAt: _c, updatedAt: _u, proformaId: _p, approvedAt: _ap, viewedAt: _vw, ...rest } = inv;
+    const rest = paperFor(inv);
     const date = istToday();
     const [row] = await db
       .insert(invoice)

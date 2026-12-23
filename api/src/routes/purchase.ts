@@ -497,7 +497,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`po:${ctx.workspace.id}`}))`);
       const [max] = await tx.select({ n: sql<number>`coalesce(max(${purchaseOrder.number}), 0)::int` }).from(purchaseOrder).where(eq(purchaseOrder.workspaceId, ctx.workspace.id));
-      const { id: _id, number: _n, status: _s, shareToken: _t, sentAt: _sa, acknowledgedAt: _aa, acknowledgedBy: _ab, vendorDeliveryDate: _vd, approvedAt: _pa, approvedBy: _pb, createdAt: _c, updatedAt: _u, referenceNumber: _r, ...rest } = o;
+      const { id: _id, number: _n, status: _s, shareToken: _t, sentAt: _sa, acknowledgedAt: _aa, acknowledgedBy: _ab, vendorDeliveryDate: _vd, declinedAt: _da, declineReason: _dr, approvedAt: _pa, approvedBy: _pb, createdAt: _c, updatedAt: _u, referenceNumber: _r, ...rest } = o;
       const [row] = await tx.insert(purchaseOrder).values({ ...rest, number: (max?.n ?? 0) + 1, status: 'draft', orderDate: istToday(), expectedDate: null, createdBy: ctx.user.id }).returning();
       if (items.length) await tx.insert(purchaseOrderItem).values(items.map(({ id: _i, orderId: _o, receivedQty: _r2, billedQty: _b, cancelledQty: _cq, ...i }) => ({ ...i, orderId: row!.id })));
       return row!;

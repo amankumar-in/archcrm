@@ -231,7 +231,7 @@ export function AskPanel({ projectId: on, onClose, onSaved }: { /** Asked from a
             </Button>
           </span>
           <TextAreaField id="mr-note" label={t.note} value={note} onChange={setNote} />
-          <div className="form-actions">
+          <div className="form-actions create-panel-foot">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>
@@ -556,7 +556,6 @@ function AttendancePanel({ projectId, trades, reports, marked, entry, seeCosts, 
           }}
         >
           <ErrorNotice error={error} />
-          <TextField id="lab-date" label={t.date} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
           {counted.length > 0 && (
             <div className="quick-actions">
               <span className="muted">{t.fromReport}</span>
@@ -565,14 +564,19 @@ function AttendancePanel({ projectId, trades, reports, marked, entry, seeCosts, 
               ))}
             </div>
           )}
-          <SelectField id="lab-trade" label={t.trade} options={trades.map((k) => ({ key: k, label: t.trades[k] ?? k }))} value={v.trade} onChange={(trade) => setV({ ...v, trade: trade ?? 'carpenter' })} />
+          <div className="g2 create-row">
+            <TextField id="lab-date" label={t.date} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
+            <SelectField id="lab-trade" label={t.trade} options={trades.map((k) => ({ key: k, label: t.trades[k] ?? k }))} value={v.trade} onChange={(trade) => setV({ ...v, trade: trade ?? 'carpenter' })} />
+          </div>
           <VendorSelect id="lab-contractor" label={t.contractor} hint={t.contractorHint} value={v.contractor} onChange={(c) => setV({ ...v, contractor: c ? { id: c.id, label: c.label } : null })} />
-          <TextField id="lab-workers" label={t.workers} inputMode="numeric" value={v.workers} onChange={(workers) => setV({ ...v, workers })} />
-          <TextField id="lab-half" label={t.halfDays} inputMode="numeric" value={v.halfDays} onChange={(halfDays) => setV({ ...v, halfDays })} />
-          <TextField id="lab-ot" label={t.overtime} inputMode="decimal" value={v.overtime} onChange={(overtime) => setV({ ...v, overtime })} />
-          {seeCosts && <MoneyField id="lab-rate" label={t.rate} hint={t.rateHint} value={v.rate} onChange={(rate) => setV({ ...v, rate })} />}
+          <div className="g2 create-row">
+            <TextField id="lab-workers" label={t.workers} inputMode="numeric" value={v.workers} onChange={(workers) => setV({ ...v, workers })} />
+            <TextField id="lab-half" label={t.halfDays} inputMode="numeric" value={v.halfDays} onChange={(halfDays) => setV({ ...v, halfDays })} />
+            <TextField id="lab-ot" label={t.overtime} inputMode="decimal" value={v.overtime} onChange={(overtime) => setV({ ...v, overtime })} />
+            {seeCosts && <MoneyField id="lab-rate" label={t.rate} hint={t.rateHint} value={v.rate} onChange={(rate) => setV({ ...v, rate })} />}
+          </div>
           <TextField id="lab-names" label={t.names} value={v.note} onChange={(note) => setV({ ...v, note })} />
-          <div className="form-actions">
+          <div className="form-actions create-panel-foot">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>

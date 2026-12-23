@@ -50,7 +50,6 @@ const SAVED = (): Array<[string, RegExp, string]> => [
   ['POST', /^\/api\/site-visits$/, labels.saved.siteVisitScheduled],
   ['POST', /^\/api\/quotations\/[^/]+\/status$/, labels.saved.quotationUpdated],
   ['PUT', /^\/api\/quotations\/[^/]+$/, labels.saved.draftSaved],
-  ['POST', /^\/api\/invoices\/[^/]+\/issue$/, labels.saved.invoiceIssued],
   ['POST', /^\/api\/invoices\/[^/]+\/payments$/, labels.saved.paymentRecorded],
   ['PUT', /^\/api\/invoices\/[^/]+$/, labels.saved.draftSaved],
   ['PUT', /^\/api\/purchase-orders\/[^/]+$/, labels.saved.orderSaved],

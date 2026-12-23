@@ -584,6 +584,11 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   };
   /** Save, then open the window that was asked for, whether or not the editor restarts in between. */
   const saveThen = (what: 'send' | 'issue') => {
+    // Said before the question, not after it.
+    if ((inv.kind === 'credit_note' || inv.kind === 'debit_note') && !h.creditReason) {
+      setError(new Error(t.needReason));
+      return;
+    }
     afterSave.id = inv.id;
     afterSave.open = what;
     void save().then((ok) => {
@@ -738,7 +743,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                       navigate(`/app/invoices/${await openUnsaved('invoices', `/api/invoices/${inv.id}/clone`)}`);
                     }),
                 });
-              if (inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit')) more.push({ key: 'void', label: t.void, run: () => setModal('void') });
+              if (inv.status !== 'draft' && inv.status !== 'void' && data.paid === 0 && can('invoices.edit')) more.push({ key: 'void', label: t.voidOf(t.papers[inv.kind] ?? 'invoice'), run: () => setModal('void') });
               if (isDraft && editable && can('invoices.delete')) more.push({ key: 'delete', label: t.deleteDraft, run: () => setModal('delete') });
               return more.length ? (
                 // Opens to the right and in a layer above the page: rendered in place it slid under the menu and the panels.
@@ -1246,7 +1251,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             <Button appearance="subtle" onClick={() => setModal(null)}>
               {labels.common.cancel}
             </Button>
-            <Button appearance="primary" onClick={() => void act(() => api(`/api/invoices/${inv.id}/issue`, { method: 'POST' }))}>
+            <Button appearance="primary" onClick={() => void act(async () => {
+              const done = await api<{ pendingApproval?: boolean }>(`/api/invoices/${inv.id}/issue`, { method: 'POST' });
+              if (!done.pendingApproval) toast(t.issued(t.papers[inv.kind] ?? 'invoice'));
+            })}>
               {inv.kind === 'credit_note' ? t.issueCredit : inv.kind === 'debit_note' ? t.issueDebit : t.issue}
             </Button>
           </ModalFooter>
@@ -1295,7 +1303,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           onDone={refresh}
         />
       )}
-      {modal === 'void' && <VoidModal id={inv.id} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
+      {modal === 'void' && <VoidModal id={inv.id} paper={t.papers[inv.kind] ?? 'invoice'} onDone={() => act(async () => undefined)} onClose={() => setModal(null)} />}
       {modal === 'pay' && <PaymentModal data={data} onDone={() => { payOnce(); void act(async () => undefined); }} onClose={() => { payOnce(); setModal(null); }} />}
       {modal === 'expected' && (
         <DateNoteModal
@@ -1315,18 +1323,18 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   );
 }
 
-function VoidModal({ id, onDone, onClose }: { id: string; onDone: () => void; onClose: () => void }) {
+function VoidModal({ id, paper, onDone, onClose }: { id: string; paper: string; onDone: () => void; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<Error | null>(null);
   return (
     <ModalDialog onClose={onClose} width="small">
       <ModalHeader>
-        <ModalTitle>{t.voidTitle}</ModalTitle>
+        <ModalTitle>{t.voidTitle(paper)}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <p>{t.voidBody}</p>
+          <p>{t.voidBody(paper)}</p>
           <TextField id="void-reason" label={t.voidReason} required value={reason} onChange={setReason} />
         </div>
       </ModalBody>
@@ -1345,7 +1353,7 @@ function VoidModal({ id, onDone, onClose }: { id: string; onDone: () => void; on
             }
           }}
         >
-          {t.void}
+          {t.voidOf(paper)}
         </Button>
       </ModalFooter>
     </ModalDialog>

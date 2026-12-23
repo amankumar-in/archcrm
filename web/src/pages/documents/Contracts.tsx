@@ -91,7 +91,7 @@ export function ContractModal({ projectId, dealId, leadId, contactId, onClose }:
                   />
                 </div>
               )}
-              <SelectField id="ct-template" label={t.template} options={(templates.data?.templates ?? []).map((x) => ({ key: x.id, label: x.starter ? t.starterName(x.name) : x.name }))} value={templateId} onChange={setTemplateId} />
+              <SelectField id="ct-template" label={t.template} required options={(templates.data?.templates ?? []).map((x) => ({ key: x.id, label: x.starter ? t.starterName(x.name) : x.name }))} value={templateId} onChange={setTemplateId} />
               <p className="muted">{t.lawyer}</p>
             </>
           )}
