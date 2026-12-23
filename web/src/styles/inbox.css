@@ -451,6 +451,7 @@ button.inbox-person:disabled {
 }
 
 .inbox-connect > span {
+  min-inline-size: 0;
   margin-inline-end: var(--ds-space-050);
 }
 

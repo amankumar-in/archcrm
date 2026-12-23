@@ -40,8 +40,8 @@ export function InboxChannels() {
       <ErrorNotice error={error} />
       {result && t.connectResult[result] && <p role="status">{t.connectResult[result]}</p>}
       {left.length > 0 && q.data.mayConnect && (
-        <div className="inbox-connect" role="group" aria-label={t.connectOne}>
-          <span className="muted">{t.connectOne}</span>
+        <div className="inbox-connect" role="group" aria-label={t.connectWhy}>
+          <span className="muted">{t.connectWhy}</span>
           {left.map((c) =>
             c.key === 'whatsapp' ? (
               <LinkIconButton key={c.key} icon={appIcons.whatsapp} label={t.connectApp(t.channels.whatsapp!)} href="/app/settings/whatsapp" />
