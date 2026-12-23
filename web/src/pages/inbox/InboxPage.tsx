@@ -30,7 +30,9 @@ export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const view = (views as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as View) : 'all';
   const channel = chatChannels.find((x) => x === params.get('app')) ?? null;
-  const picked = params.get('c');
+  const asked = params.get('c');
+  /** On a computer the newest conversation opens by itself; it stays open while newer ones arrive, so nobody's typing is lost. */
+  const [newest, setNewest] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -43,6 +45,11 @@ export function InboxPage() {
     queryFn: () => api<{ conversations: Conversation[] }>(`/api/inbox?view=${view}${channel ? `&channel=${channel}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`),
     refetchInterval: 20_000,
   });
+  const first = list.data?.conversations[0];
+  // Not in Unread: opening one marks it read, so they would all be ticked off one after another.
+  if (first && !newest && !asked && !isMobile && view !== 'unread') setNewest(`${first.kind}:${first.id}`);
+  const picked = asked ?? (isMobile ? null : newest);
+  const none = list.data?.conversations.length === 0;
   const set = (patch: Record<string, string | null>) =>
     setParams((p) => {
       for (const [k, v] of Object.entries(patch)) {
@@ -101,7 +108,7 @@ export function InboxPage() {
             <ThreadView key={picked} target={picked} connected={Boolean(wa.data?.account)} onBack={() => set({ c: null })} onOpen={(c) => set({ c })} />
           ) : (
             <section className="inbox-thread inbox-pick">
-              <p className="muted">{t.pick}</p>
+              {!none && <p className="muted">{t.pick}</p>}
             </section>
           ))}
       </div>
@@ -263,9 +270,10 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
         ) : (
           <textarea className="inbox-input" rows={3} value={body} placeholder={mode === 'note' ? t.writeNote : t.writeReply} aria-label={mode === 'note' ? t.writeNote : t.writeReply} onChange={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) void send(); }} />
         )}
-        <div className="inbox-send">
+        {/* With no way to send, there is no Send to press. */}
+        {!(mode === 'reply' && (chat ? !chat.open : !connected)) && <div className="inbox-send">
           <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
-        </div>
+        </div>}
       </footer>
       {moving && chats[0] && <MoveChatDialog chat={chat ?? chats[0]} current={target} onClose={() => setMoving(false)} onMoved={onOpen} />}
     </section>

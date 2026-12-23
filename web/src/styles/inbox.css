@@ -4,12 +4,16 @@
   color: var(--ds-text-success);
 }
 
+/* The inbox fills the page down to its foot; only the list and the messages scroll. */
+.page:has(> .inbox) {
+  block-size: 100%;
+}
+
 .inbox {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(280px, 360px) 1fr;
-  height: calc(100dvh - 200px);
-  min-height: 420px;
-  margin-top: var(--ds-space-200);
+  min-height: 0;
   border: var(--ds-border-width) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface);
@@ -72,6 +76,7 @@
   min-width: 0;
   overflow: hidden;
   font: var(--ds-font-body);
+  font-weight: var(--ds-font-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -122,7 +127,9 @@
   min-height: 0;
 }
 
+
 .inbox-pick {
+  align-items: center;
   justify-content: center;
 }
 
@@ -354,14 +361,6 @@
 @media (width <= 767px) {
   .inbox {
     grid-template-columns: 1fr;
-    height: calc(100dvh - 240px);
-    margin-top: var(--ds-space-100);
-  }
-
-  .inbox.has-thread {
-    height: calc(100dvh - 160px);
-    min-height: 0;
-    margin-top: 0;
   }
 
   .inbox-head {
