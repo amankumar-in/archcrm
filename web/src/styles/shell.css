@@ -936,7 +936,9 @@ body {
   flex: none;
   align-items: center;
   gap: var(--ds-space-125, 0.625rem);
-  padding: var(--ds-space-150) var(--ds-space-325, 1.625rem);
+  padding: var(--ds-space-100) var(--ds-space-325, 1.625rem);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  background-color: var(--ds-surface);
 }
 
 .top-search {
@@ -1031,7 +1033,7 @@ body {
   box-sizing: border-box;
   inline-size: 100%;
   min-block-size: 100%;
-  padding: var(--ds-space-050) var(--ds-space-325, 1.625rem) var(--ds-space-300);
+  padding: var(--ds-space-200) var(--ds-space-325, 1.625rem) var(--ds-space-300);
 }
 
 .page > :empty {
@@ -1109,8 +1111,6 @@ body {
   .topbar {
     gap: var(--ds-space-075);
     padding: var(--ds-space-100) var(--ds-space-175, 0.875rem);
-    border-block-end: var(--ds-border-width) solid var(--ds-border);
-    background-color: var(--ds-surface);
   }
 
   .topbar-brand {
