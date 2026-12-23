@@ -185,10 +185,10 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
 
         {editable && (
           <div className="form-actions">
+            <Button appearance="subtle" onClick={() => navigate('/app/settings/roles')}>{labels.common.cancel}</Button>
             <Button appearance="primary" isLoading={saving} onClick={save} isDisabled={draft.name.trim().length < 2}>
               {labels.common.save}
             </Button>
-            <Button appearance="subtle" onClick={() => navigate('/app/settings/roles')}>{labels.common.cancel}</Button>
             {!isNew && role && !role.isSystem && (
               <Button appearance="danger" onClick={remove}>{labels.common.delete}</Button>
             )}

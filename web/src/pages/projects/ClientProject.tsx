@@ -346,8 +346,8 @@ function PortalWarranty({ base, warranty, onSent }: { base: string; warranty: No
             <FilePick id="pw-photo" accept="image/*" files={photo ? [photo] : []} onFiles={(f) => setPhoto(f[0] ?? null)} />
           </div>
           <div className="form-actions">
-            <Button appearance="primary" isLoading={busy} isDisabled={!v.title.trim() || !v.name.trim()} onClick={() => void send()}>{w.portalSend}</Button>
             <Button appearance="subtle" onClick={() => setOpen(false)}>{labels.common.cancel}</Button>
+            <Button appearance="primary" isLoading={busy} isDisabled={!v.title.trim() || !v.name.trim()} onClick={() => void send()}>{w.portalSend}</Button>
           </div>
         </div>
       ) : (

@@ -66,9 +66,9 @@ export function NameList({
       <ErrorNotice error={error} />
       <Textfield isCompact autoFocus aria-label={label} value={d.name} onChange={(e) => setDraft({ ...d, name: e.currentTarget.value })} />
       {extra?.(d, (patch) => setDraft({ ...d, ...patch }))}
-      <div className="hstack">
-        <Button type="submit" appearance="primary" spacing="compact" isLoading={busy} isDisabled={!d.name.trim()}>{labels.common.save}</Button>
+      <div className="form-actions">
         <Button appearance="subtle" spacing="compact" onClick={() => open(null)}>{labels.common.cancel}</Button>
+        <Button type="submit" appearance="primary" spacing="compact" isLoading={busy} isDisabled={!d.name.trim()}>{labels.common.save}</Button>
         {item && <Button appearance="subtle" spacing="compact" onClick={() => void run(() => onDelete(item))}>{labels.common.delete}</Button>}
       </div>
     </form>

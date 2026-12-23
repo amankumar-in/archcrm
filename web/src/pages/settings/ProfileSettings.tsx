@@ -88,8 +88,8 @@ export function ProfileSettings() {
                       <Field name="newPassword" label={s.newPassword} defaultValue="" isRequired helperMessage={labels.auth.passwordHint}
                         component={({ fieldProps }) => <Textfield {...fieldProps} type="password" autoComplete="new-password" />} />
                       <FormFooter align="start">
-                        <Button type="submit" appearance="primary" isLoading={submitting}>{s.changePassword}</Button>
                         <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
+                        <Button type="submit" appearance="primary" isLoading={submitting}>{s.changePassword}</Button>
                       </FormFooter>
                     </form>
                   )}

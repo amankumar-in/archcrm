@@ -83,7 +83,6 @@ export function QuotationsList() {
   const counts = Object.fromEntries(tabKeys.map((k) => [k, k === 'all' || k === 'superseded' ? all.length : all.filter((x) => x.shown === k || (k === 'sent' && (x.shown === 'viewed' || x.shown === 'expired'))).length]));
   const rows = tab === 'all' || tab === 'superseded' ? all : all.filter((x) => x.shown === tab || (tab === 'sent' && (x.shown === 'viewed' || x.shown === 'expired')));
   const isMobile = useIsMobile();
-  const statuses = ['draft', 'pending_approval', 'approved', 'sent', 'viewed', 'expired', 'accepted', 'invoiced', 'rejected', 'superseded'].map((x) => ({ value: statusLabel(x), label: statusLabel(x) }));
   // Zoho's view picker, the same control as every money list.
   const tabs = (
     <ViewPicker
@@ -174,7 +173,7 @@ export function QuotationsList() {
                     {titleOf(x) && <span className="t-detail">{titleOf(x)}</span>}
                   </span>
                 ) },
-              { key: 'status', label: labels.leads.status, value: (x) => statusLabel(x.shown), filter: statuses, render: (x) => <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge> },
+              { key: 'status', label: labels.leads.status, value: (x) => statusLabel(x.shown), render: (x) => <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge> },
               { key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil && ['draft', 'approved', 'pending_approval', 'sent', 'viewed', 'expired'].includes(x.shown) ? formatDate(x.validUntil) : '') },
               { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => (x.total ? <span className="num strong">{inrFull(x.total)}</span> : '') },
               { key: 'date', label: t.colDate, hidden: true, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },

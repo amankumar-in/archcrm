@@ -36,3 +36,14 @@ it('puts a project on hold and takes it up where it was, changing nothing else',
   expect((await hold(true)).statusCode).toBe(400);
   expect((await hold(false)).statusCode).toBe(400);
 });
+
+it('shows a project as finished only when it is completed', async () => {
+  const { owner } = await firmWithMember(app, 'designer');
+  const id = (await call(app, owner, 'POST', '/api/projects', { name: 'Iyer flat', clientName: 'Lakshmi Iyer', contractValue: 500000, startDate: '2027-01-04', stages: [] })).json().project.id as string;
+  const step = async () => ((await call(app, owner, 'GET', `/api/journey?project=${id}`)).json().steps as Array<{ key: string; state: string }>).find((x) => x.key === 'project')!.state;
+  expect(await step()).toBe('now');
+  await pool.query(`update project set status = 'completed' where id = $1`, [id]);
+  expect(await step()).toBe('done');
+  await pool.query(`update project set status = 'cancelled' where id = $1`, [id]);
+  expect(await step()).toBe('todo');
+});

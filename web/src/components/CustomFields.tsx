@@ -157,8 +157,8 @@ export function useCustomFieldRows({ custom, endpoint, canEdit, queryKey }: Cust
             <FieldInput field={f} id={`${base}-${f.key}`} value={draft} parentValue={f.dependsOn ? custom?.[f.dependsOn.field] : undefined} invalid={Boolean(error)} onChange={setDraft} />
             {error && <ErrorMessage>{error}</ErrorMessage>}
             <span className="quick-actions">
-              <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{labels.common.save}</Button>
               <Button spacing="compact" appearance="subtle" onClick={() => setEditing(null)}>{labels.common.cancel}</Button>
+              <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{labels.common.save}</Button>
             </span>
           </form>
         ) : opens(f) && hasValue(custom?.[f.key]) ? (

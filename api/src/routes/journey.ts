@@ -72,12 +72,16 @@ export async function journeyRoutes(app: FastifyInstance) {
       { key: 'enquiry', state: lead || deal ? 'done' : 'todo', ref: lead ? [`L-${pad(lead.number)}`, deal ? deal.stage : labelOf(leadOptions.statuses, lead.status)].join(' · ') : deal ? `D-${pad(deal.number)} · ${deal.stage}` : null, to: lead && can('leads.view') ? `/app/leads/${lead.id}` : deal && can('deals.view') ? `/app/pipeline/${deal.id}` : null },
       { key: 'visit', state: doneVisits ? 'done' : 'todo', ref: visits.length ? (doneVisits ? `${doneVisits} done` : 'Scheduled') : null, to: visits.length && can('site_visits.view') ? `/app/site-visits/${((doneVisits ? visits.filter((v) => v.status === 'completed').at(-1) : visits.find((v) => v.status !== 'completed')) ?? visits.at(-1)!).id}` : null },
       { key: 'quotation', state: quote && quote.status !== 'draft' ? 'done' : 'todo', ref: quote ? `Q-${pad(quote.number)}${quote.version > 1 ? ` v${quote.version}` : ''}${quote.status === 'draft' ? ' · Draft' : ''}` : null, to: quote && can('quotations.view') ? `/app/quotations/${quote.id}` : null },
-      { key: 'project', state: project ? 'done' : 'todo', ref: project ? `P-${pad(project.number)}` : null, to: project && can('projects.view') ? `/app/projects/${project.id}` : null },
+      // Green when the job is finished, not when it is opened.
+      { key: 'project', state: project?.status === 'completed' ? 'done' : project && project.status !== 'cancelled' ? 'now' : 'todo', ref: project ? `P-${pad(project.number)}` : null, to: project && can('projects.view') ? `/app/projects/${project.id}` : null },
       { key: 'paid', state: paid ? 'done' : 'todo', ref: money && money.received + money.refunded > 0 ? (money.received <= 0 ? `${short(money.refunded)} refunded` : `${short(money.received + money.refunded)} received`) : null, to: project && money ? `/app/projects/${project.id}/money` : null },
     ];
-    // "You are here": the furthest step this job has reached, unless everything is paid.
+    // "You are here": the furthest step reached before there is a project; then the project itself, until it is completed.
     const reached = steps.map((s) => s.state === 'done' || (s.key === 'visit' && visits.length > 0) || (s.key === 'quotation' && Boolean(quote))).lastIndexOf(true);
-    if (!paid && reached >= 0) steps[reached]!.state = 'now';
+    const paidStep = steps[steps.length - 1]!;
+    if (!project && reached >= 0) steps[reached]!.state = 'now';
+    // The work is done and money is still to come: that is where the job stands.
+    else if (project?.status === 'completed' && money && !paid) paidStep.state = 'now';
     return { steps };
   });
 }

@@ -145,8 +145,8 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
           </fieldset>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={saving}>{list ? labels.common.save : t.createBtn}</Button>
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={saving}>{list ? labels.common.save : t.createBtn}</Button>
           </div>
         </form>
       )}

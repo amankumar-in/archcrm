@@ -123,11 +123,11 @@ function RoomLine({ visit, room, rooms, onDone }: { visit: VisitRef; room?: Room
         r.name && <div><button type="button" className="lk" onClick={() => setMore(true)}>{v.roomMore}</button></div>
       )}
       {room && (
-        <div className="hstack">
-          <Button type="submit" spacing="compact" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-          <Button spacing="compact" appearance="subtle" onClick={onDone}>{labels.common.cancel}</Button>
-          <span className="fill" />
+        <div className="form-actions">
           <button type="button" className="lk text-danger" onClick={() => void removeAtVisit(visit, { kind: 'room.delete', method: 'DELETE', path: `/rooms/${room.id}`, json: { base }, about: room.name, key: `room:${room.id}` }).then(onDone, setError)}>{v.deleteRoom}</button>
+          <span className="fill" />
+          <Button spacing="compact" appearance="subtle" onClick={onDone}>{labels.common.cancel}</Button>
+          <Button type="submit" spacing="compact" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
         </div>
       )}
     </form>

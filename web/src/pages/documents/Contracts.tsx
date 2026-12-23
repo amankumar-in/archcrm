@@ -193,8 +193,8 @@ export function ContractTemplatesSettings() {
             <TextField id="tpl-name" label={t.name} required value={editing.name} onChange={(name) => setEditing({ ...editing, name })} />
             <ContractText value={editing.body} onChange={(body) => setEditing({ ...editing, body })} fields={q.data?.fields} canInsert />
             <div className="form-actions form-actions-sticky">
-              <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
               <Button appearance="subtle" onClick={() => { setEditing(null); setError(null); }}>{labels.common.cancel}</Button>
+              <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
             </div>
           </div>
         </Panel>

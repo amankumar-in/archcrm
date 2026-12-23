@@ -99,8 +99,8 @@ function BranchPanel({ branch, onClose }: { branch: Branch | null; onClose: () =
             </div>
           )}
           <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
           </div>
           {confirmUi}
         </form>

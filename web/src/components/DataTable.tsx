@@ -529,6 +529,9 @@ export function DataTable<R>({
     if (state.filters.some((f) => needsValue(f.op) && f.value === '')) update({ filters: state.filters.filter((f) => !needsValue(f.op) || f.value !== '') });
     setShowFilters(false);
   };
+  /** Only what the open list holds can be chosen, so a choice never comes back empty; what is already chosen stays, to be taken off. */
+  const inTab = rows.filter((r) => state.filters.filter(ofTab).every((f) => { const c = byKey.get(f.col); return !c?.value || test(c.value(r), f, c.filter ?? 'text'); }));
+  const offered = (col: Column<R>) => (Array.isArray(col.filter) ? col.filter.filter((o) => quickCond(col.key)?.value.split('|').includes(o.value) || inTab.some((r) => test(col.value!(r), { col: col.key, op: 'in', value: o.value }, col.filter!))) : []);
   const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && fromRow(f, QUICK_KEYS))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);
 
@@ -798,6 +801,7 @@ export function DataTable<R>({
           if (!col) return null;
           const cond = quickCond(key);
           const kind = col.filter ?? 'text';
+          if (Array.isArray(kind) && offered(col).length < 2 && !cond) return null;
           const picked = cond?.op === 'in' ? cond.value.split('|') : [];
           const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : cond.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? (kind === 'people' ? peopleText(picked[0]!) : picked[0]) : t.nSelected(picked.length)}`;
           if (kind === 'people')
@@ -829,7 +833,7 @@ export function DataTable<R>({
             >
               {Array.isArray(kind) ? (
                 <DropdownItemCheckboxGroup id={`${id}-q-${key}`}>
-                  {kind.map((o) => (
+                  {offered(col).map((o) => (
                     <DropdownItemCheckbox
                       key={o.value}
                       id={o.value}

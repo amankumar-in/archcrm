@@ -237,7 +237,7 @@ export function InvoiceList() {
                   </>
                 ),
               },
-              { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : invoiceState(r).label), filter: [...Object.values(t.status), t.creditedState, t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <StateTag row={r} /> },
+              { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : invoiceState(r).label), render: (r) => <StateTag row={r} /> },
               { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => (r.dueDate && (r.balance > 0 || r.status === 'draft') ? <span className={r.overdue ? 'text-danger' : undefined}>{formatDate(r.dueDate)}</span> : '') },
               { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => <span className="strong">{amountOf(r)}</span> },
               { key: 'balance', label: t.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? (

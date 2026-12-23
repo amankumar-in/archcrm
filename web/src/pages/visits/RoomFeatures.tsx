@@ -143,8 +143,8 @@ function FeatureForm({ visit, room, feature, onDone }: { visit: VisitRef; room: 
         <div><button type="button" className="lk" onClick={() => setMore(true)}>{f.more}</button></div>
       )}
       <div className="form-actions">
-        <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{f.save}</Button>
         <Button appearance="subtle" spacing="compact" onClick={onDone}>{labels.common.cancel}</Button>
+        <Button type="submit" appearance="primary" spacing="compact" isLoading={saving}>{f.save}</Button>
       </div>
     </form>
   );

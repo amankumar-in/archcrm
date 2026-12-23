@@ -150,8 +150,8 @@ export function MarkupViewer({ docId, title, revision, revLabel, mime, onClose }
                     >
                       <Textfield autoFocus isCompact aria-label={t.what} placeholder={t.what} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.currentTarget.value })} />
                       <span className="quick-actions">
-                        <Button type="submit" spacing="compact" appearance="primary" isDisabled={!draft.body.trim()}>{t.save}</Button>
                         <Button spacing="compact" appearance="subtle" onClick={() => setDraft(null)}>{t.cancel}</Button>
+                        <Button type="submit" spacing="compact" appearance="primary" isDisabled={!draft.body.trim()}>{t.save}</Button>
                       </span>
                     </form>
                   </div>

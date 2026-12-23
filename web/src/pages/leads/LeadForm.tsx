@@ -383,11 +383,11 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
         </Panel>
 
         <div className="form-actions form-actions-sticky">
-          <Button type="submit" appearance="primary" isLoading={saving}>
-            {labels.common.save}
-          </Button>
           <Button appearance="subtle" onClick={() => navigate(lead ? `/app/leads/${lead.id}` : '/app/leads')}>
             {labels.common.cancel}
+          </Button>
+          <Button type="submit" appearance="primary" isLoading={saving}>
+            {labels.common.save}
           </Button>
         </div>
       </form>

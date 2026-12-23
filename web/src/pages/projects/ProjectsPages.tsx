@@ -182,7 +182,7 @@ export function ProjectsList() {
                   </span>
                 ),
               },
-              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: statusFilter, render: (p) => <ProjectTag p={p} /> },
+              { key: 'status', label: labels.leads.status, value: (p) => t.status[p.status] ?? p.status, filter: status === 'active' ? statusFilter : undefined, render: (p) => <ProjectTag p={p} /> },
               {
                 key: 'stage',
                 label: t.colStage,
@@ -832,8 +832,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   }
                 >
                   {data.stages.length === 0 ? <p className="muted">{labels.hub.noStages}</p> : (view === 'list' || isMobile) && <StageList data={data} onEdit={setStageFor} onSet={(st, status) => void setStageStatus(st, status)} />}
+                  {data.stages.length > 0 && view === 'timeline' && !isMobile && <Timeline data={data} onStage={setStageFor} />}
                 </Card>
-                {view === 'timeline' && !isMobile && <Timeline data={data} onStage={setStageFor} />}
               </>
             )}
             {tab === 'money' && (

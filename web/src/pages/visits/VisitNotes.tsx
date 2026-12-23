@@ -53,8 +53,8 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
         <div className="stack-sm" role="form" aria-label={n.label}>
           <TextAreaField id="visit-note" label={n.label} hideLabel autoFocus value={text} onChange={setText} />
           <div className="form-actions">
-            <Button appearance="primary" isDisabled={!text.trim()} isLoading={busy && !editing} onClick={() => void add()}>{n.add}</Button>
             <Button appearance="subtle" onClick={() => { setText(''); setAdding(false); }}>{labels.common.cancel}</Button>
+            <Button appearance="primary" isDisabled={!text.trim()} isLoading={busy && !editing} onClick={() => void add()}>{n.add}</Button>
           </div>
         </div>
       )}
@@ -65,8 +65,8 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
               <li key={x.id} className="visit-note">
                 <TextAreaField id={`visit-note-${x.id}`} label={n.label} value={editing.body} onChange={(body) => setEditing({ ...editing, body })} />
                 <div className="form-actions">
-                  <Button appearance="primary" isDisabled={!editing.body.trim()} isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
                   <Button appearance="subtle" onClick={() => setEditing(null)}>{labels.common.cancel}</Button>
+                  <Button appearance="primary" isDisabled={!editing.body.trim()} isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
                 </div>
               </li>
             ) : (

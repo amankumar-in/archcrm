@@ -189,8 +189,8 @@ function RulePanel({ object: tab, noun, rule, fields: leadFields, dealFields, on
           <p className="muted">{t.where}</p>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={busy}>{rule ? labels.common.save : t.create}</Button>
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={busy}>{rule ? labels.common.save : t.create}</Button>
           </div>
         </form>
       )}

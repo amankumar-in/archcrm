@@ -182,8 +182,8 @@ export function SharedDocument() {
               />
               {mode === 'changes_requested' && <TextAreaField id="sd-note" label={t.whatToChange} required value={note} onChange={setNote} error={errors.note} />}
               <div className="quick-actions">
-                <Button type="submit" appearance="primary" isLoading={sending}>{mode === 'approved' ? t.approve : t.submit}</Button>
                 <Button appearance="subtle" onClick={() => setMode(null)}>{labels.common.cancel}</Button>
+                <Button type="submit" appearance="primary" isLoading={sending}>{mode === 'approved' ? t.approve : t.submit}</Button>
               </div>
             </form>
           )}

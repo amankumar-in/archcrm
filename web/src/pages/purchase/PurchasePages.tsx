@@ -186,7 +186,6 @@ function OpenRequests() {
 }
 
 function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactNode; toolbar: ReactNode }) {
-  const statuses = Object.values(t.status).map((v) => ({ value: v, label: v }));
   const { can } = useSession();
   return (
     <DataTable
@@ -217,7 +216,7 @@ function OrderTable({ orders, empty, toolbar }: { orders: PoRow[]; empty: ReactN
         { key: 'number', label: t.colNumber, hidden: true, value: (o) => poNumber(o.number), render: (o) => poNumber(o.number) },
         { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '' },
         { key: 'expected', label: t.expectedDate, hidden: !orders.some((o) => delivery(o).day), value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
-        { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, filter: statuses, render: (o) => <OrderStatus o={o} /> },
+        { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, render: (o) => <OrderStatus o={o} /> },
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
         { key: 'amount', label: t.colAmount, hidden: orders.every((o) => o.total === null), align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr0(o.total) : '') },
       ]}
@@ -852,6 +851,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
             </fieldset>
             {editSent && (
               <div className="form-actions form-actions-sticky">
+                <Button appearance="subtle" onClick={() => setEditSent(false)}>{labels.common.cancel}</Button>
                 <Button
                   appearance="primary"
                   isLoading={saving}
@@ -865,7 +865,6 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                 >
                   {labels.common.save}
                 </Button>
-                <Button appearance="subtle" onClick={() => setEditSent(false)}>{labels.common.cancel}</Button>
               </div>
             )}
           </form>

@@ -49,9 +49,9 @@ export function Part({
         >
           <ErrorNotice error={error ?? null} />
           {children}
-          <div className="hstack">
-            <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
+          <div className="form-actions">
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
           </div>
         </form>
       ) : (

@@ -133,6 +133,10 @@ const toDay = (d: string) => Math.round(Date.parse(`${d}T00:00:00Z`) / DAY);
 const fromDay = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
 const monthShort = (n: number) => new Date(n * DAY).toLocaleDateString('en-IN', { month: 'short', timeZone: 'UTC' });
 
+/** A stage that has started is drawn from the day it started, and a finished one to the day it ended; the rest as planned. */
+const drawnFrom = (s: Stage) => toDay(s.status !== 'not_started' && s.actualStart ? s.actualStart : s.plannedStart!);
+const drawnTo = (s: Stage) => Math.max(drawnFrom(s), toDay(s.status === 'done' && s.actualEnd ? s.actualEnd : s.plannedEnd!));
+
 export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: Stage) => void }) {
   const { can } = useSession();
   const refresh = useRefresh(data.project.id);
@@ -159,11 +163,11 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
     const w = Number(svg.dataset.dayw);
     el.scrollLeft = Math.max(0, (anchor - first - 5) * w);
   }, [anchor, zoom]);
-  if (!stages.length) return <Panel title={t.timeline}><p className="muted">{t.noDates}</p></Panel>;
+  if (!stages.length) return <p className="muted">{t.noDates}</p>;
   const dayW = zoom === 'week' ? 28 : 9;
   const today = toDay(data.today);
-  const starts = stages.flatMap((s) => [toDay(s.plannedStart!), s.baselineStart ? toDay(s.baselineStart) : Infinity]);
-  const ends = stages.flatMap((s) => [toDay(s.plannedEnd!), s.baselineEnd ? toDay(s.baselineEnd) : -Infinity]);
+  const starts = stages.flatMap((s) => [drawnFrom(s), s.baselineStart ? toDay(s.baselineStart) : Infinity]);
+  const ends = stages.flatMap((s) => [drawnTo(s), s.baselineEnd ? toDay(s.baselineEnd) : -Infinity]);
   const first = Math.min(...starts, today) - 3;
   const last = Math.max(...ends, today) + 7;
   // Start on a Monday so week lines fall on Mondays.
@@ -176,8 +180,8 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
   const isLate = (s: Stage) => s.status !== 'done' && toDay(s.plannedEnd!) < today;
 
   const bar = (s: Stage) => {
-    let a = toDay(s.plannedStart!);
-    let b = toDay(s.plannedEnd!);
+    let a = drawnFrom(s);
+    let b = drawnTo(s);
     if (drag?.id === s.id) {
       if (drag.mode === 'move') {
         a += drag.delta;
@@ -194,6 +198,8 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
   };
   const onMove = (e: ReactPointerEvent) => {
     if (!drag) return;
+    // Work that has begun cannot be given another first day; its end still can.
+    if (drag.mode === 'move' && stages.find((s) => s.id === drag.id)?.status !== 'not_started') return;
     setDrag({ ...drag, delta: Math.round((e.clientX - drag.startX) / dayW) });
   };
   const onUp = async () => {
@@ -217,22 +223,17 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
   };
 
   return (
-    <Panel
-      title={t.timeline}
-      className="gantt-panel"
-      actions={
-        <span className="gantt-tools">
-          <Checkbox label={t.showBaseline} isChecked={baseline} onChange={(e) => setBaseline(e.currentTarget.checked)} />
-          <span className="seg" role="radiogroup" aria-label={t.timeline}>
-            {(['week', 'month'] as const).map((z) => (
-              <button key={z} type="button" role="radio" aria-checked={zoom === z} className={`seg-option${zoom === z ? ' is-selected' : ''}`} onClick={() => setZoom(z)}>
-                {t.zoom[z]}
-              </button>
-            ))}
-          </span>
+    <>
+      <span className="gantt-tools">
+        <Checkbox label={t.showBaseline} isChecked={baseline} onChange={(e) => setBaseline(e.currentTarget.checked)} />
+        <span className="seg" role="radiogroup" aria-label={t.timeline}>
+          {(['week', 'month'] as const).map((z) => (
+            <button key={z} type="button" role="radio" aria-checked={zoom === z} className={`seg-option${zoom === z ? ' is-selected' : ''}`} onClick={() => setZoom(z)}>
+              {t.zoom[z]}
+            </button>
+          ))}
         </span>
-      }
-    >
+      </span>
       <ErrorNotice error={error} />
       <div className="gantt">
         <ol className="gantt-names" aria-label={t.timeline}>
@@ -241,7 +242,7 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
               <button type="button" className="link-button gantt-name-btn" onClick={() => editable && onStage(s)}>
                 {s.name}
               </button>
-              <span className="gantt-name-meta">{`${formatDate(s.plannedStart!)} – ${formatDate(s.plannedEnd!)}${s.dependsOnId ? ` · ${t.after(data.stages.find((x) => x.id === s.dependsOnId)?.name ?? '')}` : ''}`}</span>
+              <span className="gantt-name-meta">{`${formatDate(fromDay(drawnFrom(s)))} – ${formatDate(fromDay(drawnTo(s)))}${s.dependsOnId ? ` · ${t.after(data.stages.find((x) => x.id === s.dependsOnId)?.name ?? '')}` : ''}`}</span>
             </li>
           ))}
         </ol>
@@ -330,7 +331,7 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
           </svg>
         </div>
       </div>
-    </Panel>
+    </>
   );
 }
 

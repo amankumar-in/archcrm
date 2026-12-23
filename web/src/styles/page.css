@@ -220,6 +220,19 @@
   align-items: center;
 }
 
+/* One order everywhere: Cancel, the second choice, then the main button at the right end. */
+.form-actions:has(> .btn-primary) {
+  justify-content: flex-end;
+}
+
+:is(.form-actions, .create-foot):has(> .btn-subtle) > .btn-default {
+  order: 1;
+}
+
+:is(.form-actions, .create-foot):has(> .btn-subtle) > :is(.btn-primary, .btn-danger) {
+  order: 2;
+}
+
 /* Dropdown menus opened from a modal are moved to <body> so the dialog cannot clip them.
    react-select gives that layer an inline z-index of 1; lift it above ADS modals (510). */
 .modal-select__menu-portal {

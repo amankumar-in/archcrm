@@ -126,8 +126,8 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
             <BranchField id="inv-branch" value={v.branchId ?? branches.find((b) => b.isPrimary)?.id} onChange={(branchId) => setV({ ...v, branchId })} />
             <PersonField id="inv-manager" label={t.reportsTo} hint={t.reportsToHelp} clearable placeholder={t.teamLeadDefault} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} />
             <div className="form-actions create-panel-foot">
-              <Button appearance="primary" type="submit" isLoading={busy}>{s.inviteUser}</Button>
               <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+              <Button appearance="primary" type="submit" isLoading={busy}>{s.inviteUser}</Button>
             </div>
           </form>
         )
@@ -261,8 +261,8 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
             </div>
           )}
           <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
           </div>
         </form>
       )}
@@ -357,8 +357,8 @@ function TeamPanel({ team, onClose }: { team: OrgTeam | null; onClose: () => voi
           <PeopleField id="team-members" label={t.members} hint={t.membersHelp} value={v.members} onChange={(list) => setV({ ...v, members: list })} />
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button type="submit" appearance="primary" isLoading={saving}>{team ? labels.common.save : t.createBtn}</Button>
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button type="submit" appearance="primary" isLoading={saving}>{team ? labels.common.save : t.createBtn}</Button>
           </div>
         </form>
       )}

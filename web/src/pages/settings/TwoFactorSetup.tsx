@@ -91,9 +91,9 @@ export function TwoFactorSetup() {
               <Textfield id="tf-password" type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} />
               <HelperMessage>{enabled ? t.passwordOff : t.passwordOn}</HelperMessage>
             </div>
-            <div className="hstack">
-              <Button appearance="primary" isLoading={busy} isDisabled={!password} onClick={() => void (enabled ? turnOff() : start())}>{enabled ? t.turnOff : t.turnOn}</Button>
+            <div className="form-actions">
               <Button appearance="subtle" onClick={() => { setOpen(false); setPassword(''); setError(null); }}>{labels.common.cancel}</Button>
+              <Button appearance="primary" isLoading={busy} isDisabled={!password} onClick={() => void (enabled ? turnOff() : start())}>{enabled ? t.turnOff : t.turnOn}</Button>
             </div>
           </>
         )}

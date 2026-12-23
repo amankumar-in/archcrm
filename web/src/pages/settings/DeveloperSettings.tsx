@@ -127,6 +127,7 @@ export function DeveloperSettings() {
               <TextField id="key-name" label={t.keyName} hint={t.keyNameHint} value={k.name} onChange={(name) => setK({ ...k, name })} />
               <SelectField id="key-access" label={t.access} options={Object.entries(t.accessOptions).map(([key, label]) => ({ key, label }))} value={k.access} onChange={(access) => setK({ ...k, access: access ?? 'read' })} />
               <span>
+                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
                 <Button
                   appearance="primary"
                   isDisabled={!k.name.trim()}
@@ -142,7 +143,6 @@ export function DeveloperSettings() {
                 >
                   {t.create}
                 </Button>
-                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
               </span>
             </fieldset>}
           </div>
@@ -196,6 +196,7 @@ export function DeveloperSettings() {
               <TextField id="hook-url" label={t.url} type="url" inputMode="text" value={h.url} onChange={(url) => setH({ ...h, url })} />
               <MultiSelectField id="hook-events" label={t.events} options={(hooks.data?.events ?? []).map((e) => ({ key: e, label: t.eventNames[e] ?? e }))} value={h.events} onChange={(events) => setH({ ...h, events })} />
               <span>
+                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
                 <Button
                   appearance="primary"
                   isDisabled={!h.url.trim() || !h.events.length}
@@ -211,7 +212,6 @@ export function DeveloperSettings() {
                 >
                   {t.add}
                 </Button>
-                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
               </span>
             </fieldset>}
           </div>

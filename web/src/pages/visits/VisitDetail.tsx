@@ -318,9 +318,9 @@ export function VisitDetail() {
                     }}
                   >
                     <AddressField id="visit-address" label={v.address} hideLabel autoFocus value={address.address} mapsUrl={address.mapsUrl} onChange={setAddress} />
-                    <span className="hstack">
-                      <Button type="submit" spacing="compact" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
+                    <span className="form-actions">
                       <Button spacing="compact" appearance="subtle" onClick={() => setAddress(null)}>{labels.common.cancel}</Button>
+                      <Button type="submit" spacing="compact" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
                     </span>
                   </form>
                 ) : (
