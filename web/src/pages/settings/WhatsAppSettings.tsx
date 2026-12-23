@@ -9,7 +9,7 @@ import { formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
 import { TeamWhatsApp } from './TeamWhatsApp';
 import { ClientReminders } from './ClientReminders';
-import { launchEmbeddedSignup, loadSdk, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
+import { launchEmbeddedSignup, loadSdk, WHATSAPP_MANAGER, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 
 const t = labels.whatsapp;
 
@@ -73,7 +73,7 @@ export function WhatsAppSettings() {
               <p className="muted">{t.connectedOn(formatDateTime(acc.createdAt))}</p>
               <p className="muted">
                 {t.payment}{' '}
-                <a href="https://business.facebook.com/wa/manage/home/" target="_blank" rel="noopener noreferrer">{t.paymentLink}</a>
+                <a href={WHATSAPP_MANAGER} target="_blank" rel="noopener noreferrer">{t.paymentLink}</a>
               </p>
               <div className="quick-actions">
                 <Button appearance="subtle" isLoading={busy} onClick={() => void disconnect()}>{t.disconnect}</Button>
@@ -93,7 +93,11 @@ export function WhatsAppSettings() {
         {acc && (
           <Panel title={t.templatesTitle}>
             <p className="muted">{t.templatesBody}</p>
-            {templates.data?.templates.length ? (
+            {templates.isPending ? (
+              <Loading />
+            ) : templates.error ? (
+              <ErrorNotice error={templates.error} />
+            ) : templates.data.templates.length ? (
               <ul className="followups">
                 {templates.data.templates.map((x) => (
                   <li key={`${x.name}-${x.language}`} className="followup">
@@ -105,12 +109,15 @@ export function WhatsAppSettings() {
                 ))}
               </ul>
             ) : (
-              <p className="muted">{t.noTemplates}</p>
+              <p className="muted">
+                {t.noTemplates}{' '}
+                <a className="lk" href={WHATSAPP_MANAGER} target="_blank" rel="noopener noreferrer">{t.createTemplate}</a>
+              </p>
             )}
           </Panel>
         )}
         {acc && <TeamWhatsApp />}
-        <ClientReminders templates={templates.data?.templates ?? []} />
+        <ClientReminders templates={templates.data?.templates ?? []} loaded={templates.isSuccess} />
       </div>
     </>
   );

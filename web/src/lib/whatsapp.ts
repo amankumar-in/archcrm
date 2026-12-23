@@ -5,6 +5,8 @@ export interface WaStatus {
   account: { phoneNumberId: string; wabaId: string; displayPhone: string | null; verifiedName: string | null; createdAt: string } | null;
   signup: { appId: string; configId: string; graphVersion: string } | null;
 }
+/** Where the organization makes its templates and pays Meta. */
+export const WHATSAPP_MANAGER = 'https://business.facebook.com/wa/manage/home/';
 export interface WaTemplate { name: string; language: string; category: string; body: string; params: number }
 
 interface FbSdk {

@@ -5,14 +5,14 @@ import { Part } from './Part';
 import { SelectField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { type WaTemplate } from '../../lib/whatsapp';
+import { WHATSAPP_MANAGER, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 
 const t = labels.clientReminders;
 interface Settings { on: boolean; channel: 'whatsapp' | 'sms'; hours: number[]; template: { name: string; language: string } | null }
 
 /** Reminders to clients before visits and meetings (Calendly's workflows), by WhatsApp template or SMS. */
-export function ClientReminders({ templates }: { templates: WaTemplate[] }) {
+export function ClientReminders({ templates, loaded }: { templates: WaTemplate[]; /** WhatsApp has answered, so an empty list means there are none. */ loaded: boolean }) {
   const q = useQuery({ queryKey: ['client-reminders'], queryFn: () => api<{ settings: Settings; whatsappConnected: boolean; smsReady: boolean }>('/api/client-reminders') });
   const [v, setV] = useState<Settings | null>(null);
   const [open, setOpen] = useState(false);
@@ -88,7 +88,11 @@ export function ClientReminders({ templates }: { templates: WaTemplate[] }) {
                 hint={t.templateHint}
               />
             ) : (
-              q.data.whatsappConnected && <p className="muted">{t.noTemplates}</p>
+              q.data.whatsappConnected && loaded && (
+                <p className="muted">
+                  {t.noTemplates} <a className="lk" href={WHATSAPP_MANAGER} target="_blank" rel="noopener noreferrer">{t.createTemplate}</a> {t.createTemplateFor}
+                </p>
+              )
             ))}
         </>
       )}

@@ -2,6 +2,7 @@ import Button from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import type { Thread } from '../lib/inbox';
 import type { WaStatus, WaTemplate } from '../lib/whatsapp';
 import { api, ApiError } from '../lib/api';
 import { formatDateTime, formatPhone, whatsappUrl } from '../lib/leads';
@@ -24,6 +25,7 @@ export function MessageComposer({
   channel,
   to,
   logUrl,
+  person,
   onClose,
   onSent,
 }: {
@@ -31,6 +33,8 @@ export function MessageComposer({
   to: { name: string; phone?: string | null; email?: string | null };
   /** The record's activities endpoint, such as /api/leads/:id/activities. */
   logUrl: string;
+  /** Whose chat this is, when the record itself is a deal. */
+  person?: { kind: 'lead' | 'contact'; id: string };
   onClose: () => void;
   onSent?: () => unknown;
 }) {
@@ -56,6 +60,11 @@ export function MessageComposer({
   const wa = useQuery({ queryKey: ['whatsapp'], queryFn: () => api<WaStatus>('/api/whatsapp'), enabled: channel === 'whatsapp' });
   const waAcc = channel === 'whatsapp' ? (wa.data?.account ?? null) : null;
   const waTemplates = useQuery({ queryKey: ['whatsapp', 'templates'], queryFn: () => api<{ templates: WaTemplate[] }>('/api/whatsapp/templates'), enabled: Boolean(waAcc) }).data?.templates ?? [];
+  // WhatsApp delivers a normal message only within 24 hours of the person's last one.
+  const who = person ?? (record ? { kind: record[1] === 'leads' ? ('lead' as const) : ('contact' as const), id: record[2]! } : null);
+  const chat = useQuery({ queryKey: ['inbox', 'thread', `${who?.kind}:${who?.id}`], queryFn: () => api<Thread>(`/api/inbox/${who!.kind}/${who!.id}`), enabled: Boolean(waAcc && who) });
+  const closed = Boolean(waAcc) && chat.data?.windowOpen === false;
+  const wrote = Boolean(chat.data?.messages.some((m) => m.kind === 'in' && m.channel === 'whatsapp'));
   const [waPick, setWaPick] = useState<WaTemplate | null>(null);
   const [waParams, setWaParams] = useState<string[]>([]);
   const fillWa = (tpl: WaTemplate, params: string[]) => tpl.body.replace(/\{\{(\d+)\}\}/g, (_m, i) => params[Number(i) - 1] || `{{${i}}}`);
@@ -89,11 +98,13 @@ export function MessageComposer({
       setDrafting(false);
     }
   };
+  // From here on the message goes out of the organization's number, or opens in the person's own WhatsApp.
+  const fromNumber = Boolean(waAcc) && (!closed || Boolean(waPick));
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      if (channel === 'whatsapp' && waAcc) {
+      if (channel === 'whatsapp' && fromNumber) {
         await api(logUrl, { method: 'POST', quiet: true, json: { type: 'whatsapp', body, send: true, ...(waPick ? { template: { name: waPick.name, language: waPick.language, params: waParams } } : {}) } });
         toast(t.whatsappSent, { kind: 'success' });
       } else if (channel === 'whatsapp') {
@@ -137,7 +148,7 @@ export function MessageComposer({
             <SelectField
               id="msg-wa-template"
               label={t.waTemplate}
-              options={[{ key: '', label: t.waTemplateNone }, ...waTemplates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
+              options={[{ key: '', label: closed ? t.waTemplateOwn : t.waTemplateNone }, ...waTemplates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
               value={waPick ? `${waPick.name}|${waPick.language}` : ''}
               onChange={(v) => chooseWa(v ?? '')}
             />
@@ -161,14 +172,14 @@ export function MessageComposer({
           )}
           {channel === 'email' && <TextField id="msg-subject" label={t.subject} value={subject} onChange={setSubject} />}
           {waPick ? <p className="prewrap-inline">{body}</p> : <TextAreaField id="msg-body" label={t.body} rows={8} value={body} onChange={setBody} />}
-          <p className="muted">{waAcc ? t.orgNumberHint : channel === 'whatsapp' ? t.whatsappHint : channel === 'sms' ? t.smsHint : t.emailHint(`${user?.name ?? ''}, ${workspace?.name ?? ''}`)}</p>
+          <p className="muted">{closed && !waPick ? `${t.closedHint(to.name, wrote)} ${t.whatsappHint}` : waAcc ? t.orgNumberHint : channel === 'whatsapp' ? t.whatsappHint : channel === 'sms' ? t.smsHint : t.emailHint(`${user?.name ?? ''}, ${workspace?.name ?? ''}`)}</p>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>
           {labels.common.cancel}
         </Button>
-        {waAcc && !waPick && (
+        {fromNumber && !waPick && (
           <Button
             isDisabled={missing || !body.trim()}
             onClick={() => {
@@ -180,8 +191,8 @@ export function MessageComposer({
             {t.openWhatsApp}
           </Button>
         )}
-        <Button appearance="primary" isLoading={busy} isDisabled={missing || !body.trim() || (channel === 'email' && !subject.trim()) || (Boolean(waPick) && waParams.some((p) => !p.trim()))} onClick={() => void send()}>
-          {waAcc ? t.sendFromNumber(waAcc.displayPhone ?? '') : channel === 'whatsapp' ? t.openWhatsApp : channel === 'sms' ? t.sendSms : t.sendEmail}
+        <Button appearance="primary" isLoading={busy || (channel === 'whatsapp' && (wa.isPending || (Boolean(waAcc && who) && chat.isPending)))} isDisabled={missing || !body.trim() || (channel === 'email' && !subject.trim()) || (Boolean(waPick) && waParams.some((p) => !p.trim()))} onClick={() => void send()}>
+          {fromNumber ? t.sendFromNumber(waAcc!.displayPhone ?? '') : channel === 'whatsapp' ? t.openWhatsApp : channel === 'sms' ? t.sendSms : t.sendEmail}
         </Button>
       </ModalFooter>
     </ModalDialog>

@@ -314,7 +314,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
 
   return (
     <>
-      {message && <MessageComposer channel={message} to={{ name, phone: person?.phone, email: person?.email }} logUrl={log} onClose={() => setMessage(null)} onSent={refresh} />}
+      {message && <MessageComposer channel={message} to={{ name, phone: person?.phone, email: person?.email }} logUrl={log} person={leadId ? { kind: 'lead', id: leadId } : undefined} onClose={() => setMessage(null)} onSent={refresh} />}
       <HsRecord
         back={{ to: '/app/leads', label: l.title }}
         highlight={

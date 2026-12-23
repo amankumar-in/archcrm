@@ -15,7 +15,7 @@ import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { chatChannels, type ChatChannel, type Conversation, type Thread } from '../../lib/inbox';
 import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions, whatsappUrl } from '../../lib/leads';
-import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
+import { WHATSAPP_MANAGER, type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { InboxChannels, appIcons } from './InboxChannels';
@@ -164,6 +164,10 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
   const app = t.channels[channel]!;
   const username = chats.find((c) => c.username)?.username;
   const needsTemplate = mode === 'reply' && !chat && connected && !windowOpen;
+  const approved = templates.data?.templates ?? [];
+  // Only a chosen template can go now, so until there is one to choose there is nothing to send.
+  const noTemplate = needsTemplate && !approved.length;
+  const wroteHere = messages.some((m) => m.kind === 'in' && m.channel === 'whatsapp');
   const text = needsTemplate && tpl ? fill(tpl, params) : body;
   // Without the organization's own number the chat is in WhatsApp itself, so that is what opens.
   const byHand = mode === 'reply' && !chat && !connected && Boolean(record.phone);
@@ -265,20 +269,26 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <p className="inbox-window">{t.noPhone}</p>
         ) : needsTemplate ? (
           <div className="inbox-template">
-            <p className="inbox-window">{t.windowClosed}</p>
-            {(templates.data?.templates ?? []).length === 0 ? (
-              <p className="muted">{t.noTemplates}</p>
+            {templates.isPending ? <Loading /> : <p className="inbox-window">{t.windowClosed(record.name, wroteHere, Boolean(approved.length || templates.error))}</p>}
+            <ErrorNotice error={templates.error} />
+            {noTemplate ? (
+              !templates.isPending && (
+                <div className="inbox-open-chat">
+                  {record.phone && <LinkButton appearance="primary" iconBefore={WhatsappIcon} href={whatsappUrl(record.phone)} target="_blank">{t.openChat}</LinkButton>}
+                  {!templates.error && <span className="muted"><a className="lk" href={WHATSAPP_MANAGER} target="_blank" rel="noopener noreferrer">{t.createTemplate}</a> {t.createTemplateFor}</span>}
+                </div>
+              )
             ) : (
               <>
                 <TextSelect
                   label={t.template}
                   value={tpl ? `${tpl.name}|${tpl.language}` : ''}
                   onChange={(v) => {
-                    const x = templates.data!.templates.find((y) => `${y.name}|${y.language}` === v) ?? null;
+                    const x = approved.find((y) => `${y.name}|${y.language}` === v) ?? null;
                     setTpl(x);
                     setParams(Array.from({ length: x?.params ?? 0 }, (_, i) => (i === 0 ? record.name.split(/\s+/)[0]! : '')));
                   }}
-                  options={[{ key: '', label: t.template }, ...templates.data!.templates.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
+                  options={[{ key: '', label: t.template }, ...approved.map((x) => ({ key: `${x.name}|${x.language}`, label: `${x.name} · ${x.language}` }))]}
                 />
                 {tpl && params.map((p, i) => <Textfield key={i} isCompact aria-label={`{{${i + 1}}}`} placeholder={`{{${i + 1}}}`} value={p} onChange={(e) => { const v = e.currentTarget.value; setParams(params.map((x, j) => (j === i ? v : x))); }} />)}
                 {tpl && <p className="inbox-preview">{text}</p>}
@@ -289,7 +299,7 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <textarea className="inbox-input" rows={3} value={body} placeholder={mode === 'note' ? t.writeNote : t.writeReply} aria-label={mode === 'note' ? t.writeNote : t.writeReply} onChange={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) void send(); }} />
         )}
         {/* With no way to send, there is no Send to press. */}
-        {!(mode === 'reply' && (chat ? !chat.open : !connected)) && <div className="inbox-send">
+        {!(mode === 'reply' && (chat ? !chat.open : !connected || (needsTemplate && !tpl))) && <div className="inbox-send">
           <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
         </div>}
       </footer>
