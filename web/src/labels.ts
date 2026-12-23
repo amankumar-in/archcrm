@@ -770,7 +770,7 @@ const en = {
     documents: { title: 'No documents yet', body: 'Drawings, 3D views and agreements, each with its latest revision.' },
     tasks: { title: 'No tasks yet', body: 'Work for you and your team, with a due date.' },
     reports: { title: 'Nothing to report yet', body: 'Leads, quotations, projects and collections are counted here.' },
-    campaigns: { title: 'No campaigns yet', body: 'One WhatsApp or email message to many contacts.', before: 'A campaign goes to your contacts. Add or import them first.' },
+    campaigns: { title: 'No campaigns yet', body: 'One WhatsApp message to many contacts.', before: 'A campaign goes to your contacts. Add or import them first.' },
     inbox: { title: 'No conversations yet', body: 'WhatsApp, Instagram and Messenger chats with your clients.' },
     connect: 'Connect WhatsApp',
     newProject: 'New project',
