@@ -11,7 +11,7 @@ import { TwoFactorSetup } from './TwoFactorSetup';
 import { authClient } from '../../lib/auth-client';
 import { labels, language, setLanguage, type Language } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { useColorModePreference, type ColorModePreference } from '../../theme/color-mode';
+import { ThemePick } from '../../components/ThemePick';
 import { Card } from '../../ui/Card';
 import { Picks } from '../../ui/Picks';
 import { BackToSettings } from './SettingsHome';
@@ -21,7 +21,6 @@ const s = labels.settings;
 
 export function ProfileSettings() {
   const { user, refresh, support } = useSession();
-  const { preference, setPreference } = useColorModePreference();
   const [open, setOpen] = useState<'name' | 'password' | null>(null);
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,12 +105,7 @@ export function ProfileSettings() {
           <dl className="lines firm-lines">
             <dt>{s.theme}</dt>
             <dd>
-              <Picks
-                label={s.theme}
-                options={[{ key: 'light', label: s.themeLight }, { key: 'dark', label: s.themeDark }, { key: 'auto', label: s.themeAuto }]}
-                value={preference}
-                onChange={(k) => setPreference(k as ColorModePreference)}
-              />
+              <ThemePick />
             </dd>
             <dt>{labels.language.label}</dt>
             <dd>

@@ -1040,6 +1040,24 @@ body {
   display: none;
 }
 
+/* The theme on one line: its name and the three choices beside it. */
+.theme-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-200);
+  padding: var(--ds-space-050) var(--ds-space-200);
+}
+
+.more-group .theme-line {
+  padding: var(--ds-space-100) 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.theme-pick {
+  display: inline-flex;
+}
+
 /* ---------- Between phone and desktop: the menu is a rail of icons with short names ---------- */
 @media (width >= 48rem) and (width < 64rem) {
   .shell {

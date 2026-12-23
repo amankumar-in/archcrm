@@ -9,11 +9,10 @@ import { SettingsIcon } from '../ui/icons';
 import { useNavigate } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
-import { useColorModePreference, type ColorModePreference } from '../theme/color-mode';
+import { ThemeLine } from '../components/ThemePick';
 
 export function ProfileMenu() {
   const { user, role, workspace, workspaces, switchWorkspace, signOut } = useSession();
-  const { preference, setPreference } = useColorModePreference();
   const navigate = useNavigate();
   const s = labels.settings;
 
@@ -56,19 +55,9 @@ export function ProfileMenu() {
           ))}
         </DropdownItemRadioGroup>
       )}
-      <DropdownItemRadioGroup id="theme" title={s.theme} hasSeparator>
-        {(
-          [
-            ['light', s.themeLight],
-            ['dark', s.themeDark],
-            ['auto', s.themeAuto],
-          ] as Array<[ColorModePreference, string]>
-        ).map(([mode, label]) => (
-          <DropdownItemRadio key={mode} id={mode} isSelected={preference === mode} onClick={() => setPreference(mode)}>
-            {label}
-          </DropdownItemRadio>
-        ))}
-      </DropdownItemRadioGroup>
+      <DropdownItemGroup hasSeparator>
+        <ThemeLine />
+      </DropdownItemGroup>
       <DropdownItemGroup hasSeparator>
         <DropdownItem elemBefore={<PersonIcon label="" />} onClick={() => navigate('/app/settings/profile')}>{s.profile}</DropdownItem>
         <DropdownItem elemBefore={<SettingsIcon label="" />} onClick={() => navigate('/app/settings')}>{labels.nav.settings}</DropdownItem>

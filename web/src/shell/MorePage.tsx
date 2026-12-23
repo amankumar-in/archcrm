@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router';
+import { ThemeLine } from '../components/ThemePick';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
 import { ChevronRightIcon, LogOutIcon, PersonIcon, QuestionCircleIcon, SettingsIcon, UploadIcon } from '../ui/icons';
@@ -52,6 +53,7 @@ export function MorePage() {
       ))}
       <section className="card more-group" aria-label={t.setup}>
         <h2 className="more-title">{t.setup}</h2>
+        <ThemeLine />
         <Row to="/app/settings" icon={SettingsIcon} name={labels.nav.settings} about={t.about.settings} />
         <Row to="/app/settings/profile" icon={PersonIcon} name={labels.settings.profile} about={t.about.profile} />
         {can('leads.create') && can('data.import') && <Row to="/app/leads?import=1" icon={UploadIcon} name={labels.home.first.import} />}
