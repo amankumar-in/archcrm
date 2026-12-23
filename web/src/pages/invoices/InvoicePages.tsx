@@ -22,7 +22,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError, openUnsaved } from '../../lib/api';
 import { invoiceState, type InvoiceDetail, type InvoiceRow } from '../../lib/invoices';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
-import { projectNumber } from '../../lib/projects';
+import { projectNumber, projectChoice } from '../../lib/projects';
 import { quoteTotals } from '../../lib/quote-math';
 import { inr2, inrFull, inrSigned, oneLineAddress, quoteNumber } from '../../lib/quotations';
 import { labels } from '../../labels';
@@ -283,7 +283,7 @@ function NewInvoiceModal({ kind, onClose }: { kind: 'tax' | 'proforma' | 'retain
       api<{ contacts: Array<{ id: string; name: string; company: string | null; phone: string | null }> }>(`/api/contacts?pageSize=20&q=${encodeURIComponent(s)}`).catch(() => ({ contacts: [] })),
     ]);
     return [
-      { label: t.newFromProject, options: projects.projects.map((p) => ({ type: 'project' as const, value: p.id, label: `${p.name} · ${p.clientName}` })) },
+      { label: t.newFromProject, options: projects.projects.map((p) => ({ type: 'project' as const, value: p.id, label: projectChoice(p) })) },
       { label: t.newFromContact, options: contacts.contacts.map((c) => ({ type: 'contact' as const, value: c.id, label: [c.company ? `${c.company} (${c.name})` : c.name, formatPhone(c.phone)].filter(Boolean).join(' · ') })) },
     ];
   };
@@ -937,7 +937,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                       placeholder={t.projectPick}
                       loadOptions={async (s: string) => {
                         const res = await api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${encodeURIComponent(s)}`);
-                        return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}` }));
+                        return res.projects.map((x) => ({ value: x.id, label: projectChoice(x) }));
                       }}
                       value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
                       onChange={(opt) => {

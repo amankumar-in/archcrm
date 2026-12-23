@@ -158,9 +158,9 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
               <li key={`${x.material}|${x.unit}`} className="site-list-item">
                 <span className="site-list-head">
                   {canEdit ? <button type="button" className="link-button" onClick={() => setRecording(x)}>{x.material}</button> : <strong>{x.material}</strong>}
-                  <strong>{t.onSite(x.inStock, unitLabel(x.unit))}</strong>
+                  <strong>{t.onSite(quantityOf(x.inStock, x.unit))}</strong>
                 </span>
-                <span className="muted">{t.stockLine(x.received, x.used, x.movedIn, x.movedOut, unitLabel(x.unit))}</span>
+                <span className="muted">{t.stockLine(x.received, x.used, x.movedIn, x.movedOut)}</span>
               </li>
             ))}
           </ul>

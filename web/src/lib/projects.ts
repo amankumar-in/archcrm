@@ -212,3 +212,6 @@ export function stageDates(s: Pick<Stage, 'status' | 'plannedStart' | 'plannedEn
   if (s.status === 'in_progress' && s.actualStart) return [pv.startedOn(formatDate(s.actualStart)), s.plannedEnd && pv.dueOn(formatDate(s.plannedEnd))].filter(Boolean).join(' · ');
   return s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : s.plannedEnd ? formatDate(s.plannedEnd) : '';
 }
+
+/** A project as a choice in a list: its client is said only when the project is not named after them. */
+export const projectChoice = (p: { name: string; clientName: string }) => (p.name === p.clientName ? p.name : `${p.name} · ${p.clientName}`);

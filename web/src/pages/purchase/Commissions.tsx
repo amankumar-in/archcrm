@@ -180,7 +180,7 @@ export function CommissionsList() {
               { key: 'percent', label: t.percent, align: 'end', filter: 'number', value: (c) => c.percent, render: (c) => (c.percent != null ? `${c.percent}%` : '') },
               { key: 'base', label: t.base, align: 'end', filter: 'number', secondary: true, value: (c) => c.base, render: (c) => inr2(c.base) },
               { key: 'received', label: t.colReceived, align: 'end', filter: 'number', secondary: true, value: (c) => c.received, render: (c) => inr2(c.received) },
-              { key: 'amount', label: t.colAmount, align: 'end', filter: 'number', value: (c) => c.amount, render: (c) => <span className="strong">{inr2(c.amount)}</span> },
+              { key: 'amount', label: t.colAmount, align: 'end', filter: 'number', value: (c) => c.amount, render: (c) => (c.percent != null ? <span className="strong">{inr2(c.amount)}</span> : '') },
               { key: 'bill', label: t.colBill, render: (c) => (c.bill ? <Link to={`/app/purchase/bills/${c.bill.id}`}>{t.openBill}</Link> : can('purchase.create') ? <Button spacing="compact" onClick={() => setOpen(c)}>{actionOf(c)}</Button> : '—') },
             ]}
           />

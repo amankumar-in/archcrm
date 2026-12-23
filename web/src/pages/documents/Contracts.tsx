@@ -18,6 +18,7 @@ import { api } from '../../lib/api';
 import { clientIds, searchClients } from './client-search';
 import { formatDate } from '../../lib/leads';
 import { labels } from '../../labels';
+import { projectChoice } from '../../lib/projects';
 
 const t = labels.contracts;
 
@@ -80,7 +81,7 @@ export function ContractModal({ projectId, dealId, leadId, contactId, onClose }:
                     loadOptions={async (q: string) => {
                       const [p, clients] = await Promise.all([api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects').catch(() => ({ projects: [] })), searchClients(q)]);
                       const s = q.trim().toLowerCase();
-                      const projects = p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: x.name === x.clientName ? x.name : `${x.name} · ${x.clientName}` }));
+                      const projects = p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: projectChoice(x) }));
                       return [...(projects.length ? [{ label: labels.nav.projects, options: projects }] : []), ...clients];
                     }}
                     value={record}

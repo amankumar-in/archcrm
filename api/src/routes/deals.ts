@@ -855,7 +855,9 @@ export async function dealRoutes(app: FastifyInstance) {
     const said = seesMoney ? activities.filter((a) => !(a.type === 'note' && a.body.startsWith('Payment received ₹'))) : activities;
     const merged = [...said.map((a) => ({ ...a, asLead: false })), ...paid, ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
     // Quoted, billed, received and due for the deal, from the one source of figures.
-    const figures = (await dealFigures([row.id])).get(row.id) ?? null;
+    const all = (await dealFigures([row.id])).get(row.id) ?? null;
+    // Someone who does not see money sees neither the payments nor what they add up to.
+    const figures = all && !seesMoney ? { ...all, billed: 0, received: 0, refunded: 0, due: 0, balance: null } : all;
     const [waiting] = await db
       .select({ id: dealApproval.id, stageId: dealApproval.stageId, createdAt: dealApproval.createdAt, requestedBy: dealApproval.requestedBy, byName: user.name })
       .from(dealApproval)

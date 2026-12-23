@@ -26,7 +26,7 @@ import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
 import { quoteTotals, units } from '../../lib/quote-math';
 import { inr0, inr2, inrSigned } from '../../lib/quotations';
 import { poNumber, type VendorUpdate, statusAppearance, type PoDetail, type PoRow } from '../../lib/purchase';
-import { photoUrl, uploadPhoto } from '../../lib/projects';
+import { photoUrl, uploadPhoto, projectChoice } from '../../lib/projects';
 import { labels } from '../../labels';
 import { toast } from '../../components/Toast';
 import { EmailModal } from '../../components/EmailModal';
@@ -749,7 +749,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
                         placeholder={t.projectPick}
                         loadOptions={async (q: string) => {
                           const res = await api<{ projects: Array<{ id: string; name: string; clientName: string; number: number; siteAddress: string | null }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
-                          return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}`, address: x.siteAddress }));
+                          return res.projects.map((x) => ({ value: x.id, label: projectChoice(x), address: x.siteAddress }));
                         }}
                         value={(h.projectId ? { value: h.projectId, label: h.projectLabel } : null) as never}
                         onChange={(opt) => {

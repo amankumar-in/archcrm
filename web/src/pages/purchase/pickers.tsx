@@ -11,6 +11,7 @@ import { TextAreaField, TextField } from '../../components/fields';
 import { api } from '../../lib/api';
 import { formatDateTime } from '../../lib/leads';
 import { labels } from '../../labels';
+import { projectChoice } from '../../lib/projects';
 
 const t = labels.pay;
 const menu = { menuPosition: 'fixed' as const, menuPortalTarget: document.body, classNamePrefix: 'modal-select', spacing: 'compact' as const };
@@ -66,7 +67,7 @@ export function ProjectSelect({ id, label, value, onChange }: { id: string; labe
         placeholder={t.projectPick}
         loadOptions={async (q: string) => {
           const res = await api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${encodeURIComponent(q)}`);
-          return res.projects.map((x) => ({ value: x.id, label: `${x.name} · ${x.clientName}` }));
+          return res.projects.map((x) => ({ value: x.id, label: projectChoice(x) }));
         }}
         value={(value ? { value: value.id, label: value.label } : null) as never}
         onChange={(opt) => {
