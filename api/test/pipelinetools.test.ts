@@ -56,7 +56,7 @@ describe('pipeline views and stage editing', () => {
     expect(p.name).toBe('Residential projects');
     expect(p.stages.slice(0, 3).map((s: { name: string }) => s.name)).toEqual(['First site visit', 'Measurement', 'Design brief']);
     const dropUsed = edited.filter((s) => s.id !== stages[1]!.id);
-    expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: dropUsed })).json().message).toContain('Move the leads');
+    expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: dropUsed })).json().message).toContain('Choose the stage to use instead');
     const twoWon = edited.map((s) => (s.name === 'Negotiation' ? { ...s, kind: 'won' } : s));
     expect((await call(app, owner, 'PUT', `/api/pipelines/${pipelineId}`, { name: 'R', stages: twoWon })).statusCode).toBe(400);
     expect((await call(app, owner, 'POST', '/api/pipelines', { name: 'Turnkey' })).statusCode).toBe(201);

@@ -1,6 +1,6 @@
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { ErrorNotice, PageHeader, Panel, useConfirm } from '../../components/common';

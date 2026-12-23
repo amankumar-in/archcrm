@@ -1,247 +1,278 @@
-// Import wizard (HubSpot "Import records for a single object", docs/research/leads-contacts.md 3.6):
-// Create and update / Create only / Update only, a preview that finds existing records with the same phone or e-mail
-// (duplicate groups with a winning record), a merge rule, per-column "Don't overwrite", and one decision per group.
-import { and, eq, isNull, or, sql, type SQL } from 'drizzle-orm';
+// Importing leads and contacts from a spreadsheet. The rows are read once for the check the person sees and again, the
+// same way, for the import (lib/import-rows.ts). Each import is kept with what it made, so all of it can be undone.
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, lead, leadActivity, membership } from '../db/schema/index.js';
+import { contact, contactActivity, firmAudit, lead, leadActivity, membership, user, vendorProfile } from '../db/schema/index.js';
+import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
-import { badRequest } from '../lib/errors.js';
-import { normalizePhone } from '../lib/phone.js';
-import { linkLeadContact } from '../lib/spine.js';
+import { badRequest, notFound } from '../lib/errors.js';
+import { readRows, VENDOR_KEYS, type ImportInput, type ImportObject, type Ready } from '../lib/import-rows.js';
 import { logPropertyChanges } from '../lib/property-history.js';
-import { leadOptionKeys, leadOptions } from '../modules/lead-options.js';
-import { contactTypes, nextNumber } from './contacts.js';
+import { reasonsFor } from '../lib/reasons.js';
+import { leadOptionKeys } from '../modules/lead-options.js';
+import { CONTACT_LINKS, contactTypes } from './contacts.js';
 
-type Obj = 'leads' | 'contacts';
-type Row = Record<string, string | null | undefined>;
+const MAX_ROWS = 5000;
+const objects = z.enum(['leads', 'contacts']);
+const body = z.object({
+  cells: z.array(z.array(z.string().max(20_000)).max(200)).min(1, 'The file has no rows.').max(MAX_ROWS + 50, `Import up to ${MAX_ROWS.toLocaleString('en-IN')} rows at a time.`),
+  heading: z.number().int().min(-1).optional(),
+  columns: z.array(z.string().max(80)).optional(),
+  edits: z.record(z.string(), z.string().max(20_000)).default({}),
+  words: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  choices: z.record(z.string(), z.enum(['add', 'join', 'new', 'skip'])).default({}),
+  all: z.object({ here: z.enum(['add', 'new', 'skip']).optional(), same: z.enum(['join', 'new', 'skip']).optional() }).default({}),
+  name: z.string().trim().max(120).nullish(),
+  ownerId: z.string().nullish(),
+  source: z.enum(leadOptionKeys.source).default('other'),
+  type: z.enum(contactTypes.map((x) => x.key) as [string, ...string[]]).default('client'),
+});
 
-/** Columns each object can take from a file, and which can update an existing record (phone is the match key). */
-export const IMPORT_FIELDS: Record<Obj, string[]> = {
-  leads: ['name', 'phone', 'email', 'city', 'locality', 'source', 'service', 'budget', 'requirements'],
-  contacts: ['name', 'phone', 'email', 'type', 'company', 'city', 'address', 'gstin', 'notes'],
-};
+interface Changed { id: string; before: Record<string, unknown>; after: Record<string, unknown>; activityId: string | null; /** When it was last changed before the import. */ was?: string | null }
+/** What an import did, kept on its line in the audit log. */
+interface Done { object: ImportObject; at: string; created: string[]; contacts: string[]; updated: Changed[]; undone?: string }
 
-const pick = (list: ReadonlyArray<{ key: string; label: string }>, v: string | null | undefined) => {
-  if (!v) return null;
-  const t = v.trim().toLowerCase();
-  return list.find((x) => x.key === t || x.label.toLowerCase() === t)?.key ?? null;
-};
-const validEmail = (v: string | null | undefined) => {
-  const e = v?.trim().toLowerCase();
-  return e && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e.slice(0, 200) : null;
-};
+const chunks = <T>(list: T[], size = 400) => Array.from({ length: Math.ceil(list.length / size) }, (_, n) => list.slice(n * size, (n + 1) * size));
+/** Dates as they are kept in the record of an import, to compare and put back. */
+const flat = (v: unknown) => (v instanceof Date ? v.toISOString() : (v ?? null));
+const vendorPart = (values: Record<string, unknown>) => Object.fromEntries(VENDOR_KEYS.filter((k) => values[k] !== undefined).map((k) => [k, values[k]]));
 
-/** One file row cleaned into the object's columns; unknown values for option fields become null. */
-function clean(obj: Obj, r: Row) {
-  const s = (k: string, max: number) => r[k]?.trim().slice(0, max) || null;
-  if (obj === 'leads')
-    return {
-      name: s('name', 160),
-      phone: normalizePhone(r.phone ?? ''),
-      email: validEmail(r.email),
-      city: s('city', 80),
-      locality: s('locality', 120),
-      source: pick(leadOptions.sources, r.source),
-      service: pick(leadOptions.services, r.service),
-      budget: pick(leadOptions.budgets, r.budget),
-      requirements: s('requirements', 4000),
-    } as Record<string, string | null>;
-  return {
-    name: s('name', 120),
-    phone: normalizePhone(r.phone ?? ''),
-    email: validEmail(r.email),
-    type: pick(contactTypes, r.type),
-    company: s('company', 160),
-    city: s('city', 80),
-    address: s('address', 500),
-    gstin: s('gstin', 15)?.toUpperCase() ?? null,
-    notes: s('notes', 4000),
-  } as Record<string, string | null>;
-}
-
-/** The existing record with this phone or e-mail, if any. */
-async function findExisting(ctx: WorkspaceContext, obj: Obj, phone: string | null, email: string | null) {
-  const t = obj === 'leads' ? lead : contact;
-  const keys: SQL[] = [];
-  if (phone) keys.push(eq(t.phone, phone), eq(t.altPhone, phone));
-  if (email) keys.push(eq(t.email, email));
-  if (!keys.length) return null;
-  const [row] = await db
-    .select()
-    .from(t)
-    .where(and(eq(t.workspaceId, ctx.workspace.id), isNull(t.archivedAt), or(...keys)))
-    .limit(1);
-  return (row as unknown as Record<string, unknown> & { id: string; number: number; name: string }) ?? null;
-}
-
-const filled = (rec: Record<string, unknown>, fields: string[]) => fields.filter((f) => rec[f] !== null && rec[f] !== undefined && rec[f] !== '').length;
-
-/**
- * What an update would write. "complete": the record with more filled columns wins and the other fills its gaps
- * (HubSpot's default "Most complete record wins"); "crm": only empty columns are filled; "file": the file's values win.
- * Columns marked "Don't overwrite" are only ever filled when empty.
- */
-function mergeChanges(existing: Record<string, unknown>, incoming: Record<string, string | null>, fields: string[], rule: 'complete' | 'crm' | 'file', keep: Set<string>) {
-  const fileWins = rule === 'file' || (rule === 'complete' && filled(incoming, fields) > filled(existing, fields));
-  const set: Record<string, string> = {};
-  for (const f of fields) {
-    const v = incoming[f];
-    const cur = existing[f];
-    if (!v || (f === 'phone' && cur)) continue;
-    const empty = cur === null || cur === undefined || cur === '';
-    if (empty || (fileWins && !keep.has(f) && cur !== v)) set[f] = v;
-  }
-  return set;
+async function mayImport(ctx: WorkspaceContext, obj: ImportObject) {
+  assertCan(ctx, obj === 'leads' ? 'leads.create' : 'contacts.create');
+  if (!ctx.permissions.has('data.import')) throw badRequest('Your role cannot import data. Ask the owner to allow "Import data".');
 }
 
 export async function importRoutes(app: FastifyInstance) {
-  app.post<{ Params: { object: string } }>('/api/import/:object', async (request) => {
-    const ctx = await requireMember(request);
-    const obj = z.enum(['leads', 'contacts']).parse(request.params.object) as Obj;
-    assertCan(ctx, obj === 'leads' ? 'leads.create' : 'contacts.create');
-    if (!ctx.permissions.has('data.import')) throw badRequest('Your role cannot import data. Ask the owner to allow "Import data".');
-    const body = z
-      .object({
-        mode: z.enum(['create_update', 'create', 'update']).default('create_update'),
-        rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'The file has no rows.').max(5000, 'Import up to 5,000 rows at a time.'),
-        name: z.string().trim().max(120).nullish(),
-        ownerId: z.string().nullish(),
-        source: z.enum(leadOptionKeys.source).default('other'),
-        type: z.enum(contactTypes.map((x) => x.key) as [string, ...string[]]).default('client'),
-        mergeRule: z.enum(['complete', 'crm', 'file']).default('complete'),
-        dontOverwrite: z.array(z.string()).default([]),
-        /** Per file row (0-based), what to do with a duplicate group: merge into the existing record, skip it, or create a new one. */
-        decisions: z.record(z.string(), z.enum(['merge', 'skip', 'create'])).default({}),
-        preview: z.boolean().default(false),
-      })
-      .parse(request.body);
-    const ownerId = body.ownerId || ctx.user.id;
+  const limits = { bodyLimit: 16 * 1024 * 1024 };
+  const today = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+
+  async function read(ctx: WorkspaceContext, obj: ImportObject, request: unknown) {
+    const { name, ownerId: chosen, ...b } = body.parse(request);
+    const ownerId = chosen || ctx.user.id;
     const [m] = await db.select({ id: membership.id }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, ownerId), eq(membership.status, 'active')));
     if (!m) throw badRequest('The owner must be an active user in your organization.');
-    const fields = IMPORT_FIELDS[obj];
-    const keep = new Set(body.dontOverwrite);
-    const label = body.name?.trim() || 'a spreadsheet';
+    const input: ImportInput = { ...b, ownerId };
+    return { input, name: name || 'a spreadsheet', result: await readRows(ctx, obj, input, today()) };
+  }
 
-    const result = {
-      created: 0,
-      updated: 0,
-      skipped: 0,
-      errors: [] as Array<{ row: number; message: string }>,
-      duplicates: [] as Array<{ row: number; existing: { id: string; number: number; name: string; phone: string | null; email: string | null; city: string | null }; incoming: Record<string, string | null>; changes: Record<string, string> }>,
-    };
-    const seen = new Set<string>();
-    let toCreate = 0;
-    for (const [i, raw] of body.rows.entries()) {
-      const row = i + 2; // the header is line 1 of the file
-      const r = clean(obj, raw);
-      if (!r.name && body.mode !== 'update') {
-        result.errors.push({ row, message: 'Name is missing.' });
-        continue;
-      }
-      if (!r.phone && !r.email) {
-        result.errors.push({ row, message: 'Phone number or email is missing or not valid.' });
-        continue;
-      }
-      const key = r.phone ?? r.email!;
-      if (seen.has(key)) {
-        result.skipped++;
-        result.errors.push({ row, message: 'Same phone or e-mail as an earlier row in this file; skipped.' });
-        continue;
-      }
-      seen.add(key);
-      const existing = await findExisting(ctx, obj, r.phone ?? null, r.email ?? null);
-      if (existing) {
-        if (body.mode === 'create') {
-          result.skipped++;
-          continue;
+  /** The rows as they will be saved, and what needs a look. Saves nothing. */
+  app.post<{ Params: { object: string } }>('/api/import/:object/check', limits, async (request) => {
+    const ctx = await requireMember(request);
+    const obj = objects.parse(request.params.object);
+    await mayImport(ctx, obj);
+    const { ready: _ready, ...shown } = (await read(ctx, obj, request.body)).result;
+    return shown;
+  });
+
+  app.post<{ Params: { object: string } }>('/api/import/:object', limits, async (request) => {
+    const ctx = await requireMember(request);
+    const obj = objects.parse(request.params.object);
+    await mayImport(ctx, obj);
+    const { input, name, result } = await read(ctx, obj, request.body);
+    if (!result.ready.length) throw badRequest('There is nothing to import.');
+    const from = /\.\w+$/.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+    const at = now();
+    const done: Done = { object: obj, at: at.toISOString(), created: [], contacts: [], updated: [] };
+    const made: Array<{ id: string; name: string; row: number }> = [];
+    const fresh = result.ready.filter((r) => !r.existing);
+    const old = result.ready.filter((r) => r.existing);
+    const id = randomUUID();
+    const reasons = obj === 'leads' ? await reasonsFor(ctx.workspace.id, 'unqualified') : [];
+
+    await db.transaction(async (tx) => {
+      if (obj === 'leads') await addLeads(tx as unknown as typeof db);
+      else await addContacts(tx as unknown as typeof db);
+      for (const r of old) await addTo(tx as unknown as typeof db, r);
+      await tx.insert(firmAudit).values({ id, workspaceId: ctx.workspace.id, userId: ctx.user.id, action: 'import.post', target: name, detail: { ...done, ...(ctx.support ? { support: ctx.support.id } : {}) } as unknown as Record<string, unknown> });
+    });
+    for (const u of done.updated) await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: obj === 'leads' ? 'lead' : 'contact', recordId: u.id, before: u.before, after: u.after, fields: Object.keys(u.after), source: 'import', userId: ctx.user.id });
+    return { id, created: made, updated: old.map((r) => ({ id: r.existing!.id as string, name: r.existing!.name as string, row: r.i + 1 })) };
+
+    async function addLeads(tx: typeof db) {
+      const ws = ctx.workspace.id;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ws}))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${ws}`}))`);
+      const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ws));
+      // Everyone who enquired is a person in Contacts, with the one who has the same phone or e-mail if there is one.
+      const phones = [...new Set(fresh.flatMap((r) => [r.values.phone, r.values.altPhone]).filter((p): p is string => Boolean(p)))];
+      const mails = [...new Set(fresh.map((r) => r.values.email).filter((e): e is string => Boolean(e)))];
+      const byPhone = new Map<string, string>();
+      const byMail = new Map<string, string>();
+      if (phones.length || mails.length) {
+        const known = await tx.select({ id: contact.id, phone: contact.phone, altPhone: contact.altPhone, email: contact.email }).from(contact)
+          .where(and(eq(contact.workspaceId, ws), sql`${contact.archivedAt} is null`, sql`(${phones.length ? inArray(contact.phone, phones) : sql`false`} or ${phones.length ? inArray(contact.altPhone, phones) : sql`false`} or ${mails.length ? inArray(sql`lower(${contact.email})`, mails) : sql`false`})`));
+        for (const c of known) {
+          for (const p of [c.phone, c.altPhone]) if (p && !byPhone.has(p)) byPhone.set(p, c.id);
+          if (c.email && !byMail.has(c.email.toLowerCase())) byMail.set(c.email.toLowerCase(), c.id);
         }
-        const changes = mergeChanges(existing, r, fields, body.mergeRule, keep);
-        if (body.preview) {
-          result.duplicates.push({ row: i, existing: { id: existing.id, number: existing.number, name: existing.name, phone: (existing.phone as string) ?? null, email: (existing.email as string) ?? null, city: (existing.city as string) ?? null }, incoming: r, changes });
-          continue;
-        }
-        const decision = body.decisions[String(i)] ?? 'merge';
-        if (decision === 'skip') {
-          result.skipped++;
-          continue;
-        }
-        if (decision === 'merge') {
-          if (Object.keys(changes).length) {
-            await logPropertyChanges({ workspaceId: ctx.workspace.id, recordType: obj === 'leads' ? 'lead' : 'contact', recordId: existing.id, before: existing, after: { ...existing, ...changes }, fields: Object.keys(changes), source: 'import', userId: ctx.user.id });
-            if (obj === 'leads') {
-              await db.update(lead).set(changes).where(eq(lead.id, existing.id));
-              await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: existing.id, type: 'note', body: `Updated from an import (${label}): ${Object.keys(changes).join(', ')}`, createdBy: ctx.user.id });
-            } else await db.update(contact).set(changes).where(eq(contact.id, existing.id));
-            result.updated++;
-          } else result.skipped++;
-          continue;
-        }
-      } else if (body.mode === 'update') {
-        result.skipped++;
-        result.errors.push({ row, message: 'No existing record has this phone or e-mail; not created in "Update only" mode.' });
-        continue;
       }
-      if (body.preview) {
-        if (r.name) toCreate++;
-        else result.errors.push({ row, message: 'Name is missing.' });
-        continue;
+      const [lastContact] = await tx.select({ value: sql<number>`coalesce(max(${contact.number}), 0)::int` }).from(contact).where(eq(contact.workspaceId, ws));
+      let contactNumber = lastContact?.value ?? 0;
+      const people: Array<typeof contact.$inferInsert> = [];
+      const leads = fresh.map((r, n) => {
+        const v = r.values as Record<string, never>;
+        const ownerId = (r.values.ownerId as string | undefined) ?? input.ownerId;
+        const phone = r.values.phone as string | undefined;
+        const email = r.values.email as string | undefined;
+        const other = r.values.altPhone as string | undefined;
+        let contactId: string | undefined = (phone && byPhone.get(phone)) || (other && byPhone.get(other)) || (email && byMail.get(email)) || undefined;
+        if (!contactId) {
+          contactId = randomUUID();
+          people.push({ id: contactId, workspaceId: ws, number: ++contactNumber, type: 'client', name: r.values.name as string, phone, altPhone: other, email, city: r.values.city as string | undefined, ownerId, createdBy: ctx.user.id, createdAt: at, updatedAt: at });
+          if (phone) byPhone.set(phone, contactId);
+          if (email) byMail.set(email, contactId);
+        }
+        const id = randomUUID();
+        made.push({ id, name: r.values.name as string, row: r.i + 1 });
+        const lost = r.values.status === 'unqualified';
+        return { ...v, id, contactId, workspaceId: ws, number: (max?.value ?? 0) + n + 1, name: r.values.name as string, source: (r.values.source as 'other' | undefined) ?? input.source, ownerId, custom: r.own, ...(lost ? { unqualifiedReason: lostFor(r) } : {}), createdBy: ctx.user.id, createdAt: (r.values.createdAt as Date | undefined) ?? at, updatedAt: at } as typeof lead.$inferInsert;
+      });
+      for (const c of chunks(people)) await tx.insert(contact).values(c);
+      for (const c of chunks(leads)) await tx.insert(lead).values(c);
+      for (const c of chunks(leads)) await tx.insert(leadActivity).values(c.map((l) => ({ workspaceId: ws, leadId: l.id!, type: 'created' as const, body: `Imported from ${from}`, createdBy: ctx.user.id, createdAt: at })));
+      // A project typed in by hand for one of these clients joins them.
+      for (const c of chunks(people.filter((p) => p.phone))) await tx.execute(sql`update project p set contact_id = c.id from contact c where c.id in (${sql.join(c.map((x) => sql`${x.id}::uuid`), sql`, `)}) and p.workspace_id = ${ws} and p.contact_id is null and right(regexp_replace(coalesce(p.client_phone, ''), '\\D', '', 'g'), 10) = right(c.phone, 10)`);
+      done.created = leads.map((l) => l.id!);
+      done.contacts = people.map((p) => p.id!);
+    }
+
+    /** The organization's own reason closest to what the file says. */
+    function lostFor(r: Ready) {
+      const said = String(r.values.requirements ?? '').toLowerCase();
+      const want = /budget/.test(said) ? 'budget' : /not interested/.test(said) ? 'not_interested' : /spam|junk|wrong/.test(said) ? 'spam' : /other (firm|designer|architect)|someone else/.test(said) ? 'chose_other' : 'other';
+      return (reasons.find((x) => x.key === want) ?? reasons.find((x) => x.key === 'other') ?? reasons.at(-1))?.key ?? null;
+    }
+
+    async function addContacts(tx: typeof db) {
+      const ws = ctx.workspace.id;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`contacts:${ws}`}))`);
+      const [max] = await tx.select({ value: sql<number>`coalesce(max(${contact.number}), 0)::int` }).from(contact).where(eq(contact.workspaceId, ws));
+      const vendors: Array<typeof vendorProfile.$inferInsert> = [];
+      const list = fresh.map((r, n) => {
+        const id = randomUUID();
+        made.push({ id, name: ((input.type === 'vendor' && r.values.company) || r.values.name) as string, row: r.i + 1 });
+        const v = { ...r.values };
+        const bank = vendorPart(v);
+        for (const k of VENDOR_KEYS) delete v[k];
+        if (Object.keys(bank).length) vendors.push({ ...bank, ...(bank.msmeNumber ? { msme: true } : {}), ...(v.gstin ? {} : { gstTreatment: 'unregistered' as const }), workspaceId: ws, contactId: id, updatedAt: at });
+        return { ...v, id, workspaceId: ws, number: (max?.value ?? 0) + n + 1, name: r.values.name as string, type: (r.values.type as string | undefined) ?? input.type, custom: r.own, ownerId: (r.values.ownerId as string | undefined) ?? input.ownerId, createdBy: ctx.user.id, createdAt: at, updatedAt: at } as typeof contact.$inferInsert;
+      });
+      for (const c of chunks(list)) await tx.insert(contact).values(c);
+      for (const c of chunks(vendors)) await tx.insert(vendorProfile).values(c);
+      done.created = list.map((c) => c.id!);
+    }
+
+    /** Fills what is empty on a record that is here, and writes the rest of the row in a note on it. */
+    async function addTo(tx: typeof db, r: Ready) {
+      const rec = r.existing!;
+      const rid = rec.id as string;
+      const own = Object.keys(r.ownSet).length ? { custom: { ...(rec.custom as object), ...r.ownSet } } : {};
+      const set = { ...r.set, ...own };
+      const bank = obj === 'contacts' ? vendorPart(r.values) : {};
+      let activityId: string | null = null;
+      let note = r.note;
+      if (Object.keys(bank).length) {
+        // Bank and tax details already on the vendor stay as they are.
+        const added = await tx.insert(vendorProfile).values({ ...bank, workspaceId: ctx.workspace.id, contactId: rid }).onConflictDoNothing().returning({ id: vendorProfile.id });
+        if (!added.length) note = [note, 'The file also has payment details for this vendor. The ones already here were kept.'].filter(Boolean).join('\n');
       }
-      if (!r.name) {
-        result.errors.push({ row, message: 'Name is missing.' });
-        continue;
+      if (Object.keys(set).length) {
+        const t = obj === 'leads' ? lead : contact;
+        await tx.update(t).set({ ...set, updatedAt: at }).where(eq(t.id, rid));
       }
+      if (note) {
+        const text = `From ${from}, row ${r.i + 1}:\n${note}`;
+        const [a] = obj === 'leads'
+          ? await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: rid, type: 'note', body: text, createdBy: ctx.user.id }).returning({ id: leadActivity.id })
+          : await tx.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: rid, type: 'note', body: text, createdBy: ctx.user.id }).returning({ id: contactActivity.id });
+        activityId = a!.id;
+      }
+      done.updated.push({ id: rid, before: Object.fromEntries(Object.keys(set).map((k) => [k, flat(rec[k])])), after: Object.fromEntries(Object.entries(set).map(([k, v]) => [k, flat(v)])), activityId, was: flat(rec.updatedAt) as string | null });
+    }
+  });
+
+  /** The last month's imports that can still be undone: the person's own, or everyone's for someone who may delete. */
+  app.get<{ Params: { object: string } }>('/api/import/:object/recent', async (request) => {
+    const ctx = await requireMember(request);
+    const obj = objects.parse(request.params.object);
+    await mayImport(ctx, obj);
+    const rows = await db
+      .select({ id: firmAudit.id, name: firmAudit.target, at: firmAudit.createdAt, who: user.name, created: sql<number>`jsonb_array_length(${firmAudit.detail}->'created')`, updated: sql<number>`jsonb_array_length(${firmAudit.detail}->'updated')` })
+      .from(firmAudit)
+      .leftJoin(user, eq(user.id, firmAudit.userId))
+      .where(and(eq(firmAudit.workspaceId, ctx.workspace.id), eq(firmAudit.action, 'import.post'), sql`${firmAudit.detail}->>'object' = ${obj}`, sql`not (${firmAudit.detail} ? 'undone')`, gte(firmAudit.createdAt, new Date(now().getTime() - 30 * 86_400_000)), ctx.permissions.has(obj === 'leads' ? 'leads.delete' : 'contacts.delete') ? undefined : eq(firmAudit.userId, ctx.user.id)))
+      .orderBy(desc(firmAudit.createdAt))
+      .limit(5);
+    return { imports: rows };
+  });
+
+  /**
+   * Takes an import back. What it added goes, except a record someone has worked on since; what it filled in on older
+   * records is emptied again, unless someone has changed it since.
+   */
+  app.post<{ Params: { id: string } }>('/api/import/undo/:id', async (request) => {
+    const ctx = await requireMember(request);
+    const [run] = await db.select().from(firmAudit).where(and(eq(firmAudit.id, z.uuid().parse(request.params.id)), eq(firmAudit.workspaceId, ctx.workspace.id), eq(firmAudit.action, 'import.post')));
+    if (!run) throw notFound('Import');
+    const done = run.detail as unknown as Done;
+    const obj = done.object;
+    await mayImport(ctx, obj);
+    if (run.userId !== ctx.user.id && !ctx.permissions.has(obj === 'leads' ? 'leads.delete' : 'contacts.delete')) throw badRequest('Only the person who imported this can undo it.');
+    const stamp = new Date(done.at);
+    const ids = (list: string[]) => sql.join(list.map((x) => sql`${x}::uuid`), sql`, `);
+    const rowsOf = async <T>(tx: Pick<typeof db, 'execute'>, q: ReturnType<typeof sql>) => (await tx.execute(q)).rows as T[];
+    return db.transaction(async (tx) => {
+      // One undo at a time: a second press finds it done.
+      const [open] = await rowsOf<{ undone: boolean }>(tx, sql`select detail ? 'undone' as undone from firm_audit where id = ${run.id} for update`);
+      if (open?.undone) throw badRequest('This import has already been undone.');
+      const kept: Array<{ id: string; name: string }> = [];
+      let removed = 0;
+      const touched = (table: 'lead' | 'contact', links: ReadonlyArray<readonly [string, string]>) =>
+        sql.join([sql`r.updated_at > ${stamp.toISOString()}::timestamptz + interval '1 millisecond'`, ...links.map(([t, col]) => sql`exists (select 1 from ${sql.identifier(t)} x where x.${sql.identifier(col)} = r.id)`), ...(table === 'lead' ? [sql`exists (select 1 from lead_activity a where a.lead_id = r.id and a.type <> 'created')`] : [])], sql` or `);
+      const drop = async (table: 'lead' | 'contact', list: string[], links: ReadonlyArray<readonly [string, string]>, tell: boolean) => {
+        for (const part of chunks(list)) {
+          const busy = await rowsOf<{ id: string; name: string }>(tx, sql`select r.id, r.name from ${sql.identifier(table)} r where r.id in (${ids(part)}) and (${touched(table, links)})`);
+          if (tell) kept.push(...busy);
+          const free = part.filter((x) => !busy.some((b) => b.id === x));
+          if (!free.length) continue;
+          const gone = await rowsOf<{ id: string }>(tx, sql`delete from ${sql.identifier(table)} where id in (${ids(free)}) and workspace_id = ${ctx.workspace.id} returning id`);
+          if (tell) removed += gone.length;
+        }
+      };
+      const leadLinks = ['calendar_event', 'campaign_recipient', 'capture_event', 'consent_record', 'custom_record', 'deal', 'document', 'project', 'quotation', 'sequence_enrollment', 'site_visit', 'social_chat', 'task'].map((t) => [t, 'lead_id'] as const);
+      const contactLinks = [...CONTACT_LINKS, ['contact_relation', 'from_id'], ['contact_relation', 'to_id'], ['contact_tag_link', 'contact_id']] as ReadonlyArray<readonly [string, string]>;
       if (obj === 'leads') {
-        await db.transaction(async (tx) => {
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
-          const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
-          const [created] = await tx
-            .insert(lead)
-            .values({
-              workspaceId: ctx.workspace.id,
-              number: (max?.value ?? 0) + 1,
-              name: r.name!,
-              phone: r.phone,
-              email: r.email,
-              city: r.city,
-              locality: r.locality,
-              source: (r.source as (typeof leadOptionKeys.source)[number] | null) ?? body.source,
-              service: r.service as never,
-              budget: r.budget as never,
-              requirements: r.requirements,
-              ownerId,
-              createdBy: ctx.user.id,
-            })
-            .returning({ id: lead.id });
-          await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: created!.id, type: 'created', body: `Imported from ${label}`, createdBy: ctx.user.id });
-          return created!.id;
-        }).then((id) => linkLeadContact(ctx.workspace.id, id)); // imported people join Contacts too
-      } else {
-        await db.transaction(async (tx) => {
-          const number = await nextNumber(tx as unknown as typeof db, ctx.workspace.id);
-          await tx.insert(contact).values({
-            workspaceId: ctx.workspace.id,
-            number,
-            name: r.name!,
-            phone: r.phone,
-            email: r.email,
-            type: r.type ?? body.type,
-            company: r.company,
-            city: r.city,
-            address: r.address,
-            gstin: r.gstin,
-            notes: r.notes,
-            ownerId,
-            createdBy: ctx.user.id,
-          });
-        });
+        await drop('lead', done.created, leadLinks, true);
+        await drop('contact', done.contacts, contactLinks, false);
+      } else await drop('contact', done.created, contactLinks, true);
+
+      const t = obj === 'leads' ? lead : contact;
+      let restored = 0;
+      for (const u of done.updated) {
+        const [rec] = (await tx.select().from(t).where(and(eq(t.id, u.id), eq(t.workspaceId, ctx.workspace.id)))) as unknown as Array<Record<string, unknown>>;
+        if (!rec) continue;
+        const back: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(u.after)) {
+          if (k === 'custom') {
+            const own = { ...(rec.custom as Record<string, unknown>) };
+            const before = (u.before.custom ?? {}) as Record<string, unknown>;
+            for (const [ck, cv] of Object.entries(v as Record<string, unknown>)) if (!(ck in before) && JSON.stringify(own[ck]) === JSON.stringify(cv)) delete own[ck];
+            back.custom = own;
+          } else if (flat(rec[k]) === v) back[k] = typeof u.before[k] === 'string' && rec[k] instanceof Date ? new Date(u.before[k] as string) : (u.before[k] ?? null);
+        }
+        // Not touched since the import: it is as it was before, also for an earlier import still to be undone.
+        const quiet = u.was && (rec.updatedAt as Date).getTime() === stamp.getTime() ? { updatedAt: new Date(u.was) } : {};
+        if (Object.keys(back).length) await tx.update(t).set({ ...back, ...quiet }).where(eq(t.id, u.id));
+        if (u.activityId) await tx.delete(obj === 'leads' ? leadActivity : contactActivity).where(eq((obj === 'leads' ? leadActivity : contactActivity).id, u.activityId));
+        restored++;
       }
-      result.created++;
-    }
-    if (body.preview) {
-      return { preview: true, toCreate, duplicates: result.duplicates, errors: result.errors, skipped: result.skipped };
-    }
-    return result;
+      await tx.update(firmAudit).set({ detail: { ...run.detail, undone: now().toISOString() } }).where(eq(firmAudit.id, run.id));
+      await tx.insert(firmAudit).values({ workspaceId: ctx.workspace.id, userId: ctx.user.id, action: 'import.undone', target: run.target, detail: ctx.support ? { support: ctx.support.id } : {} });
+      return { removed, restored, kept };
+    });
   });
 }
+

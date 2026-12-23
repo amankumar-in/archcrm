@@ -2,7 +2,7 @@ import { ListSearch } from '../../components/ListSearch';
 import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
-import { ChevronDownIcon } from '../../ui/icons';
+import { ChevronDownIcon, AddIcon } from '../../ui/icons';
 import Button, { LinkButton } from '../../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -199,7 +199,7 @@ export function InvoiceList() {
                   }
                 />
               ) : (
-                <EmptyState header={t.empty} primaryAction={can('invoices.create') ? <Button onClick={() => setNewKind('tax')}>{t.newTax}</Button> : undefined} />
+                <EmptyState header={t.empty} primaryAction={can('invoices.create') ? <Button iconBefore={AddIcon} onClick={() => setNewKind('tax')}>{t.newTax}</Button> : undefined} />
               )
             }
             ownViews
@@ -236,7 +236,12 @@ export function InvoiceList() {
               { key: 'status', label: t.col.status, value: (r) => (r.overdue ? t.overdue : invoiceState(r).label), filter: [...Object.values(t.status), t.creditedState, t.overdue].map((v) => ({ value: v, label: v })), render: (r) => <StateTag row={r} /> },
               { key: 'due', label: t.col.due, value: (r) => r.dueDate, filter: 'date', render: (r) => (r.dueDate && (r.balance > 0 || r.status === 'draft') ? <span className={r.overdue ? 'text-danger' : undefined}>{formatDate(r.dueDate)}</span> : '') },
               { key: 'amount', label: t.col.amount, align: 'end', value: (r) => (r.kind === 'credit_note' ? -r.total : r.total), filter: 'number', render: (r) => <span className="strong">{amountOf(r)}</span> },
-              { key: 'balance', label: t.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? inrFull(r.balance) : '') },
+              { key: 'balance', label: t.balance, align: 'end', value: (r) => r.balance, filter: 'number', render: (r) => (r.balance ? (
+                <>
+                  {inrFull(r.balance)}
+                  {r.overdue && can('invoices.edit') && <span className="cell-sub"><Link to={`/app/invoices/${r.id}?remind=1`} className="lk" onClick={(e) => e.stopPropagation()}>{t.remindRow}</Link></span>}
+                </>
+              ) : '') },
               { key: 'kind', label: t.col.kind, hidden: true, value: (r) => kindLabel(r.kind), filter: ['tax', 'proforma', 'retainer', 'credit_note', 'debit_note'].map((k) => ({ value: kindLabel(k), label: kindLabel(k) })), render: (r) => kindLabel(r.kind) },
               { key: 'date', label: t.invoiceDate, hidden: true, value: (r) => r.invoiceDate, filter: 'date', render: (r) => formatDate(r.invoiceDate) },
               { key: 'project', label: t.col.project, hidden: true, value: (r) => r.projectName, filter: [...new Set(rows.map((r) => r.projectName).filter(Boolean))].map((n) => ({ value: n!, label: n! })), render: (r) => <LinkedTo record={r} /> },
@@ -248,8 +253,10 @@ export function InvoiceList() {
                       label: t.deleteDrafts,
                       confirm: t.deleteDraftsTitle,
                       run: async (list: InvoiceRow[]) => {
-                        for (const r of list.filter((x) => x.status === 'draft')) await api(`/api/invoices/${r.id}`, { method: 'DELETE' });
+                        const drafts = list.filter((x) => x.status === 'draft');
+                        for (const r of drafts) await api(`/api/invoices/${r.id}`, { method: 'DELETE' });
                         await queryClient.invalidateQueries({ queryKey: ['invoices'] });
+                        return labels.table.bulkDeleted(drafts.length === 1 ? '1 draft' : `${drafts.length} drafts`);
                       },
                     },
                   ]
@@ -546,7 +553,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         const r = await api<{ token: string; phone: string | null; balance: number; daysLate: number; number: string | null; dueDate: string | null }>(`/api/invoices/${inv.id}/reminder`, { method: 'POST' });
         phone = r.phone;
         // The words are the ones shown in the preview; only the link is added here.
-        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(inv.clientName, firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`);
+        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(inv.clientName, firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`, r.balance < Number(inv.total) ? inr2(Number(inv.total)) : '');
       } else {
         const c = await clientLink();
         phone = c.phone;
@@ -591,7 +598,8 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   useEffect(() => {
     afterSave.open = '';
   }, []);
-  const [reminding, setReminding] = useState(false);
+  // "Remind" on an overdue row in the list opens the invoice with the message ready to read.
+  const [reminding, setReminding] = useState(() => new URLSearchParams(window.location.search).has('remind'));
   // One Send window for an invoice the client is billed with; notes, and invoices above the approval limit, keep "Issue".
   const sendable = (inv.kind === 'tax' || inv.kind === 'proforma' || inv.kind === 'retainer') && !(inv.kind === 'tax' && workspace?.invoiceApprovalLimit != null && totals.total > workspace.invoiceApprovalLimit && role?.key !== 'owner');
   /** Sending numbers and locks the invoice first, then goes the way that was chosen. */
@@ -820,7 +828,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       )}
       {editable && (data.unbilledExpenses ?? []).length > 0 && can('invoices.edit') && (
         <SectionMessage
-          appearance="information"
+          appearance="warning"
           title={t.unbilledTitle(data.unbilledExpenses!.length)}
           actions={[<SectionMessageAction key="add" onClick={() => void act(() => api(`/api/invoices/${inv.id}/add-expenses`, { method: 'POST', json: { ids: data.unbilledExpenses!.map((e) => e.id) } }))}>{t.addExpenses}</SectionMessageAction>]}
         >
@@ -1115,16 +1123,16 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                         <span className="followup-when">{[formatFullDate(p.receivedOn), p.reference, p.byName].filter(Boolean).join(' · ')}</span>
                       </div>
                       {can('invoices.edit') && inv.status !== 'void' && (
-                        <Button
-                          appearance="subtle"
-                          spacing="compact"
+                        <button
+                          type="button"
+                          className="lk"
                           onClick={() => {
                             setRemoveId(p.id);
                             setModal('remove');
                           }}
                         >
                           {t.removePayment}
-                        </Button>
+                        </button>
                       )}
                     </li>
                   ))}
@@ -1184,7 +1192,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         <SendQuote
           whatsappOnly
           title={iv.remindTitle(inv.number ?? '', h.clientName)}
-          initialMessage={t.reminderDue(inv.clientName, workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '').trim()}
+          initialMessage={t.reminderDue(inv.clientName, workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '', data.ask.due < Number(inv.total) ? inr2(Number(inv.total)) : '').trim()}
           number=""
           client={h.clientName}
           phone={inv.clientPhone ?? ''}

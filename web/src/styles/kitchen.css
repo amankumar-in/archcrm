@@ -136,13 +136,6 @@
   background: var(--ds-surface);
 }
 
-.kitchen-mod select {
-  border: 0;
-  background: transparent;
-  color: var(--ds-text);
-  font: var(--ds-font-body-small);
-}
-
 .kitchen-mod.kitchen-sink {
   background: var(--ds-background-information);
 }

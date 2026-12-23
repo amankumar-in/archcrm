@@ -25,7 +25,7 @@ import { PageIcon } from '../../ui/icons';
 import Popup from '@atlaskit/popup';
 import Textfield from '@atlaskit/textfield';
 import { AsyncSelect } from '@atlaskit/select';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';

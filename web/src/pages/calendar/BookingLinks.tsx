@@ -1,6 +1,6 @@
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, useConfirm } from '../../components/common';

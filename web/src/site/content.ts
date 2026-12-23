@@ -107,7 +107,7 @@ export const modules: {
       { title: 'Lead status', text: 'Each lead has a status path from new to booked.' },
       { title: 'Repeat enquiries merged', text: 'An enquiry from a phone or email already on file joins the open lead instead of making a copy.' },
       { title: 'Assignment rules', text: 'New leads go to the right person as they come in.' },
-      { title: 'Import and views', text: 'Bring in a CSV file, save filtered views and export any list.' },
+      { title: 'Import and views', text: 'Bring in an Excel or CSV file, save filtered views and export any list.' },
       { title: 'Board, list and forecast', text: 'Drag leads between stages, or see the same leads as a list or a forecast by month.' },
       { title: 'Your stages', text: 'Name your own stages and the chance of closing at each one. Values show in lakh and crore.' },
       { title: 'Weighted value', text: 'Every month shows its total and its weighted total, so the forecast is honest.' },
@@ -469,7 +469,7 @@ export const homeFaq = [
   // Zoho: "Does Zoho CRM have a free plan?"
   { q: 'Does ArchCRM have a free plan?', a: 'No. Every plan starts with a 14-day free trial, and you can pay monthly or yearly after that. Prices are exclusive of GST.' },
   // Zoho: "How do I migrate to Zoho CRM?"
-  { q: 'Can I bring my existing leads?', a: 'Yes. Import a CSV file of your leads from a spreadsheet or another CRM. New enquiries from ad forms, IndiaMART, your website and portal emails then arrive on their own.' },
+  { q: 'Can I bring my existing leads?', a: 'Yes. Import an Excel or CSV file of your leads from a spreadsheet or another CRM. New enquiries from ad forms, IndiaMART, your website and portal emails then arrive on their own.' },
   { q: 'Can my clients open quotations and drawings without an account?', a: 'Yes. Share the client link on WhatsApp. It opens in any browser without signing in, and the client can accept, approve or ask for changes. You see when they open it.' },
   { q: 'Who in my team can see cost prices and payments?', a: 'Only the roles you allow. Each role sets which modules people can use and whether they see their own records, their team’s or all of them. Cost prices, margins and client payments need their own permission.' },
 ];

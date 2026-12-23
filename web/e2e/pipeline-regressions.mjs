@@ -56,7 +56,7 @@ try {
   await p.waitForTimeout(1200);
   const after = (await call('GET', '/api/pipelines')).json.pipelines.find((x) => x.id === before.id);
   check('editor saves the new stage in place and probability off', after.stages[1]?.name === 'E2E stage' && after.probabilityEnabled === false, after.stages.map((s) => s.name).join(','));
-  check('board hides weighted values when probability is off', (await p.locator('.dcol-head [aria-label="Weighted"]').count()) === 0 && (await p.locator('.dcol-head').count()) > 0);
+  check('board hides weighted values when probability is off', (await p.locator('.dcol-head [aria-label="Likely to win"]').count()) === 0 && (await p.locator('.dcol-head').count()) > 0);
 
   // ⋯ Duplicate pipeline, then delete the empty copy.
   await p.getByRole('button', { name: /Edit pipeline|Edit stages/ }).first().click();

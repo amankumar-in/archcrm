@@ -1,23 +1,19 @@
-import { useFields } from '../../lib/fields';
-import { PeopleSelect } from '../../components/People';
-import Select from '@atlaskit/select';
-import Button, { IconButton } from '../../ui/Button';
-import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
-import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { AddIcon } from '../../ui/icons';
-import { DeleteIcon } from '../../ui/icons';
-import { DragHandleVerticalIcon as DragHandleIcon } from '../../ui/icons';
-import { ShowMoreHorizontalIcon } from '../../ui/icons';
+import { TextSelect } from '../../components/TextSelect';
+import { Checkbox } from '@atlaskit/checkbox';
 import Textfield from '@atlaskit/textfield';
-import Toggle from '@atlaskit/toggle';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ErrorNotice, useConfirm } from '../../components/common';
+import { MultiSelectField, TextField } from '../../components/fields';
+import { PeopleSelect } from '../../components/People';
 import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import type { Pipeline } from '../../lib/deals';
+import { useFields } from '../../lib/fields';
+import Button, { IconButton } from '../../ui/Button';
+import { AddIcon, ChevronDownIcon, ChevronUpIcon, CrossIcon, DragHandleVerticalIcon as DragHandleIcon } from '../../ui/icons';
+import Window, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 
 const t = labels.pipelineEditor;
 type Kind = 'open' | 'won' | 'lost';
@@ -30,51 +26,64 @@ interface Draft {
   rottingDays: number | null;
   requiredFields: string[];
   approverIds: string[];
+  /** Removed, with something still in it: the stage that takes it over. It goes when saved. */
+  to?: string;
 }
 
 /**
- * Pipedrive's pipeline editor (pipeline-deals.md 6.8): a full page with the pipeline name, the Deal probability switch,
- * Cancel and Save changes at the top, and the stages as cards side by side. Each card has its name, probability and
- * rotting days, a drag handle and Delete stage; hovering between two cards shows "+" to insert a stage there.
- * The ⋯ menu duplicates or deletes the pipeline. Booked (won) and lost stages stay last and are not deleted.
+ * A set of stages as a plain list, in the order a lead goes through them: type to rename, drag to reorder, × to remove, and
+ * "Add stage" at the end. The first ones every lead starts in, and Booked and Lost, are there but fixed. What few firms
+ * need (win chance, a limit of days, what must be filled in, approval) is behind "Rules" on each stage.
  */
-export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pipeline; onClose: () => void; onDeleted: () => void }) {
+export function PipelineEditor({ pipeline, copyFrom, first, several, onClose, onSaved, onDeleted }: { onSaved: (id: string) => void; /** Null: a new one, empty until someone types; nothing is stored before Save. */ pipeline: Pipeline | null; /** A new one can start from the stages of the set in view. */ copyFrom?: Pipeline; /** The names every lead starts with, whichever set it is in. */ first: string[]; /** There are other sets, so this one's name matters. */ several: boolean; onClose: () => void; onDeleted: () => void }) {
   const queryClient = useQueryClient();
   const [askConfirm, confirmDialog] = useConfirm();
-  const [name, setName] = useState(pipeline.name);
-  const [withProbability, setWithProbability] = useState(pipeline.probabilityEnabled ?? true);
+  const [name, setName] = useState(pipeline?.name ?? '');
+  const [withProbability, setWithProbability] = useState(pipeline?.probabilityEnabled ?? true);
   const dealFields = useFields('deal');
+  const use = useQuery({ queryKey: ['pipelines', pipeline?.id, 'use'], enabled: Boolean(pipeline), staleTime: 0, queryFn: () => api<{ stages: Array<{ id: string; leads: number; aside: number; automations: number }> }>(`/api/pipelines/${pipeline!.id}/use`) });
+  const inStage = (s: Draft) => use.data?.stages.find((x) => x.id === s.id);
   const requiredOptions = [
-    { value: 'value', label: t.reqValue },
-    { value: 'expectedCloseDate', label: t.reqClose },
-    { value: 'ownerId', label: t.reqOwner },
-    { value: 'notes', label: t.reqNotes },
-    ...dealFields.map((f) => ({ value: f.key, label: f.label })),
+    { key: 'value', label: t.reqValue },
+    { key: 'expectedCloseDate', label: t.reqClose },
+    { key: 'ownerId', label: t.reqOwner },
+    { key: 'notes', label: t.reqNotes },
+    ...dealFields.map((f) => ({ key: f.key, label: f.label })),
   ];
-  const [stages, setStages] = useState<Draft[]>(() => pipeline.stages.map((s) => ({ id: s.id, key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] })));
+  const draftOf = (list: Pipeline['stages'], own: boolean): Draft[] => list.map((s) => ({ ...(own ? { id: s.id } : {}), key: s.id, name: s.name, probability: s.probability, kind: s.kind as Kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] }));
+  const [stages, setStages] = useState<Draft[]>(() => (pipeline ? draftOf(pipeline.stages, true) : [
+    { key: 'first', name: '', probability: 50, kind: 'open', rottingDays: null, requiredFields: [], approverIds: [] },
+    ...draftOf((copyFrom?.stages ?? []).filter((s) => s.kind !== 'open'), false),
+  ]));
   const [dragging, setDragging] = useState<string | null>(null);
+  /** The stage whose rules are open, and the one just added, which takes the typing. */
+  const [showing, setShowing] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
-  const changed = name !== pipeline.name || withProbability !== (pipeline.probabilityEnabled ?? true) || JSON.stringify(stages.map(({ key: _k, ...s }) => s)) !== JSON.stringify(pipeline.stages.map((s) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind, rottingDays: s.rottingDays ?? null, requiredFields: s.requiredFields ?? [], approverIds: s.approverIds ?? [] })));
+  const [began] = useState(() => JSON.stringify([name, withProbability, stages]));
+  const changed = JSON.stringify([name, withProbability, stages]) !== began;
 
   const close = async () => {
     if (changed && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
     onClose();
   };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[role="alertdialog"], [role="dialog"] [role="dialog"]') && void close();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
   const patch = (key: string, p: Partial<Draft>) => setStages((list) => list.map((s) => (s.key === key ? { ...s, ...p } : s)));
-  const insertAt = (i: number) =>
+  const add = () =>
     setStages((list) => {
+      const i = list.findIndex((x) => x.kind !== 'open');
       const next = [...list];
-      // A new stage always defaults to 100% (Pipedrive), placed among the open stages.
-      next.splice(i, 0, { key: `new-${Date.now()}`, name: t.newStage, probability: 100, kind: 'open', rottingDays: null, requiredFields: [], approverIds: [] });
+      const key = `new-${Date.now()}`;
+      // Its win chance starts where the stage before it is; nobody has to think of a number to add a step.
+      next.splice(i, 0, { key, name: '', probability: list[i - 1]?.probability ?? 50, kind: 'open', rottingDays: null, requiredFields: [], approverIds: [] });
+      setFresh(key);
       return next;
     });
+  const shift = (key: string, by: -1 | 1) => {
+    const i = stages.findIndex((x) => x.key === key);
+    const to = stages[i + by];
+    if (to) moveTo(key, to.key);
+  };
   const moveTo = (from: string, to: string) =>
     setStages((list) => {
       const a = list.findIndex((s) => s.key === from);
@@ -86,33 +95,40 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
       return next;
     });
 
+  /** An empty stage goes at once. One with leads stays in the list, saying which stage takes them, until it is saved. */
+  const drop = (s: Draft) => {
+    const u = inStage(s);
+    const holds = Boolean(s.id && (!use.data || (u && u.leads + u.aside + u.automations > 0)));
+    setShowing(null);
+    setStages((list) => {
+      const open = list.filter((x) => x.kind === 'open' && !x.to);
+      const i = open.findIndex((x) => x.key === s.key);
+      const to = (open[i - 1] ?? open[i + 1])?.key;
+      if (!to) return list;
+      return list.flatMap((x) => (x.key === s.key ? (holds ? [{ ...x, to }] : []) : [x.to === s.key ? { ...x, to } : x]));
+    });
+  };
+
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await api(`/api/pipelines/${pipeline.id}`, {
-        method: 'PUT',
-        json: { name: name.trim(), probabilityEnabled: withProbability, stages: stages.map(({ id, name: n, probability, kind, rottingDays, requiredFields, approverIds }) => ({ id, name: n.trim(), probability, kind, rottingDays, requiredFields, approverIds })) },
-      });
-      await Promise.all([queryClient.invalidateQueries({ queryKey: ['deals'] }), queryClient.invalidateQueries({ queryKey: ['pipelines'] })]);
+      const kept = stages.filter((s) => !s.to);
+      const moves = stages.flatMap((s) => (s.to && s.id ? [{ from: s.id, to: kept.findIndex((x) => x.key === s.to) }] : []));
+      const json = { name: name.trim(), probabilityEnabled: withProbability, stages: kept.map(({ id, name: n, probability, kind, rottingDays, requiredFields, approverIds }) => ({ id, name: n.trim(), probability, kind, rottingDays, requiredFields, approverIds })), ...(moves.length ? { moves } : {}) };
+      const id = pipeline ? (await api(`/api/pipelines/${pipeline.id}`, { method: 'PUT', json }), pipeline.id) : (await api<{ pipeline: { id: string } }>('/api/pipelines', { method: 'POST', json })).pipeline.id;
+      await Promise.all(['deals', 'pipelines', 'lead-path'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
       toast(t.saved, { kind: 'success' });
       onClose();
+      onSaved(id);
     } catch (e) {
       setError(e as Error);
     } finally {
       setSaving(false);
     }
   };
-  const duplicate = async () => {
-    try {
-      await api(`/api/pipelines/${pipeline.id}/duplicate`, { method: 'POST', quiet: true });
-      await queryClient.invalidateQueries({ queryKey: ['pipelines'] });
-      toast(t.duplicated(pipeline.name), { kind: 'success' });
-    } catch (e) {
-      setError(e as Error);
-    }
-  };
   const remove = async () => {
+    if (!pipeline) return;
     if (!(await askConfirm({ title: t.deleteTitle(pipeline.name), body: t.deleteBody, action: t.deletePipeline, danger: true }))) return;
     try {
       await api(`/api/pipelines/${pipeline.id}`, { method: 'DELETE', quiet: true });
@@ -124,123 +140,96 @@ export function PipelineEditor({ pipeline, onClose, onDeleted }: { pipeline: Pip
     }
   };
 
-  /** Zoho CRM's approval process, per stage: a deal waits until one of these people approves it. */
-  const approvers = (s: Draft) => (
-    <label className="pe-field">
-      <span>{t.approvers}</span>
-      <PeopleSelect label={t.approversOf(s.name)} placeholder={t.approversNone} extra={[{ value: 'manager', label: t.approverManager }]} value={s.approverIds} onChange={(approverIds) => patch(s.key, { approverIds })} />
-      {s.approverIds.length > 0 && <span className="muted">{t.approversHint}</span>}
-    </label>
+  const openStages = stages.filter((x) => x.kind === 'open' && !x.to);
+  const openCount = openStages.length;
+  const rules = (s: Draft) => (
+    <div className="se-rules">
+      {s.kind === 'open' && (
+        <div className="form-grid form-grid-pair">
+          {withProbability && <TextField id={`p-${s.key}`} label={t.probability} inputMode="numeric" value={String(s.probability)} onChange={(x) => patch(s.key, { probability: Math.max(0, Math.min(100, Math.round(Number(x.replace(/\D/g, '')) || 0))) })} />}
+          <TextField id={`d-${s.key}`} label={t.rotting} inputMode="numeric" value={s.rottingDays ? String(s.rottingDays) : ''} onChange={(x) => patch(s.key, { rottingDays: Number(x.replace(/\D/g, '')) > 0 ? Math.min(365, Number(x.replace(/\D/g, ''))) : null })} />
+          <MultiSelectField id={`r-${s.key}`} label={t.requiredFields} placeholder={t.requiredNone} options={requiredOptions} value={s.requiredFields} onChange={(requiredFields) => patch(s.key, { requiredFields })} />
+          <div className="field">
+            <span className="field-label">{t.approvers}</span>
+            <PeopleSelect label={t.approversOf(s.name)} placeholder={t.approversNone} extra={[{ value: 'manager', label: t.approverManager }]} value={s.approverIds} onChange={(approverIds) => patch(s.key, { approverIds })} />
+          </div>
+        </div>
+      )}
+      {s.kind !== 'open' && (
+        <div className="form-grid form-grid-pair">
+          <TextField id={`n-${s.key}`} label={t.name} value={s.name} onChange={(x) => patch(s.key, { name: x })} />
+          <div className="field">
+            <span className="field-label">{t.approvers}</span>
+            <PeopleSelect label={t.approversOf(s.name)} placeholder={t.approversNone} extra={[{ value: 'manager', label: t.approverManager }]} value={s.approverIds} onChange={(approverIds) => patch(s.key, { approverIds })} />
+          </div>
+        </div>
+      )}
+      {s.kind === 'open' && (
+        <span className="quick-actions">
+          <Button spacing="compact" isDisabled={openStages[0]?.key === s.key} onClick={() => shift(s.key, -1)}>{t.moveUp}</Button>
+          <Button spacing="compact" isDisabled={openStages[openCount - 1]?.key === s.key} onClick={() => shift(s.key, 1)}>{t.moveDown}</Button>
+        </span>
+      )}
+    </div>
+  );
+  const rulesButton = (s: Draft) => (
+    <Button spacing="compact" aria-expanded={showing === s.key} iconAfter={showing === s.key ? ChevronUpIcon : ChevronDownIcon} onClick={() => setShowing(showing === s.key ? null : s.key)}>{t.rules}</Button>
   );
 
-  return createPortal(
-    <div className="pe-page" role="dialog" aria-modal="true" aria-label={t.title}>
-      <header className="pe-top">
-        <div className="pe-name">
-          <label htmlFor="pe-name">{t.pipelineName}</label>
-          <Textfield id="pe-name" value={name} onChange={(e) => setName(e.currentTarget.value)} />
-        </div>
-        <label className="pe-prob" htmlFor="pe-prob">
-          <Toggle id="pe-prob" isChecked={withProbability} onChange={() => setWithProbability((v) => !v)} label={t.dealProbability} />
-          <span>{t.dealProbability}</span>
-          <span className="pe-hint" title={t.probabilityHint}>{t.probabilityHintShort}</span>
-        </label>
-        <span className="spacer" />
-        <Button appearance="subtle" onClick={() => void close()}>{labels.common.cancel}</Button>
-        <Button appearance="primary" isLoading={saving} isDisabled={!name.trim() || stages.some((s) => !s.name.trim())} onClick={() => void save()}>
-          {t.saveChanges}
-        </Button>
-        <DropdownMenu<HTMLButtonElement>
-          placement="bottom-end"
-          shouldRenderToParent
-          trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <IconButton {...props} ref={triggerRef} icon={ShowMoreHorizontalIcon} label={t.more} />}
-        >
-          <DropdownItemGroup>
-            <DropdownItem onClick={() => void duplicate()}>{t.duplicatePipeline}</DropdownItem>
-            <DropdownItem onClick={() => void remove()}>{t.deletePipeline}</DropdownItem>
-          </DropdownItemGroup>
-        </DropdownMenu>
-      </header>
-      <ErrorNotice error={error} />
-      <ol className="pe-stages" aria-label={t.stages}>
-        {stages.map((s, i) => {
-          const open = s.kind === 'open';
-          return (
-            <li
-              key={s.key}
-              className={['pe-stage', open ? '' : 'is-fixed', dragging === s.key ? 'is-dragging' : ''].filter(Boolean).join(' ')}
-              onDragOver={(e) => {
-                if (dragging && open) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                if (dragging) moveTo(dragging, s.key);
-                setDragging(null);
-              }}
-            >
-              {/* Hovering the gap before a stage shows "+" to insert one there (open stages only). */}
-              {open && (
-                <button type="button" className="pe-insert" aria-label={t.insertBefore(s.name)} onClick={() => insertAt(i)}>
-                  <AddIcon label="" size="small" color="currentColor" />
-                </button>
-              )}
-              <div className="pe-card">
-                <div className="pe-card-head">
-                  <strong>{s.name || t.newStage}</strong>
-                  {withProbability && <span className="pe-card-prob">{t.percent(s.kind === 'won' ? 100 : s.kind === 'lost' ? 0 : s.probability)}</span>}
-                  {open && (
-                    <span className="pe-handle" draggable onDragStart={() => setDragging(s.key)} onDragEnd={() => setDragging(null)} role="button" tabIndex={0} aria-label={t.dragStage(s.name)}>
+  return (
+    <Window onClose={() => void close()} width="medium">
+      <ModalHeader>
+        <ModalTitle>{!pipeline ? labels.pipelineView.newPipeline : several ? t.titleOf(pipeline.name) : t.title}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          {(several || !pipeline) && <TextField id="pe-name" label={t.pipelineName} required value={name} onChange={setName} />}
+          {!pipeline && copyFrom && openCount === 1 && !stages[0]?.name && <span><Button onClick={() => setStages(draftOf(copyFrom.stages, false))}>{t.copyFrom(copyFrom.name)}</Button></span>}
+          <ol className="se-list" aria-label={t.stages}>
+            {first.map((x) => <li key={x} className="se-row is-fixed"><span className="se-name">{x}</span></li>)}
+            {stages.map((s) => (
+              <li
+                key={s.key}
+                className={`se-item${dragging === s.key ? ' is-dragging' : ''}`}
+                onDragOver={(e) => { if (dragging && s.kind === 'open') e.preventDefault(); }}
+                onDrop={(e) => { e.preventDefault(); if (dragging) moveTo(dragging, s.key); setDragging(null); }}
+              >
+                {s.to ? (
+                  <div className="se-row is-gone">
+                    <span className="se-name"><s>{s.name}</s> <span>{t.goes(inStage(s))} <TextSelect label={t.goesTo(s.name)} value={s.to} onChange={(to) => patch(s.key, { to })} options={openStages.map((x) => ({ key: x.key, label: x.name || t.newStage }))} /></span></span>
+                    <Button spacing="compact" onClick={() => patch(s.key, { to: undefined })}>{t.keepStage}</Button>
+                  </div>
+                ) : s.kind === 'open' ? (
+                  <div className="se-row">
+                    <span className="se-handle" draggable onDragStart={() => setDragging(s.key)} onDragEnd={() => setDragging(null)} role="button" tabIndex={0} aria-label={t.dragStage(s.name)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); shift(s.key, e.key === 'ArrowUp' ? -1 : 1); } }}>
                       <DragHandleIcon label="" size="small" color="currentColor" />
                     </span>
-                  )}
-                </div>
-                <label className="pe-field">
-                  <span>{t.name}</span>
-                  <Textfield isCompact value={s.name} onChange={(e) => patch(s.key, { name: e.currentTarget.value })} />
-                </label>
-                {open ? (
-                  <>
-                    {withProbability && (
-                      <label className="pe-field">
-                        <span>{t.probability}</span>
-                        <Textfield isCompact type="number" min={0} max={100} value={String(s.probability)} onChange={(e) => patch(s.key, { probability: Math.max(0, Math.min(100, Math.round(Number(e.currentTarget.value) || 0))) })} elemAfterInput={<span className="input-suffix">%</span>} />
-                      </label>
-                    )}
-                    <label className="pe-field">
-                      <span>{t.rotting}</span>
-                      <Textfield isCompact type="number" min={1} max={365} placeholder={t.rottingOff} value={s.rottingDays ? String(s.rottingDays) : ''} onChange={(e) => patch(s.key, { rottingDays: Number(e.currentTarget.value) > 0 ? Math.min(365, Math.round(Number(e.currentTarget.value))) : null })} elemAfterInput={<span className="input-suffix">{t.days}</span>} />
-                    </label>
-                    {/* Stage rules (Pipedrive's required fields per stage): a deal can't enter until these are filled. */}
-                    <label className="pe-field">
-                      <span>{t.requiredFields}</span>
-                      <Select classNamePrefix="modal-select"
-                        isMulti
-                        spacing="compact"
-                        aria-label={t.requiredFields}
-                        placeholder={t.requiredNone}
-                        options={requiredOptions}
-                        value={requiredOptions.filter((o) => s.requiredFields.includes(o.value))}
-                        onChange={(list) => patch(s.key, { requiredFields: list.map((o) => o.value) })}
-                      />
-                    </label>
-                    {approvers(s)}
-                    <Button appearance="subtle" spacing="compact" iconBefore={DeleteIcon} isDisabled={stages.filter((x) => x.kind === 'open').length <= 1} onClick={() => setStages((list) => list.filter((x) => x.key !== s.key))}>
-                      {t.deleteStage}
-                    </Button>
-                  </>
+                    <span className="se-name"><Textfield isCompact aria-label={t.name} autoFocus={fresh === s.key} placeholder={t.newStage} value={s.name} onChange={(e) => patch(s.key, { name: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} /></span>
+                    {rulesButton(s)}
+                    <IconButton appearance="subtle" icon={CrossIcon} label={t.removeStage(s.name)} isDisabled={openCount <= 1} onClick={() => drop(s)} />
+                  </div>
                 ) : (
                   <>
-                    <p className="pe-fixed-note">{s.kind === 'won' ? t.wonNote : t.lostNote}</p>
-                    {approvers(s)}
+                    {s.kind === 'won' && <div className="se-row"><Button iconBefore={AddIcon} onClick={add}>{t.addStage}</Button></div>}
+                    <div className="se-row is-fixed"><span className="se-name">{s.name}</span>{rulesButton(s)}</div>
                   </>
                 )}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-      {confirmDialog}
-    </div>,
-    document.body,
+                {showing === s.key && !s.to && rules(s)}
+              </li>
+            ))}
+          </ol>
+          <Checkbox label={t.useChances} isChecked={withProbability} onChange={(e) => setWithProbability(e.currentTarget.checked)} />
+        </div>
+        {confirmDialog}
+      </ModalBody>
+      <ModalFooter>
+        <span className="se-other">
+          {several && pipeline && <Button appearance="subtle" onClick={() => void remove()}>{t.deletePipeline}</Button>}
+        </span>
+        <Button appearance="subtle" onClick={() => void close()}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isLoading={saving} isDisabled={!name.trim() || stages.some((s) => !s.name.trim())} onClick={() => void save()}>{labels.common.save}</Button>
+      </ModalFooter>
+    </Window>
   );
 }

@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 import { ListSearch } from '../../components/ListSearch';
 import { DayPick } from '../../components/DayPick';
 import { Picks } from '../../ui/Picks';
@@ -18,7 +19,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError, openUnsaved } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone } from '../../lib/leads';
@@ -295,11 +296,11 @@ export function ProjectPurchase({ projectId }: { projectId: string }) {
           </tbody>
         </table>
       ) : (
-        <p className="muted">{t.emptyBody}</p>
+        <p className="muted">{t.empty}</p>
       )}
       {can('purchase.create') && can('costs.view') && (
         <div className="quick-actions">
-          <LinkButton href={`/app/purchase/new?projectId=${projectId}`}>{t.add}</LinkButton>
+          <LinkButton iconBefore={AddIcon} href={`/app/purchase/new?projectId=${projectId}`}>{t.add}</LinkButton>
           <Button onClick={() => setBoq(true)}>{pv.fromBoq}</Button>
         </div>
       )}
@@ -556,6 +557,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
     { key: 'billed', state: data.bills.length ? (allPaid ? 'done' : 'now') : 'todo', sub: data.seeCosts && data.bills.length ? pv.billedN(data.bills.length) : undefined },
     { key: 'paid', state: allPaid ? 'done' : 'todo' },
   ];
+  // One place at a time: the first step still open is where the order stands.
+  const here = poSteps.findIndex((x) => x.state === 'now');
+  poSteps.forEach((x, i) => { if (x.state === 'now' && i !== here) x.state = 'todo'; });
   // The one thing to do next: take the delivery, then enter the vendor's bill for what came, then pay it.
   const unbilled = data.items.reduce((n, i) => n + Math.max(0, Number(i.receivedQty) - Number(i.billedQty ?? 0)), 0);
   const canBill = data.seeCosts && can('purchase.create') && wasSent && (unbilled > 0 || !data.bills.length);
@@ -616,7 +620,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
           </>
         }
         strip={
-          <nav className="card journey" aria-label={t.title}>
+          <nav className="journey" aria-label={t.title}>
             <ol className="jsteps">
               {poSteps.map((x) => (
                 <li key={x.key} className="journey-step">
@@ -1547,7 +1551,7 @@ function SendBillModal({ token, onClose, onDone }: { token: string; onClose: () 
           <TextField id="vb-name" label={vb.name} required value={v.name} onChange={(name) => setV({ ...v, name })} autoComplete="name" />
           <TextField id="vb-number" label={vb.number} required value={v.billNumber} onChange={(billNumber) => setV({ ...v, billNumber })} />
           <TextField id="vb-date" label={vb.date} type="date" required value={v.billDate} onChange={(billDate) => setV({ ...v, billDate })} />
-          <TextField id="vb-amount" label={vb.amount} inputMode="decimal" required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+          <MoneyField id="vb-amount" label={vb.amount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
         </div>
       </ModalBody>
       <ModalFooter>

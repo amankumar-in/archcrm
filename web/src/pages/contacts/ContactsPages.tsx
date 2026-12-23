@@ -57,7 +57,7 @@ export function ContactsList() {
   const typeOptions = [{ label: c.allTypes, value: '' }, ...types.map((t) => ({ label: t.label, value: t.key }))];
   const rows = list.data?.contacts ?? [];
   const isMobile = useIsMobile();
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(params.get('import') === '1');
   const [restoring, setRestoring] = useState(false);
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
   const customFields = useFields('contact');
@@ -67,10 +67,12 @@ export function ContactsList() {
   const bulkPatch = async (list: ContactSummary[], json: Record<string, unknown>) => {
     for (const x of list) await api(`/api/contacts/${x.id}`, { method: 'PATCH', json });
     await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+    return labels.table.bulkUpdated(list.length === 1 ? '1 contact' : `${list.length} contacts`);
   };
   const bulkDelete = async (list: ContactSummary[]) => {
     for (const x of list) await api(`/api/contacts/${x.id}`, { method: 'DELETE' });
     await queryClient.invalidateQueries({ queryKey: ['contacts'] });
+    return labels.table.bulkArchived(list.length === 1 ? '1 contact' : `${list.length} contacts`);
   };
 
   return (
@@ -96,7 +98,7 @@ export function ContactsList() {
         } />}
       {params.get('create') === '1' && <ContactCreatePanel onClose={() => setParams((p) => { p.delete('create'); return p; }, { replace: true })} />}
       {restoring && <RestoreRecordsPanel object="contacts" onClose={() => setRestoring(false)} />}
-      {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => setImporting(false)} />}
+      {importing && <ImportWizard object="contacts" options={{ sources: [], types }} onClose={() => { setImporting(false); setParams((p) => { p.delete('import'); return p; }, { replace: true }); }} />}
       <div className="list-panel">
       {isMobile && (
         <>
@@ -180,7 +182,7 @@ export function ContactsList() {
                 key: 'lifecycle',
                 label: labels.contactRecord.lifecycle,
                 value: (x) => labels.contactRecord.lifecycles[x.lifecycle ?? 'other'],
-                filter: Object.values(labels.contactRecord.lifecycles).map((v) => ({ value: v, label: v })),
+                filter: [...new Set(Object.values(labels.contactRecord.lifecycles))].map((v) => ({ value: v, label: v })),
                 render: (x) => (contactStatus(x, types) === labels.contactRecord.lifecycles.other ? null : <Lozenge appearance={lifecycleAppearance[x.lifecycle ?? 'other'] ?? 'default'}>{contactStatus(x, types)}</Lozenge>),
               },
               {

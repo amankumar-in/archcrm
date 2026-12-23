@@ -17,6 +17,8 @@ export async function flagLateLeads(log?: FastifyBaseLogger) {
       where w.id = l.workspace_id and w.lead_response_minutes is not null and l.response_late_at is null and l.archived_at is null and l.is_test = false
         and l.status = 'new' and l.created_at < now() - make_interval(mins => w.lead_response_minutes) and l.created_at > now() - interval '3 days' and l.created_at > coalesce(w.lead_response_since, '-infinity')
         and not ${respondedSql('l')}
+        -- An old list brought in from a spreadsheet did not just enquire.
+        and not exists (select 1 from lead_activity a where a.lead_id = l.id and a.type = 'created' and a.body like 'Imported from %')
       returning l.id, l.workspace_id, l.owner_id, l.number, l.name, w.lead_response_minutes as minutes`)
   ).rows as Array<{ id: string; workspace_id: string; owner_id: string | null; number: number; name: string; minutes: number }>;
   for (const r of late) {

@@ -1,4 +1,5 @@
 import { Counter } from '../../ui/Counter';
+import { nowIst } from '../purchase/pickers';
 import { ListSearch } from '../../components/ListSearch';
 import { Card } from '../../ui/Card';
 import { FilePick } from '../../components/FilePick';
@@ -18,12 +19,12 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { api, ApiError } from '../../lib/api';
 import { formatDate, formatFullDate, formatPhone, whatsappUrl } from '../../lib/leads';
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
+import { CameraIcon, EditIcon, PhoneIcon, WhatsappIcon, AddIcon } from '../../ui/icons';
 import { emptyPayment, PaymentWindow, type PaymentValues } from '../../components/PaymentWindow';
 import { RefundModal } from '../invoices/InvoiceMore';
 import { SendQuote } from '../quotations/SendQuote';
@@ -243,6 +244,8 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
   const states = useFirmTypes().data?.states ?? [];
   const p = data?.project;
   const { jobTypes } = useFirmKind();
+  const templates = useProjectOptions().data?.templates ?? [];
+  const [current, setCurrent] = useState(0);
   const [v, setV] = useState({
     name: p?.name ?? '',
     clientName: p?.clientName ?? '',
@@ -262,6 +265,8 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
+  // A start date already past means the job is going: ask where it has got to.
+  const stageNames = !p && v.startDate && v.startDate < nowIst() ? (templates.find((x) => x.key === v.jobType)?.stages ?? []) : [];
   const save = async () => {
     setSaving(true);
     setErrors({});
@@ -281,7 +286,7 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
       };
       const res = p
         ? await api<{ project: { id: string }; place?: { from: string | null; to: string | null } | null }>(`/api/projects/${p.id}`, { method: 'PATCH', json })
-        : await api<{ project: { id: string }; place?: null }>('/api/projects', { method: 'POST', json: { ...json, withStages: v.jobType !== 'custom' } });
+        : await api<{ project: { id: string }; place?: null }>('/api/projects', { method: 'POST', json: { ...json, withStages: v.jobType !== 'custom', currentStage: stageNames.length ? current : 0 } });
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['project'] });
       await queryClient.invalidateQueries({ queryKey: ['invoices'] });
@@ -339,7 +344,8 @@ function ProjectFormInner({ data, onClose }: { data?: ProjectDetail; onClose: ()
         )}
         <TextField id="pr-start" label={t.startDate} type="date" value={v.startDate} onChange={(startDate) => setV({ ...v, startDate })} error={errors.startDate} />
         <TextField id="pr-target" label={t.targetDate} type="date" value={v.targetDate} onChange={(targetDate) => setV({ ...v, targetDate })} error={errors.targetDate} />
-        <TextField id="pr-value" label={t.contractValue} inputMode="numeric" value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
+        {stageNames.length > 0 && <SelectField id="pr-stage" label={t.currentStage} options={stageNames.map((label, i) => ({ key: String(i), label }))} value={String(Math.min(current, stageNames.length - 1))} onChange={(k) => setCurrent(Number(k ?? 0))} />}
+        <MoneyField id="pr-value" label={t.contractValue} value={v.contractValue} onChange={(contractValue) => setV({ ...v, contractValue })} error={errors.contractValue} />
         <PersonField id="pr-manager" label={t.manager} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} clearable />
         <PersonField id="pr-supervisor" label={t.supervisor} value={v.supervisorId} onChange={(supervisorId) => setV({ ...v, supervisorId })} clearable />
       </div>
@@ -531,6 +537,20 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   (Boolean(closing) || drawingJob || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
                   can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
                   can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
+                  // What the client will see, looked at before the link is sent.
+                  can('projects.edit') && {
+                    label: labels.ptools.viewClientPage,
+                    onClick: async () => {
+                      const win = window.open('', '_blank');
+                      try {
+                        const { url } = await clientLink();
+                        if (win) win.location.href = url;
+                      } catch (e) {
+                        win?.close();
+                        setError(e as Error);
+                      }
+                    },
+                  },
                   can('projects.edit') && {
                     label: labels.ptools.shareClientPage,
                     onClick: async () => {
@@ -750,7 +770,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                             <div className="quick-actions">
                               <Button spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
                               <Button spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
-                              {can('projects.edit') && !r.completedAt && <Button spacing="compact" onClick={() => setReportFor(r)}>{labels.common.edit}</Button>}
+                              {can('projects.edit') && !r.completedAt && <IconButton icon={EditIcon} spacing="compact" onClick={() => setReportFor(r)} label={labels.common.edit} />}
                               {can('projects.edit') && (
                                 <Button
                                   spacing="compact"
@@ -771,7 +791,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                     </ol>
                   )}
                 </Panel>
-                <LabourTab projectId={p.id} />
+                <LabourTab projectId={p.id} reports={data.reports} />
               </>
             )}
             {tab === 'changes' && tools && <ChangeOrders data={data} tools={tools} />}
@@ -793,7 +813,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           ))}
                         </div>
                       )}
-                      {can('projects.edit') && <Button spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
+                      {can('projects.edit') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
                     </>
                   }
                 >
@@ -805,7 +825,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><Button spacing="compact" aria-label={t.editSchedule} onClick={() => setScheduling(true)}>{labels.common.edit}</Button>{!dueNow.length && p.status !== 'cancelled' && !(data.refundable ?? 0) && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><IconButton icon={EditIcon} spacing="compact" label={t.editSchedule} onClick={() => setScheduling(true)} />{!dueNow.length && p.status !== 'cancelled' && !(data.refundable ?? 0) && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
                     {!p.contractValue && <p className="muted">{t.noContract}</p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">
@@ -903,7 +923,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
                               <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
                               <td className="wide-only">{pay.byName ?? '—'}</td>
-                              <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <button type="button" className="lk" onClick={() => setEditingPayment(pay)}>{labels.common.edit}</button>}</td>
+                              <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setEditingPayment(pay)} />}</td>
                             </tr>
                           ))}
                           {(data.refunds ?? []).map((f) => (
@@ -1229,7 +1249,7 @@ function ReportModal({ data, report, otherDay, onClose }: { data: ProjectDetail;
               </div>
             ))}
             <span>
-              <Button spacing="compact" onClick={() => setDelays([...delays, { reason: 'rain', hours: '', note: '' }])}>{t.addDelay}</Button>
+              <Button iconBefore={AddIcon} spacing="compact" onClick={() => setDelays([...delays, { reason: 'rain', hours: '', note: '' }])}>{t.addDelay}</Button>
             </span>
           </fieldset>
           <TextField id="dpr-visitors" label={t.visitors} value={v.visitors} onChange={(visitors) => setV({ ...v, visitors })} hint={t.visitorsHint} />
@@ -1397,7 +1417,7 @@ function ScheduleModal({ data, onClose }: { data: ProjectDetail; onClose: () => 
             ))}
           </ul>
           <div>
-            <Button onClick={() => setRows((rs) => [...rs, { id: undefined, key: `n${rs.length}${Date.now()}`, label: '', percent: '', stageId: null }])}>{t.addMilestone}</Button>
+            <Button iconBefore={AddIcon} onClick={() => setRows((rs) => [...rs, { id: undefined, key: `n${rs.length}${Date.now()}`, label: '', percent: '', stageId: null }])}>{t.addMilestone}</Button>
           </div>
           <p className={total === 100 ? 'muted' : 'text-danger'}>{`${t.scheduleTotal(total)}${total === 100 ? '' : `. ${t.scheduleMust}`}`}</p>
         </div>

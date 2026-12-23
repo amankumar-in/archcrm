@@ -1,3 +1,4 @@
+import { MonthPick } from '../../components/DayPick';
 import Button from '../../ui/Button';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -433,7 +434,7 @@ function SpendModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => 
         <div className="form">
           <ErrorNotice error={error ?? q.error} />
           <p className="muted">{t.spendIntro}</p>
-          <TextField id="spend-month" label={t.spendMonth} type="month" value={month} onChange={(m) => m && setMonth(m)} />
+          <MonthPick id="spend-month" label={t.spendMonth} value={month} onChange={setMonth} />
           <div className="form-grid">
             {(q.data?.sources ?? []).map((src) => (
               <MoneyField key={src.key} id={`spend-${src.key}`} label={src.label} value={value(src.key)} onChange={(v) => setEdits({ ...edits, [`${month}|${src.key}`]: v })} />

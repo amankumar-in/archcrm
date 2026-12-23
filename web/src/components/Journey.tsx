@@ -26,7 +26,7 @@ export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'v
   const reached = steps.reduce((last, s, i) => (s.state === 'todo' ? last : i), -1);
   const shown = steps.filter((s, i) => s.state !== 'todo' || i > reached);
   return (
-    <nav className="card journey" aria-label={t.label}>
+    <nav className="journey" aria-label={t.label}>
       <ol className="jsteps">
         {shown.map((s) => {
           const cls = `jstep${s.state === 'done' ? ' is-done' : s.state === 'now' ? ' is-now' : ''}`;

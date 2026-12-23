@@ -6,6 +6,7 @@ const shown = (el: Element) => (el as HTMLElement).getClientRects().length > 0;
 /** Whether this box, list or choice has no answer yet. */
 function empty(field: Element) {
   if (field.matches('.fpick') || field.querySelector('.fpick')) return Boolean(field.querySelector('.fpick-drop'));
+  if (field.querySelector('.day-pick.is-empty')) return true;
   const group = field.matches('[role="radiogroup"]') ? field : field.querySelector('[role="radiogroup"]');
   if (group) return !group.querySelector('[aria-checked="true"]');
   if (field.querySelector('[class*="placeholder"]')) return true;

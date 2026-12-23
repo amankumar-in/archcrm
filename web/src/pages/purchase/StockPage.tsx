@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 import { BranchField } from '../../components/Branch';
 // Warehouses (Zoho Inventory's Locations): what the firm keeps outside its sites, what is low, what is on the way, and
 // every movement in and out. Material goes to a site, another warehouse, or is used up; a site can send it back.
@@ -76,7 +77,7 @@ export function StockPage() {
         area="stock"
         actions={
           <>
-            {office && <Button onClick={() => setEditing('new')}>{t.add}</Button>}
+            {office && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.add}</Button>}
             {canMove && <Button appearance="primary" onClick={() => setMoving({ row: null, kind: q.data?.stock.length ? 'transfer_out' : 'opening' })}>{t.move}</Button>}
           </>
         }

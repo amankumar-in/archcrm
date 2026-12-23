@@ -74,7 +74,7 @@ export function StageModal({ projectId, stage, stages, onClose }: { projectId: s
           {stage && (
             <SelectField id="st-dep" label={labels.ptools.dependsOn} options={[{ key: '', label: labels.ptools.noLink }, ...stages.filter((s) => s.id !== stage.id).map((s) => ({ key: s.id, label: s.name }))]} value={v.dependsOnId} onChange={(dependsOnId) => setV({ ...v, dependsOnId: dependsOnId ?? '' })} />
           )}
-          {followers > 0 && <Checkbox label={labels.ptools.shiftLinked(followers)} isChecked={v.shiftLinked} onChange={(e) => setV({ ...v, shiftLinked: e.currentTarget.checked })} />}
+          {followers > 0 && <Checkbox label={labels.ptools.shiftLinked} isChecked={v.shiftLinked} onChange={(e) => setV({ ...v, shiftLinked: e.currentTarget.checked })} />}
         </div>
       </ModalBody>
       <ModalFooter>

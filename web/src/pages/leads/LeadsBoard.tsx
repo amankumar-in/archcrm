@@ -38,7 +38,7 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
   const won = pipeline.stages.find((s): s is Stage => s.kind === 'won');
   const columns: Array<{ key: string; name: string; to: MoveTo; stage?: Stage }> = [...path.early.map((e) => ({ key: e.key as string, name: e.name, to: e.key as MoveTo })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo, stage: s }))];
   const ends: Array<{ key: 'won' | 'not_now' | 'lost'; name: string; to: MoveTo }> = [...(won ? [{ key: 'won' as const, name: won.name, to: won as MoveTo }] : []), ...(path.early.length ? [{ key: 'not_now' as const, name: t.notNow, to: 'not_now' as const }] : []), { key: 'lost', name: t.lost, to: 'lost' }];
-  const shown = rows.filter((x) => x.kind === 'open' && (x.pipelineId === null || x.pipelineId === pipeline.id));
+  const shown = rows.filter((x) => x.kind === 'open' && x.stagesId === pipeline.id);
   const stageOf = (x: PathRow) => moved[x.id] ?? x.stage;
   const active = shown.find((x) => x.id === activeId);
 

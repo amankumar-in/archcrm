@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 import { useFirmKind } from '../../lib/firm-kind';
 import { WordingFields } from '../../components/ConsentFields';
 import { mediaSrc } from '../../components/media/Gallery';
@@ -761,7 +762,7 @@ export function LeadSourceDetailPage() {
                 {labels.common.save}
               </Button>
               {kind.connect !== 'meta' && (
-                <Button onClick={() => setConfirm('rotate')}>
+                <Button iconBefore={AddIcon} onClick={() => setConfirm('rotate')}>
                   {c.newLink}
                 </Button>
               )}

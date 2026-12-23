@@ -15,7 +15,7 @@ import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type ClientMoney, type QuoteDetail, sizeOf } from '../../lib/quotations';
+import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type ClientMoney, type QuoteDetail, sizeOf, detailsOnce } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { rupeesInWords, SignaturePad } from './QuotationPrint';
 
@@ -82,7 +82,9 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
           </div>
         )}
         {q.status === 'rejected' && <div className="cq-banner" role="status">{c.declinedBanner}</div>}
-        {q.status === 'superseded' && <div className="cq-banner" role="status">{t.newerVersion}</div>}
+        {q.status === 'superseded' && (
+          <div className="cq-banner" role="status">{data.newer ? <>{t.newerSent} <a href={`/q/${data.newer}`}>{t.seeNewer}</a></> : t.newerVersion}</div>
+        )}
 
         <section className="cq-hero" aria-labelledby="cq-title">
           <div className="cq-hero-main">
@@ -148,7 +150,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                             {i.optional && <span className="cq-tag">{c.optionalItem}</span>}
                             {i.description}
                           </span>
-                          {i.details && <span className="cq-line-details">{i.details}</span>}
+                          {detailsOnce(lines, n) && <span className="cq-line-details">{detailsOnce(lines, n)}</span>}
                           <span className="cq-line-meta">
                             {[
                               `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${sizeOf(i) ? ` (${sizeOf(i)})` : ''} × ${inr2(i.rate)}`,

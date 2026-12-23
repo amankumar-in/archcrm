@@ -1,3 +1,4 @@
+import { AddIcon } from '../ui/icons';
 import Button from '../ui/Button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
@@ -63,7 +64,7 @@ export function MoneyFiles({ type, id }: { type: 'invoice' | 'project_payment' |
                 }
               }}
             />
-            <Button isLoading={busy} isDisabled={files.length >= 10} onClick={() => inputRef.current?.click()}>
+            <Button iconBefore={AddIcon} isLoading={busy} isDisabled={files.length >= 10} onClick={() => inputRef.current?.click()}>
               {t.add}
             </Button>
           </>

@@ -20,7 +20,7 @@ export const defaultRoles: RoleTemplate[] = [
   {
     key: OWNER_ROLE_KEY,
     name: 'Owner',
-    description: 'Full access. Every firm keeps at least one owner. This role cannot be edited.',
+    description: 'Full access. Every organization keeps at least one owner. This role cannot be edited.',
     recordAccess: 'all',
     permissions: [...allPermissions],
   },

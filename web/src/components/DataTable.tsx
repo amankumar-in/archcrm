@@ -36,7 +36,7 @@ import EmptyState from '@atlaskit/empty-state';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../lib/api';
 import { labels } from '../labels';
@@ -73,6 +73,7 @@ export interface BulkAction<R> {
   choices?: Array<{ value: string; label: string }>;
   /** Pick a person from the people list instead; run gets their id. */
   people?: boolean;
+  /** Return a sentence to say what was done; the table shows it. */
   run: (rows: R[], value?: string) => Promise<unknown> | void;
   /** Asks first, naming how many records it touches. */
   confirm?: string;
@@ -429,7 +430,8 @@ export function DataTable<R>({
     if (b.confirm && !(await askConfirm({ title: b.confirm, body: t.confirmCount(noun(list.length)), action: b.label }))) return;
     setBusy(true);
     try {
-      await b.run(list, value);
+      const said = await b.run(list, value);
+      if (typeof said === 'string') toast(said);
       setSelected(new Set());
       setAllMatching(false);
     } finally {
@@ -457,6 +459,20 @@ export function DataTable<R>({
     if (activeBuiltIn && encode(state) === lastBaseline) setState({ ...EMPTY, ...activeBuiltIn.state });
   }
   const changed = baseline !== encode(state);
+  // The tab kept from last time may have nothing in it today. Coming back to an empty list reads as "everything is
+  // gone", so the list opens on its usual tab instead. A tab the person has just pressed stays, empty or not.
+  const keptTab = useRef(openedFromLink ? null : viewId);
+  useEffect(() => {
+    if (!keptTab.current || !rows.length) return;
+    const kept = keptTab.current;
+    keptTab.current = null;
+    if (kept !== viewId || !activeBuiltIn || changed || filtered.length || activeBuiltIn.key === defaultView) return;
+    const usual = builtIn.find((v) => v.key === defaultView);
+    // Runs once, after the rows arrive: only then is it known that the kept tab is empty.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (usual) openBuiltIn(usual.key, usual.state);
+    else openView(null);
+  });
   const shownFilters = state.filters.filter((f) => !(activeBuiltIn?.state.filters ?? []).some((b) => b.col === f.col && b.op === f.op && b.value === f.value)).filter((f) => !needsValue(f.op) || f.value !== '');
   const reset = () => {
     if (activeView) openView(activeView);
@@ -909,7 +925,7 @@ export function DataTable<R>({
             // HubSpot: a view with nothing in it says so and offers to clear the filters.
             // A ready-made view with nothing in it is usually good news; say it plainly ("No overdue follow-ups").
             activeBuiltIn && !changed ? (
-              <p className="dt-none">{t.noneIn(activeBuiltIn.label)}</p>
+              <p className="dt-none">{t.noneIn(noun(2).replace(/^\d+\s*/, ''), activeBuiltIn.label)}</p>
             ) : (
               <EmptyState
                 header={t.noMatchTitle}
@@ -1064,7 +1080,7 @@ export function DataTable<R>({
       ))}
 
       {/* One footer band: count, pages, page size, export and the view's save buttons. */}
-      {!other && !(short && !exportName) && (
+      {!other && !(short && !exportName) && !(filtered.length === 0 && !changed) && (
       <div className="dt-bottom">
         {!short && <span className="pill dt-count">{noun(filtered.length)}</span>}
         {filtered.length > 25 && (

@@ -26,6 +26,12 @@ export function parseAmount(text: string): number | null {
   return Math.round(n * times * 100) / 100;
 }
 
+/** For a small money box in a table: what was typed ("1.2 lakh", "85k") as plain digits, or the text as it was. */
+export function settleAmount(text: string): string {
+  const a = /[a-z]/i.test(text) ? parseAmount(text.replace(/^\s*[-−]/, '')) : null;
+  return a === null ? text : `${/^\s*[-−]/.test(text) ? '-' : ''}${a}`;
+}
+
 /** An amount said back in words of scale, so zeros are not miscounted: 1200000 reads "12 lakh". */
 export function amountInWords(n: number): string {
   const v = Math.abs(n);

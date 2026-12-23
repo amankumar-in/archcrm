@@ -1,3 +1,5 @@
+import { AddIcon } from '../ui/icons';
+import { TextSelect } from './TextSelect';
 import { wideMenu } from './fields';
 // One item table for every money document (Zoho's item table on invoices, recurring invoices, bills and purchase
 // orders): item and HSN, any extra columns the document needs, quantity, unit, rate, discount, GST, the line amount and
@@ -12,6 +14,7 @@ import { labels } from '../labels';
 import { lineAmount, units } from '../lib/quote-math';
 import { inr2, useQuoteCatalogue } from '../lib/quotations';
 import { SelectField } from './fields';
+import { settleAmount } from '../lib/money';
 
 const t = labels.itemTable;
 const num = (s: string | undefined) => Number(String(s ?? '').replace(/,/g, '')) || 0;
@@ -128,7 +131,7 @@ export function ItemTable<T extends ItemLine>({
                 </td>
                 {showRate && (
                   <td className="item-cell-num" data-label={t.rate}>
-                    <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={`${t.rate} ${i + 1}`} inputMode="decimal" value={r.rate} onChange={(e) => set(r.key, { rate: e.currentTarget.value } as Partial<T>)} isCompact isDisabled={!editable} />
+                    <Textfield elemBeforeInput={<span className="field-affix">₹</span>} aria-label={`${t.rate} ${i + 1}`} inputMode="decimal" value={r.rate} onChange={(e) => set(r.key, { rate: e.currentTarget.value } as Partial<T>)} onBlur={() => set(r.key, { rate: settleAmount(r.rate) } as Partial<T>)} isCompact isDisabled={!editable} />
                   </td>
                 )}
                 {showRate && discount && (
@@ -142,10 +145,7 @@ export function ItemTable<T extends ItemLine>({
                       isDisabled={!editable}
                       elemAfterInput={
                         r.discountMode ? (
-                          <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={r.discountMode} disabled={!editable} onChange={(e) => set(r.key, (e.currentTarget.value === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' }) as Partial<T>)}>
-                            <option value="pct">{labels.quoteX.discountPct}</option>
-                            <option value="amt">{labels.quoteX.discountRs}</option>
-                          </select>
+                          <TextSelect className="field-unit-select" label={labels.quoteX.discountIn} value={r.discountMode} disabled={!editable} onChange={(v) => set(r.key, (v === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' }) as Partial<T>)} options={[{ key: 'pct', label: labels.quoteX.discountPct }, { key: 'amt', label: labels.quoteX.discountRs }]} />
                         ) : (
                           <span className="field-affix field-affix-after">%</span>
                         )
@@ -177,7 +177,7 @@ export function ItemTable<T extends ItemLine>({
       </table>
       {editable && (
         <div className="item-table-add">
-          <Button onClick={() => onChange([...rows, newRow()])}>{t.addLine}</Button>
+          <Button iconBefore={AddIcon} onClick={() => onChange([...rows, newRow()])}>{t.addLine}</Button>
           {catalogue && groups.length > 0 && (
             <div className="item-table-catalogue">
               <Select

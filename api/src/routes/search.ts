@@ -91,7 +91,9 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
     const m = new RegExp(`^${prefix}[\\s-]*0*(\\d+)$`, 'i').exec(text.trim());
     return m ? Number(m[1]) : null;
   };
-  const phone = (col: AnyColumn) => (digits.length >= 4 ? sql`regexp_replace(coalesce(${col}, ''), '\\D', '', 'g') like ${`%${digits}%`}` : undefined);
+  // A record number ("Q-0004") is not part of a phone number: it must not bring up everyone whose number has those digits.
+  const reference = /^[a-z]{1,4}[\s-]*\d+$/i.test(text.trim());
+  const phone = (col: AnyColumn) => (digits.length >= 4 && !reference ? sql`regexp_replace(coalesce(${col}, ''), '\\D', '', 'g') like ${`%${digits}%`}` : undefined);
   const from = since(o.updated);
   const recent = (col: AnyColumn) => (from ? gte(col, from) : undefined);
   const mine = (col: AnyColumn) => (o.mine ? eq(col, ctx.user.id) : undefined);

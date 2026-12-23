@@ -1,439 +1,558 @@
-import { useFirmKind } from '../lib/firm-kind';
-import { formatPhone } from '../lib/leads';
-import { FilePick } from './FilePick';
-import Button, { IconButton } from '../ui/Button';
-import { Checkbox } from '@atlaskit/checkbox';
-import { CheckMarkIcon } from '../ui/icons';
-import { CrossIcon } from '../ui/icons';
-import { LockLockedIcon } from '../ui/icons';
-import { Radio } from '@atlaskit/radio';
-import SectionMessage from '@atlaskit/section-message';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { PersonField } from './People';
 import { labels } from '../labels';
 import { api } from '../lib/api';
-import { parseSheet } from '../lib/sheet';
+import { useFirmKind } from '../lib/firm-kind';
+import { formatDate } from '../lib/leads';
+import { parseSheet, readFile, UnreadSheet, type Sheet } from '../lib/sheet';
 import { useSession } from '../session/SessionProvider';
-import { ErrorNotice } from './common';
-import { SelectField, TextAreaField, TextField } from './fields';
+import { useIsMobile } from '../shell/use-is-mobile';
+import Button, { IconButton } from '../ui/Button';
+import { CrossIcon } from '../ui/icons';
+import { ErrorNotice, Loading, useConfirm } from './common';
+import { FilePick } from './FilePick';
+import { PersonSelect } from './People';
+import { TextSelect } from './TextSelect';
+import { toast } from './Toast';
 
 const t = labels.importWizard;
 
 export type ImportObject = 'leads' | 'contacts';
-type Mode = 'create_update' | 'create' | 'update';
-type MergeRule = 'complete' | 'crm' | 'file';
-type Decision = 'merge' | 'skip' | 'create';
-interface Dup {
-  row: number;
-  existing: { id: string; number: number; name: string; phone: string | null; email: string | null; city: string | null };
-  incoming: Record<string, string | null>;
-  changes: Record<string, string>;
+type Choice = 'add' | 'join' | 'new' | 'skip';
+interface Field { key: string; label: string; kind: string; options?: Array<{ key: string; label: string }> }
+interface Row {
+  i: number;
+  state: 'new' | 'here' | 'same' | 'stop';
+  choice: Choice;
+  texts: Record<string, string>;
+  marks: Record<string, string>;
+  stop?: string;
+  same?: number;
+  here?: { id: string; name: string; owner: string | null; canOpen: boolean; adds: string[] };
 }
-interface Preview {
-  toCreate: number;
-  duplicates: Dup[];
-  errors: Array<{ row: number; message: string }>;
-  skipped: number;
+interface Check {
+  heading: number;
+  columns: Array<{ heading: string; field: string; sample: string }>;
+  fields: Field[];
+  left: Array<{ row: number; text: string }>;
+  groups: Array<{ field: string; word: string; key: string; rows: number; value: string; guess: boolean }>;
+  rows: Row[];
 }
-interface Result {
-  created: number;
-  updated: number;
-  skipped: number;
-  errors: Array<{ row: number; message: string }>;
+interface Answers {
+  heading?: number;
+  columns?: string[];
+  edits: Record<string, string>;
+  words: Record<string, Record<string, string>>;
+  choices: Record<string, Choice>;
+  all: { here?: Choice; same?: Choice };
+}
+interface Made { id: string; name: string; row: number }
+interface Result { id: string; created: Made[]; updated: Made[] }
+interface Recent { id: string; name: string; at: string; who: string | null; created: number; updated: number }
+
+const none: Answers = { edits: {}, words: {}, choices: {}, all: {} };
+const EXAMPLE = {
+  leads: ['Name,Phone,Email,City,Area,Source,Requirement,Budget,Next follow-up,Notes', 'Priya Sharma,98200 11111,priya@example.com,Mumbai,Andheri West,Instagram,Full home interiors,15 lakh,28/12/2026,3 BHK handover in March'],
+  architecture: ['Name,Phone,Email,City,Area,Source,Requirement,Budget,Next follow-up,Notes', 'Priya Sharma,98200 11111,priya@example.com,Pune,Baner,Referral,Architecture design,1.5 crore,28/12/2026,House on a 2400 sq ft plot'],
+  contacts: ['Name,Company,Phone,Email,Type,City,Address,GSTIN,Notes', 'Ravi Traders,Ravi Traders,98200 22222,sales@example.com,Vendor,Pune,"Shop 4, Timber Market",27AAPFU0939F1ZV,Plywood and laminates'],
+};
+const csv = (rows: string[][]) => `\uFEFF${rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c)).join(',')).join('\r\n')}`;
+const save = (name: string, text: string) => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+/** One value of a row, changed where it stands: press it, type or choose, Enter. */
+function Cell({ field, row, open: always, onSave }: { field: Field; row: Row; open: boolean; onSave: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const shown = row.texts[field.key] ?? '';
+  const mark = row.marks[field.key];
+  const label = t.editCell(field.label, row.i + 1);
+  const finish = (v: string) => {
+    setOpen(false);
+    if (v.trim() !== shown.trim()) onSave(v.trim());
+  };
+  let body: ReactNode;
+  if ((open || always) && field.options && field.kind !== 'multi_select') {
+    const now = field.options.find((o) => o.label === shown)?.key ?? '';
+    body = (
+      <TextSelect className="imp-choice" label={label} startOpen={open} value={now} onDone={() => setOpen(false)} onChange={onSave} options={[{ key: '', label: t.clear }, ...field.options.map((o) => ({ key: o.key, label: o.label }))]} />
+    );
+  } else if (open || always) {
+    const keys = { onBlur: (e: React.FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => finish(e.currentTarget.value) };
+    body = field.kind === 'long' ? (
+      <textarea key={shown} className="imp-input" aria-label={label} autoFocus={open} defaultValue={shown} rows={4} {...keys} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } }} />
+    ) : (
+      <input
+        key={shown}
+        className="imp-input"
+        aria-label={label}
+        aria-invalid={always || undefined}
+        autoFocus={open}
+        defaultValue={shown}
+        inputMode={field.kind === 'phone' ? 'tel' : undefined}
+        placeholder={always ? field.label : undefined}
+        {...keys}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            e.currentTarget.value = shown;
+            setOpen(false);
+          }
+        }}
+      />
+    );
+  } else
+    body = (
+      <button type="button" className="imp-cell" aria-label={`${label}: ${shown || t.clear}`} onClick={() => setOpen(true)}>
+        {shown}
+      </button>
+    );
+  return (
+    <>
+      {body}
+      {mark && !row.stop && <span className="imp-mark">{mark}</span>}
+    </>
+  );
 }
 
-/** Columns each object takes; phone and e-mail are how existing records are found (HubSpot's key icon). */
-const FIELDS: Record<ImportObject, string[]> = {
-  leads: ['name', 'phone', 'email', 'city', 'locality', 'source', 'service', 'budget', 'requirements'],
-  contacts: ['name', 'phone', 'email', 'type', 'company', 'city', 'address', 'gstin', 'notes'],
-};
-const KEYS = new Set(['phone', 'email']);
-const GUESS: Record<string, RegExp> = {
-  name: /^(full\s*)?name|client|customer|contact\s*name/i,
-  phone: /phone|mobile|contact\s*(no|number)|whatsapp/i,
-  email: /e-?mail/i,
-  city: /^city|town/i,
-  locality: /area|locality|location/i,
-  address: /address/i,
-  source: /source|channel|platform/i,
-  service: /requirement|service|scope|project\s*type|interest/i,
-  budget: /budget/i,
-  type: /^type|category|relationship/i,
-  company: /company|firm|organi[sz]ation|business/i,
-  gstin: /gst/i,
-  requirements: /note|remark|comment|message|description/i,
-  notes: /note|remark|comment/i,
-};
-const EXAMPLE: Record<ImportObject, string> = {
-  leads: 'Name,Phone,Email,City,Area,Source,Requirement,Budget,Notes\nPriya Sharma,98200 11111,priya@example.com,Mumbai,Andheri West,Instagram,Full home interiors,15-25 lakh,3 BHK handover in March\n',
-  contacts: 'Name,Phone,Email,Type,Company,City,GSTIN\nRavi Traders,98200 22222,sales@ravitraders.in,Vendor,Ravi Traders,Pune,27AAAPL1234C1ZV\n',
-};
+/** One line of what needs a look: what it is, and the answer as a dropdown. */
+function Line({ text, more, children }: { text: ReactNode; more?: string; children?: ReactNode }) {
+  return (
+    <li className="imp-line">
+      <span className="imp-line-text">
+        {text}
+        {more && <span className="muted">{` · ${more}`}</span>}
+      </span>
+      {children}
+    </li>
+  );
+}
 
 /**
- * HubSpot's import wizard for one object: Type – Upload – Map – Details, then a duplicate review
- * ("Duplicate groups" with the winning record and the rows from ArchCRM and the file) and a result summary.
+ * Bringing in a list from Excel, in two screens: the file, then its rows as they will be saved with whatever needs a
+ * look above them. Pressing Import saves exactly what is shown. Afterwards the whole import can be undone.
  */
-export function ImportWizard({ object: initial, options, onClose }: { object: ImportObject; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
-  const queryClient = useQueryClient();
+export function ImportWizard({ object, noun = object, type: startType = 'client', options, onClose }: { object: ImportObject; /** What the page calls them. */ noun?: 'leads' | 'contacts' | 'vendors'; type?: string; options: { sources: Array<{ key: string; label: string }>; types?: Array<{ key: string; label: string }> }; onClose: () => void }) {
+  const client = useQueryClient();
   const { user } = useSession();
   const firm = useFirmKind();
-  // Opened from a list, what is being imported is already known: start at the file. Back still reaches the type.
-  const [step, setStep] = useState(1);
-  const [object, setObject] = useState<ImportObject>(initial);
-  const [mode, setMode] = useState<Mode>('create_update');
-  const [table, setTable] = useState<string[][] | null>(null);
-  const [fileName, setFileName] = useState('');
-  const [paste, setPaste] = useState('');
-  const [picked, setPicked] = useState<File | null>(null);
-  const [map, setMap] = useState<Record<number, string>>({});
-  const [keep, setKeep] = useState<Set<string>>(new Set());
-  const [name, setName] = useState('');
-  const [source, setSource] = useState('other');
-  const [type, setType] = useState('client');
+  const isMobile = useIsMobile();
+  const [ask, askWindow] = useConfirm();
+  const words = t.nouns[noun];
+  const many = (n: number) => t.n(n, words);
+  const [file, setFile] = useState<{ name: string; sheets: Sheet[]; at: number; id: number } | null>(null);
+  const [answers, setAnswers] = useState<Answers>(none);
   const [owner, setOwner] = useState<string | null>(user?.id ?? null);
-  const [rule, setRule] = useState<MergeRule>('complete');
-  const [consent, setConsent] = useState(false);
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [decisions, setDecisions] = useState<Record<number, Decision>>({});
-  const [open, setOpen] = useState<number | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [source, setSource] = useState('other');
+  const [type, setType] = useState(startType);
+  const [show, setShow] = useState(100);
+  const [allWords, setAllWords] = useState(false);
+  const [result, setResult] = useState<{ made: Result; out: Row[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const top = useRef<HTMLElement>(null);
 
+  const cells = file?.sheets[file.at]?.cells;
+  const input = { ...answers, ownerId: owner, source, type };
+  const check = useQuery({
+    queryKey: ['import-check', object, file?.id, file?.at, input],
+    queryFn: () => api<Check>(`/api/import/${object}/check`, { method: 'POST', quiet: true, json: { cells, ...input } }),
+    enabled: Boolean(cells) && !result,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+    gcTime: 60_000,
+    retry: false,
+  });
+  const data = cells ? check.data : undefined;
+  const recent = useQuery({ queryKey: ['import-recent', object], queryFn: () => api<{ imports: Recent[] }>(`/api/import/${object}/recent`), enabled: !file });
+
+  const load = (name: string, sheets: Sheet[]) => {
+    // The sheet with the most rows is the list; the others are a press away.
+    const at = sheets.reduce((best, s, i) => (s.cells.length > sheets[best]!.cells.length ? i : best), 0);
+    if (sheets.length === 1 && sheets[0]!.cells.length > 5050) return setError(new Error(t.tooMany(sheets[0]!.cells.length)));
+    setError(null);
+    setAnswers(none);
+    setShow(100);
+    setFile({ name, sheets, at, id: Date.now() });
+  };
+  const take = async (f: File | undefined) => {
+    if (!f) return;
+    setBusy(true);
+    try {
+      load(f.name, await readFile(f));
+    } catch (e) {
+      setError(new Error(t.unread[e instanceof UnreadSheet ? e.why : 'broken']));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const pasted = (text: string) => {
+    const rows = parseSheet(text);
+    if (rows.length) load(t.pasted, [{ name: '', cells: rows }]);
+  };
+  const paste = useRef(pasted);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    paste.current = pasted;
+  });
+  // On the first screen, pasting works wherever the cursor is.
+  useEffect(() => {
+    if (file) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const f = e.clipboardData?.files[0];
+      const text = e.clipboardData?.getData('text/plain') ?? '';
+      if (text.trim()) {
+        e.preventDefault();
+        paste.current(text);
+      } else if (f) void take(f);
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- take only sets state
+  }, [file]);
+  useEffect(() => {
+    if (top.current) top.current.scrollTop = 0;
+  }, [file?.id, result]);
+
+  const refresh = () => Promise.all(['leads', 'contacts', 'vendors', 'setup', 'import-recent', 'lead-path', 'dashboard', 'menu-counts'].map((k) => client.invalidateQueries({ queryKey: [k] })));
+  const close = async () => {
+    if (busy) return;
+    if (file && !result && !(await ask({ title: t.leaveTitle, body: t.leaveBody, action: t.leave, danger: false }))) return;
+    onClose();
+  };
+  const closeNow = useRef(close);
+  useEffect(() => {
+    closeNow.current = close;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.create-wrap') && void closeNow.current();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [busy, onClose]);
+  }, []);
 
-  const head = table?.[0] ?? [];
-  const body = useMemo(() => table?.slice(1) ?? [], [table]);
-  const fields = FIELDS[object];
-  const mapped = Object.values(map).filter(Boolean);
-  const hasKey = mapped.includes('phone') || mapped.includes('email');
-  const canMap = hasKey && (mode === 'update' || mapped.includes('name'));
-  const rows = useMemo(() => body.map((r) => Object.fromEntries(Object.entries(map).filter(([, f]) => f).map(([i, f]) => [f, r[Number(i)] ?? '']))), [body, map]);
-
-  const load = (text: string, label: string) => {
-    const parsed = parseSheet(text);
-    if (parsed.length < 2) return setError(new Error(t.needRows));
-    setError(null);
-    setTable(parsed);
-    setFileName(label);
-    setName((n) => n || label.replace(/\.[a-z]+$/i, ''));
-    const guess: Record<number, string> = {};
-    const used = new Set<string>();
-    (parsed[0] ?? []).forEach((h, i) => {
-      const hit = Object.entries(GUESS).find(([f, re]) => FIELDS[object].includes(f) && !used.has(f) && re.test(h.trim()));
-      if (hit) {
-        guess[i] = hit[0];
-        used.add(hit[0]);
-      }
-    });
-    setMap(guess);
+  const set = (change: Partial<Answers>) => setAnswers((a) => ({ ...a, ...change }));
+  const editCell = (row: number, field: string, v: string) => setAnswers((a) => ({ ...a, edits: { ...a.edits, [`${row}:${field}`]: v } }));
+  const choose = (row: number, c: Choice) => setAnswers((a) => ({ ...a, choices: { ...a.choices, [row]: c } }));
+  const setColumn = (at: number, field: string) => {
+    if (!data || at < 0) return;
+    // A field belongs to one column: the one that had it is kept in the notes instead.
+    const columns = data.columns.map((c, i) => (i === at ? field : c.field === field && field !== 'keep' && field !== 'skip' ? 'keep' : c.field));
+    set({ columns });
   };
-  const readFile = async (f: File) => {
-    if (!/\.(csv|tsv|txt)$/i.test(f.name)) return setError(new Error(t.csvOnly));
-    load(await f.text(), f.name);
-  };
+  const wordIs = (field: string, word: string, v: string) => setAnswers((a) => ({ ...a, words: { ...a.words, [field]: { ...a.words[field], [word]: v } } }));
 
-  const clearRows = () => {
-    setTable(null);
-    setFileName('');
-    setError(null);
-  };
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  // Rows that needed a look when the file was read come first, and stay where they are while they are put right.
+  const [first, setFirst] = useState<{ id: string; rows: number[] }>({ id: '', rows: [] });
+  const fileKey = `${file?.id}-${file?.at}`;
+  if (data && !check.isPlaceholderData && first.id !== fileKey) setFirst({ id: fileKey, rows: [...rows.filter((r) => r.stop), ...rows.filter((r) => !r.stop && (r.state !== 'new' || Object.keys(r.marks).length > 0))].map((r) => r.i) });
+  const ordered = useMemo(() => [...first.rows.flatMap((i) => rows.find((r) => r.i === i) ?? []), ...rows.filter((r) => !first.rows.includes(r.i))], [rows, first]);
 
-  const payload = () => ({ mode, rows, name, ownerId: owner, source, type, mergeRule: rule, dontOverwrite: [...keep] });
-  const runPreview = async () => {
+  const fresh = data && !check.isPlaceholderData;
+  const saved = rows.filter((r) => r.state !== 'stop' && (r.choice === 'new' || (r.choice === 'add' && r.here!.adds.length > 0)));
+  const out = rows.filter((r) => r.state === 'stop' || r.choice === 'skip');
+  const field = (key: string) => data?.fields.find((f) => f.key === key);
+  const notes = data?.fields.at(-1);
+  // Every field some row fills in, in the order of the file, the notes last.
+  const used = useMemo(() => {
+    if (!data) return [];
+    const inFile = data.columns.map((c) => c.field);
+    const has = (f: Field) => inFile.includes(f.key) || data.rows.some((r) => r.texts[f.key] || r.marks[f.key]);
+    const last = data.fields.at(-1)!.key;
+    const at = (f: Field) => (f.key === 'name' ? -2 : f.key === last ? 999 : f.key === 'phone' ? -1 : inFile.includes(f.key) ? inFile.indexOf(f.key) : f.key === 'sourceDetail' ? inFile.indexOf('source') + 0.5 : f.key === 'altPhone' ? -0.5 : 500);
+    const list = data.fields.filter((f) => has(f) || f.key === 'name' || f.key === 'phone');
+    return list.sort((a, b) => at(a) - at(b));
+  }, [data]);
+
+  const run = async () => {
+    if (!cells) return;
     setBusy(true);
     setError(null);
     try {
-      const p = await api<Preview>(`/api/import/${object}`, { method: 'POST', quiet: true, json: { ...payload(), preview: true } });
-      setPreview(p);
-      setDecisions(Object.fromEntries(p.duplicates.map((d) => [d.row, 'merge' as Decision])));
-      setStep(4);
+      const made = await api<Result>(`/api/import/${object}`, { method: 'POST', quiet: true, json: { cells, ...input, name: file!.name } });
+      setResult({ made, out });
+      await refresh();
     } catch (e) {
       setError(e as Error);
     } finally {
       setBusy(false);
     }
   };
-  const finish = async () => {
+  const undo = async (id: string, count: string) => {
+    if (!(await ask({ title: t.undoTitle(count), body: t.undoBody, action: t.undo }))) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await api<Result>(`/api/import/${object}`, { method: 'POST', quiet: true, json: { ...payload(), decisions } });
-      setResult(res);
-      setStep(5);
-      await queryClient.invalidateQueries({ queryKey: [object] });
+      const r = await api<{ removed: number; kept: Made[] }>(`/api/import/undo/${id}`, { method: 'POST', quiet: true });
+      toast(t.undone(many(r.removed)), { kind: 'success', ...(r.kept.length ? { persist: true, description: t.undoneKept(`${r.kept.slice(0, 8).map((k) => k.name).join(', ')}${r.kept.length > 8 ? ` +${r.kept.length - 8}` : ''}`) } : {}) });
+      setResult(null);
+      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['import-check'] })]);
     } catch (e) {
       setError(e as Error);
     } finally {
       setBusy(false);
     }
   };
-  const setAll = (d: Decision) => setDecisions(Object.fromEntries((preview?.duplicates ?? []).map((x) => [x.row, d])));
-  const fieldLabel = (f: string) => t.fields[f] ?? f;
-  const steps = [t.stepType, t.stepUpload, t.stepMap, t.stepDetails];
-  const counts = { merge: 0, skip: 0, create: 0 };
-  for (const d of Object.values(decisions)) counts[d]++;
 
+  const columnOptions = (at: number) => {
+    const c = data!.columns[at]!;
+    return [...data!.fields.map((f) => ({ key: f.key, label: f.label })), ...(c.field === 'lastName' ? [{ key: 'lastName', label: labels.leads.name }] : []), { key: 'keep', label: t.keptIn(notes!.label) }, { key: 'skip', label: t.skipColumn }];
+  };
+  const headingOf = (at: number) => data!.columns[at]!.heading || t.noHeading(at + 1);
+
+  const resultCell = (r: Row): ReactNode => {
+    if (r.stop) return <span className="text-danger">{r.stop}</span>;
+    if (r.state === 'here' && r.here) {
+      const h = r.here;
+      const opts: Array<{ key: Choice; label: string }> = [...(h.canOpen ? [{ key: 'add' as const, label: t.addTo(h.name) }] : []), { key: 'new', label: t.asNew(words[0]) }, { key: 'skip', label: t.leaveOut }];
+      return (
+        <>
+          <TextSelect label={t.result} options={opts} value={r.choice} onChange={(v) => choose(r.i, v)} />
+          <span className="imp-sub">{!h.canOpen ? t.ownedBy(h.owner) : r.choice === 'add' ? (h.adds.length ? t.adds(h.adds.join(', ').toLowerCase()) : t.addsNothing) : ''}</span>
+        </>
+      );
+    }
+    if (r.state === 'same') return <TextSelect label={t.result} options={[{ key: 'join', label: t.joinRow(r.same! + 1) }, { key: 'new', label: t.asNew(words[0]) }, { key: 'skip', label: t.leaveOut }]} value={r.choice} onChange={(v) => choose(r.i, v)} />;
+    return r.choice === 'skip' ? <button type="button" className="lk" onClick={() => choose(r.i, 'new')}>{t.putBack}</button> : null;
+  };
+  const needs = (r: Row, f: Field) => Boolean(r.stop) && ((f.key === 'name' && !r.texts.name) || (f.key === 'phone' && (!r.texts.phone || Boolean(r.marks.phone)) && !/letters/.test(r.stop!) && r.stop !== 'Needs a name.'));
+  const drop = (r: Row) => r.state === 'new' && r.choice !== 'skip' && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={t.leaveOut} isTooltipDisabled onClick={() => choose(r.i, 'skip')} />;
+
+  const lines = () => {
+    if (!data) return null;
+    const at = (key: string) => data.columns.findIndex((c) => c.field === key);
+    const missing = [...(at('name') < 0 && !(object === 'contacts' && at('company') >= 0) ? (['name'] as const) : []), ...(at('phone') < 0 && at('email') < 0 ? (['phone'] as const) : [])];
+    const here = rows.filter((r) => r.state === 'here');
+    const same = rows.filter((r) => r.state === 'same');
+    const one = (list: Row[]) => (new Set(list.map((r) => r.choice)).size > 1 ? 'mixed' : list[0]!.choice);
+    const forAll = (kind: 'here' | 'same', list: Row[], names: Record<string, string>) => {
+      const now = one(list);
+      return (
+        <TextSelect<string>
+          label={kind === 'here' ? t.here('') : t.same(list.length)}
+          options={[...(now === 'mixed' ? [{ key: 'mixed', label: t.mixed }] : []), ...Object.entries(names).map(([key, label]) => ({ key, label }))]}
+          value={now}
+          onChange={(v) => v !== 'mixed' && setAnswers((a) => ({ ...a, all: { ...a.all, [kind]: v as Choice }, choices: Object.fromEntries(Object.entries(a.choices).filter(([i]) => !list.some((r) => r.i === Number(i)))) }))}
+        />
+      );
+    };
+    const extra = data.columns.map((c, i) => ({ ...c, i })).filter((c) => (c.heading || c.sample) && (isMobile || c.field === 'keep' || c.field === 'skip'));
+    const groups = allWords ? data.groups : data.groups.slice(0, 8);
+    const noSource = object === 'leads' && rows.some((r) => !r.texts.source);
+    const noType = object === 'contacts' && noun !== 'vendors' && rows.some((r) => !r.texts.type);
+    const toCheck = missing.length + data.groups.length + here.length + same.length > 0;
+    const columnLines = extra.map((c) => (
+      <Line key={c.i} text={t.column(headingOf(c.i))} more={c.sample.slice(0, 40)}>
+        <TextSelect label={t.columnIs(headingOf(c.i))} options={columnOptions(c.i)} value={c.field} onChange={(v) => setColumn(c.i, v)} />
+      </Line>
+    ));
+    return (
+      <div className="imp-top-lines">
+        {toCheck && (
+          <section className="imp-lines" aria-label={t.check}>
+            <h2>{t.check}</h2>
+            <ul>
+              {missing.map((key) => (
+                <Line key={key} text={<strong>{t.chooseColumn[key]}</strong>}>
+                  <TextSelect<string> label={t.chooseColumn[key]} options={[{ key: '', label: t.pick }, ...data.columns.map((c, i) => ({ key: String(i), label: [headingOf(i), c.sample.slice(0, 24)].filter(Boolean).join(': ') }))]} value="" onChange={(v) => v && setColumn(Number(v), key)} />
+                </Line>
+              ))}
+              {here.length > 0 && <Line text={t.here(many(here.length))}>{forAll('here', here, t.hereAll)}</Line>}
+              {same.length > 0 && <Line text={t.same(same.length)}>{forAll('same', same, t.sameAll)}</Line>}
+              {groups.map((g) => {
+                const f = field(g.field)!;
+                return (
+                  <Line key={`${g.field}-${g.key}`} text={t.word(f.label, g.word)} more={g.rows > 1 ? t.rows(g.rows) : undefined}>
+                    <TextSelect label={t.word(f.label, g.word)} options={[{ key: '', label: g.field === 'source' ? t.keepSource : t.keepIn(notes!.label) }, ...(f.options ?? [])]} value={g.value} onChange={(v) => wordIs(g.field, g.key, v)} />
+                  </Line>
+                );
+              })}
+            </ul>
+            {data.groups.length > groups.length && <button type="button" className="lk" onClick={() => setAllWords(true)}>{t.moreWords(data.groups.length - groups.length)}</button>}
+          </section>
+        )}
+        <div>
+        {columnLines.length > 0 && (isMobile ? (
+          <details className="imp-lines">
+            <summary>{t.columns}</summary>
+            <ul>{columnLines}</ul>
+          </details>
+        ) : (
+          <section className="imp-lines" aria-label={t.columns}>
+            <h2>{t.columns}</h2>
+            <ul>{columnLines}</ul>
+          </section>
+        ))}
+        <ul className="imp-rest">
+          <Line text={t.ownerForRest}><PersonSelect inline label={t.ownerForRest} value={owner} onChange={(v) => setOwner(v ?? user?.id ?? null)} /></Line>
+          {noSource && <Line text={t.sourceForRest}><TextSelect label={t.sourceForRest} options={options.sources} value={source} onChange={setSource} /></Line>}
+          {noType && <Line text={t.typeForRest}><TextSelect label={t.typeForRest} options={options.types ?? []} value={type} onChange={setType} /></Line>}
+        </ul>
+        </div>
+      </div>
+    );
+  };
+
+  const table = () => {
+    const page = ordered.slice(0, show);
+    const anyResult = rows.some((r) => r.state !== 'new' || r.choice === 'skip');
+    const state = (r: Row) => (r.stop ? 'is-stop' : r.choice === 'skip' || r.choice === 'join' ? 'is-out' : undefined);
+    return (
+      <section aria-label={t.table}>
+        {isMobile ? (
+          <ul className="imp-cards">
+            {page.map((r) => (
+              <li key={r.i} className={['imp-row', state(r)].filter(Boolean).join(' ')}>
+                <div className="imp-row-head">
+                  <span className="muted">{`${t.row} ${r.i + 1}`}</span>
+                  <span className="fill">{resultCell(r)}</span>
+                  {drop(r)}
+                </div>
+                <dl>
+                  {used.filter((f) => r.texts[f.key] || r.marks[f.key] || needs(r, f)).map((f) => (
+                    <div key={f.key}>
+                      <dt>{f.label}</dt>
+                      <dd><Cell field={f} row={r} open={needs(r, f)} onSave={(v) => editCell(r.i, f.key, v)} /></dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="imp-scroll">
+            <table className="imp-table">
+              <thead>
+                <tr>
+                  <th scope="col"><span className="imp-th">{t.row}</span></th>
+                  {anyResult && <th scope="col"><span className="imp-th">{t.result}</span></th>}
+                  {used.map((f) => {
+                    const at = data!.columns.findIndex((c) => c.field === f.key);
+                    const head = at >= 0 ? data!.columns[at]!.heading : '';
+                    return (
+                      <th key={f.key} scope="col">
+                        {at >= 0 ? <TextSelect label={t.columnIs(headingOf(at))} options={columnOptions(at)} value={f.key} onChange={(v) => setColumn(at, v)} /> : <span className="imp-th">{f.label}</span>}
+                        {head && head.toLowerCase() !== f.label.toLowerCase() && <span className="imp-sub">{head}</span>}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {page.map((r) => (
+                  <tr key={r.i} className={state(r)}>
+                    <th scope="row"><span className="imp-no">{r.i + 1}{drop(r)}</span></th>
+                    {anyResult && <td className="imp-result">{resultCell(r)}</td>}
+                    {used.map((f) => (
+                      <td key={f.key} className={[`is-${f.kind}`, r.marks[f.key] && !r.stop ? 'is-marked' : ''].join(' ')}>
+                        <Cell field={f} row={r} open={needs(r, f)} onSave={(v) => editCell(r.i, f.key, v)} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {ordered.length > show && <button type="button" className="lk imp-more" onClick={() => setShow((n) => n + 100)}>{t.showMore(Math.min(100, ordered.length - show))}</button>}
+      </section>
+    );
+  };
+
+  const total = result ? result.made.created.length + result.made.updated.length : 0;
   return createPortal(
-    <div className="imp-page" role="dialog" aria-modal="true" aria-label={t.title(t.objects[object])}>
+    <div className="imp-page" role="dialog" aria-modal="true" aria-label={t.title(words[1])}>
       <header className="imp-top">
-        <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={onClose} />
-        <h1 className="imp-title">{t.title(t.objects[object])}</h1>
-        <ol className="imp-steps" aria-label={t.progress}>
-          {steps.map((s, i) => (
-            <li key={s} className={i < Math.min(step, 4) ? 'is-done' : i === Math.min(step, 3) ? 'is-on' : ''} aria-current={i === step ? 'step' : undefined}>
-              <span className="imp-dot">{i < Math.min(step, 4) ? <CheckMarkIcon label="" size="small" color="currentColor" /> : i + 1}</span>
-              {s}
-            </li>
-          ))}
-        </ol>
+        <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => void close()} />
+        <h1 className="imp-title">{t.title(words[1])}</h1>
+        {file && !result && (
+          <span className="imp-file">
+            <span className="imp-file-name">{file.name}</span>
+            {file.sheets.length > 1 && <TextSelect label={t.sheet} options={file.sheets.map((s, i) => ({ key: String(i), label: s.name }))} value={String(file.at)} onChange={(v) => { setAnswers(none); setFile({ ...file, at: Number(v) }); }} />}
+            <button type="button" className="lk" onClick={() => { setFile(null); setError(null); }}>{t.otherFile}</button>
+          </span>
+        )}
       </header>
 
-      <main className="imp-body">
-        <ErrorNotice error={error} />
+      <main className="imp-body" ref={top}>
+        <ErrorNotice error={error ?? (file ? check.error : null)} />
 
-        {step === 0 && (
-          <section className="imp-card">
-            <h2>{t.typeHeading}</h2>
-            <div className="imp-choices" role="radiogroup" aria-label={t.objectLabel}>
-              {(['leads', 'contacts'] as const).map((o) => (
-                <label key={o} className={object === o ? 'imp-choice is-on' : 'imp-choice'}>
-                  <Radio name="imp-object" value={o} isChecked={object === o} onChange={() => { setObject(o); setMap({}); }} label={t.objects[o]} />
-                  <span className="imp-choice-sub">{t.objectHint[o]}</span>
-                </label>
-              ))}
-            </div>
-            <SelectField id="imp-mode" label={t.modeLabel(t.objects[object])} value={mode} options={(['create_update', 'create', 'update'] as const).map((k) => ({ key: k, label: t.modes[k](t.objects[object]) }))} onChange={(v) => setMode((v as Mode) ?? 'create_update')} />
-            <p className="imp-help">{t.modeHelp[mode]}</p>
-          </section>
+        {!file && (
+          <div className="imp-start">
+            <FilePick id="imp-file" accept=".xlsx,.xlsm,.csv,.tsv,.txt,.xls" hint={t.dropHint} files={[]} onFiles={(list) => void take(list[0])} />
+            <label className="imp-paste">
+              <span>{t.paste}</span>
+              <textarea rows={3} placeholder={t.pasteHint} onChange={(e) => { if (/[\n\t]/.test(e.currentTarget.value.trim())) pasted(e.currentTarget.value); }} />
+            </label>
+            <button type="button" className="lk" onClick={() => save(`${noun}-example.csv`, `\uFEFF${EXAMPLE[object === 'contacts' ? 'contacts' : firm.type === 'architecture' ? 'architecture' : 'leads'].join('\r\n')}\r\n`)}>{t.example}</button>
+            {(recent.data?.imports.length ?? 0) > 0 && (
+              <section className="imp-lines" aria-label={t.recent}>
+                <h2>{t.recent}</h2>
+                <ul>
+                  {recent.data!.imports.map((r) => (
+                    <Line key={r.id} text={r.name} more={t.recentBy(many(r.created + r.updated), formatDate(r.at), r.who)}>
+                      <button type="button" className="lk" disabled={busy} onClick={() => void undo(r.id, many(r.created + r.updated))}>{t.undo}</button>
+                    </Line>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
         )}
 
-        {step === 1 && (
-          <section className="imp-card">
-            <h2>{t.uploadHeading}</h2>
-            <p className="imp-help">
-              {t.uploadHelp}{' '}
-              <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(firm.type === 'architecture' ? EXAMPLE[object].replace('Full home interiors,15-25 lakh,3 BHK handover in March', 'Architecture design,1-2 crore,"House on a 2,400 sq ft plot"') : EXAMPLE[object])}`} download={`archcrm-${object}-example.csv`}>
-                {t.example}
-              </a>
+        {file && !result && (!data ? check.isError ? null : <Loading /> : (
+          <>
+            <p className="imp-count" role="status">
+              <strong>{t.toImport(many(saved.length))}</strong>
+              <span className="muted">{[t.inFile(rows.length), out.length ? t.leftOut(out.length) : ''].filter(Boolean).join(' · ')}</span>
             </p>
-            <FilePick
-              id="imp-file"
-              accept=".csv,.tsv,.txt,text/csv"
-              hint={t.dropHint}
-              files={picked ? [picked] : []}
-              onFiles={(list) => {
-                const next = list[0] ?? null;
-                setPicked(next);
-                if (next) void readFile(next);
-                else clearRows();
-              }}
-            />
-            {fileName && <p className="imp-help" role="status">{t.loaded(fileName, body.length)}</p>}
-            <TextAreaField id="imp-paste" label={t.pasteLabel} hint={t.pasteHint} rows={4} value={paste} onChange={(v) => { setPaste(v); if (v.trim()) { setPicked(null); load(v, t.pasted); } }} />
-          </section>
-        )}
+            {lines()}
+            {data.left.length > 0 && <p className="muted imp-above">{t.above(data.left.slice(0, 5).map((l) => `${t.row.toLowerCase()} ${l.row}, “${l.text}”`).join('; '))}</p>}
+            {rows.length > 0 && table()}
+          </>
+        ))}
 
-        {step === 2 && (
-          <section className="imp-card">
-            <h2>{t.mapHeading}</h2>
-            <p className="imp-help">{t.mapHelp(body.length)}</p>
-            <div className="table-wrap">
-              <table className="dtable imp-map">
-                <thead>
-                  <tr>
-                    <th>{t.colFile}</th>
-                    <th>{t.colPreview}</th>
-                    <th>{t.colMapped}</th>
-                    <th>{t.colImportAs}</th>
-                    {mode !== 'create' && <th>{t.colKeep}</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {head.map((h, i) => {
-                    const f = map[i] ?? '';
-                    return (
-                      <tr key={`${h}-${i}`}>
-                        <th scope="row">{h || t.unnamed(i + 1)}</th>
-                        <td>
-                          <div className="imp-sample">
-                            {body.slice(0, 3).map((r, ri) => (
-                              <span key={ri}>{r[i] || '—'}</span>
-                            ))}
-                          </div>
-                        </td>
-                        <td>{f ? <span className="imp-tick"><CheckMarkIcon label={t.mapped} color="currentColor" /></span> : <span className="imp-untick">{t.notMapped}</span>}</td>
-                        <td>
-                          <div className="imp-as">
-                            {KEYS.has(f) && <LockLockedIcon label={t.keyHint} color="currentColor" size="small" />}
-                            <SelectField
-                              id={`imp-map-${i}`}
-                              label={t.importAsFor(h)}
-                              hideLabel
-                              value={f}
-                              options={[{ key: '', label: t.dontImport }, ...fields.filter((x) => x === f || !mapped.includes(x)).map((x) => ({ key: x, label: fieldLabel(x) }))]}
-                              onChange={(v) => setMap((m) => ({ ...m, [i]: v ?? '' }))}
-                            />
-                          </div>
-                        </td>
-                        {mode !== 'create' && (
-                          <td>
-                            {f && !KEYS.has(f) && (
-                              <Checkbox
-                                label={t.keepShort}
-                                isChecked={keep.has(f)}
-                                onChange={(e) => {
-                                  const on = e.currentTarget.checked;
-                                  setKeep((s) => { const n = new Set(s); if (on) n.add(f); else n.delete(f); return n; });
-                                }}
-                              />
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {!canMap && <SectionMessage appearance="warning"><p>{mode === 'update' ? t.needKey : t.needNameKey}</p></SectionMessage>}
-          </section>
-        )}
-
-        {step === 3 && (
-          <section className="imp-card">
-            <h2>{t.detailsHeading}</h2>
-            <TextField id="imp-name" label={t.importName} value={name} onChange={setName} hint={t.importNameHint} />
-            <div className="imp-grid">
-              {object === 'leads' ? (
-                <SelectField id="imp-source" label={t.defaultSource} hint={t.defaultSourceHint} options={options.sources} value={source} onChange={(v) => setSource(v ?? 'other')} />
-              ) : (
-                <SelectField id="imp-type" label={t.defaultType} hint={t.defaultTypeHint} options={options.types ?? []} value={type} onChange={(v) => setType(v ?? 'client')} />
-              )}
-              <PersonField id="imp-owner" label={t.owner} value={owner} onChange={setOwner} />
-            </div>
-            {mode !== 'create' && (
-              <SelectField id="imp-rule" label={t.mergeRule} hint={t.mergeRuleHint} value={rule} options={(['complete', 'crm', 'file'] as const).map((k) => ({ key: k, label: t.rules[k] }))} onChange={(v) => setRule((v as MergeRule) ?? 'complete')} />
+        {result && (
+          <div className="imp-start">
+            <h2 className="imp-done">{result.made.created.length ? t.done(many(result.made.created.length)) : t.doneAdded(many(result.made.updated.length))}</h2>
+            {result.made.created.length > 0 && result.made.updated.length > 0 && <p>{t.doneAdded(many(result.made.updated.length))}</p>}
+            {result.out.length > 0 && (
+              <p>
+                {t.outTitle(result.out.length)}{' '}
+                <button type="button" className="lk" onClick={() => save(`${file!.name.replace(/\.[a-z]+$/i, '')} - ${t.outFile}.csv`, csv([...(data && data.heading >= 0 ? [cells![data.heading]!] : []), ...result.out.map((r) => cells![r.i]!)]))}>{t.outDownload}</button>
+              </p>
             )}
-            <Checkbox isRequired isChecked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} label={t.consent(t.objects[object])} />
-          </section>
-        )}
-
-        {step === 4 && preview && (
-          <section className="imp-card">
-            <h2>{t.reviewHeading}</h2>
-            <ul className="imp-summary">
-              <li><strong>{preview.toCreate}</strong> {t.willCreate}</li>
-              <li><strong>{preview.duplicates.length}</strong> {t.dupGroups}</li>
-              <li><strong>{preview.errors.length}</strong> {t.withProblems}</li>
+            <ul className="imp-made">
+              {[...result.made.created, ...result.made.updated].slice(0, show).map((m) => (
+                <li key={m.id}><a href={`/app/${noun === 'vendors' ? 'purchase/vendors' : object}/${m.id}`} target="_blank" rel="noopener" title={t.openHint(m.name)}>{m.name}</a></li>
+              ))}
             </ul>
-            {preview.duplicates.length > 0 && (
-              <>
-                <p className="imp-help">{t.dupHelp(t.rules[rule])}</p>
-                <div className="imp-bulk">
-                  <Button spacing="compact" onClick={() => setAll('merge')}>{t.approveAll}</Button>
-                  <Button spacing="compact" onClick={() => setAll('create')}>{t.notDupAll}</Button>
-                  <Button spacing="compact" onClick={() => setAll('skip')}>{t.removeAll}</Button>
-                  <span className="imp-count">{t.decisionCounts(counts.merge, counts.create, counts.skip)}</span>
-                </div>
-                <ul className="imp-groups">
-                  {preview.duplicates.map((d) => {
-                    const choice = decisions[d.row] ?? 'merge';
-                    const changed = Object.keys(d.changes);
-                    return (
-                      <li key={d.row} className="imp-group">
-                        <button type="button" className="imp-group-head" aria-expanded={open === d.row} onClick={() => setOpen(open === d.row ? null : d.row)}>
-                          <span className="imp-group-name">{d.existing.name}</span>
-                          <span className="imp-help">{[formatPhone(d.existing.phone), d.existing.email].filter(Boolean).join(' · ')}</span>
-                          <span className={`imp-pill is-${choice}`}>{t.decisionWord[choice]}</span>
-                        </button>
-                        {open === d.row && (
-                          <table className="dtable imp-compare">
-                            <thead>
-                              <tr>
-                                <th>{t.colField}</th>
-                                <th>{t.inCrm}</th>
-                                <th>{t.inFile(d.row + 2)}</th>
-                                <th>{t.winning}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {fields.filter((f) => d.incoming[f] || (d.existing as Record<string, unknown>)[f]).map((f) => {
-                                const crm = String((d.existing as Record<string, unknown>)[f] ?? '') || '—';
-                                const win = d.changes[f] ?? crm;
-                                return (
-                                  <tr key={f} className={d.changes[f] ? 'is-changed' : ''}>
-                                    <th scope="row">{fieldLabel(f)}</th>
-                                    <td>{crm}</td>
-                                    <td>{d.incoming[f] || '—'}</td>
-                                    <td>{choice === 'merge' ? win : choice === 'create' ? d.incoming[f] || '—' : crm}</td>
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        )}
-                        <div className="imp-group-actions" role="radiogroup" aria-label={t.whatToDo(d.existing.name)}>
-                          {(['merge', 'create', 'skip'] as const).map((k) => (
-                            <Radio key={k} name={`imp-d-${d.row}`} value={k} isChecked={choice === k} onChange={() => setDecisions((s) => ({ ...s, [d.row]: k }))} label={k === 'merge' ? t.mergeWith(changed.length) : t.decisionLabel[k]} />
-                          ))}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </>
-            )}
-            {preview.errors.length > 0 && (
-              <SectionMessage appearance="warning" title={t.problemsTitle}>
-                <ul className="plain-list">
-                  {preview.errors.slice(0, 50).map((e) => (
-                    <li key={e.row}>{t.rowProblem(e.row, e.message)}</li>
-                  ))}
-                </ul>
-              </SectionMessage>
-            )}
-          </section>
-        )}
-
-        {step === 5 && result && (
-          <section className="imp-card">
-            <SectionMessage appearance="success" title={t.doneTitle}>
-              <p>{t.doneBody(result.created, result.updated, result.skipped, t.objects[object])}</p>
-            </SectionMessage>
-            {result.errors.length > 0 && (
-              <SectionMessage appearance="warning" title={t.problemsTitle}>
-                <ul className="plain-list">
-                  {result.errors.slice(0, 50).map((e) => (
-                    <li key={e.row}>{t.rowProblem(e.row, e.message)}</li>
-                  ))}
-                </ul>
-              </SectionMessage>
-            )}
-          </section>
+            {total > show && <button type="button" className="lk" onClick={() => setShow((n) => n + 100)}>{t.showMore(Math.min(100, total - show))}</button>}
+          </div>
         )}
       </main>
 
-      <footer className="imp-foot">
-        {step > 0 && step < 5 && (
-          <Button appearance="subtle" onClick={() => setStep(step - 1)} isDisabled={busy}>
-            {t.back}
-          </Button>
-        )}
-        <span className="spacer" />
-        {step === 0 && <Button appearance="primary" onClick={() => setStep(1)}>{t.next}</Button>}
-        {step === 1 && <Button appearance="primary" isDisabled={!table} onClick={() => setStep(2)}>{t.next}</Button>}
-        {step === 2 && <Button appearance="primary" isDisabled={!canMap} onClick={() => setStep(3)}>{t.next}</Button>}
-        {step === 3 && <Button appearance="primary" isDisabled={!consent} isLoading={busy} onClick={() => void runPreview()}>{t.checkDuplicates}</Button>}
-        {step === 4 && <Button appearance="primary" isLoading={busy} onClick={() => void finish()}>{t.finish}</Button>}
-        {step === 5 && <Button appearance="primary" onClick={onClose}>{t.done}</Button>}
-      </footer>
+      {file && (
+        <footer className="imp-foot">
+          {result ? (
+            <>
+              <Button isDisabled={busy} onClick={() => void undo(result.made.id, many(total))}>{t.undo}</Button>
+              <Button appearance="primary" onClick={onClose}>{t.finish}</Button>
+            </>
+          ) : (
+            <>
+              <Button appearance="subtle" onClick={() => void close()}>{labels.common.cancel}</Button>
+              <Button appearance="primary" isLoading={busy} isDisabled={!saved.length || !fresh} onClick={() => void run()}>{t.import(many(saved.length))}</Button>
+            </>
+          )}
+        </footer>
+      )}
+      {askWindow}
     </div>,
     document.body,
   );

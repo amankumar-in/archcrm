@@ -27,8 +27,7 @@ import { Tabs } from '../../ui/Tabs';
 import { CardFieldsPanel } from '../deals/CardFields';
 import { InlineEdit } from '../deals/InlineEdit';
 import { Forecast } from '../deals/Forecast';
-import { NewPipeline } from '../deals/NewPipeline';
-import { PipelineEditor } from '../deals/PipelineEditor';
+import { PipelineChoice } from '../deals/PipelineChoice';
 import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
 import { LeadsBoard } from './LeadsBoard';
@@ -90,7 +89,7 @@ function LeadsTable() {
   const leadFields = useFields('lead');
   const dealFields = useFields('deal');
   const members = (useMembers().data?.members ?? []).filter((m) => m.status === 'active');
-  const [open, setOpen] = useState<'import' | 'restore' | 'pipeline' | 'newPipeline' | 'cards' | null>(() => (params.get('import') === '1' ? 'import' : null));
+  const [open, setOpen] = useState<'import' | 'restore' | 'cards' | null>(() => (params.get('import') === '1' ? 'import' : null));
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -127,14 +126,21 @@ function LeadsTable() {
     if (alone.length && action === 'delete') await api('/api/deals/archive', { method: 'POST', json: { ids: alone, archived: true } });
     if (alone.length && action === 'owner') for (const id of alone) await api(`/api/deals/${id}`, { method: 'PATCH', quiet: true, json: { ownerId: value } });
     await refreshLeads(client);
+    const n = action === 'priority' ? ids.length : list.length;
+    const what = n === 1 ? '1 lead' : `${n} leads`;
+    return action === 'delete' ? labels.table.bulkArchived(what) : labels.table.bulkUpdated(what);
   };
   const stageChoices: Array<{ value: string; label: string; to: MoveTo }> = [
     ...path.data.early.map((e) => ({ value: e.key as string, label: e.name, to: e.key as MoveTo })),
     ...pipelines.flatMap((x) => x.stages.filter((s) => s.kind === 'open').map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${s.name} (${x.name})` : s.name, to: s as MoveTo }))),
   ];
   const canAdd = can('leads.create') || can('deals.create');
-  const ended = { won: rows.filter((x) => x.kind === 'won').length, not_now: rows.filter((x) => x.kind === 'not_now').length, lost: rows.filter((x) => x.kind === 'lost').length };
+  // Of the set on the board, like its columns.
+  const inSet = rows.filter((x) => x.stagesId === pipeline.id);
+  const ended = { won: inSet.filter((x) => x.kind === 'won').length, not_now: inSet.filter((x) => x.kind === 'not_now').length, lost: inSet.filter((x) => x.kind === 'lost').length };
   const seesMoney = can('deals.view');
+  // What the open leads are worth together, beside the title: nobody should have to add up a column.
+  const openWorth = seesMoney ? rows.reduce((sum, x) => sum + (x.kind === 'open' ? (x.value ?? 0) : 0), 0) : 0;
   const custom = [
     ...fieldColumns<PathRow>(leadFields, members),
     // The fields a lead gets once it is in the pipeline.
@@ -145,6 +151,7 @@ function LeadsTable() {
     <>
       <PageHeader
         title={l.title}
+        description={openWorth > 0 ? p.openWorth(inrShort(openWorth)) : undefined}
         actions={
           <span className="quick-actions">
             <Tabs label={p.view} value={view} onChange={(v) => set('view', v === 'list' ? null : v)} tabs={[{ key: 'list' as View, label: p.views.list }, { key: 'board' as View, label: p.views.board }, ...(seesMoney ? [{ key: 'forecast' as View, label: p.views.forecast }] : [])]} />
@@ -160,8 +167,7 @@ function LeadsTable() {
                 {can('leads.delete') && <DropdownItem onClick={() => setOpen('restore')}>{p.restore}</DropdownItem>}
               </DropdownItemGroup>
               <DropdownItemGroup hasSeparator>
-                {can('settings.workspace') && <DropdownItem onClick={() => setOpen('pipeline')}>{p.editStages}</DropdownItem>}
-                {can('settings.workspace') && <DropdownItem onClick={() => setOpen('newPipeline')}>{labels.pipelineView.newPipeline}</DropdownItem>}
+                {can('settings.workspace') && view !== 'board' && <DropdownItem onClick={() => navigate('/app/leads?view=board&stages=1')}>{p.editStages}</DropdownItem>}
                 {view === 'board' && <DropdownItem onClick={() => setOpen('cards')}>{labels.cardFields.title}</DropdownItem>}
                 {can('settings.workspace') && <DropdownItem onClick={() => navigate('/app/settings/close-reasons')}>{labels.pipelineView.manageLostReasons}</DropdownItem>}
                 {can('reports.view') && <DropdownItem onClick={() => navigate('/app/reports/lost')}>{labels.lost.openReport}</DropdownItem>}
@@ -184,7 +190,7 @@ function LeadsTable() {
             rowHref={(x) => x.to}
             exportName="leads"
             search={{ value: search, onChange: setSearch, placeholder: t.search }}
-            toolbar={view === 'board' && <PipelinePick pipelines={pipelines} value={pipeline.id} onChange={(id) => set('pipeline', id)} />}
+            toolbar={view === 'board' && <span className="quick-actions"><PipelineChoice path={path.data} pipeline={pipeline} onChange={(id) => set('pipeline', id)} /></span>}
             instead={(list) =>
               // The lists of leads that ended stay a table: they have no stage left to show on a board.
               view === 'board' && (!list.length || list.some((x) => x.kind === 'open')) ? (
@@ -212,7 +218,7 @@ function LeadsTable() {
                 return <span className="lead-want"><span>{[wantOf(x, options), where].filter(Boolean).join(', ')}</span>{budget && x.value == null && <span className="cell-sub">{budget}</span>}</span>;
               } },
               { key: 'status', label: p.stage, value: shownStage, sortBy: (x) => stageNames.indexOf(shownStage(x)), filter: stageNames.map((n) => ({ value: n, label: n })), render: (x) => <StageTag lead={x} /> },
-              ...(seesMoney ? [{ key: 'value', label: p.value, align: 'end' as const, value: (x: PathRow) => x.value, filter: 'number' as const, render: (x: PathRow) => (x.dealId && x.kind === 'open' && can('deals.edit') ? <InlineEdit label={p.value} display={x.value != null ? inrShort(x.value) : ''} initial={x.value != null ? String(x.value) : ''} onSave={(v) => patchDeal(x, { value: v ? Number(v.replace(/[^\d]/g, '')) : null })} /> : x.value != null ? inrShort(x.value) : null) }] : []),
+              ...(seesMoney ? [{ key: 'value', label: p.value, align: 'end' as const, value: (x: PathRow) => x.value, filter: 'number' as const, render: (x: PathRow) => (x.dealId && x.kind === 'open' && can('deals.edit') ? <InlineEdit label={p.value} type="money" display={x.value != null ? inrShort(x.value) : ''} initial={x.value != null ? String(x.value) : ''} onSave={(v) => patchDeal(x, { value: v ? Number(v) : null })} /> : x.value != null ? inrShort(x.value) : null) }] : []),
               // Open leads with nothing planned come first, then the most overdue, then the soonest.
               { key: 'followUp', label: p.next, value: (x) => x.nextAt, sortBy: (x) => { const st = nextState(x); return st === 'closed' ? Number.MAX_SAFE_INTEGER : st === 'none' ? 0 : new Date(x.nextAt!).getTime(); }, filter: 'date', render: (x) => <NextStep lead={x} /> },
               { key: 'owner', label: t.col.owner!, value: (x) => x.ownerName, filter: 'people', render: (x) => (x.ownerName ? <Initials name={x.ownerName} small /> : <span className="cell-sub">{l.unassigned}</span>) },
@@ -226,7 +232,7 @@ function LeadsTable() {
               { key: 'budget', label: t.col.budget!, hidden: true, value: (x) => labelOf(options?.budgets, x.budget), sortBy: (x) => (x.budget ? (options?.budgets ?? []).findIndex((o) => o.key === x.budget) : null), filter: opts(options?.budgets), render: (x) => labelOf(options?.budgets, x.budget) },
               { key: 'priority', label: t.col.priority!, hidden: true, value: (x) => labelOf(options?.priorities, x.priority), filter: opts(options?.priorities), render: (x) => labelOf(options?.priorities, x.priority) },
               ...(seesMoney ? [{ key: 'close', label: p.bookingDate, hidden: true, value: (x: PathRow) => x.expectedCloseDate, filter: 'date' as const, render: (x: PathRow) => (x.expectedCloseDate ? formatDate(x.expectedCloseDate) : '') }] : []),
-              { key: 'pipeline', label: labels.deals.pipeline, hidden: true, value: (x) => pipelines.find((y) => y.id === x.pipelineId)?.name, filter: pipelines.map((y) => ({ value: y.name, label: y.name })), render: (x) => pipelines.find((y) => y.id === x.pipelineId)?.name },
+              { key: 'pipeline', label: labels.deals.pipeline, hidden: true, value: (x) => pipelines.find((y) => y.id === x.stagesId)?.name, filter: pipelines.map((y) => ({ value: y.name, label: y.name })), render: (x) => pipelines.find((y) => y.id === x.pipelineId)?.name },
               { key: 'reason', label: p.reason, hidden: true, value: (x) => x.lostReason, render: (x) => x.lostReason },
               { key: 'lostTo', label: p.wentWith, hidden: true, value: (x) => x.lostTo, render: (x) => x.lostTo },
               { key: 'backOn', label: p.contactAgain, hidden: true, value: (x) => x.backOn, filter: 'date', render: (x) => (x.backOn ? formatDate(x.backOn) : '') },
@@ -261,8 +267,6 @@ function LeadsTable() {
       {open === 'restore' && <RestoreRecordsPanel object="leads" onClose={() => { setOpen(null); void refreshLeads(client); }} />}
       {open === 'import' && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { setOpen(null); set('import', null); void refreshLeads(client); }} />}
       {open === 'cards' && <CardFieldsPanel pipelineId={pipeline.id} pipelineName={pipeline.name} onClose={() => setOpen(null)} />}
-      {open === 'pipeline' && <PipelineEditor pipeline={pipeline} onClose={() => { setOpen(null); void refreshLeads(client); }} onDeleted={() => { setOpen(null); set('pipeline', null); void refreshLeads(client); }} />}
-      {open === 'newPipeline' && <NewPipeline onClose={() => setOpen(null)} onCreated={(id) => set('pipeline', id)} />}
       {params.get('create') === '1' && <LeadCreatePanel onClose={() => set('create', null)} />}
       {mover.windows}
     </>
@@ -271,7 +275,8 @@ function LeadsTable() {
 
 /** Which pipeline's stages follow Contacted, for a firm with more than one. */
 export function PipelinePick({ pipelines, value, onChange }: { pipelines: Array<{ id: string; name: string }>; value: string; onChange: (id: string) => void }) {
-  return pipelines.length > 1 ? <TextSelect label={labels.deals.pipeline} value={value} onChange={onChange} options={pipelines.map((x) => ({ key: x.id, label: x.name }))} /> : null;
+  if (pipelines.length < 2) return null;
+  return <TextSelect label={labels.deals.pipeline} value={value} onChange={onChange} options={pipelines.map((x) => ({ key: x.id, label: x.name }))} />;
 }
 
 function NameCell({ lead: x }: { lead: PathRow }) {

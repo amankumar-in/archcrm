@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 // A base quotation: sections and lines whose quantities are fixed or per sq ft of area. Material lines
 // take the brand and rate of the tier chosen when the quotation is made; the preview shows the result.
 import Button from '../../ui/Button';
@@ -221,7 +222,7 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
                 </ul>
                 {editable && (
                   <div className="quote-add-row">
-                    <Button onClick={() => addLine(section)}>{t.addLine}</Button>
+                    <Button iconBefore={AddIcon} onClick={() => addLine(section)}>{t.addLine}</Button>
                   </div>
                 )}
               </div>

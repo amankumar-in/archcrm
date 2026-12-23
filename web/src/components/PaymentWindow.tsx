@@ -10,6 +10,7 @@ import { ErrorNotice } from './common';
 import { MoneyField, SelectField, TextField } from './fields';
 import { SameReference } from '../pages/invoices/SameReference';
 import { PaidThroughField } from '../pages/purchase/pickers';
+import { settleAmount } from '../lib/money';
 
 const t = labels.payment;
 
@@ -157,7 +158,7 @@ export function SettleTable({ head, rows, amounts, onChange, refs, onRef }: { he
               <td>{r.date ? formatDate(r.date) : ''}</td>
               <td className="num">{inrFull(r.due)}</td>
               <td className="num">
-                <Textfield aria-label={`${t.amount} ${r.name ?? ''}`} inputMode="decimal" value={amounts[r.id] ?? ''} onChange={(e) => onChange(r.id, e.currentTarget.value)} isCompact />
+                <Textfield aria-label={`${t.amount} ${r.name ?? ''}`} inputMode="decimal" value={amounts[r.id] ?? ''} onChange={(e) => onChange(r.id, e.currentTarget.value)} onBlur={() => amounts[r.id] && onChange(r.id, settleAmount(amounts[r.id]!))} isCompact />
               </td>
               {refs && (
                 <td>

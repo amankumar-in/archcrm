@@ -236,6 +236,11 @@
   gap: var(--ds-space-050);
 }
 
+/* What can be pressed on a row ends at its edge, also when it wraps under the name. */
+.tool-row > .tool-actions {
+  margin-inline-start: auto;
+}
+
 .priority-tag {
   padding: 0 var(--ds-space-075);
   border-radius: var(--ds-radius-xsmall);

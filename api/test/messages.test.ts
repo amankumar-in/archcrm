@@ -29,6 +29,15 @@ describe('messages from records', () => {
     expect((await call(app, owner, 'DELETE', `/api/message-templates/${id}`)).statusCode).toBe(204);
   });
 
+  it('says when the next site visit is, for a confirmation to name', async () => {
+    const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Ira Sen', phone: '9876599044', source: 'referral' })).json().lead;
+    const due = async () => (await call(app, owner, 'GET', `/api/amount-due?lead=${lead.id}`)).json();
+    expect((await due()).visitAt).toBeUndefined();
+    const at = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    expect((await call(app, owner, 'POST', '/api/site-visits', { leadId: lead.id, scheduledAt: at })).statusCode).toBe(201);
+    expect(new Date((await due()).visitAt).toISOString()).toBe(at);
+  });
+
   it('sends an e-mail written on a lead from the firm under the person’s name, replies to them, and logs it', async () => {
     const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Neha Shah', phone: '9876500011', email: 'neha@example.com', source: 'referral' })).json().lead;
     const saved = { token: env.ZEPTOMAIL_TOKEN, from: env.MAIL_FROM };

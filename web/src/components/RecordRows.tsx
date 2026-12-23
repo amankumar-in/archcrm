@@ -10,11 +10,14 @@ function Rows({ rows }: { rows: RowData[] }) {
         <li key={x.key}>
           <Link className="go-row" to={x.to}>
             <span className="item-main">
-              <span className="item-title">{x.title}</span>
+              {/* The state belongs to the name. At the end of the row it would sit where buttons are. */}
+              <span className="go-name">
+                <span className="item-title">{x.title}</span>
+                {x.status && <Lozenge appearance={x.tone ?? 'default'}>{x.status}</Lozenge>}
+              </span>
               <span className="item-detail">{(x.detail ?? []).filter(Boolean).join(' · ')}</span>
             </span>
             {x.amount && <span className="go-amount">{x.amount}</span>}
-            {x.status && <span className="go-status"><Lozenge appearance={x.tone ?? 'default'}>{x.status}</Lozenge></span>}
           </Link>
         </li>
       ))}

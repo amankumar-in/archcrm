@@ -1,6 +1,7 @@
+import { AddIcon } from '../../ui/icons';
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
@@ -88,7 +89,7 @@ export function DeveloperSettings() {
       <PageHeader title={t.title} />
       <ErrorNotice error={error ?? keys.error ?? hooks.error} />
       <div className="stack">
-        <Card title={t.keys} actions={adding !== 'key' && <Button spacing="compact" onClick={() => setAdding('key')}>{t.newKey}</Button>}>
+        <Card title={t.keys} actions={adding !== 'key' && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setAdding('key')}>{t.newKey}</Button>}>
           <div className="form">
                         {(keys.data?.keys ?? []).length === 0 ? (
               <p className="muted">{t.noKeys}</p>
@@ -146,7 +147,7 @@ export function DeveloperSettings() {
             </fieldset>}
           </div>
         </Card>
-        <Card title={t.webhooks} actions={adding !== 'hook' && <Button spacing="compact" onClick={() => setAdding('hook')}>{t.newWebhook}</Button>}>
+        <Card title={t.webhooks} actions={adding !== 'hook' && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setAdding('hook')}>{t.newWebhook}</Button>}>
           <div className="form">
                         {(hooks.data?.webhooks ?? []).length === 0 ? (
               <p className="muted">{t.noWebhooks}</p>

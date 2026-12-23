@@ -5,7 +5,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ds-link);
+  color: var(--ds-text);
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -827,9 +827,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--ds-space-100);
-  padding: var(--ds-space-100) var(--ds-space-150);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-background-neutral);
+  padding: var(--ds-space-150) 0 var(--ds-space-075);
 }
 
 .qt-heading-total {
@@ -987,9 +985,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--ds-space-100) var(--ds-space-200);
   margin: 0;
-  padding: var(--ds-space-200);
-  border-radius: var(--ds-radius-medium);
-  background: var(--ds-background-neutral-subtle-hovered);
+  padding: var(--ds-space-150) 0 0;
 }
 
 dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
@@ -1560,4 +1556,8 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 .qtot-list > .qtot-grand:first-child + .qtot-grand {
   padding-block-start: 0;
   border-block-start: 0;
+}
+
+.qtot-list.qtot-list > :is(dt, dd) {
+  margin: 0;
 }

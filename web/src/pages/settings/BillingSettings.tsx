@@ -1,6 +1,6 @@
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
@@ -188,7 +188,7 @@ export function BillingSettings() {
               {(['standard', 'professional', 'premium'] as const).map((p) => (
                 <Fragment key={p}>
                   <dt>{t.plans[p]}</dt>
-                  <dd>{t.perSeat(inr(b.prices[p].yearly))}</dd>
+                  <dd>{inr(b.prices[p].yearly)}</dd>
                 </Fragment>
               ))}
             </dl>

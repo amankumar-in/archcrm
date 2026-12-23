@@ -22,6 +22,8 @@ describe('global search', () => {
     expect(byName.groups.find((g: { type: string }) => g.type === 'leads').hits[0].title).toBe('Zephyr Searchable');
     const byPhone = (await call(app, owner, 'GET', '/api/search?q=22233&types=leads')).json();
     expect(byPhone.groups[0].total).toBe(1);
+    // A record number is not a piece of a phone number.
+    expect((await call(app, owner, 'GET', '/api/search?q=Q-22233')).json().groups.length).toBe(0);
     const byNote = (await call(app, owner, 'GET', '/api/search?q=teak%20veneer&types=notes')).json();
     expect(byNote.groups[0].hits[0].sub).toContain('teak veneer');
     const asSales = (await call(app, member, 'GET', '/api/search?q=zephyr')).json();

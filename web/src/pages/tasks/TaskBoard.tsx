@@ -190,7 +190,10 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const boards = scope !== 'project' && (projects.data?.projects.length ?? 0) > 0 && (
     <TextSelect label={b.projectBoards} options={[{ key: '', label: b.projectBoards! }, ...projects.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value="" onChange={(id) => id && navigate(`/app/projects/${id}/board`)} />
   );
-  const views = <Tabs label={b.views} value={view} onChange={(v) => set({ view: v === home ? null : v })} tabs={VIEWS.map((key) => ({ key, label: b.viewNames[key] }))} />;
+  const pickView = (v: string) => set({ view: v === home ? null : v });
+  const viewChoices = VIEWS.map((key) => ({ key, label: b.viewNames[key]! }));
+  // A phone has no width for three tabs beside search, filter and New task: the view is one choice there.
+  const views = isMobile ? <TextSelect label={b.views} options={viewChoices} value={view} onChange={pickView} /> : <Tabs label={b.views} value={view} onChange={pickView} tabs={viewChoices} />;
   // The same choices beside the board and in the phone's filter sheet, each one press.
   const dueChoice = <TextSelect label={b.due} options={[{ key: '', label: b.anyDue }, ...Object.entries(b.dues).map(([key, label]) => ({ key, label }))]} value={params.get('due') ?? ''} onChange={(v) => set({ due: v || null })} />;
   const priorityChoice = <TextSelect label={b.priority} options={[{ key: '', label: b.anyPriority }, ...Object.entries(t.priorities).map(([key, label]) => ({ key, label }))]} value={params.get('priority') ?? ''} onChange={(v) => set({ priority: v || null })} />;

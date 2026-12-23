@@ -37,6 +37,8 @@ export const lead = pgTable(
     source: text('source').notNull().default('other'),
     sourceDetail: text('source_detail'),
     service: text('service'),
+    /** The set of stages chosen for it before its first stage; empty means the one its kind of work goes to. */
+    pipelineId: uuid('pipeline_id'),
     propertyType: text('property_type'),
     propertyStatus: text('property_status'),
     configuration: text('configuration'),

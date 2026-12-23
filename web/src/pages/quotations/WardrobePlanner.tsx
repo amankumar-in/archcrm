@@ -1,10 +1,11 @@
+import { TextSelect } from '../../components/TextSelect';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useState } from 'react';
 import { ErrorNotice } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
-import { accessories, autoUnits, depthFor, fits, unitWidths, wardrobeTotals, type Accessory, type Doors, type Fit, type WardrobePlan, type WardrobeUnit } from '../../lib/wardrobe';
+import { accessories, autoUnits, depthFor, fits, unitWidths, wardrobeTotals, type Accessory, type Doors, type WardrobePlan, type WardrobeUnit } from '../../lib/wardrobe';
 import { formatFeetInches, parseLength } from '../../lib/measure';
 import { inr0, pickForTier, type Catalogue, type QuoteDetail } from '../../lib/quotations';
 import { labels } from '../../labels';
@@ -121,20 +122,8 @@ export function WardrobePlanner({
                   <div className="kitchen-mods">
                     {units.map((u, i) => (
                       <span key={i} className="kitchen-mod">
-                        <select aria-label={t.inside(i + 1)} value={u.fit} onChange={(e) => editUnit(i, { fit: e.currentTarget.value as Fit })}>
-                          {fits.map((f) => (
-                            <option key={f} value={f}>
-                              {t.fits[f]}
-                            </option>
-                          ))}
-                        </select>
-                        <select aria-label={`${k.width} ${i + 1}`} value={u.width} onChange={(e) => editUnit(i, { width: Number(e.currentTarget.value) })}>
-                          {[...new Set([...unitWidths, u.width])].sort((a, b) => a - b).map((w) => (
-                            <option key={w} value={w}>
-                              {w}
-                            </option>
-                          ))}
-                        </select>
+                        <TextSelect label={t.inside(i + 1)} value={u.fit} onChange={(v) => editUnit(i, { fit: v })} options={fits.map((f) => ({ key: f, label: t.fits[f]! }))} />
+                        <TextSelect label={`${k.width} ${i + 1}`} value={String(u.width)} onChange={(v) => editUnit(i, { width: Number(v) })} options={[...new Set([...unitWidths, u.width])].sort((a, b) => a - b).map((w) => ({ key: String(w), label: String(w) }))} />
                         <button type="button" className="kitchen-remove" aria-label={k.removeUnit(t.fits[u.fit]!, u.width)} onClick={() => setUnits(units.filter((_, j) => j !== i))}>
                           ×
                         </button>

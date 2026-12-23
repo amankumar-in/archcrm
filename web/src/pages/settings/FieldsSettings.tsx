@@ -1,3 +1,4 @@
+import { TextField } from '../../components/fields';
 import { useRoles } from './RolesSettings';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -6,7 +7,7 @@ import { AddIcon } from '../../ui/icons';
 import { ArrowDownIcon } from '../../ui/icons';
 import { ArrowUpIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import { useQueryClient } from '@tanstack/react-query';
@@ -253,16 +254,7 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
               )}
             </fieldset>
           )}
-          <div className="field">
-            <Label htmlFor="cf-group">{t.group}</Label>
-            <Textfield id="cf-group" list="cf-groups" value={groupName} onChange={(e) => setGroupName(e.currentTarget.value)} />
-            <datalist id="cf-groups">
-              {groups.map((g) => (
-                <option key={g} value={g} />
-              ))}
-            </datalist>
-            <HelperMessage>{t.groupHelp}</HelperMessage>
-          </div>
+          <TextField id="cf-group" label={t.group} hint={t.groupHelp} value={groupName} onChange={setGroupName} suggestions={groups} autoComplete="off" />
           <div className="field">
             <Label htmlFor="cf-hidden">{t.hiddenFrom}</Label>
             <Select classNamePrefix="modal-select"

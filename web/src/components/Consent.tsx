@@ -1,4 +1,5 @@
-import Button from '../ui/Button';
+import { EditIcon } from '../ui/icons';
+import Button, { IconButton } from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import Toggle from '@atlaskit/toggle';
@@ -45,7 +46,7 @@ export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; can
   return (
     <HsCard
       title={t.title}
-      action={canEdit && <button type="button" className="lk" onClick={() => setOpen('record')}>{labels.common.edit}</button>}
+      action={canEdit && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setOpen('record')} />}
     >
       <ErrorNotice error={error} />
       <ul className="row-list">

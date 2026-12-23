@@ -49,7 +49,6 @@
 .lay-fields {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-050);
   margin: var(--ds-space-100) 0 0;
   padding: 0;
   list-style: none;
@@ -61,8 +60,7 @@
   gap: var(--ds-space-050);
   min-block-size: 2.5rem;
   padding-inline: var(--ds-space-050) var(--ds-space-100);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
   background-color: var(--ds-surface);
 }
 
@@ -113,9 +111,7 @@
 }
 
 .lay-empty {
-  padding: var(--ds-space-150);
-  border: var(--ds-border-width, 1px) dashed var(--ds-border);
-  border-radius: var(--ds-radius-medium);
+  padding: var(--ds-space-150) 0;
   color: var(--ds-text-subtlest);
 }
 

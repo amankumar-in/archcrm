@@ -37,6 +37,7 @@ export function AuditLog() {
     const [area, verb] = e.action.split('.');
     if (e.action === 'signin') return t.signin;
     if (area === 'firm' && verb === 'post') return `${t.verbs.patch} ${t.areas.firm}`;
+    if (area === 'import') return verb === 'undone' ? t.importUndone : t.imported;
     if (area === 'support') return verb === 'started' ? t.supportStarted : t.supportEnded;
     return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? t.otherArea((area ?? '').replaceAll('-', ' '))}`;
   };

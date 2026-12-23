@@ -1,3 +1,4 @@
+import { useKept } from '../lib/useKept';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -41,7 +42,9 @@ export function Upcoming({ leadId, dealId, projectId, contactId, name, adding, o
     },
   });
   const tasks = useQuery({ queryKey: ['tasks', key], enabled: can('tasks.view'), queryFn: () => api<{ tasks: Task[] }>(`/api/tasks?${key}`) });
-  const open = (tasks.data?.tasks ?? []).filter((x) => x.status === 'open' && x.id !== without).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
+  const every = tasks.data?.tasks ?? [];
+  const kept = useKept(every.filter((x) => x.status === 'open').map((x) => x.id));
+  const open = every.filter((x) => (x.status === 'open' || kept.has(x.id)) && x.id !== without).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
   const items = plan.data ?? [];
   return (
     <section className="card next-card">

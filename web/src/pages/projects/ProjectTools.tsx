@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 // Project tools tabs (Procore, Buildertrend): timeline (Gantt), change orders, selections, snag list,
 // RFIs and budget. Data comes from /api/projects/:id/tools.
 import { WhenField } from '../../components/WhenField';
@@ -19,6 +20,7 @@ import { inr0, useNewQuote, useQuoteCatalogue } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
+import { settleAmount } from '../../lib/money';
 
 const t = labels.ptools;
 const num = (s: string) => Number(s.replace(/,/g, '').replace('−', '-')) || 0;
@@ -232,7 +234,6 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
       }
     >
       <ErrorNotice error={error} />
-      {editable && <p className="muted gantt-hint">{t.dragHint}</p>}
       <div className="gantt">
         <ol className="gantt-names" aria-label={t.timeline}>
           {stages.map((s) => (
@@ -357,7 +358,7 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
   return (
     <div className="stack">
       <ErrorNotice error={error} />
-      <Panel title={t.tabs.changes} actions={can('projects.edit') && money && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newChange}</Button>}>
+      <Panel title={t.tabs.changes} actions={can('projects.edit') && money && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newChange}</Button>}>
         {money && s && (s.approved !== 0 || s.pending !== 0) && s.revisedContract !== null && data.project.contractValue !== null && (
           <p className="co-sum">
             {t.sum(inr0(data.project.contractValue), inrSigned(s.approved), inr0(s.revisedContract))}
@@ -372,9 +373,12 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
               <li key={co.id} className="tool-row">
                 <span className="tool-key">{`CO-${co.number}`}</span>
                 <span className="tool-main">
-                  <button type="button" className="link-button strong" onClick={() => co.status === 'draft' && money && setEditing(co)}>
-                    {co.title}
-                  </button>
+                  <span className="title-with-tag">
+                    <button type="button" className="link-button strong" onClick={() => co.status === 'draft' && money && setEditing(co)}>
+                      {co.title}
+                    </button>
+                    <Lozenge appearance={coAppearance[co.status] ?? 'default'}>{t.coStatus[co.status]}</Lozenge>
+                  </span>
                   <span className="muted">{[t.reasons[co.reason], co.scheduleDays ? t.days(co.scheduleDays) : null, co.decidedBy && co.decidedAt ? t.decidedBy(co.decidedBy, formatDateTime(co.decidedAt)) : null].filter(Boolean).join(' · ')}</span>
                   {co.decisionNote && <span className="tool-note">{co.decisionNote}</span>}
                 </span>
@@ -384,7 +388,6 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
                     <span className="muted">{t.withGst(inrSigned(Math.round(co.amount * (1 + co.gstRate / 100))))}</span>
                   </span>
                 )}
-                <Lozenge appearance={coAppearance[co.status] ?? 'default'}>{t.coStatus[co.status]}</Lozenge>
                 {can('projects.edit') && money && (
                   <span className="tool-actions">
                     {co.status === 'draft' && <Button spacing="compact" onClick={() => void setStatus(co, 'sent')}>{t.send}</Button>}
@@ -444,7 +447,7 @@ function ChangeOrderModal({ projectId, co, onClose }: { projectId: string; co: C
           <TextAreaField id="co-desc" label={t.coDescription} value={v.description} onChange={(description) => setV({ ...v, description })} />
           <div className="form-grid form-grid-pair">
             <SelectField id="co-reason" label={t.coReason} options={Object.entries(t.reasons).map(([key, label]) => ({ key, label }))} value={v.reason} onChange={(reason) => setV({ ...v, reason: reason ?? 'client_request' })} />
-            <TextField id="co-amt" label={t.coAmount} inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} hint={t.coAmountHint} error={errors.amount} />
+            <TextField id="co-amt" label={t.coAmount} inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} onBlur={() => setV((x) => ({ ...x, amount: settleAmount(x.amount) }))} hint={t.coAmountHint} error={errors.amount} />
             <SelectField id="co-gst" label={labels.quotes.gst} options={[0, 5, 18, 40].map((r) => ({ key: String(r), label: `${r}%` }))} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '18' })} />
             <TextField id="co-days" label={t.coDays} inputMode="numeric" value={v.scheduleDays} onChange={(scheduleDays) => setV({ ...v, scheduleDays })} />
           </div>
@@ -507,7 +510,7 @@ export function Selections({ data, tools }: { data: ProjectDetail; tools: Tools 
     }
   };
   return (
-    <Panel title={t.tabs.selections} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSelection}</Button>}>
+    <Panel title={t.tabs.selections} actions={can('projects.edit') && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newSelection}</Button>}>
       <ErrorNotice error={error} />
       {tools.selections.length === 0 ? (
         <p className="muted">{t.emptySelections}</p>
@@ -517,13 +520,15 @@ export function Selections({ data, tools }: { data: ProjectDetail; tools: Tools 
             <section key={sel.id} className="selection-card" aria-label={sel.title}>
               <header className="selection-head">
                 <span className="selection-title">
-                  <button type="button" className="link-button strong" onClick={() => can('projects.edit') && setEditing(sel)}>
-                    {sel.title}
-                  </button>
+                  <span className="title-with-tag">
+                    <button type="button" className="link-button strong" onClick={() => can('projects.edit') && setEditing(sel)}>
+                      {sel.title}
+                    </button>
+                    <Lozenge appearance={selAppearance[sel.status] ?? 'default'}>{t.selStatus[sel.status]}</Lozenge>
+                  </span>
                   <span className="muted">{[sel.room, sel.category, sel.dueDate ? `${t.due} ${formatDate(sel.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
                 </span>
                 {money && sel.allowance !== null && <span className="selection-allowance">{`${t.allowanceShort} ${inr0(sel.allowance)}`}</span>}
-                <Lozenge appearance={selAppearance[sel.status] ?? 'default'}>{t.selStatus[sel.status]}</Lozenge>
               </header>
               <ul className="option-grid">
                 {sel.options.map((o) => {
@@ -592,7 +597,7 @@ function SelectionModal({ data, sel, onClose }: { data: ProjectDetail; sel: Sele
             <TextField id="sel-title" label={t.selTitle} required value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
             <TextField id="sel-room" label={t.selRoom} value={v.room} onChange={(room) => setV({ ...v, room })} />
             <TextField id="sel-cat" label={t.selCategory} value={v.category} onChange={(category) => setV({ ...v, category })} />
-            {data.canSeeMoney && <TextField id="sel-allow" label={t.allowance} inputMode="decimal" value={v.allowance} onChange={(allowance) => setV({ ...v, allowance })} />}
+            {data.canSeeMoney && <TextField id="sel-allow" label={t.allowance} inputMode="decimal" value={v.allowance} onChange={(allowance) => setV({ ...v, allowance })} onBlur={() => setV((x) => ({ ...x, allowance: settleAmount(x.allowance) }))} />}
           </div>
           <WhenField id="sel-due" label={t.due} timeOptional value={v.dueDate} onChange={(dueDate) => setV({ ...v, dueDate })} />
           <div className="selection-catalogue">
@@ -610,13 +615,13 @@ function SelectionModal({ data, sel, onClose }: { data: ProjectDetail; sel: Sele
               <li key={o.key} className="option-edit">
                 <TextField id={`op-n-${o.key}`} label={t.optionName} value={o.name} onChange={(name) => setOptions((os) => os.map((x, j) => (j === i ? { ...x, name } : x)))} />
                 <TextField id={`op-b-${o.key}`} label={t.optionBrand} value={o.brand ?? ''} onChange={(brand) => setOptions((os) => os.map((x, j) => (j === i ? { ...x, brand } : x)))} />
-                {data.canSeeMoney && <TextField id={`op-p-${o.key}`} label={t.optionPrice} inputMode="decimal" value={o.price} onChange={(price) => setOptions((os) => os.map((x, j) => (j === i ? { ...x, price } : x)))} />}
+                {data.canSeeMoney && <TextField id={`op-p-${o.key}`} label={t.optionPrice} inputMode="decimal" value={o.price} onChange={(price) => setOptions((os) => os.map((x, j) => (j === i ? { ...x, price } : x)))} onBlur={() => setOptions((os) => os.map((x, j) => (j === i ? { ...x, price: settleAmount(x.price) } : x)))} />}
                 <Button appearance="subtle" spacing="compact" onClick={() => setOptions((os) => os.filter((_, j) => j !== i))}>{labels.quotes.removeItem}</Button>
               </li>
             ))}
           </ul>
           <span>
-            <Button onClick={() => setOptions((os) => [...os, { id: '', key: `n${Math.random()}`, name: '', brand: '', description: null, price: '', libraryItemId: null }])}>{t.addOption}</Button>
+            <Button iconBefore={AddIcon} onClick={() => setOptions((os) => [...os, { id: '', key: `n${Math.random()}`, name: '', brand: '', description: null, price: '', libraryItemId: null }])}>{t.addOption}</Button>
           </span>
           <TextAreaField id="sel-notes" label={labels.quotes.notes} value={v.notes} onChange={(notes) => setV({ ...v, notes })} />
         </div>
@@ -680,7 +685,7 @@ export function Rfis({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   const { can } = useSession();
   const [editing, setEditing] = useState<Rfi | 'new' | null>(null);
   return (
-    <Panel title={t.tabs.rfis} actions={can('projects.edit') && <Button appearance="primary" onClick={() => setEditing('new')}>{t.newRfi}</Button>}>
+    <Panel title={t.tabs.rfis} actions={can('projects.edit') && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newRfi}</Button>}>
       {tools.rfis.length === 0 ? (
         <p className="muted">{t.emptyRfis}</p>
       ) : (
@@ -689,12 +694,14 @@ export function Rfis({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             <li key={x.id} className="tool-row">
               <span className="tool-key">{`RFI-${x.number}`}</span>
               <span className="tool-main">
-                <button type="button" className="link-button strong" onClick={() => setEditing(x)}>
-                  {x.subject}
-                </button>
+                <span className="title-with-tag">
+                  <button type="button" className="link-button strong" onClick={() => setEditing(x)}>
+                    {x.subject}
+                  </button>
+                  <Lozenge appearance={rfiAppearance[x.status] ?? 'default'}>{t.rfiStatus[x.status]}</Lozenge>
+                </span>
                 <span className="muted">{[x.askedTo ?? x.assigneeName, x.dueDate ? `${t.dueDate} ${formatDate(x.dueDate)}` : null, x.answeredBy && x.answeredAt ? t.answeredBy(x.answeredBy, formatDateTime(x.answeredAt)) : null].filter(Boolean).join(' · ')}</span>
               </span>
-              <Lozenge appearance={rfiAppearance[x.status] ?? 'default'}>{t.rfiStatus[x.status]}</Lozenge>
             </li>
           ))}
         </ul>
@@ -924,13 +931,13 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             {edit.map((r, i) => (
               <li key={r.key} className="option-edit budget-edit">
                 <SelectField id={`bh-${r.key}`} label={t.costCode} options={[...new Set([...tools.costCodes, r.costCode])].map((c) => ({ key: c, label: c }))} value={r.costCode} onChange={(costCode) => setEdit(edit.map((x, j) => (j === i ? { ...x, costCode: costCode ?? x.costCode } : x)))} />
-                <TextField id={`bb-${r.key}`} label={t.budgetCol} inputMode="decimal" value={r.budget} onChange={(budget) => setEdit(edit.map((x, j) => (j === i ? { ...x, budget } : x)))} />
+                <TextField id={`bb-${r.key}`} label={t.budgetCol} inputMode="decimal" value={r.budget} onChange={(budget) => setEdit(edit.map((x, j) => (j === i ? { ...x, budget } : x)))} onBlur={() => setEdit((e) => e?.map((x, j) => (j === i ? { ...x, budget: settleAmount(x.budget) } : x)) ?? null)} />
                 <Button appearance="subtle" spacing="compact" onClick={() => setEdit(edit.filter((_, j) => j !== i))}>{labels.quotes.removeItem}</Button>
               </li>
             ))}
           </ul>
           <div className="quick-actions">
-            <Button onClick={() => setEdit([...edit, { key: `n${edit.length}${Date.now()}`, costCode: tools.costCodes.find((c) => !edit.some((x) => x.costCode === c)) ?? 'Other', budget: '' }])}>{t.addHead}</Button>
+            <Button iconBefore={AddIcon} onClick={() => setEdit([...edit, { key: `n${edit.length}${Date.now()}`, costCode: tools.costCodes.find((c) => !edit.some((x) => x.costCode === c)) ?? 'Other', budget: '' }])}>{t.addHead}</Button>
             <Button appearance="subtle" onClick={() => setEdit(null)}>{labels.common.cancel}</Button>
             <Button
               appearance="primary"
@@ -1001,8 +1008,8 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
               <tr>
                 <th scope="row">{t.budgetTotal}</th>
                 <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>
-                <td className="num strong">{inr0(sum('budget'))}</td>
-                <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0))}</td>
+                <td className="num strong">{sum('budget') ? inr0(sum('budget')) : <span className="muted">{t.notSet}</span>}</td>
+                <td className="num strong wide-only">{rows.some((r) => r.margin !== null) ? inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0)) : '—'}</td>
                 <td className="num strong">{inr0(sum('committed'))}</td>
                 <td className="num strong wide-only">{inr0(sum('spent'))}</td>
                 <td className="num strong">{sum('budget') ? inr0(sum('remaining')) : '—'}</td>

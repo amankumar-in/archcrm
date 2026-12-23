@@ -19,6 +19,7 @@ export const closedLeadStatuses = ['qualified', 'not_now', 'unqualified', 'conve
 export const unqualifiedReasons = [
   { key: 'not_reachable', label: 'Not reachable' },
   { key: 'budget', label: 'Budget too low' },
+  { key: 'price', label: 'Price too high' },
   { key: 'timing', label: 'Not starting soon' },
   { key: 'location', label: 'Outside service area' },
   { key: 'scope', label: 'Service not offered' },

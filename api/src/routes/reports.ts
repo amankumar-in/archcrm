@@ -135,7 +135,8 @@ async function sources(q: Q, p: Q): Promise<Report> {
       { key: 'bookRate', value: pct(cur.booked, cur.total), prev: pct(prev.booked, prev.total), format: 'pct' },
       { key: 'bookedValue', value: cur.value, prev: prev.value, format: 'inr' },
     ],
-    chart: { type: 'bar', format: 'number', items: sorted.map((r) => ({ label: labelOf(leadOptions.sources, r.source), value: n(r.total), secondary: n(r.booked) })) },
+    // The bars show lead counts, so they run from most leads down; the table below is ranked by booked value.
+    chart: { type: 'bar', format: 'number', items: [...sorted].sort((a, b) => n(b.total) - n(a.total)).map((r) => ({ label: labelOf(leadOptions.sources, r.source), value: n(r.total), secondary: n(r.booked) })) },
     columns: [
       { key: 'source', format: 'text' },
       { key: 'leads', format: 'number' },

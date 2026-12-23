@@ -197,8 +197,9 @@ button.phone-row-press {
   inline-size: 7.5rem;
 }
 
+/* Wide enough for a discount in rupees beside its % or ₹ choice. */
 .item-col-disc {
-  inline-size: 5.5rem;
+  inline-size: 7rem;
 }
 
 .item-col-gst {

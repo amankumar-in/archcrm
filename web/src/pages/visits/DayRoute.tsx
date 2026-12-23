@@ -5,7 +5,7 @@ import { usePeople } from '../../lib/people';
 import { PersonSelect } from '../../components/People';
 import { ChevronLeftIcon } from '../../ui/icons';
 import { ChevronRightIcon } from '../../ui/icons';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';

@@ -38,6 +38,13 @@
   min-inline-size: 16rem;
 }
 
+/* With no picture, its column and gap are not left as an indent: everything starts at one edge. */
+@media (width >= 48rem) {
+  .rec-id:not(:has(> .hs-avatar)) {
+    margin-inline-start: calc(-1 * var(--ds-space-150));
+  }
+}
+
 .rec-id > .hs-avatar {
   grid-row: 1 / span 3;
   align-self: start;
@@ -59,8 +66,9 @@
   font: var(--ds-font-heading-large);
 }
 
+/* A long name wraps before the status beside it is squeezed under the buttons. */
 .rec-id:has(> .hs-tags) {
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, max-content) max-content 1fr;
 }
 
 .rec-id:has(> .hs-tags) > .hs-tags {
@@ -137,7 +145,7 @@
 
 /* ---------- Where the job stands ---------- */
 .journey {
-  padding: var(--ds-space-125, 0.625rem) var(--ds-space-200);
+  padding: 0;
 }
 
 .journey-step {
@@ -400,10 +408,6 @@
     inline-size: auto;
   }
 
-  .journey {
-    padding-inline: var(--ds-space-125, 0.625rem);
-  }
-
   .journey .jstep {
     font: var(--app-font-group);
     font-weight: var(--ds-font-weight-semibold);
@@ -430,10 +434,6 @@
 }
 
 /* ---------- Site visit ---------- */
-.onsite {
-  padding: var(--ds-space-125, 0.625rem) var(--ds-space-200);
-}
-
 .whats-next {
   display: flex;
   flex-wrap: wrap;
@@ -549,20 +549,25 @@
   display: flex;
   flex-direction: column;
   gap: var(--ds-space-100);
-  padding: var(--ds-space-100);
 }
 
-/* Every stage and the ways it ends share one line and one height. */
+/* The stages stand on the page itself: a line over each, green where it has been, blue where it is. */
 .stage-line {
   display: flex;
-  align-items: stretch;
-  gap: var(--ds-space-100);
+  align-items: flex-start;
+  gap: var(--ds-space-250);
+}
+
+/* Whose stages these are, level with their names. */
+.stage-which {
+  flex: none;
+  margin-block-start: var(--ds-space-025);
 }
 
 .stage-steps {
   display: flex;
   flex: 1;
-  gap: var(--ds-space-025);
+  gap: var(--ds-space-050);
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -580,19 +585,19 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  align-items: flex-start;
   min-inline-size: 0;
-  min-block-size: 3rem;
-  padding: var(--ds-space-050);
+  min-block-size: 2.5rem;
+  padding: var(--ds-space-075) 0 0;
   border: 0;
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-background-neutral);
+  border-block-start: 0.25rem solid var(--ds-border);
+  background: none;
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-medium);
   line-height: 1.2;
-  text-align: center;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -601,41 +606,40 @@
 }
 
 .stage-btn:hover:enabled {
-  background-color: var(--ds-background-neutral-hovered);
+  border-block-start-color: var(--ds-border-bold);
   color: var(--ds-text);
 }
 
+.stage-btn:hover:enabled .stage-name {
+  text-decoration: underline;
+}
+
 .stage-btn.is-done {
-  background-color: var(--ds-background-success);
+  border-block-start-color: var(--ds-background-success-bold);
   color: var(--ds-text-success);
 }
 
 .stage-btn.is-now {
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
+  border-block-start-color: var(--ds-background-brand-bold);
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.stage-name,
+.stage-days {
+  display: block;
 }
 
 .stage-days {
+  color: var(--ds-text-subtle);
   font: var(--app-font-group);
   font-weight: var(--ds-font-weight-medium);
-  opacity: 0.85;
 }
 
 .stage-ends {
   display: flex;
   flex: none;
-  gap: var(--ds-space-025);
-}
-
-.stage-ends .stage-btn {
-  flex: none;
-  padding-inline: var(--ds-space-100);
-  background: none;
-  color: var(--ds-text);
-}
-
-.stage-ends .stage-btn:hover:enabled {
-  background-color: var(--ds-background-neutral-hovered);
+  gap: var(--ds-space-150);
 }
 
 /* On a phone: how far along, as a line of parts, and the stage by name. */
@@ -836,25 +840,28 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
   inline-size: var(--ds-space-200);
   block-size: var(--ds-space-200);
-  border: var(--ds-border-width-selected) solid var(--ds-border-bold);
+}
+
+/* How far a stage is, not something to press: a small dot, and a tick once it is done. */
+.stage-dot:empty::before {
+  inline-size: var(--ds-space-100);
+  block-size: var(--ds-space-100);
   border-radius: var(--ds-radius-full);
+  background-color: var(--ds-border-bold);
+  content: '';
 }
 
 .stage-row.is-done > .stage-dot {
-  border-color: transparent;
   color: var(--ds-icon-success);
 }
 
-.stage-row.is-in_progress > .stage-dot {
-  border-color: var(--ds-border-selected);
+.stage-row.is-in_progress > .stage-dot::before {
   background-color: var(--ds-background-selected-bold);
 }
 
-.stage-row.is-late > .stage-dot {
-  border-color: var(--ds-border-danger);
+.stage-row.is-late > .stage-dot::before {
   background-color: var(--ds-background-danger-bold);
 }
 
@@ -1014,10 +1021,11 @@
   font-weight: var(--ds-font-weight-semibold);
 }
 
-.go-status {
-  flex: none;
-  min-inline-size: 7rem;
-  text-align: end;
+.go-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-025) var(--ds-space-100);
 }
 
 @media (width < 48rem) {
@@ -1030,24 +1038,10 @@
     flex-basis: 50%;
   }
 
-  .go-status {
-    min-inline-size: 0;
-  }
 
   /* An amount and a status stack at the end of the row, so every row looks the same. */
   .go-row:has(.go-amount) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--ds-space-025);
-  }
-
-  .go-row:has(.go-amount) > .item-main {
-    grid-row: 1 / span 2;
-  }
-
-  .go-row:has(.go-amount) > .go-amount,
-  .go-row:has(.go-amount) > .go-status {
-    justify-self: end;
+    flex-wrap: nowrap;
   }
 }
 
@@ -1408,4 +1402,62 @@
 /* Nothing shows past More at the edge. */
 .rec-phone .hub-tabs > :last-child {
   box-shadow: var(--ds-space-300) 0 0 0 var(--app-bg);
+}
+
+/* The stages of a set, one a line: a box where the name can be changed, plain words where it cannot. */
+.se-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.se-list > li {
+  margin: 0;
+}
+
+.se-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-block-size: 2.75rem;
+}
+
+.se-row.is-fixed {
+  padding-inline-start: var(--ds-space-300);
+  color: var(--ds-text-subtle);
+}
+
+.se-name {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.se-row.is-gone {
+  min-block-size: 2.5rem;
+  padding-inline-start: 1.5rem;
+  color: var(--ds-text-subtle);
+}
+
+.se-handle {
+  display: inline-flex;
+  flex: none;
+  color: var(--ds-icon-subtle);
+  cursor: grab;
+}
+
+.se-item.is-dragging {
+  opacity: 0.4;
+}
+
+.se-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: 0 0 var(--ds-space-150) var(--ds-space-300);
+}
+
+.se-other {
+  display: inline-flex;
+  gap: var(--ds-space-150);
+  margin-inline-end: auto;
 }

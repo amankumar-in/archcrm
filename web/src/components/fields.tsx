@@ -9,6 +9,7 @@ import type { Option } from '../lib/leads';
 import { IconButton } from '../ui/Button';
 import { CrossIcon } from '../ui/icons';
 import { DayPick, TimePick } from './DayPick';
+import { Suggest } from './Suggest';
 
 /** A menu is as wide as its longest answer, never cut to the width of the box it opens from. On a phone it wraps instead. */
 export const wideMenu = {
@@ -81,8 +82,7 @@ export function TextField({
       </Wrap>
     );
   }
-  return (
-    <Wrap {...common}>
+  const box = (
       <Textfield
         id={common.id}
         value={value}
@@ -95,13 +95,11 @@ export function TextField({
         isInvalid={Boolean(common.error)}
         isRequired={common.required}
         isCompact
-        list={suggestions && `${common.id}-list`}
         onChange={(e) => onChange(e.currentTarget.value)}
         onFocus={selectOnFocus ? (e) => e.currentTarget.select() : undefined}
       />
-      {suggestions && <datalist id={`${common.id}-list`}>{suggestions.map((x) => <option key={x} value={x} />)}</datalist>}
-    </Wrap>
   );
+  return <Wrap {...common}>{suggestions ? <Suggest value={value} options={suggestions} onChange={onChange}>{box}</Suggest> : box}</Wrap>;
 }
 
 export function TextAreaField({ value, onChange, rows = 3, autoFocus, ...common }: FieldProps & { value: string; onChange: (v: string) => void; rows?: number; autoFocus?: boolean }) {

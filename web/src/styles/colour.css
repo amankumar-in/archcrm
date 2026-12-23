@@ -106,15 +106,7 @@
   color: var(--ds-text-danger);
 }
 
-.loz-inprogress {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
-}
-
-.loz-new {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
-}
+/* Blue is for what can be pressed, so a state is never blue: under way and new are plain, like any state that needs nobody. */
 
 /* ---------- Record pages (approved design: path, tabs, two columns) ---------- */
 .title-with-tag {

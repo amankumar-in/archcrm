@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 // The vendor's side of an order on their link: say no with a reason (Zoho's Decline), or post how far along it is
 // with photos (Buildertrend's subcontractor daily logs). The same list shows on the order inside the app.
 import Button from '../../ui/Button';
@@ -118,7 +119,7 @@ export function UpdateModal({ token, percent: before, photos, onClose, onDone }:
             <div>
               <input ref={input} type="file" multiple accept="image/*" className="visually-hidden" aria-label={t.addPhotos} onChange={(e) => setFiles(Array.from(e.currentTarget.files ?? []).slice(0, 10))} />
               <span className="quick-actions">
-                <Button onClick={() => input.current?.click()}>{t.addPhotos}</Button>
+                <Button iconBefore={AddIcon} onClick={() => input.current?.click()}>{t.addPhotos}</Button>
                 <span className="muted">{files.length ? t.photosChosen(files.length) : t.photoLimit}</span>
               </span>
             </div>

@@ -24,7 +24,7 @@ export const adminPermissions = [
   { key: 'costs.view', label: 'See prices and money: cost prices, margins, contract values and client payments' },
   { key: 'data.import', label: 'Import data' },
   { key: 'data.export', label: 'Export data' },
-  { key: 'settings.workspace', label: 'Manage firm settings' },
+  { key: 'settings.workspace', label: 'Manage organization settings' },
   { key: 'settings.users', label: 'Manage users' },
   { key: 'settings.roles', label: 'Manage roles' },
 ] as const;
@@ -51,7 +51,7 @@ export const recordAccessLevels = [
   { key: 'own', label: 'Own records', description: 'Records they own or are assigned to, and those of everyone who reports to them' },
   { key: 'team', label: 'Team records', description: 'Also the records of everyone on their teams and the teams under them' },
   { key: 'branch', label: 'Branch records', description: 'Also the records of everyone who works from their branch' },
-  { key: 'all', label: 'All records', description: 'Every record in the firm' },
+  { key: 'all', label: 'All records', description: 'Every record in the organization' },
 ] as const;
 export type RecordAccess = (typeof recordAccessLevels)[number]['key'];
 

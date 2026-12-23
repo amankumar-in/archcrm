@@ -34,6 +34,13 @@
   background-color: var(--ds-surface);
 }
 
+/* A box is never drawn inside a box: in a card, a part is set off by its heading and room alone. */
+.card.card .panel.panel {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
 .panel-head {
   display: flex;
   align-items: center;

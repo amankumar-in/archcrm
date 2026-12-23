@@ -57,11 +57,6 @@
   min-inline-size: 13.5rem;
   max-inline-size: 22rem;
   max-block-size: calc(100dvh - 13rem);
-  padding: var(--ds-space-100);
-  border-radius: var(--ds-radius-medium);
-
-  /* A light column tint, as on Jira boards, so cards stand out without heavy grey blocks. */
-  background-color: var(--ds-background-neutral-subtle-hovered);
 }
 
 .tcol.is-over {
@@ -90,10 +85,6 @@
 }
 
 /* Columns stay neutral (Jira, design audit S12); only the column name carries its colour. */
-.tcol.tone-blue .tcol-name {
-  color: var(--ds-text-information);
-}
-
 .tcol.tone-green .tcol-name {
   color: var(--ds-text-success);
 }
@@ -122,7 +113,7 @@
   border: 0;
   border-radius: var(--ds-radius-medium);
   background: none;
-  color: var(--ds-link);
+  color: var(--ds-text);
   font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-medium);
   text-align: start;
@@ -1064,13 +1055,9 @@ h2.mw-head.is-late {
   font-weight: var(--ds-font-weight-medium);
 }
 
-.tp-status-opt.cat-todo {
-  background-color: var(--ds-background-neutral);
-}
-
+.tp-status-opt.cat-todo,
 .tp-status-opt.cat-doing {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
+  background-color: var(--ds-background-neutral);
 }
 
 .tp-status-opt.cat-done {

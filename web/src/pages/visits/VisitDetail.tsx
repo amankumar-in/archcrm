@@ -235,7 +235,7 @@ export function VisitDetail() {
           <>
             {/* The three steps of a visit, visible before it starts. */}
             {visit.status !== 'cancelled' && visit.status !== 'no_show' && (
-              <ol className="card jsteps onsite" aria-label={v.onSite}>
+              <ol className="jsteps onsite" aria-label={v.onSite}>
                 <li className={visit.checkInAt ? 'jstep is-done' : visit.status === 'scheduled' ? 'jstep is-now' : 'jstep'}>{v.steps.checkIn}</li>
                 <li className={rooms.length || media.data?.media.length ? 'jstep is-done' : visit.status === 'checked_in' ? 'jstep is-now' : 'jstep'}>{v.steps.record}<span className="jstep-sub">{v.recorded(rooms.length)}</span></li>
                 <li className={done ? 'jstep is-done' : 'jstep'}>{v.steps.complete}</li>
@@ -247,7 +247,7 @@ export function VisitDetail() {
           <>
             <ErrorNotice error={error} />
             {done && (
-              <section className="card card-next whats-next">
+              <section className="card whats-next">
                 <span className="ic" aria-hidden="true"><ArrowRightIcon label="" /></span>
                 <span className="item-main">
                   <span className="item-title">{v.completed}</span>

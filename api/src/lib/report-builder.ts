@@ -51,7 +51,7 @@ export const sources: Record<string, Source> = {
       priority: { label: 'Priority', expr: sql`r.priority`, labels: leadPriorities },
       city: { label: 'City', expr: sql`initcap(r.city)` },
       propertyType: { label: 'Property type', expr: sql`r.property_type`, labels: propertyTypes },
-      configuration: { label: 'Configuration', expr: sql`r.configuration`, labels: configurations },
+      configuration: { label: 'Home size', expr: sql`r.configuration`, labels: configurations },
       owner: person(sql`r.owner_id`),
       branch: branchOf,
       month: month(sql`r.created_at`),

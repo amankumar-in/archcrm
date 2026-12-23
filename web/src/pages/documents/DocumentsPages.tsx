@@ -526,6 +526,8 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
       onClose();
       if (many) toast(t.uploadedMany(files.length));
       else if (!leadId && !dealId && !projectId && !contactId) navigate(`/app/documents/${last}`);
+      // Added from the Create menu, the screen behind may be any other: the way to the file is offered here.
+      else toast(t.uploadedOne, { actions: [{ label: t.openIt, run: () => navigate(`/app/documents/${last}`) }] });
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);

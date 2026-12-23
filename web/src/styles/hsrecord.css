@@ -341,7 +341,7 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--ds-link);
+  color: var(--ds-text);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-semibold);
   cursor: pointer;
@@ -466,24 +466,23 @@
   gap: var(--ds-space-150);
 }
 
-/* ---------- Import wizard (HubSpot: Type, Upload, Map, Details) ---------- */
+/* ---------- Importing a spreadsheet ---------- */
 .imp-page {
   position: fixed;
   z-index: 500;
   inset: 0;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  background-color: var(--ds-surface-sunken);
+  background-color: var(--ds-surface);
 }
 
 .imp-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-150);
-  padding: var(--ds-space-150) var(--ds-space-300);
+  gap: var(--ds-space-050) var(--ds-space-150);
+  padding: var(--ds-space-100) var(--ds-space-300);
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
-  background-color: var(--ds-surface);
 }
 
 .imp-title {
@@ -491,270 +490,366 @@
   font: var(--ds-font-heading-small);
 }
 
-.imp-steps {
+.imp-file {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-space-300);
-  margin: 0 0 0 auto;
-  padding: 0;
-  list-style: none;
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body);
-}
-
-.imp-steps li {
-  display: flex;
   align-items: center;
-  gap: var(--ds-space-075);
+  gap: 0 var(--ds-space-150);
+  min-inline-size: 0;
 }
 
-.imp-steps li.is-on {
-  color: var(--ds-text);
-  font-weight: var(--ds-font-weight-bold);
-}
-
-.imp-steps li.is-done {
-  color: var(--ds-text-success);
-}
-
-.imp-dot {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border: var(--ds-border-width, 1px) solid currentcolor;
-  border-radius: var(--ds-radius-full);
-  font: var(--ds-font-body-small);
-}
-
-.imp-steps li.is-on .imp-dot {
-  border-color: var(--ds-border-brand);
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
+.imp-file-name {
+  overflow-wrap: anywhere;
+  color: var(--ds-text-subtle);
 }
 
 .imp-body {
-  overflow-y: auto;
-  padding: var(--ds-space-300);
+  container-type: inline-size;
+  overflow: auto;
+  padding: var(--ds-space-200) var(--ds-space-300) var(--ds-space-300);
 }
 
-.imp-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-200);
-  max-inline-size: 72rem;
+/* The file, and what was made of it, in one narrow column. */
+.imp-start {
+  display: grid;
+  gap: var(--ds-space-250);
+  justify-items: start;
+  max-inline-size: 40rem;
   margin-inline: auto;
-  padding: var(--ds-space-300);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
 }
 
-.imp-card h2 {
+.imp-start > * {
   margin: 0;
-  font: var(--ds-font-heading-medium);
 }
 
-.imp-help {
-  margin: 0;
-  color: var(--ds-text-subtle);
+.imp-start > .fpick,
+.imp-start > .imp-lines,
+.imp-paste {
+  inline-size: 100%;
 }
 
-.imp-choices {
+.imp-paste {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--ds-space-150);
-}
-
-.imp-choice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-050);
-  padding: var(--ds-space-200);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  cursor: pointer;
-}
-
-.imp-choice.is-on {
-  border-color: var(--ds-border-selected);
-  background-color: var(--ds-background-selected);
-}
-
-.imp-choice-sub {
-  padding-inline-start: var(--ds-space-300);
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-.imp-map th[scope="row"] {
-  font-weight: var(--ds-font-weight-medium);
-}
-
-.imp-map th,
-.imp-map td {
-  vertical-align: middle;
-}
-
-.imp-sample {
-  display: flex;
-  flex-direction: column;
-  max-inline-size: 16rem;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
-.imp-sample span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.imp-tick {
-  color: var(--ds-icon-success);
-}
-
-.imp-untick {
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body-small);
-}
-
-.imp-as {
-  display: flex;
-  align-items: center;
   gap: var(--ds-space-075);
-  min-inline-size: 12rem;
 }
 
-.imp-as > .field {
-  flex: 1;
+.imp-paste textarea,
+.imp-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border: var(--ds-border-width, 1px) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
 }
 
-.imp-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--ds-space-200);
+.imp-paste textarea {
+  padding: var(--ds-space-100);
+  resize: vertical;
 }
 
-.imp-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-300);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.imp-input {
+  min-inline-size: 9rem;
 }
 
-.imp-summary strong {
-  font: var(--ds-font-heading-medium);
-}
-
-.imp-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
+.imp-input[aria-invalid] {
+  border-color: var(--ds-border-danger);
 }
 
 .imp-count {
-  margin-inline-start: auto;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--ds-space-150);
+  margin: 0 0 var(--ds-space-150);
 }
 
-.imp-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
+.imp-count strong,
+.imp-done {
+  font: var(--ds-font-heading-medium);
+}
+
+.imp-lines,
+.imp-rest {
+  margin: 0 0 var(--ds-space-200);
+}
+
+.imp-lines > h2,
+.imp-lines > summary {
   margin: 0;
+  padding-block: var(--ds-space-050);
+  font: var(--ds-font-heading-xsmall);
+}
+
+.imp-lines > summary {
+  cursor: pointer;
+}
+
+.imp-lines ul,
+.imp-rest,
+.imp-cards,
+.imp-made {
   padding: 0;
   list-style: none;
 }
 
-.imp-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-100);
-  padding: var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
+.imp-lines ul,
+.imp-cards,
+.imp-made {
+  margin: 0;
 }
 
-.imp-group-head {
+.imp-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--ds-space-100);
+  justify-content: space-between;
+  gap: 0 var(--ds-space-200);
+  min-block-size: 2.25rem;
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.imp-line-text {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.imp-line > .text-select,
+.imp-line > .text-select > .text-select-btn {
+  max-inline-size: 100%;
+}
+
+/* What to check on the left, what became of the columns and who gets them on the right. */
+.imp-top-lines {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0 var(--ds-space-500);
+  max-inline-size: 76rem;
+}
+
+/* What can be pressed at the end of a line is blue and stands at its edge. */
+.imp-line > .text-select,
+.imp-result > .text-select {
+  color: var(--ds-text);
+}
+
+.imp-line > .person-inline {
+  margin-inline-end: calc(-1 * var(--ds-space-100));
+}
+
+.imp-line > .person-inline .person-opt-name {
+  color: var(--ds-text);
+}
+
+.imp-line > .text-select > .text-select-btn,
+.imp-result > .text-select > .text-select-btn {
+  color: inherit;
+}
+
+.imp-above {
+  margin: 0 0 var(--ds-space-150);
+}
+
+/* A wide list scrolls sideways under what is above it, and its headings stay in view on the way down. */
+.imp-count,
+.imp-top-lines,
+.imp-above,
+.imp-more {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100cqi;
+}
+
+.imp-table {
+  inline-size: max-content;
+  min-inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.imp-table :is(th, td) {
+  max-inline-size: 18rem;
+  padding: var(--ds-space-050) var(--ds-space-100);
+  border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  font: var(--ds-font-body);
+  text-align: start;
+  vertical-align: top;
+}
+
+.imp-table thead th {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: calc(-1 * var(--ds-space-200));
+  padding-block: var(--ds-space-050);
+  background-color: var(--ds-surface);
+  white-space: nowrap;
+}
+
+.imp-th {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--app-control-height-small);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.imp-table tbody .text-select > .text-select-btn,
+.imp-table .imp-no .btn {
+  min-block-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+.imp-no {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-050);
+}
+
+.imp-table tbody th {
+  color: var(--ds-text-subtlest);
+  font-variant-numeric: tabular-nums;
+}
+
+.imp-table td:is(.is-long, .is-text, .is-long_text) {
+  min-inline-size: 8rem;
+  overflow-wrap: anywhere;
+}
+
+.imp-table td.is-long {
+  min-inline-size: 24rem;
+  max-inline-size: 28rem;
+}
+
+.imp-table td:is(.is-phone, .is-date, .is-moment) {
+  white-space: nowrap;
+}
+
+.imp-table .imp-result {
+  min-inline-size: 11rem;
+}
+
+.imp-table .is-marked {
+  background-color: var(--ds-background-warning);
+}
+
+.imp-table .is-stop,
+.imp-row.is-stop {
+  background-color: var(--ds-background-danger);
+}
+
+.is-out .imp-cell {
+  color: var(--ds-text-disabled);
+}
+
+/* A value reads as plain text; pointing at it shows that it can be changed. */
+.imp-cell {
+  inline-size: 100%;
+  min-block-size: 1.5rem;
   padding: 0;
   border: 0;
+  border-radius: var(--ds-radius-small);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
-  cursor: pointer;
+  white-space: pre-line;
+  cursor: text;
 }
 
-.imp-group-name {
-  font-weight: var(--ds-font-weight-bold);
+.imp-cell:hover {
+  background-color: var(--ds-background-neutral-subtle-hovered);
 }
 
-.imp-pill {
-  margin-inline-start: auto;
-  padding: 0 var(--ds-space-075);
-  border-radius: var(--ds-radius-xsmall);
+.imp-mark,
+.imp-sub {
+  display: block;
   font: var(--ds-font-body-small);
-  font-weight: var(--ds-font-weight-bold);
+  white-space: normal;
 }
 
-.imp-pill.is-merge {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
+.imp-table .imp-mark {
+  max-inline-size: 11rem;
 }
 
-.imp-pill.is-create {
-  background-color: var(--ds-background-success);
-  color: var(--ds-text-success);
+.imp-mark {
+  color: var(--ds-text-warning);
 }
 
-.imp-pill.is-skip {
-  background-color: var(--ds-background-neutral);
+.imp-sub {
   color: var(--ds-text-subtle);
 }
 
-.imp-compare tr.is-changed td:last-child {
-  background-color: var(--ds-background-success);
-  font-weight: var(--ds-font-weight-medium);
+.imp-more {
+  margin-block-start: var(--ds-space-150);
+  text-align: start;
 }
 
-.imp-group-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-200);
+.imp-made {
+  columns: 12rem 3;
+  inline-size: 100%;
+  line-height: 1.75rem;
+}
+
+.imp-made li {
+  overflow-wrap: anywhere;
 }
 
 .imp-foot {
   display: flex;
-  align-items: center;
+  justify-content: flex-end;
   gap: var(--ds-space-100);
   padding: var(--ds-space-150) var(--ds-space-300);
   border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
-  background-color: var(--ds-surface);
 }
 
 @media (width < 48rem) {
   .imp-top,
   .imp-body,
   .imp-foot {
-    padding-inline: var(--ds-space-150);
+    padding-inline: var(--ds-space-200);
   }
 
-  .imp-steps {
+  .imp-line {
+    min-block-size: 2.75rem;
+  }
+
+  .imp-row {
+    padding-block: var(--ds-space-150);
+    border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
+  }
+
+  .imp-row.is-stop {
+    margin-inline: calc(-1 * var(--ds-space-200));
+    padding-inline: var(--ds-space-200);
+  }
+
+  .imp-row-head {
+    display: flex;
+    align-items: center;
     gap: var(--ds-space-150);
-    margin: 0;
   }
 
-  .imp-card {
-    padding: var(--ds-space-200);
+  .imp-row dl,
+  .imp-row dd {
+    margin: 0;
+    padding: 0;
+  }
+
+  .imp-row dl > div {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: var(--ds-space-100);
+    padding-block: var(--ds-space-050);
+  }
+
+  .imp-row dt {
+    color: var(--ds-text-subtle);
+  }
+
+  .imp-row dd {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 }
 

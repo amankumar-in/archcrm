@@ -7,6 +7,7 @@ import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, use
 import { Loading } from './components/common';
 import { lazy, Suspense } from 'react';
 
+const HelpPage = lazy(() => import('./pages/help/HelpPage').then((m) => ({ default: m.HelpPage })));
 const MorePage = lazy(() => import('./shell/MorePage').then((m) => ({ default: m.MorePage })));
 const AutomationApprovalPage = lazy(() => import('./pages/tasks/AutomationApproval').then((m) => ({ default: m.AutomationApprovalPage })));
 const ProjectsList = lazy(() => import('./pages/projects/ProjectsPages').then((m) => ({ default: m.ProjectsList })));
@@ -230,6 +231,8 @@ const router = createBrowserRouter([
     ],
   },
   { element: <RequireNoWorkspace />, children: [{ path: '/setup', element: <CreateWorkspace /> }] },
+  { path: '/help', element: withSuspense(<HelpPage />) },
+  { path: '/help/:key', element: withSuspense(<HelpPage />) },
   { path: '/invite/:token', element: <AcceptInvite /> },
   { path: '/q/:token', element: <SharedQuotation /> },
   { path: '/p/:token', element: <ClientProject /> },

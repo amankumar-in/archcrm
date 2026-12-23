@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { WaStatus, WaTemplate } from '../lib/whatsapp';
 import { api, ApiError } from '../lib/api';
-import { formatPhone, whatsappUrl } from '../lib/leads';
+import { formatDateTime, formatPhone, whatsappUrl } from '../lib/leads';
 import { inrFull } from '../lib/quotations';
 import { fillTemplate, useMessageTemplates } from '../lib/messages';
 import { labels } from '../labels';
@@ -40,12 +40,13 @@ export function MessageComposer({
   const record = /\/api\/(leads|contacts)\/([0-9a-f-]{36})\//.exec(logUrl);
   // A payment reminder names what is really asked for now, and is offered only when there is something to pay.
   const payer = /\/api\/(lead|contact|deal)s\/([0-9a-f-]{36})\//.exec(logUrl);
-  const due = useQuery({ queryKey: ['amount-due', payer?.[1], payer?.[2]], enabled: Boolean(payer), queryFn: () => api<{ due: number | null }>(`/api/amount-due?${payer![1]}=${payer![2]}`) }).data?.due ?? 0;
+  const asked = useQuery({ queryKey: ['amount-due', payer?.[1], payer?.[2]], enabled: Boolean(payer), queryFn: () => api<{ due: number | null; visitAt?: string | null }>(`/api/amount-due?${payer![1]}=${payer![2]}`) }).data;
+  const due = asked?.due ?? 0;
   const templates = (useMessageTemplates().data?.templates ?? []).filter((x) => x.channel === (channel === 'sms' ? 'whatsapp' : channel) && (due > 0 || !x.body.includes('{{amount_due}}')));
   const [ask, setAsk] = useState('');
   const [asking, setAsking] = useState(false);
   const [drafting, setDrafting] = useState(false);
-  const vars = { name: to.name, first_name: to.name.split(/\s+/)[0], firm: workspace?.name, organization: workspace?.name, me: user?.name, my_phone: formatPhone(workspace?.phone), amount_due: due > 0 ? inrFull(due) : null };
+  const vars = { name: to.name, first_name: to.name.split(/\s+/)[0], firm: workspace?.name, organization: workspace?.name, me: user?.name, my_phone: formatPhone(workspace?.phone), amount_due: due > 0 ? inrFull(due) : null, visit_time: asked?.visitAt ? formatDateTime(asked.visitAt) : null };
   const [pick, setPick] = useState<string | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');

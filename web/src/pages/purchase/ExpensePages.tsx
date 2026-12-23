@@ -16,7 +16,7 @@ import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common
 import { MoneyField, SelectField, TextField } from '../../components/fields';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { Picks } from '../../ui/Picks';
-import { ChevronDownIcon } from '../../ui/icons';
+import { ChevronDownIcon, AddIcon } from '../../ui/icons';
 import { activeWorkspace, api } from '../../lib/api';
 import { API_URL } from '../../config';
 import { formatDate } from '../../lib/leads';
@@ -178,7 +178,7 @@ export function ExpensesList({ projectId }: { projectId?: string }) {
       <div className="stack-sm">
         {can('purchase.create') && (
           <span>
-            <Button onClick={() => setEditing('new')}>{t.newExpense}</Button>
+            <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newExpense}</Button>
           </span>
         )}
         {table}
@@ -388,7 +388,7 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
               <Picks label={t.how.label} options={[{ key: 'paid', label: t.how.paid }, { key: 'later', label: t.how.later }]} value={how} onChange={(k) => setHow(k as 'paid' | 'later')} />
             </div>
           )}
-          {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} />}
+          {later && v.vendor?.id && <OrdersToBill vendorId={v.vendor.id} carry={{ billDate: v.date, file }} />}
           {!e && v.vendor?.id && (projectId ?? v.project?.id) && <LabourCounted vendorId={v.vendor.id} projectId={(projectId ?? v.project?.id)!} who={v.vendor.label} />}
           <div className="form-grid form-grid-pair">
             <MoneyField id="ex-amt" label={later ? t.amountOwed : t.amountIncl} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
@@ -413,6 +413,8 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
               />
             )}
             {!later && holders.length > 1 && <SelectField id="ex-holder" label={c.paidFrom} options={holders} value={holder} onChange={(k) => setV({ ...v, holder: k ?? 'firm' })} />}
+            {/* Whose account it leaves is said here, not found out from the list afterwards. */}
+            {!later && holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} hint={null} />}
           </div>
           {later && <TextField id="ex-inv" label={t.vendorBillNo} required value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />}
           <DayChoice id="ex-date" label={later ? t.billDate : t.colDate} value={v.date} onChange={(date) => setV({ ...v, date })} />
@@ -433,7 +435,6 @@ export function ExpenseModal({ expense, projectId, startAs = 'paid', paidThrough
                   {!later && <TextField id="ex-inv" label={t.vendorBillNo} value={v.invoiceNumber} onChange={(invoiceNumber) => setV({ ...v, invoiceNumber })} />}
                   <SelectField id="ex-gst" label={t.gstIn} options={gstOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '0' })} />
                   {later && <SelectField id="ex-terms" label={t.terms} options={t.termOptions.filter((o) => o.key !== 'custom')} value={terms} onChange={(x) => setTerms(x ?? '15')} />}
-                  {!later && holder === 'firm' && <PaidThroughField id="ex-through" value={v.paidThrough} onChange={(x) => setV({ ...v, paidThrough: x })} options={paidThrough} hint={null} />}
                   {!later && <SelectField id="ex-mode" label={t.mode} options={modeOptions} value={v.mode} onChange={(mode) => setV({ ...v, mode: mode ?? 'cash' })} />}
                   {!later && <TextField id="ex-ref" label={t.reference} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />}
                 </div>

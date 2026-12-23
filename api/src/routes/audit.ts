@@ -66,8 +66,8 @@ async function recordName(workspaceId: string, path: string): Promise<string | n
   const r = await db.execute(sql`select ${sql.raw(`"${at[1]}"`)}::text as n from ${sql.raw(`"${at[0]}"`)} where id = ${id} and workspace_id = ${workspaceId}`);
   return (r.rows as Array<{ n: string | null }>)[0]?.n ?? null;
 }
-/** Requests that send something but change nothing in the firm. */
-export const noChange = /^\/api\/(ai\/draft$|support\/|notifications\/read$|inbox\/[^/]+\/[^/]+\/read$|campaigns\/audience$|report-builder\/preview$)/;
+/** Requests that send something but change nothing in the firm, and imports, which write their own line. */
+export const noChange = /^\/api\/(ai\/draft$|support\/|notifications\/read$|inbox\/[^/]+\/[^/]+\/read$|campaigns\/audience$|import\/(?:[a-z]+$|[a-z]+\/check$|undo\/)|report-builder\/preview$)/;
 
 /** The name of what was changed, from the answer. */
 function nameIn(payload: unknown): string | null {
@@ -90,7 +90,9 @@ export function deviceOf(agent: string | null): string | null {
 /** A line as it is read: a record's deletion says what kind of record, and an address in the app is never a name. */
 function readable<T extends { action: string; target: string | null; detail: Record<string, unknown> }>(row: T): T {
   const area = row.action.startsWith('record.') && typeof row.detail.path === 'string' ? row.detail.path.split('/')[2] : null;
-  return { ...row, action: area ? `${area}.${row.action.split('.')[1]}` : row.action, target: row.target?.startsWith('/api/') ? null : row.target };
+  // An import's line also holds what it made, to undo it: thousands of ids nobody reads here.
+  const detail = row.action === 'import.post' ? (row.detail.support ? { support: row.detail.support } : {}) : row.detail;
+  return { ...row, detail, action: area ? `${area}.${row.action.split('.')[1]}` : row.action, target: row.target?.startsWith('/api/') ? null : row.target };
 }
 
 /** Writes each audited change to the firm's log after it succeeds (root hook, sees every route). */

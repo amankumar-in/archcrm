@@ -29,7 +29,7 @@ describe('restore records and property history', () => {
   it('records each field change on a contact with old and new value, from the record and from an import', async () => {
     const c = (await call(app, owner, 'POST', '/api/contacts', { name: 'History Person', phone: '9833300002', type: 'client', city: 'Pune' })).json().contact;
     await call(app, owner, 'PATCH', `/api/contacts/${c.id}`, { city: 'Mumbai', company: 'Studio H' });
-    await call(app, owner, 'POST', '/api/import/contacts', { rows: [{ name: 'History Person', phone: '9833300002', email: 'h@example.com' }], decisions: { '0': 'merge' } });
+    await call(app, owner, 'POST', '/api/import/contacts', { cells: [['Name', 'Phone', 'Email'], ['History Person', '9833300002', 'h@example.com']], name: 'Contacts.xlsx' });
     const h = (await call(app, owner, 'GET', `/api/records/contacts/${c.id}/history`)).json().history;
     expect(h.find((x: { property: string }) => x.property === 'city')).toMatchObject({ oldValue: 'Pune', newValue: 'Mumbai', source: 'record' });
     expect(h.find((x: { property: string }) => x.property === 'email')).toMatchObject({ oldValue: null, newValue: 'h@example.com', source: 'import' });

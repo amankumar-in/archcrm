@@ -4,7 +4,7 @@ import { WhenField } from '../../components/WhenField';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -57,7 +57,12 @@ interface Attendance {
   overtimeHours: number;
   dailyRate: number | null;
   amount: number | null;
+  note: string | null;
 }
+
+/** What the day's report counted on site, as attendance names the same trades. */
+type Crew = Array<{ trade: string; count: number }>;
+const tradeKey = (trade: string) => ({ 'tile layer': 'tiler', polish: 'polisher', 'false ceiling': 'false_ceiling' } as Record<string, string>)[trade.toLowerCase()] ?? trade.toLowerCase();
 
 const unitOptions = units.map((u) => ({ key: u.key, label: u.label }));
 const mrNumber = (n: number) => `MR-${String(n).padStart(4, '0')}`;
@@ -90,7 +95,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
   return (
     <div className="stack">
       <ErrorNotice error={error ?? requests.error ?? stock.error} />
-      <Panel title={t.requests} actions={canEdit && <Button appearance="primary" onClick={() => setAsking(true)}>{t.ask}</Button>}>
+      <Panel title={t.requests} actions={canEdit && <Button onClick={() => setAsking(true)}>{t.ask}</Button>}>
         {(requests.data?.requests ?? []).length === 0 ? (
           <p className="muted">{t.noRequests}</p>
         ) : (
@@ -416,7 +421,7 @@ function IssueModal({ request, warehouses, onClose, onSaved }: { request: Materi
   );
 }
 
-export function LabourTab({ projectId }: { projectId: string }) {
+export function LabourTab({ projectId, reports }: { projectId: string; reports: Array<{ reportDate: string; manpower: Crew }> }) {
   const { can } = useSession();
   const queryClient = useQueryClient();
   const canEdit = can('projects.edit');
@@ -476,6 +481,7 @@ export function LabourTab({ projectId }: { projectId: string }) {
                     <th scope="row">
                       {canEdit ? <button type="button" className="link-button" onClick={() => setMarking(a)}>{formatDate(a.date)}</button> : formatDate(a.date)}
                       <span className="cell-sub">{`${t.trades[a.trade] ?? a.trade}, ${a.contractorName ?? t.ownWorkers}`}</span>
+                      {a.note && <span className="cell-sub">{a.note}</span>}
                     </th>
                     <td className="num">{[a.workers, a.halfDays ? `+ ${a.halfDays} ½` : null, a.overtimeHours ? `+ ${a.overtimeHours} h` : null].filter(Boolean).join(' ')}</td>
                     {seeCosts && <td className="num">{a.amount != null ? inr2(a.amount) : '—'}</td>}
@@ -502,12 +508,12 @@ export function LabourTab({ projectId }: { projectId: string }) {
         )}
       </Panel>
       {confirmUi}
-      {marking && d && <AttendancePanel projectId={projectId} trades={d.trades} entry={marking === 'new' ? null : marking} seeCosts={seeCosts} onClose={() => setMarking(null)} onSaved={refresh} />}
+      {marking && d && <AttendancePanel projectId={projectId} trades={d.trades} reports={reports} marked={d.attendance} entry={marking === 'new' ? null : marking} seeCosts={seeCosts} onClose={() => setMarking(null)} onSaved={refresh} />}
     </div>
   );
 }
 
-function AttendancePanel({ projectId, trades, entry, seeCosts, onClose, onSaved }: { projectId: string; trades: string[]; entry: Attendance | null; seeCosts: boolean; onClose: () => void; onSaved: () => Promise<unknown> }) {
+function AttendancePanel({ projectId, trades, reports, marked, entry, seeCosts, onClose, onSaved }: { projectId: string; trades: string[]; reports: Array<{ reportDate: string; manpower: Crew }>; marked: Attendance[]; entry: Attendance | null; seeCosts: boolean; onClose: () => void; onSaved: () => Promise<unknown> }) {
   const [v, setV] = useState({
     date: entry?.date ?? istToday(),
     trade: entry?.trade ?? 'carpenter',
@@ -516,8 +522,10 @@ function AttendancePanel({ projectId, trades, entry, seeCosts, onClose, onSaved 
     halfDays: entry ? String(entry.halfDays) : '',
     overtime: entry ? String(entry.overtimeHours) : '',
     rate: entry?.dailyRate != null ? String(entry.dailyRate) : '',
-    note: '',
+    note: entry?.note ?? '',
   });
+  // Counts already typed into the day's report fill in with a press, not typed again.
+  const counted = entry ? [] : (reports.find((r) => r.reportDate === v.date)?.manpower ?? []).map((m) => ({ ...m, key: tradeKey(m.trade) })).filter((m) => trades.includes(m.key) && !marked.some((a) => a.date === v.date && a.trade === m.key));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const save = async () => {
@@ -549,12 +557,21 @@ function AttendancePanel({ projectId, trades, entry, seeCosts, onClose, onSaved 
         >
           <ErrorNotice error={error} />
           <TextField id="lab-date" label={t.date} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
+          {counted.length > 0 && (
+            <div className="quick-actions">
+              <span className="muted">{t.fromReport}</span>
+              {counted.map((m) => (
+                <button key={m.key} type="button" className="lk" onClick={() => setV({ ...v, trade: m.key, workers: String(m.count) })}>{`${m.trade} × ${m.count}`}</button>
+              ))}
+            </div>
+          )}
           <SelectField id="lab-trade" label={t.trade} options={trades.map((k) => ({ key: k, label: t.trades[k] ?? k }))} value={v.trade} onChange={(trade) => setV({ ...v, trade: trade ?? 'carpenter' })} />
           <VendorSelect id="lab-contractor" label={t.contractor} hint={t.contractorHint} value={v.contractor} onChange={(c) => setV({ ...v, contractor: c ? { id: c.id, label: c.label } : null })} />
           <TextField id="lab-workers" label={t.workers} inputMode="numeric" value={v.workers} onChange={(workers) => setV({ ...v, workers })} />
           <TextField id="lab-half" label={t.halfDays} inputMode="numeric" value={v.halfDays} onChange={(halfDays) => setV({ ...v, halfDays })} />
           <TextField id="lab-ot" label={t.overtime} inputMode="decimal" value={v.overtime} onChange={(overtime) => setV({ ...v, overtime })} />
           {seeCosts && <MoneyField id="lab-rate" label={t.rate} hint={t.rateHint} value={v.rate} onChange={(rate) => setV({ ...v, rate })} />}
+          <TextField id="lab-names" label={t.names} value={v.note} onChange={(note) => setV({ ...v, note })} />
           <div className="form-actions">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}

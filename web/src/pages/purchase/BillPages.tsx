@@ -48,7 +48,7 @@ const unitLabel = (key: string) => units.find((u) => u.key === key)?.label ?? ke
 const shownStatus = (b: { status: string; overdueDays: number }) => (b.overdueDays > 0 ? 'overdue' : b.status);
 const appearance: Record<string, 'default' | 'success' | 'removed'> = { open: 'default', partially_paid: 'default', paid: 'success', void: 'default', overdue: 'removed' };
 const statusText = (b: { status: string; overdueDays: number }) => (b.overdueDays > 0 ? t.overdueBy(b.overdueDays) : (labels.purchase.billStatus[b.status] ?? b.status));
-export const costHeads = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'];
+export const costHeads = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Transport', 'Design fees', 'Other'];
 export const modeOptions = Object.entries(labels.quotes.modes).map(([key, label]) => ({ key, label }));
 
 interface BillRow {
@@ -433,7 +433,7 @@ export function LabourCounted({ vendorId, projectId, who }: { vendorId: string; 
   return <SectionMessage appearance="warning">{t.labourCounted(who, inr0(d.amount), d.days, formatDate(d.from!), formatDate(d.to!))}</SectionMessage>;
 }
 
-export function OrdersToBill({ vendorId }: { vendorId: string }) {
+export function OrdersToBill({ vendorId, carry }: { vendorId: string; carry?: Carried }) {
   const navigate = useNavigate();
   const q = useQuery({ queryKey: ['orders-to-bill', vendorId], queryFn: () => api<{ orders: Array<{ id: string; number: number; total: number }> }>(`/api/purchase-orders?status=to_bill&vendorId=${vendorId}`) });
   const orders = q.data?.orders ?? [];
@@ -442,7 +442,7 @@ export function OrdersToBill({ vendorId }: { vendorId: string }) {
     <SectionMessage
       title={t.openOrdersTitle(orders.length)}
       actions={orders.slice(0, 5).map((o) => (
-        <SectionMessageAction key={o.id} onClick={() => navigate(`/app/purchase/bills/new?order=${o.id}`)}>
+        <SectionMessageAction key={o.id} onClick={() => navigate(`/app/purchase/bills/new?order=${o.id}`, { state: { bill: carry } })}>
           {t.openOrderAction(poNumber(o.number), inr0(o.total))}
         </SectionMessageAction>
       ))}
@@ -460,6 +460,8 @@ export interface Carried {
   amount?: string;
   description?: string;
   file?: File | null;
+  billNumber?: string;
+  billDate?: string;
 }
 
 function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetail; terms: ReturnType<typeof vendorTerms> } | null }) {
@@ -477,8 +479,8 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
     vendorName: b?.vendorName ?? po?.order.vendorName ?? carried?.vendor?.label ?? carried?.vendorName ?? '',
     vendorGstin: b?.vendorGstin ?? po?.order.vendorGstin ?? '',
     vendorState: b?.vendorState ?? po?.order.vendorState ?? workspace?.state ?? '',
-    vendorBillNumber: b?.vendorBillNumber ?? '',
-    billDate: b?.billDate ?? nowIst(),
+    vendorBillNumber: b?.vendorBillNumber ?? carried?.billNumber ?? '',
+    billDate: b?.billDate ?? carried?.billDate ?? nowIst(),
     terms: t.termOptions.some((o) => o.key === terms) ? terms : 'custom',
     dueDate: b?.dueDate ?? '',
     project: b?.projectId && data?.project ? { id: data.project.id, label: data.project.name } : po?.project ? { id: po.project.id, label: po.project.name } : (carried?.project ?? null),
@@ -582,7 +584,7 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
     <>
       <PageHeader crumbs={[{ label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : orderNo ? t.newBillFor(orderNo) : t.newBill} />
       <ErrorNotice error={error} />
-      {!b && !po && h.vendor && <OrdersToBill vendorId={h.vendor.id} />}
+      {!b && !po && h.vendor && <OrdersToBill vendorId={h.vendor.id} carry={{ billNumber: h.vendorBillNumber, billDate: h.billDate, file }} />}
       {po && !unbilledLines(po).length && <SectionMessage appearance="warning">{t.allBilled(orderNo!, po.items.some((i) => Number(i.receivedQty) > 0 && Number(i.receivedQty) + Number(i.cancelledQty ?? 0) < Number(i.quantity)))}</SectionMessage>}
       {h.vendor && h.project && <LabourCounted vendorId={h.vendor.id} projectId={h.project.id} who={h.vendor.label} />}
       <form

@@ -145,7 +145,7 @@ export const photoUrl = (projectId: string, photoId: string) => `${API_URL}/api/
 export function useProjectOptions() {
   return useQuery({
     queryKey: ['project-options'],
-    queryFn: () => api<{ statuses: string[]; trades: string[]; templates: Array<{ key: string; label: string }>; paymentModes: string[] }>('/api/projects/options'),
+    queryFn: () => api<{ statuses: string[]; trades: string[]; templates: Array<{ key: string; label: string; stages: string[] }>; paymentModes: string[] }>('/api/projects/options'),
     staleTime: Infinity,
   });
 }

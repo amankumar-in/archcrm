@@ -106,6 +106,8 @@ export interface ClientMoney {
 export interface QuoteDetail {
   quotation: Quotation;
   items: QuoteItem[];
+  /** On a client's old link: the token of the newer version they have been sent. */
+  newer?: string | null;
   /** Whether this person answers its approval. */
   canApprove: boolean;
   versions: Array<{ id: string; version: number; status: string; total: number }>;
@@ -317,6 +319,11 @@ export function oneLineAddress(a: string | null | undefined) {
   return parts.join(', ');
 }
 
+/** A room's size is said on the first line drafted from it, not under every line of that room. */
+export const detailsOnce = (lines: Array<{ details?: string | null }>, n: number) => {
+  const d = lines[n]?.details;
+  return d && d.startsWith('Room ') && lines.slice(0, n).some((x) => x.details === d) ? null : d;
+};
 /** A line's size beside its quantity, only where the two agree: a room's walls or a wardrobe's front are worked out another way. */
 export const sizeOf = (i: { lengthFt?: number | string | null; widthFt?: number | string | null; quantity: number | string; details?: string | null }) =>
   i.lengthFt && i.widthFt && !/^Room /.test(i.details ?? '') && Math.abs(Number(i.lengthFt) * Number(i.widthFt) - Number(i.quantity)) < 0.5 ? `${formatFeetInches(Number(i.lengthFt))} × ${formatFeetInches(Number(i.widthFt))}` : null;

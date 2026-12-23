@@ -3,6 +3,15 @@
  * One definition of each, so no screen has its own version. Values come from theme.css.
  */
 
+/*
+ * ---------- What can be pressed, and what each look means ----------
+ * Does something now (Start, Save draft, Record payment): a grey button. The next step on the page: the one blue button.
+ * Adds, filters or calls, with an icon to say so: dark words beside the icon.
+ * Opens a list of choices: dark words and an arrow.
+ * Goes to another page: a plain blue link, never bold.
+ * Shows a little more in place, or edits what is beside it: grey underlined words.
+ */
+
 /* ---------- Buttons ---------- */
 .btn {
   display: inline-flex;
@@ -18,7 +27,7 @@
   border: var(--ds-border-width) solid transparent;
   border-radius: var(--ds-radius-medium);
   background-color: transparent;
-  color: var(--ds-link);
+  color: var(--ds-text);
   font: var(--app-font-control);
   text-decoration: none;
   white-space: nowrap;
@@ -28,12 +37,11 @@
 }
 
 .btn:hover {
-  color: var(--ds-link-pressed);
+  color: var(--ds-text);
   text-decoration: none;
 }
 
-/* Words you press behave like words: they underline, and no box appears behind them. */
-.btn-default:not([aria-haspopup]):hover .btn-text,
+/* Quiet words that go back or close underline when pointed at. */
 .btn-subtle:not([aria-haspopup]):hover .btn-text {
   text-decoration: underline;
 }
@@ -64,13 +72,45 @@
   flex: none;
 }
 
+/* Words beside an icon, or before an arrow, need no box. */
 .btn-default:not(.btn-icon) {
   padding-inline: 0;
+}
+
+.btn-default:not(.btn-icon):has(> .btn-ic:first-child):hover .btn-text {
+  text-decoration: underline;
+}
+
+/* A press that does something looks like a button. */
+.btn-default:not(.btn-icon, .is-selected, :has(> .btn-ic)) {
+  padding-inline: var(--ds-space-150);
+  border-color: var(--app-button-border);
+  background-color: var(--app-button-bg);
+}
+
+.btn-default.btn-sm:not(.btn-icon, .is-selected, :has(> .btn-ic)) {
+  min-block-size: 1.75rem;
+  padding-inline: var(--ds-space-125, 0.625rem);
+}
+
+.btn-default:not(.btn-icon, .is-selected, :has(> .btn-ic)):hover {
+  background-color: var(--app-button-bg-hovered);
 }
 
 /* With no box around them, words in a row need the room between them instead. */
 .btn-default:not(.btn-icon) + .btn:not(.btn-icon) {
   margin-inline-start: var(--ds-space-075);
+}
+
+/* A row that wraps takes that room from its gap, so a second line starts level with the first. */
+.quick-actions.quick-actions > .btn.btn,
+.item-acts.item-acts > .btn.btn {
+  margin-inline-start: 0;
+}
+
+.quick-actions.quick-actions,
+.item-acts.item-acts {
+  column-gap: var(--ds-space-200);
 }
 
 .btn-sm {
@@ -294,12 +334,6 @@
   background-color: var(--ds-background-danger);
 }
 
-/* Blue: the next step. */
-.card-next {
-  padding: var(--ds-space-150) var(--ds-space-200);
-  border-color: var(--app-next-border);
-  background-color: var(--ds-background-information);
-}
 
 .card-title {
   margin: 0;
@@ -377,7 +411,7 @@
   background: none;
   color: var(--ds-link);
   font: inherit;
-  font-weight: var(--ds-font-weight-semibold);
+  font-weight: var(--ds-font-weight-regular);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -391,6 +425,35 @@
 .lk:hover {
   color: var(--ds-link-pressed);
   text-decoration: underline;
+}
+
+/* The name of a record is a title first: dark, like every other title, and blue only when pointed at. */
+:is(.dtable, .ptable) a.strong,
+.lk.lead-card2-name,
+a.followup-name,
+a:has(> .strong) {
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+:is(.dtable, .ptable) a.strong:hover,
+.lk.lead-card2-name:hover,
+a.followup-name:hover,
+a:has(> .strong):hover {
+  color: var(--ds-link);
+}
+
+/* The same words on a button stay on this page: they show more or edit what is beside them. */
+button.lk {
+  color: var(--ds-text-subtle);
+  text-decoration: underline;
+  text-decoration-color: var(--ds-border-bold);
+  text-underline-offset: 0.2em;
+}
+
+button.lk:hover {
+  color: var(--ds-text);
+  text-decoration-color: currentcolor;
 }
 
 /* ---------- Pills: the state of a thing, always in words ---------- */
@@ -875,15 +938,14 @@ a.item-title:hover {
   color: var(--ds-text-subtle);
   font: var(--app-font-caption);
   font-weight: var(--ds-font-weight-semibold);
-  text-align: center;
+  text-align: start;
   text-decoration: none;
 }
 
 .jstep::before {
   display: block;
-  block-size: var(--ds-space-075);
+  block-size: 0.25rem;
   margin-block-end: var(--ds-space-075);
-  border-radius: var(--ds-radius-full);
   background-color: var(--ds-border);
   content: "";
 }
@@ -1155,60 +1217,181 @@ button.jstep {
   color: var(--ds-text);
 }
 
-.text-select > select {
-  appearance: none;
-  field-sizing: content;
+.text-select-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
+  max-inline-size: 100%;
   min-block-size: var(--app-control-height-small);
-  padding-block: 0;
-  padding-inline: 0 1.25rem;
+  padding: 0;
   border: 0;
   border-radius: var(--ds-radius-small);
   background: none;
   color: inherit;
   font: var(--app-font-control);
+  text-align: start;
   cursor: pointer;
 }
 
-.text-select > select option {
+.text-select-btn:disabled {
+  color: var(--ds-text-disabled);
+  cursor: default;
+}
+
+.text-select-now {
+  overflow: hidden;
+  min-inline-size: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.text-select-btn > .icon {
+  flex: none;
+}
+
+/* What opens from something pressed (ui/Float). */
+.float {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  overflow: auto;
+  max-inline-size: calc(100vw - 1rem);
+  margin: 0;
+  padding: var(--ds-space-050) 0;
+  border: 0;
+  border-radius: var(--ds-radius-large);
   background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
   color: var(--ds-text);
+  font: var(--ds-font-body);
 }
 
-.text-select > .icon {
-  position: absolute;
-  inset-inline-end: 0;
-  pointer-events: none;
+.choices > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* A date as words: the device's own date field lies over them, so one press opens the calendar. */
-.day-pick {
+.choice-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-100);
+  min-block-size: 2.25rem;
+  margin: 0;
+  padding-inline: var(--ds-space-150);
+  cursor: pointer;
+}
+
+.choice-row.is-at {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.choice-row[aria-selected="true"] {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.choice-row.is-add {
+  margin-block-start: var(--ds-space-050);
+  border-block-start: var(--ds-border-width, 1px) solid var(--ds-border);
+}
+
+.choice-row.is-add.is-next {
+  margin-block-start: 0;
+  border: 0;
+}
+
+/* The app's calendar for picking a day. */
+.daycal {
+  inline-size: 17.5rem;
+  padding: var(--ds-space-100);
+}
+
+.daycal-head {
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--ds-space-100);
+}
+
+.daycal-month {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-025);
   min-block-size: var(--app-control-height-small);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-text);
   font: var(--app-font-control);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.daycal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+
+.daycal-wd {
+  padding-block: var(--ds-space-050);
+  color: var(--ds-text-subtlest);
+  font: var(--app-font-detail);
+}
+
+.daycal-months {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.daycal-cell {
+  min-block-size: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ds-radius-medium);
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.daycal-cell:hover:enabled {
+  background-color: var(--ds-background-neutral-subtle-hovered);
+}
+
+.daycal-cell:disabled {
+  color: var(--ds-text-disabled);
+  cursor: default;
+}
+
+.daycal-cell.is-today {
+  color: var(--ds-link);
+  font-weight: var(--ds-font-weight-bold);
+}
+
+.daycal-cell[aria-pressed="true"] {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.daycal-foot {
+  padding-inline-start: var(--ds-space-100);
 }
 
 .day-pick.is-empty {
-  color: var(--ds-link);
+  color: var(--ds-text-subtle);
 }
 
-.day-pick-text {
-  padding-inline-end: 1.25rem;
+@media (width < 48rem) {
+  .choice-row,
+  .daycal-cell {
+    min-block-size: 2.75rem;
+  }
 }
 
-.day-pick > input {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  min-inline-size: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.text-select:focus-within {
-  border-radius: var(--ds-radius-small);
-  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
-  outline-offset: 2px;
+/* Offered while typing (components/Suggest). */
+.suggest {
+  display: block;
 }
 
 /* Choices side by side on one line: Today, Tomorrow, a date, a time. */
@@ -1218,6 +1401,14 @@ button.jstep {
   align-items: center;
   gap: 0 var(--ds-space-200);
   min-block-size: var(--app-control-height-small);
+}
+
+/* Two dates side by side on a phone: the clear button stays with its date. */
+@media (width < 48rem) {
+  .form-grid-pair .line-picks {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
 }
 
 /* A form's choices as lines: the question on the left, the answer beside it. */
@@ -1258,7 +1449,7 @@ button.jstep {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ds-link);
+  color: var(--ds-text);
   font: var(--app-font-control);
   cursor: pointer;
 }
@@ -1322,8 +1513,7 @@ button.jstep {
     column-gap: var(--ds-space-100);
   }
 
-  .lines .text-select > select,
-  .lines .day-pick {
+  .lines .text-select-btn {
     min-block-size: 2.5rem;
   }
 }
@@ -1420,7 +1610,7 @@ button.jstep {
 .counter > .btn-icon {
   inline-size: 2.75rem;
   min-block-size: 2.75rem;
-  color: var(--ds-link);
+  color: var(--ds-text);
 }
 
 .counter > .btn-icon:disabled {
@@ -1446,7 +1636,7 @@ button.jstep {
 
 /* On a phone everything pressable is at least a thumb wide, however small its words are. */
 @media (width < 48rem) {
-  .text-select > select,
+  .text-select-btn,
   .choice,
   .pick,
   .org-trigger,

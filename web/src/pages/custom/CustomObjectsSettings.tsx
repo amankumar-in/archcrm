@@ -24,7 +24,7 @@ export function CustomObjectsSettings() {
   const objects = q.data?.objects ?? [];
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.nav.settings, to: '/app/settings' }]} title={t.settingsTitle} description={t.settingsIntro} actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>} />
+      <PageHeader title={t.settingsTitle} description={t.settingsIntro} actions={<Button appearance="primary" onClick={() => setEditing('new')}>{t.create}</Button>} />
       <ErrorNotice error={error ?? q.error} />
       {q.isPending ? (
         <Loading />

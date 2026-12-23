@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 // A project's Warranty tab (Buildertrend): what is covered and until when. Problems reported after handover are snags.
 import { TextSelect } from '../../components/TextSelect';
 import Button from '../../ui/Button';
@@ -54,7 +55,7 @@ export function ProjectWarranty({ projectId, completedOn }: { projectId: string;
     <div className="stack">
       <ErrorNotice error={error} />
       {claims.length > 0 && <p><Link className="lk" to={`/app/projects/${projectId}/punch`}>{t.complaintsInSnags(claims.length)}</Link></p>}
-      <Panel title={t.covers} actions={edit && <Button onClick={() => setCover('new')}>{t.newCover}</Button>}>
+      <Panel title={t.covers} actions={edit && <Button iconBefore={AddIcon} onClick={() => setCover('new')}>{t.newCover}</Button>}>
         {covers.length === 0 ? (
           <p className="muted">{t.noCovers}</p>
         ) : (
@@ -64,12 +65,14 @@ export function ProjectWarranty({ projectId, completedOn }: { projectId: string;
               return (
                 <li key={w.id} className="tool-row">
                   <span className="tool-main">
-                    <button type="button" className="link-button strong" disabled={!edit} onClick={() => setCover(w)}>{w.item}</button>
+                    <span className="title-with-tag">
+                      <button type="button" className="link-button strong" disabled={!edit} onClick={() => setCover(w)}>{w.item}</button>
+                      <Lozenge appearance={left < 0 ? 'default' : left <= 30 ? 'moved' : 'success'}>{left < 0 ? t.ended : left <= 30 ? t.endsIn(left) : t.active}</Lozenge>
+                    </span>
                     <span className="muted">{[t.span(formatFullDate(w.startsOn), formatFullDate(w.endsOn)), w.vendorName ? t.backedBy(w.vendorName) : null].filter(Boolean).join(' · ')}</span>
                     {w.terms && <span className="tool-note">{w.terms}</span>}
                     {w.documentId && w.documentTitle && <Link to={`/app/documents/${w.documentId}`}>{w.documentTitle}</Link>}
                   </span>
-                  <Lozenge appearance={left < 0 ? 'default' : left <= 30 ? 'moved' : 'success'}>{left < 0 ? t.ended : left <= 30 ? t.endsIn(left) : t.active}</Lozenge>
                   {can('projects.delete') && <Button spacing="compact" appearance="subtle" onClick={() => void run(() => api(`${base}/warranties/${w.id}`, { method: 'DELETE' }))}>{labels.common.delete}</Button>}
                 </li>
               );

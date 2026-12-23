@@ -1,12 +1,14 @@
+import { AddIcon, EditIcon } from '../../ui/icons';
 import { formatPhone } from '../../lib/leads';
 // Vendors (Zoho Books Vendors): list with what is owed to each, and a vendor page with the GST, PAN, MSME, terms, TDS
 // and bank details, tiles for payables and credits, and tabs for bills, orders, advances, payments and the statement.
 // Also the Advances and credits list, and the dialogs to record an advance, a credit note or a refund.
 import { StatementCard } from '../../components/Statement';
+import { ImportWizard } from '../../components/ImportWizard';
 import { HsRecord } from '../../components/HsRecord';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { ContactCreatePanel } from '../contacts/ContactsPages';
-import Button, { LinkButton } from '../../ui/Button';
+import Button, { LinkButton, IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
@@ -20,7 +22,7 @@ import { ItemTable, type ItemLine } from '../../components/ItemTable';
 import { emptyPayment, PaymentWindow } from '../../components/PaymentWindow';
 import { allGstRates } from '../../lib/quote-math';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { MoneyField, SelectField, TextAreaField, TextField } from '../../components/fields';
 import { MoreActions } from '../../components/Record';
 import { Tabs } from '../../ui/Tabs';
 import { api } from '../../lib/api';
@@ -65,12 +67,19 @@ export function VendorsList() {
   const [adding, setAdding] = useState(false);
   const q = useQuery({ queryKey: ['vendors', view], queryFn: () => api<{ vendors: VendorRow[]; owed: number }>(`/api/vendors?view=${view}`) });
   const rows = q.data?.vendors ?? [];
-  const add = can('contacts.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{t.addVendor}</Button>;
+  const [importing, setImporting] = useState(false);
+  const add = can('contacts.create') && (
+    <>
+      {can('data.import') && <Button onClick={() => setImporting(true)}>{labels.bulkTasks.importBtn}</Button>}
+      <Button appearance="primary" onClick={() => setAdding(true)}>{t.addVendor}</Button>
+    </>
+  );
   const picker = <ViewPicker label={t.vendors} views={Object.keys(t.vendorViews).map((key) => ({ key, label: t.vendorViews[key] ?? key }))} active={view} onChange={(k) => setParams(k === 'all' ? {} : { view: k })} />;
   const empty = <EmptyState header={t.noVendors} description={view === 'all' ? t.noVendorsBody : undefined} />;
   return (
     <>
       <PurchaseHead area="vendors" actions={add} />
+      {importing && <ImportWizard object="contacts" noun="vendors" type="vendor" options={{ sources: [] }} onClose={() => setImporting(false)} />}
       <ErrorNotice error={q.error} />
       <div className="list-panel">
         {q.isPending ? (
@@ -234,8 +243,8 @@ export function VendorPage() {
         }
         buttons={[]}
         primary={<>
-            {can('purchase.create') && !isMobile && <Button onClick={newOrder}>{t.newPo}</Button>}
-            {can('purchase.create') && (owes ? <LinkButton href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton>)}
+            {can('purchase.create') && !isMobile && <Button iconBefore={AddIcon} onClick={newOrder}>{t.newPo}</Button>}
+            {can('purchase.create') && (owes ? <LinkButton iconBefore={AddIcon} href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton> : <LinkButton appearance="primary" href={`/app/purchase/bills?new=1&vendor=${v.id}`}>{t.newBill}</LinkButton>)}
             {owes && can('purchase.edit') && <Button appearance="primary" onClick={() => setModal('pay')}>{t.recordPayment}</Button>}
             <MoreActions
               label={t.more}
@@ -249,7 +258,7 @@ export function VendorPage() {
           </>}
         about={
           <div className="stack">
-            <Panel title={t.profile} actions={can('purchase.edit') && filled.length > 0 && <Button spacing="compact" onClick={() => setModal('profile')}>{labels.common.edit}</Button>}>
+            <Panel title={t.profile} actions={can('purchase.edit') && filled.length > 0 && <IconButton icon={EditIcon} spacing="compact" onClick={() => setModal('profile')} label={labels.common.edit} />}>
               {filled.length > 0 ? (
                 <dl className="details">
                   {filled.map(([k, x]) => (
@@ -260,7 +269,7 @@ export function VendorPage() {
                   ))}
                 </dl>
               ) : (
-                can('purchase.edit') && <Button spacing="compact" onClick={() => setModal('profile')}>{t.addBank}</Button>
+                can('purchase.edit') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setModal('profile')}>{t.addBank}</Button>
               )}
             </Panel>
             <PortalLinkCard contactId={v.id} vendor />
@@ -577,7 +586,7 @@ export function CreditModal({ kind, vendor, orderId, against, onClose, onDone }:
               <p className="muted">{t.creditTotal(inr2(taxable), inr2(gst), inr2(Math.round(taxable + gst)))}</p>
             </>
           ) : (
-            <TextField id="cr-amt" label={t.creditAmount} required inputMode="decimal" value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
+            <MoneyField id="cr-amt" label={t.creditAmount} required value={v.amount} onChange={(amount) => setV({ ...v, amount })} />
           )}
           <TextField id="cr-date" label={t.creditDate} type="date" value={v.date} onChange={(date) => setV({ ...v, date })} />
           <TextField id="cr-ref" label={t.creditNoteNo} value={v.reference} onChange={(reference) => setV({ ...v, reference })} />

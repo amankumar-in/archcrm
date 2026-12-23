@@ -1,7 +1,7 @@
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { DeleteIcon } from '../../ui/icons';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';

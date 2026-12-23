@@ -6,7 +6,7 @@ import { ListSearch } from '../../components/ListSearch';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import EmptyState from '@atlaskit/empty-state';
-import { StarStarredIcon as StarIcon } from '../../ui/icons';
+import { StarStarredIcon as StarIcon, AddIcon } from '../../ui/icons';
 import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
 import { ArrowUpIcon, ChevronDownIcon } from '../../ui/icons';
 import { ArrowDownIcon } from '../../ui/icons';
@@ -17,7 +17,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { BackLink } from '../../ui/BackLink';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -26,6 +26,7 @@ import { inr0, inrFull, rateFor, useQuoteCatalogue, useQuoteOptions, type Catalo
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { VendorSelect } from '../purchase/pickers';
+import { settleAmount } from '../../lib/money';
 
 const t = labels.catalogue;
 const tq = labels.quotes;
@@ -319,7 +320,7 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
           <div className="form-grid" key={added}>
             <TextField id="ci-mat" label={t.itemName} required autoFocus={isNew} value={plain ? v.description : v.material} onChange={(name) => setV(plain ? { ...v, description: name } : { ...v, material: name })} error={errors.name} />
             {!plain && <TextField id="ci-brand" label={t.brand} value={v.brand} onChange={(brand) => setV({ ...v, brand })} />}
-            <TextField id="ci-rate" label={t.rate} inputMode="decimal" value={v.rate} onChange={(rate) => setV({ ...v, rate })} error={errors.rate} />
+            <MoneyField id="ci-rate" label={t.rate} value={v.rate} onChange={(rate) => setV({ ...v, rate })} error={errors.rate} />
             <SelectField id="ci-unit" label={tq.unit} options={options?.units ?? []} value={v.unit} onChange={(unit) => setV({ ...v, unit: unit ?? 'nos' })} />
             <SelectField id="ci-gst" label={tq.gst} options={rateOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '18' })} />
             <SelectField id="ci-tier" label={t.tier} options={[{ key: '', label: tq.anyTier }, ...cat.tiers.map((x) => ({ key: x.id, label: x.name }))]} value={v.tierId} onChange={(tierId) => setV({ ...v, tierId: tierId ?? '' })} />
@@ -480,6 +481,7 @@ function RatesTab({ cat }: { cat: Cat }) {
                             value={cell.rate}
                             isDisabled={!can('quotations.edit')}
                             onChange={(e) => setGrid({ ...grid, [key]: { ...cell, rate: e.currentTarget.value } })}
+                            onBlur={() => setGrid((g) => (g[key] ? { ...g, [key]: { ...g[key]!, rate: settleAmount(g[key]!.rate) } } : g))}
                             elemBeforeInput={<span className="input-affix">₹</span>}
                             elemAfterInput={<span className="input-affix">{t.perSqftShort}</span>}
                           />
@@ -592,7 +594,7 @@ function SetupTab({ cat }: { cat: Cat }) {
   return (
     <div className="setup-grid">
       <ErrorNotice error={error} />
-      <Panel title={t.tiers} actions={can('quotations.edit') && <Button onClick={() => setEditTier({ active: true })}>{t.addTier}</Button>}>
+      <Panel title={t.tiers} actions={can('quotations.edit') && <Button iconBefore={AddIcon} onClick={() => setEditTier({ active: true })}>{t.addTier}</Button>}>
         <p className="muted">{t.tiersHint}</p>
         <ol className="setup-list">
           {cat.tiers.map((x, i) => (
@@ -611,7 +613,7 @@ function SetupTab({ cat }: { cat: Cat }) {
           ))}
         </ol>
       </Panel>
-      <Panel title={t.workTypes} actions={can('quotations.edit') && <Button onClick={() => setEditType({ active: true, areaBasis: 'built_up', gstRate: 18 })}>{t.addWorkType}</Button>}>
+      <Panel title={t.workTypes} actions={can('quotations.edit') && <Button iconBefore={AddIcon} onClick={() => setEditType({ active: true, areaBasis: 'built_up', gstRate: 18 })}>{t.addWorkType}</Button>}>
         <ul className="setup-list">
           {cat.workTypes.map((w) => (
             <li key={w.id} className={`setup-item${w.active ? '' : ' is-inactive'}`}>

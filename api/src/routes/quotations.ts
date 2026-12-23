@@ -15,6 +15,7 @@ import { leadValueOf } from '../lib/lead-value.js';
 import { pickForTier } from '../modules/quote-catalogue.js';
 import { now } from '../lib/clock.js';
 import { normalizePhone } from '../lib/phone.js';
+import { clientContact } from './projects.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
 import { afterAccepted, assertQuotePlace, holdForApproval } from './quotations-more.js';
@@ -921,6 +922,12 @@ export async function recalcQuote(w: Workspace, q: typeof quotation.$inferSelect
 export async function sentToLead(ctx: WorkspaceContext, q: typeof quotation.$inferSelect) {
   // A lead with no value yet is worth what it was just quoted; one somebody typed is left alone.
   if (q.dealId && !q.changeOrderId) await db.update(deal).set({ value: leadValueOf(ctx.workspace, q) }).where(and(eq(deal.id, q.dealId), eq(deal.workspaceId, ctx.workspace.id), isNull(deal.value)));
+  // A quotation sent to someone who is not in Contacts yet puts them there; without a phone there is nothing safe to match on.
+  if (!q.contactId && !q.leadId && !q.dealId && q.clientPhone) {
+    const contactId = await clientContact(ctx, null, q.clientName, q.clientPhone);
+    await db.update(quotation).set({ contactId }).where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.number, q.number), isNull(quotation.contactId)));
+    return { ...q, contactId };
+  }
   if (q.dealId || !q.leadId) return q;
   const d = await moveAlong(ctx, q.leadId, 'quotation sent', leadValueOf(ctx.workspace, q));
   if (!d) return q;

@@ -17,26 +17,11 @@ describe('lead list tools', () => {
   let sales: Client;
   let salesId: string;
 
-  it('imports rows, skips duplicates and reports bad rows', async () => {
+  it('starts with two leads', async () => {
     ({ owner, member: sales } = await firmWithMember(app, 'sales'));
     const members = (await call(app, owner, 'GET', '/api/members')).json().members as Array<{ userId: string; roleKey: string }>;
     salesId = members.find((m) => m.roleKey === 'sales')!.userId;
-    const res = await call(app, owner, 'POST', '/api/leads/import', {
-      source: 'walk_in',
-      rows: [
-        { name: 'Rohan Mehta', phone: '98220 41000', city: 'Pune', source: 'Instagram', service: 'Modular kitchen' },
-        { name: 'Kavya Iyer', phone: '9986012000', city: 'Bengaluru' },
-        { name: 'Rohan again', phone: '+91 98220 41000' },
-        { name: '', phone: '9000000000' },
-        { name: 'No phone', phone: '12' },
-      ],
-    });
-    expect(res.json()).toMatchObject({ created: 2, duplicates: 1 });
-    expect(res.json().errors.map((e: { row: number }) => e.row)).toEqual([5, 6]);
-    const list = (await call(app, owner, 'GET', '/api/leads?city=pune')).json();
-    expect(list.leads).toHaveLength(1);
-    expect(list.leads[0]).toMatchObject({ source: 'instagram', service: 'modular_kitchen' });
-    expect((await call(app, sales, 'POST', '/api/leads/import', { rows: [{ name: 'x', phone: '9000000001' }] })).statusCode).toBe(400);
+    for (const x of [{ name: 'Rohan Mehta', phone: '98220 41000', city: 'Pune', source: 'instagram', service: 'modular_kitchen' }, { name: 'Kavya Iyer', phone: '9986012000', city: 'Bengaluru', source: 'walk_in' }]) expect((await call(app, owner, 'POST', '/api/leads', x)).statusCode).toBe(201);
   });
 
   it('changes many leads at once and exports CSV', async () => {

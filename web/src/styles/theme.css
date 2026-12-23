@@ -45,8 +45,8 @@ html[data-theme]:root:root {
   --app-font-label: normal 650 0.8125rem/1.35 var(--app-font-text);
   --app-font-caption: normal 650 0.78125rem/1.35 var(--app-font-text);
   --app-font-group: normal 700 0.71875rem/1.3 var(--app-font-text);
-  --app-font-control: normal 650 0.84375rem/1.42 var(--app-font-text);
-  --app-font-control-small: normal 650 0.8125rem/1.42 var(--app-font-text);
+  --app-font-control: normal 550 0.84375rem/1.42 var(--app-font-text);
+  --app-font-control-small: normal 550 0.8125rem/1.42 var(--app-font-text);
   --app-font-logo: normal 700 1.0625rem/1.2 var(--app-font-display);
   --app-font-detail: normal 400 0.84375rem/1.42 var(--app-font-text);
 
@@ -98,13 +98,16 @@ html[data-color-mode="light"][data-theme]:root:root:root {
   --ds-text-disabled: #9AA5B8;
   --ds-text-inverse: #FFFFFF;
   --ds-text-brand: #0C66E4;
+  --app-button-bg: #F7F8FA;
+  --app-button-bg-hovered: #EBEEF3;
+  --app-button-border: #C3CBD7;
   --ds-text-selected: #0C66E4;
   --ds-link: #0C66E4;
   --ds-link-pressed: #0056C6;
   --ds-link-visited: #0C66E4;
   --ds-text-danger: #C9372C;
   --ds-text-warning: #A45C00;
-  --ds-text-success: #1A7B52;
+  --ds-text-success: #0B6B34;
   --ds-text-information: #0056C6;
 
   --ds-icon: #292A2E;
@@ -115,7 +118,7 @@ html[data-color-mode="light"][data-theme]:root:root:root {
   --ds-icon-selected: #0C66E4;
   --ds-icon-danger: #C9372C;
   --ds-icon-warning: #A45C00;
-  --ds-icon-success: #1F845A;
+  --ds-icon-success: #16873F;
   --ds-icon-information: #0C66E4;
 
   --ds-border: #E1E6EE;
@@ -163,10 +166,10 @@ html[data-color-mode="light"][data-theme]:root:root:root {
   --ds-background-warning-hovered: #FBE3A6;
   --ds-background-warning-bold: #F2B544;
   --ds-background-warning-bold-hovered: #E5A52C;
-  --ds-background-success: #DCF5E7;
-  --ds-background-success-hovered: #C4EBD5;
-  --ds-background-success-bold: #1F845A;
-  --ds-background-success-bold-hovered: #196B49;
+  --ds-background-success: #BFEFCB;
+  --ds-background-success-hovered: #A3E4B4;
+  --ds-background-success-bold: #16873F;
+  --ds-background-success-bold-hovered: #106B31;
   --ds-background-information: #E9F2FF;
   --ds-background-information-hovered: #D8E8FF;
   --ds-background-information-bold: #0C66E4;
@@ -210,13 +213,16 @@ html[data-color-mode="dark"][data-theme]:root:root:root {
   --ds-text-disabled: #5E6878;
   --ds-text-inverse: #10141A;
   --ds-text-brand: #7FB0FF;
+  --app-button-bg: #2B3442;
+  --app-button-bg-hovered: #364152;
+  --app-button-border: #4A566A;
   --ds-text-selected: #7FB0FF;
   --ds-link: #7FB0FF;
   --ds-link-pressed: #A9C8FF;
   --ds-link-visited: #7FB0FF;
   --ds-text-danger: #FF9C92;
   --ds-text-warning: #F5C451;
-  --ds-text-success: #6FD3A2;
+  --ds-text-success: #7EE2A0;
   --ds-text-information: #8FBBFF;
 
   --ds-icon: #DDE2EA;
@@ -227,7 +233,7 @@ html[data-color-mode="dark"][data-theme]:root:root:root {
   --ds-icon-selected: #7FB0FF;
   --ds-icon-danger: #FF9C92;
   --ds-icon-warning: #F5C451;
-  --ds-icon-success: #6FD3A2;
+  --ds-icon-success: #7EE2A0;
   --ds-icon-information: #7FB0FF;
 
   --ds-border: #2C333D;
@@ -275,10 +281,10 @@ html[data-color-mode="dark"][data-theme]:root:root:root {
   --ds-background-warning-hovered: #4D3B16;
   --ds-background-warning-bold: #F2B544;
   --ds-background-warning-bold-hovered: #F5C451;
-  --ds-background-success: #16332A;
-  --ds-background-success-hovered: #1D4437;
-  --ds-background-success-bold: #3FB07F;
-  --ds-background-success-bold-hovered: #6FD3A2;
+  --ds-background-success: #16472A;
+  --ds-background-success-hovered: #1D5A36;
+  --ds-background-success-bold: #37B866;
+  --ds-background-success-bold-hovered: #7EE2A0;
   --ds-background-information: #17263F;
   --ds-background-information-hovered: #1E3358;
   --ds-background-information-bold: #4C8DF6;

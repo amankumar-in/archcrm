@@ -1,3 +1,4 @@
+import { AddIcon } from '../ui/icons';
 // Summary on a lead, deal or project (docs/research/ai-notes-and-quotes.md, AIS-01 to AIS-08): what its calls, notes,
 // visits and site reports say, and suggested next steps. A step becomes a task only when a person adds it.
 import Button from '../ui/Button';
@@ -110,7 +111,7 @@ export function SummaryCard({ record, version, start = true }: { /** False where
                     ) : (
                       <span className="quick-actions">
                         {can('tasks.create') && (
-                          <Button spacing="compact" isLoading={busy === `${step.id}add`} isDisabled={busy !== null} onClick={() => void settle(step, 'add')}>
+                          <Button iconBefore={AddIcon} spacing="compact" isLoading={busy === `${step.id}add`} isDisabled={busy !== null} onClick={() => void settle(step, 'add')}>
                             {labels.tasks.add}
                           </Button>
                         )}
@@ -140,6 +141,7 @@ export function SummariseButton({ record, version }: { record: { leadId: string 
   const [busy, setBusy] = useState(false);
   if (!query.data?.enabled || !query.data.enough || query.data.summary) return null;
   return (
+    <div>
     <Button
       spacing="compact"
       isLoading={busy}
@@ -156,5 +158,6 @@ export function SummariseButton({ record, version }: { record: { leadId: string 
     >
       {t.write}
     </Button>
+    </div>
   );
 }

@@ -75,6 +75,14 @@ describe('leads', () => {
     expect(detail.activities[0].body).toBe('Moved from New to Lost (Budget too low)');
   });
 
+  it('keeps what was typed about why in the history', async () => {
+    const made = (await call(app, owner, 'POST', '/api/leads', { name: 'Why Test', phone: '9800012321', source: 'walk_in' })).json().lead;
+    const ok = await call(app, owner, 'PATCH', `/api/leads/${made.id}`, { status: 'not_now', reengageOn: '2099-03-01', closeNote: 'Possession later' });
+    expect(ok.statusCode).toBe(200);
+    const detail = (await call(app, owner, 'GET', `/api/leads/${made.id}`)).json();
+    expect(detail.activities[0].body).toBe('Moved from New to Not now until 1 Mar 2099. Possession later');
+  });
+
   it('searches by name, phone digits and lead number, and filters open leads', async () => {
     const byPhone = await call(app, owner, 'GET', '/api/leads?q=43210');
     expect(byPhone.json().total).toBe(2);

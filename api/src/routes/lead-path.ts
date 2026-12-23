@@ -11,7 +11,7 @@ import { reasonsFor } from '../lib/reasons.js';
 import { recordScope } from '../lib/record-access.js';
 import { likeTerm, recordNumber } from '../lib/search.js';
 import { labelOf, leadOptions } from '../modules/lead-options.js';
-import { loadPipelines } from './deals.js';
+import { loadPipelines, pipelineFor } from './deals.js';
 
 /** The stages before a firm's own pipeline, in order. A lead left in the old "Qualified" reads as Contacted. */
 const EARLY = ['new', 'attempting', 'contacted'] as const;
@@ -34,6 +34,7 @@ export interface PathRow {
   stageName: string;
   kind: 'open' | 'won' | 'lost' | 'not_now';
   pipelineId: string | null;
+  stagesId: string;
 }
 
 /** What is planned next: the follow-up, an open task or a site visit, whichever is first. */
@@ -59,6 +60,7 @@ const fields = {
   requirements: lead.requirements,
   priority: lead.priority,
   status: lead.status,
+  chosenPipeline: lead.pipelineId,
   leadOwner: lead.ownerId,
   leadBranch: lead.branchId,
   leadCustom: lead.custom,
@@ -158,6 +160,8 @@ export async function leadPathRoutes(app: FastifyInstance) {
         stageName: inPipeline ? r.stageName! : labelOf(leadOptions.statuses, early ?? 'new'),
         kind,
         pipelineId: r.pipelineId,
+        // Before its first stage it already belongs to one set of stages, not to all of them.
+        stagesId: r.pipelineId ?? pipelineFor({ pipelineId: r.chosenPipeline, service: r.service, propertyType: r.propertyType }, pipelines).id,
         phone: r.phone, email: r.email, city: r.city, locality: r.locality, source: r.source, service: r.service, configuration: r.configuration, propertyType: r.propertyType, budget: r.budget, requirements: r.requirements, priority: r.priority,
         ownerId: inPipeline ? r.dealOwner : r.leadOwner,
         ownerName: r.ownerName,

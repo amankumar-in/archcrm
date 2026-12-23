@@ -56,7 +56,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { clientWarranty } from './warranty.js';
-import { jobTemplates, loadProject, projectNumber, scheduleFromTerms, stageTriggers, tagPastClient } from './projects.js';
+import { istToday, jobTemplates, linkStages, loadProject, planStages, projectNumber, scheduleFromTerms, stageTriggers, summarise, tagPastClient } from './projects.js';
 import { boardStatuses, finishStageTasks } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -69,7 +69,7 @@ const uuidOr404 = (id: string, what: string) => {
 };
 
 /** Default budget heads for Indian construction and interiors. */
-export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Design fees', 'Other'] as const;
+export const costCodes = ['Civil', 'Masonry and plaster', 'Electrical', 'Plumbing', 'Flooring and tiling', 'Carpentry', 'False ceiling', 'Painting', 'Fabrication', 'Glass and aluminium', 'Hardware and fittings', 'Labour', 'Transport', 'Design fees', 'Other'] as const;
 
 /** Budget head for a quotation line (Procore cost codes, Indian trades). The catalogue category decides first;
  *  only lines without one fall back to words in the line, with joinery checked before plumbing so "Blum fittings"
@@ -363,15 +363,10 @@ export async function setupFromQuote(p: typeof project.$inferSelect, userId: str
   }
   if (withStages && !stages.length) {
     const tpl = jobTemplates[jobType]!;
-    let start = p.startDate ?? new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
-    const day = 86_400_000;
-    const rows = tpl.stages.map((st, position) => {
-      const plannedStart = start;
-      const plannedEnd = new Date(Date.parse(`${start}T00:00:00Z`) + (st.days - 1) * day).toISOString().slice(0, 10);
-      start = new Date(Date.parse(`${plannedEnd}T00:00:00Z`) + day).toISOString().slice(0, 10);
-      return { projectId: p.id, name: st.name, position, plannedStart, plannedEnd };
-    });
+    const from = p.startDate ?? new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+    const rows = planStages(tpl.stages, from, p.targetDate).map((st) => ({ ...st, projectId: p.id }));
     stages = await db.insert(projectStage).values(rows).returning();
+    await linkStages(db, stages);
     if (!p.targetDate) await db.update(project).set({ targetDate: rows[rows.length - 1]!.plannedEnd }).where(eq(project.id, p.id));
     done.push('stages');
   }
@@ -1160,6 +1155,8 @@ export async function projectToolRoutes(app: FastifyInstance) {
       documents: await clientDocuments(w, { projectId: p.id, contactId: p.contactId }),
       project: { name: p.name, number: projectNumber(p.number), clientName: p.clientName, siteAddress: p.siteAddress, status: p.status, startDate: p.startDate, targetDate: p.targetDate },
       stages,
+      // The same figure the team sees: weighted by the days each stage takes.
+      progress: summarise(await db.select().from(projectStage).where(eq(projectStage.projectId, p.id)), p, istToday()).progress,
       payments: {
         contract: shows(w, 'value') ? (fig?.contract ?? null) : null,
         received: shows(w, 'value') ? (fig?.received ?? 0) + (fig?.refunded ?? 0) : 0,

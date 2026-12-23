@@ -192,8 +192,10 @@ export function QuotationsList() {
                       {
                         label: t.markSentBulk,
                         run: async (list: Array<Row & { shown: string }>) => {
-                          for (const x of list.filter((r) => r.status === 'draft' || r.status === 'approved')) await api(`/api/quotations/${x.id}/status`, { method: 'POST', json: { status: 'sent' }, quiet: true }).catch(() => undefined);
+                          let n = 0;
+                          for (const x of list.filter((r) => r.status === 'draft' || r.status === 'approved')) await api(`/api/quotations/${x.id}/status`, { method: 'POST', json: { status: 'sent' }, quiet: true }).then(() => n++).catch(() => undefined);
                           await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+                          return labels.table.bulkUpdated(n === 1 ? '1 quotation' : `${n} quotations`);
                         },
                       },
                     ]
@@ -204,8 +206,10 @@ export function QuotationsList() {
                       label: t.deleteDrafts,
                       confirm: t.deleteDraftsTitle,
                       run: async (list: Array<Row & { shown: string }>) => {
-                        for (const x of list.filter((r) => r.status === 'draft')) await api(`/api/quotations/${x.id}`, { method: 'DELETE' });
+                        const drafts = list.filter((r) => r.status === 'draft');
+                        for (const x of drafts) await api(`/api/quotations/${x.id}`, { method: 'DELETE' });
                         await queryClient.invalidateQueries({ queryKey: ['quotations'] });
+                        return labels.table.bulkDeleted(drafts.length === 1 ? '1 draft' : `${drafts.length} drafts`);
                       },
                     },
                   ]

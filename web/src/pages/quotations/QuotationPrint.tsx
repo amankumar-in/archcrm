@@ -8,7 +8,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf, detailsOnce } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
@@ -240,6 +240,19 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                     <td className="num">{inr2(r.amount)}</td>
                   </tr>
                 ))}
+                {/* What comes off or goes on between the rooms and the taxable value, so the column adds up. */}
+                {totals.docDiscount > 0 && (
+                  <tr>
+                    <td>{t.discountTotal}</td>
+                    <td className="num">{`− ${inr2(totals.docDiscount)}`}</td>
+                  </tr>
+                )}
+                {totals.shipping > 0 && (
+                  <tr>
+                    <td>{labels.quoteX.transport.replace(' (₹)', '')}</td>
+                    <td className="num">{inr2(totals.shipping)}</td>
+                  </tr>
+                )}
                 <tr className="print-section">
                   <td>{t.taxable}</td>
                   <td className="num">{inr2(totals.taxable)}</td>
@@ -272,14 +285,14 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                 )}
                 {items
                   .filter((i) => i.section === room.section)
-                  .map((i) => (
+                  .map((i, n, inRoom) => (
                     <tr key={i.id ?? `${room.section}-${numbered.get(i)}`}>
                       <td className="print-cell-sno">{numbered.get(i)}</td>
                       <td className="prewrap-inline print-cell-desc">
                         {i.description}
                         {sizeOf(i) && <span className="print-sub">{` (${sizeOf(i)})`}</span>}
                         {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
-                        {i.details && <span className="print-details">{i.details}</span>}
+                        {detailsOnce(inRoom, n) && <span className="print-details">{detailsOnce(inRoom, n)}</span>}
                       </td>
                       {coded && <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>}
                       <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>

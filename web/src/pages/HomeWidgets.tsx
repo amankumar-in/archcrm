@@ -249,7 +249,7 @@ export function TodayCard({ show, waits }: { show: { attention: boolean; meeting
   if (show.attention && isToday) {
     for (const x of lists.data?.toQuote ?? []) {
       rows.push({ key: `toQuote:${x.id}`, group: 'today', tone: 'due', Icon: FileIcon, title: t.visitDone(x.client), detail: [x.visitor, formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.leadId}`, sort: -5, one: true,
-        actions: can('quotations.create') && <Button spacing="compact" onClick={() => void quoteFor(x.leadId)}>{t.newQuotation}</Button> });
+        actions: can('quotations.create') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => void quoteFor(x.leadId)}>{t.newQuotation}</Button> });
     }
     for (const x of lists.data?.uncalled ?? []) {
       rows.push({ key: `lead:${x.id}`, group: 'today', tone: 'due', Icon: PhoneIcon, title: t.newLead(x.name), detail: [labelOf(leadOptions?.sources, x.source), formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.id}`, sort: -4, one: true, actions: ring(x.id, x.name, x.phone) });

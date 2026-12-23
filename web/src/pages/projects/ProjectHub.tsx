@@ -1,7 +1,8 @@
+import { useKept } from '../../lib/useKept';
 // Project hub tabs (Procore project home, Buildertrend job): overview, stages, visits, quotations and activity. The other tabs live in ProjectsPages and ProjectTools.
 import { Card } from '../../ui/Card';
 import Button, { LinkButton } from '../../ui/Button';
-import { CheckMarkIcon } from '../../ui/icons';
+import { CheckMarkIcon, AddIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
 import { toast } from '../../components/Toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -164,6 +165,8 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
   const toCheck = snags.filter((x) => x.status === 'ready_for_review').length;
   const rfis = tools?.rfis.filter((x) => x.status === 'open').length ?? 0;
   const f = data.figures;
+  const budget = tools?.budget.reduce((n, r) => n + r.budget, 0) ?? 0;
+  const over = f && budget > 0 ? costsSoFar(f) - budget : 0;
   const contract = f?.contract ?? data.project.contractValue;
   const received = f?.received ?? data.received ?? 0;
   const refunded = f?.refunded ?? 0;
@@ -198,6 +201,7 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
         <Link to={`${base}/money`} className="card tile">
           <span className="t-detail">{pv.spent}</span>
           <span className="t-num">{inr0(costsSoFar(f))}</span>
+          {budget > 0 && <span className={over > 0 ? 'tile-sub text-danger' : 'tile-sub'}>{over > 0 ? pv.overBudget(inr0(over), inr0(budget)) : pv.ofBudget(inr0(budget))}</span>}
         </Link>
       )}
       {!money && !(data.project.jobType === 'architecture' && !snags.length && !rfis) && (
@@ -244,18 +248,17 @@ export function ProjectCosts({ projectId }: { projectId: string }) {
   );
 }
 
-/** The job's stages, one row each, on every screen size. Only the stage whose turn it is has a button. */
-export function StageList({ data, stages = data.stages, onEdit, onSet }: { data: ProjectDetail; stages?: Stage[]; onEdit: (s: Stage) => void; onSet: (s: Stage, status: Stage['status']) => void }) {
+/** The job's stages, one row each, on every screen size. The mark says how far a stage is; Start or Mark done is on every one not finished. */
+export function StageList({ data, stages = data.stages, justDone, onEdit, onSet }: { /** Finished since the page opened: these can be taken back here. */ justDone?: ReadonlySet<string>; data: ProjectDetail; stages?: Stage[]; onEdit: (s: Stage) => void; onSet: (s: Stage, status: Stage['status']) => void }) {
   const pv = labels.projectView;
   const { can } = useSession();
   const edit = can('projects.edit') && data.project.status !== 'cancelled';
-  const current = data.stages.find((s) => s.status === 'in_progress') ?? data.stages.find((s) => s.status !== 'done');
   return (
     <ol className="stage-rows">
       {stages.map((s) => {
         const late = isLate(s, data.today);
-        const i = data.stages.indexOf(s);
-        const turn = edit && (s.status === 'in_progress' || (s.status === 'not_started' && (s.id === current?.id || data.stages[i - 1]?.status === 'in_progress')));
+        // Work on a site overlaps, so any stage can start: every row has its next step.
+        const turn = edit && s.status !== 'done';
         const planned = s.plannedStart && s.plannedEnd ? `${formatDate(s.plannedStart)} – ${formatDate(s.plannedEnd)}` : s.plannedEnd ? formatDate(s.plannedEnd) : null;
         const when = s.status === 'done' ? (s.actualEnd ? pv.doneOn(formatDate(s.actualEnd)) : null) : s.status === 'in_progress' && s.actualStart ? [pv.startedOn(formatDate(s.actualStart)), s.plannedEnd ? (late ? null : pv.dueOn(formatDate(s.plannedEnd))) : null].filter(Boolean).join(' · ') : late ? null : planned;
         return (
@@ -268,6 +271,7 @@ export function StageList({ data, stages = data.stages, onEdit, onSet }: { data:
                 {when}
               </span>
             </span>
+            {edit && s.status === 'done' && justDone?.has(s.id) && <Button spacing="compact" onClick={() => onSet(s, 'in_progress')}>{pv.notDone}</Button>}
             {turn && (
               <Button spacing="compact" onClick={() => onSet(s, s.status === 'in_progress' ? 'done' : 'in_progress')}>
                 {s.status === 'in_progress' ? pv.markDone : pv.start}
@@ -306,7 +310,9 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
   // What is late, what is being done and what comes next; the Schedule tab has the rest.
   const open = data.stages.filter((s) => s.status !== 'done');
   const next = open.filter((s) => s.status === 'not_started' && !isLate(s, data.today)).slice(0, 2);
-  const now = data.stages.filter((s) => s.status !== 'done' && (s.status === 'in_progress' || isLate(s, data.today) || next.includes(s)));
+  const going = data.stages.filter((s) => s.status !== 'done' && (s.status === 'in_progress' || isLate(s, data.today) || next.includes(s)));
+  const kept = useKept(going.map((s) => s.id));
+  const now = data.stages.filter((s) => going.includes(s) || (s.status === 'done' && kept.has(s.id)));
   const referral = () => {
     const text = labels.hub.referralText(p.clientName.split(',')[0] ?? p.clientName, p.name, closeout?.reviewUrl ?? null);
     window.open(`https://wa.me/${p.clientPhone ? p.clientPhone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
@@ -319,7 +325,7 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
           <div className="quick-actions">
             {/* Nobody asks a favour of a client who still owes them. */}
             {!closeout?.balance && <Button appearance="primary" onClick={referral}>{labels.hub.askReferral}</Button>}
-            <LinkButton href={`${base}/warranty`}>{labels.warranty.add}</LinkButton>
+            <LinkButton iconBefore={AddIcon} href={`${base}/warranty`}>{labels.warranty.add}</LinkButton>
           </div>
         </SectionMessage>
       )}
@@ -339,7 +345,7 @@ export function Overview({ data, tools, base, onSet, onStage }: { data: ProjectD
       {/* With every stage done the progress tile says so; an empty card would only repeat it. */}
       {now.length > 0 && (
         <Card title={t.schedule} actions={<Link className="lk" to={`${base}/schedule`}>{pv.allStages(data.stages.length)}</Link>}>
-          <StageList data={data} stages={now} onEdit={onStage} onSet={onSet} />
+          <StageList data={data} stages={now} justDone={kept} onEdit={onStage} onSet={onSet} />
         </Card>
       )}
     </div>
@@ -380,11 +386,13 @@ export function Visits({ data }: { data: ProjectDetail }) {
             <li key={v.id} className="tool-row">
               <span className="tool-key">{`V-${String(v.number).padStart(4, '0')}`}</span>
               <span className="tool-main">
-                <Link to={`/app/site-visits/${v.id}`} className="strong">{purposes.find((x) => x.key === v.purpose)?.label ?? v.purpose}</Link>
+                <span className="title-with-tag">
+                  <Link to={`/app/site-visits/${v.id}`} className="strong">{purposes.find((x) => x.key === v.purpose)?.label ?? v.purpose}</Link>
+                  <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'removed' : 'inprogress'}>{statusText[v.status] ?? v.status}</Lozenge>
+                </span>
                 <span className="muted">{[formatDateTime(v.scheduledAt), v.assignedName, t.roomsAndMedia(v.rooms.length, v.mediaCount)].filter(Boolean).join(' · ')}</span>
                 {v.outcome && <span className="tool-note">{v.outcome}</span>}
               </span>
-              <Lozenge appearance={v.status === 'completed' ? 'success' : v.status === 'cancelled' || v.status === 'no_show' ? 'removed' : 'inprogress'}>{statusText[v.status] ?? v.status}</Lozenge>
             </li>
           ))}
         </ul>
@@ -428,7 +436,7 @@ export function Quotes({ data }: { data: ProjectDetail }) {
               {t.tasksFromQuote}
             </Button>
           )}
-          {can('quotations.create') && <Button spacing="compact" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
+          {can('quotations.create') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
         </span>
       }
     >
@@ -444,11 +452,13 @@ export function Quotes({ data }: { data: ProjectDetail }) {
               <li key={x.id} className="tool-row">
                 <span className="tool-key">{quoteNumber(x.number, x.version)}</span>
                 <span className="tool-main">
-                  <Link to={`/app/quotations/${x.id}`} className="strong">{x.title}</Link>
+                  <span className="title-with-tag">
+                    <Link to={`/app/quotations/${x.id}`} className="strong">{x.title}</Link>
+                    <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{labels.quotes.status[shown] ?? labels.quotes.status2[shown]}</Lozenge>
+                  </span>
                   <span className="muted">{formatDate(x.quoteDate)}</span>
                 </span>
                 {data.canSeeMoney && <span className="tool-amount strong">{inr2(x.total)}</span>}
-                <Lozenge appearance={statusAppearance[shown] ?? 'default'}>{labels.quotes.status[shown] ?? labels.quotes.status2[shown]}</Lozenge>
               </li>
             );
           })}

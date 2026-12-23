@@ -241,12 +241,12 @@ export function ContactRecord() {
         buttons={[
           // Calling also readies the box below to write down how the call went.
           ...(x.phone ? [
-            { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, onClick: () => setLog('call') },
+            { key: 'call', label: labels.leads.call, icon: PhoneIcon, href: `tel:${x.phone}`, onClick: () => { openTab('overview'); setLog('call'); } },
             { key: 'wa', label: labels.leads.whatsapp, icon: WhatsappIcon, onClick: () => setMessage('whatsapp') },
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
-          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' })); } }] : []),
+          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { openTab('overview'); setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' })); } }] : []),
         ]}
         primary={!supplier && can('leads.create') ? <Button appearance="primary" onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={
@@ -271,7 +271,7 @@ export function ContactRecord() {
           tab === 'overview' && (
             <LayoutCards
               object="contact"
-              action={canEdit && <button type="button" className="lk" onClick={() => setEditing('name')}>{labels.common.edit}</button>}
+              action={canEdit && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setEditing('name')} />}
               standard={{
                 // The number is in the header; here only when it is missing.
                 phone: x.phone ? null : detail(c.phone, 'phone', null, c.addPhone),
@@ -346,7 +346,7 @@ export function ContactRecord() {
                 {current.length > 0 && <Section title={r.current} rows={current} empty="" />}
                 <Upcoming contactId={x.id} name={x.name} onVisit={supplier ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
                 <div id="contact-log">
-                  <LogActivity addAbove key={log ?? 'closed'} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onSaved={async () => { setLog(null); await refresh(); }} initialKind={log} readOnly={!canEdit}>
+                  <LogActivity addAbove key={log ?? 'closed'} url={`/api/contacts/${x.id}/activities`} options={leadOptions} onCancel={() => setLog(null)} onSaved={async () => { setLog(null); await refresh(); }} initialKind={log} readOnly={!canEdit}>
                     <History items={d.activity.map((a) => ({ key: a.id, at: a.createdAt, kind: a.type, title: a.body, who: a.authorName, on: a.on === 'contact' ? undefined : { label: labels.leadTop.leadWord, to: a.on === 'lead' ? `/app/leads/${a.recordId}` : `/app/pipeline/${a.recordId}` } }))} />
                   </LogActivity>
                 </div>

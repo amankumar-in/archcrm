@@ -150,7 +150,7 @@ function PasteModal({ vendorId, onClose, onDone }: { vendorId: string; onClose: 
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
-  const { rates, skipped } = useMemo(() => parseRates(text), [text]);
+  const { rates, skipped, unread } = useMemo(() => parseRates(text), [text]);
   return (
     <ModalDialog onClose={onClose} width="large" shouldScrollInViewport>
       <ModalHeader>
@@ -176,7 +176,7 @@ function PasteModal({ vendorId, onClose, onDone }: { vendorId: string; onClose: 
                   </tr>
                 </thead>
                 <tbody>
-                  {rates.slice(0, 50).map((r, i) => (
+                  {rates.map((r, i) => (
                     <tr key={i}>
                       <td>{r.description}</td>
                       <td>{unitLabel(r.unit)}</td>
@@ -187,6 +187,12 @@ function PasteModal({ vendorId, onClose, onDone }: { vendorId: string; onClose: 
                 </tbody>
               </table>
             </div>
+          )}
+          {unread.length > 0 && (
+            <ul className="plain-list text-warning">
+              {unread.slice(0, 20).map((u, i) => <li key={i}>{t.unread(u.item, u.said, u.used)}</li>)}
+              {unread.length > 20 && <li>{t.unreadMore(unread.length - 20)}</li>}
+            </ul>
           )}
           {skipped.length > 0 && <p className="text-warning">{t.skipped(skipped.length, skipped.slice(0, 3).join('; '))}</p>}
         </div>

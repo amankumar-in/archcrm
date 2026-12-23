@@ -27,6 +27,8 @@ export interface PathLead {
 /** One lead anywhere on the path from the first call to the booking (GET /api/lead-path). */
 export interface PathRow extends PathLead {
   id: string;
+  /** The set of stages it belongs to, also while it is still before them. */
+  stagesId: string;
   to: string;
   /** Its number: L-0012, or D-0007 for one that never had a lead. */
   ref: string;

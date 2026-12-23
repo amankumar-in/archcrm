@@ -45,6 +45,8 @@ describe('the client’s pages', () => {
     expect((await call(app, owner, 'POST', `/api/projects/${projectId}/photos/share`, { photoIds: [a.id], shared: true })).json().changed).toBe(1);
     const page = (await pub('GET', `/api/public/projects/${projectToken}`)).json();
     expect(page.photos.map((p: { id: string }) => p.id)).toEqual([a.id]);
+    // One figure for progress: the client is not shown a different one from the team.
+    expect(page.progress).toBe((await call(app, owner, 'GET', `/api/projects/${projectId}`)).json().progress);
     expect((await pub('GET', `/api/public/projects/${projectToken}/photos/${a.id}`)).headers['content-type']).toBe('image/png');
     expect((await pub('GET', `/api/public/projects/${projectToken}/photos/${b.id}`)).statusCode).toBe(404);
     const media = (await call(app, owner, 'GET', `/api/projects/${projectId}/media`)).json().items;

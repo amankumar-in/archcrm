@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Button from '../../ui/Button';
 import { TextSelect } from '../../components/TextSelect';
 import type { Pipeline, Stage } from '../../lib/deals';
 import { EARLY, type PathLead } from '../../lib/leadPath';
@@ -33,7 +34,7 @@ function daysByStage(history: Array<{ body: string; createdAt: string }>, create
  * Where the lead stands, from New to Booked, on one line: press a stage to put it there. Not now and Lost sit at the end,
  * with Booked. On a phone it is the current stage and a list to change it.
  */
-export function StageBar({ visited, lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** A site visit of this lead was finished. */ visited?: boolean; /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
+export function StageBar({ sets, onSet, visited, lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** Every set of stages the organization has; with more than one, this lead's own is named at the start of its line. */ sets: Pipeline[]; onSet: ((id: string) => void) | undefined; /** A site visit of this lead was finished. */ visited?: boolean; /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
   const statuses = useLeadOptions().data?.statuses;
   const isMobile = useIsMobile();
   const [now] = useState(() => Date.now());
@@ -53,11 +54,12 @@ export function StageBar({ visited, lead, pipeline, history, createdAt, visitOn,
   // Green says it was done. A stage the lead was carried past (no design brief, straight to a quotation) stays plain.
   const happened = (s: { key: string; name: string }, i: number) => i === 0 || s.key === 'contacted' || Boolean(days(s.name, false)) || (visited && /site visit/i.test(s.name));
   const under = (s: { name: string }, current: boolean) => (current && visitOn && /site visit/i.test(s.name) ? t.visitOn(formatDate(visitOn)) : days(s.name, current));
+  const which = sets.length > 1 && (onSet ? <TextSelect label={labels.deals.pipeline} value={pipeline.id} onChange={onSet} options={sets.map((x) => ({ key: x.id, label: x.name }))} /> : <strong>{pipeline.name}</strong>);
   if (isMobile) {
     const all = [...open, ...ends];
     const choices = all.filter((s) => s.key === lead.stage || may(s.to));
     return (
-      <section className="card stage-card" aria-label={t.stage}>
+      <section className="stage-card" aria-label={t.stage}>
         <span className="stage-segs" aria-hidden="true">
           {open.map((s, i) => <span key={s.key} className={i <= at ? 'is-on' : undefined} />)}
         </span>
@@ -69,27 +71,30 @@ export function StageBar({ visited, lead, pipeline, history, createdAt, visitOn,
             <strong>{all[at]?.name}</strong>
           )}
           <span className="fill" />
+          {which}
           <span className="t-detail">{at >= 0 && under(open[at]!, true)}</span>
         </span>
       </section>
     );
   }
   return (
-    <section className="card stage-card" aria-label={t.stage}>
+    <section className="stage-card" aria-label={t.stage}>
       <div className="stage-line">
+        {which && <span className="stage-which">{which}</span>}
         <ol className="stage-steps">
           {open.map((s, i) => (
             <li key={s.key} className="stage-cell">
               <button type="button" className={`stage-btn ${i === at ? 'is-now' : i < at && happened(s, i) ? 'is-done' : ''}`} disabled={i === at || !may(s.to)} aria-current={i === at ? 'step' : undefined} onClick={() => onMove(s.to)}>
                 <span className="stage-name">{s.name}</span>
-                {under(s, i === at) && <span className="stage-days">{under(s, i === at)}</span>}
+                {/* How long it took is said of stages it was in, not of those still ahead. */}
+                {i <= at && under(s, i === at) && <span className="stage-days">{under(s, i === at)}</span>}
               </button>
             </li>
           ))}
         </ol>
         <span className="stage-ends">
           {ends.filter((e) => may(e.to)).map((e) => (
-            <button key={e.key} type="button" className="stage-btn" onClick={() => onMove(e.to)}><span className="stage-name">{e.name}</span></button>
+            <Button key={e.key} onClick={() => onMove(e.to)}>{e.name}</Button>
           ))}
         </span>
       </div>

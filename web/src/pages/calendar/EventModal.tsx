@@ -34,7 +34,7 @@ import { TextSelect } from '../../components/TextSelect';
 import { ClientSearch, type ClientChoice } from '../visits/ClientSearch';
 import { toast } from '../../components/Toast';
 import { EVENT_COLORS, inZone, zonedInstant } from '../../lib/calendar';
-import { CrossIcon } from '../../ui/icons';
+import { CrossIcon, AddIcon } from '../../ui/icons';
 import { ChevronLeftIcon } from '../../ui/icons';
 import { ChevronRightIcon } from '../../ui/icons';
 import { IconButton } from '../../ui/Button';
@@ -619,11 +619,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                 <div className="ev-row">
                   <span>{t.repeatEvery}</span>
                   <input type="number" min={1} max={99} aria-label={t.repeatEvery} value={d.recurrenceInterval} onChange={(e) => setD({ ...d, recurrenceInterval: Math.max(1, Math.min(99, Number(e.currentTarget.value) || 1)) })} />
-                  <select aria-label={t.unit} value={d.recurrence === 'monthly_nth' ? 'monthly' : d.recurrence === 'weekdays' ? 'daily' : d.recurrence} onChange={(e) => setD({ ...d, recurrence: e.currentTarget.value })}>
-                    {(['daily', 'weekly', 'monthly', 'yearly'] as const).map((u) => (
-                      <option key={u} value={u}>{t.units[u]}</option>
-                    ))}
-                  </select>
+                  <TextSelect label={t.unit} value={d.recurrence === 'monthly_nth' ? 'monthly' : d.recurrence === 'weekdays' ? 'daily' : d.recurrence} onChange={(recurrence) => setD({ ...d, recurrence })} options={(['daily', 'weekly', 'monthly', 'yearly'] as const).map((u) => ({ key: u as string, label: t.units[u]! }))} />
                 </div>
                 {d.recurrence === 'weekly' && (
                   <div className="ev-row" role="group" aria-label={t.repeatOn}>
@@ -741,7 +737,7 @@ function EventForm({ data, occurrence, defaults, onClose }: { data?: EventData; 
                       ))}
                       {d.reminders.length < 5 && (
                         <div>
-                          <Button onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
+                          <Button iconBefore={AddIcon} onClick={() => setD({ ...d, reminders: [...d.reminders, { n: '10', unit: 'minutes' }] })}>{t.addNotification}</Button>
                         </div>
                       )}
                     </div>

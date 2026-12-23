@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router';
 import { labels } from '../labels';
 import { useSession } from '../session/SessionProvider';
-import { ChevronRightIcon, LogOutIcon, PersonIcon, QuestionCircleIcon, SettingsIcon } from '../ui/icons';
+import { ChevronRightIcon, LogOutIcon, PersonIcon, QuestionCircleIcon, SettingsIcon, UploadIcon } from '../ui/icons';
 import { useNavSections } from './AppShell';
 import { mobileTabsFor, type NavItem } from './nav';
 import { askBeforeSignOut } from './OfflineBar';
@@ -9,7 +9,7 @@ import { OrgMenu } from './OrgMenu';
 
 const t = labels.more;
 
-function Row({ to, icon: Icon, name, about, external }: { to: string; icon: NavItem['icon']; name: string; about?: string; external?: boolean }) {
+function Row({ to, icon: Icon, name, about }: { to: string; icon: NavItem['icon']; name: string; about?: string }) {
   const body = (
     <>
       <span className="ic" aria-hidden="true">
@@ -22,11 +22,7 @@ function Row({ to, icon: Icon, name, about, external }: { to: string; icon: NavI
       <ChevronRightIcon label="" size="small" color="currentColor" />
     </>
   );
-  return external ? (
-    <a className="more-row" href={to} target="_blank" rel="noopener noreferrer">{body}</a>
-  ) : (
-    <Link className="more-row" to={to}>{body}</Link>
-  );
+  return <Link className="more-row" to={to}>{body}</Link>;
 }
 
 /**
@@ -34,7 +30,7 @@ function Row({ to, icon: Icon, name, about, external }: { to: string; icon: NavI
  * is there, then settings, help and signing out. Nothing behind it can be pressed by mistake.
  */
 export function MorePage() {
-  const { role, signOut } = useSession();
+  const { role, can, signOut } = useSession();
   const navigate = useNavigate();
   const inBar = mobileTabsFor(role?.key);
   const sections = useNavSections()
@@ -58,7 +54,9 @@ export function MorePage() {
         <h2 className="more-title">{t.setup}</h2>
         <Row to="/app/settings" icon={SettingsIcon} name={labels.nav.settings} about={t.about.settings} />
         <Row to="/app/settings/profile" icon={PersonIcon} name={labels.settings.profile} about={t.about.profile} />
-        <Row to="/help" icon={QuestionCircleIcon} name={labels.top.help} about={t.about.help} external />
+        {can('leads.create') && can('data.import') && <Row to="/app/leads?import=1" icon={UploadIcon} name={labels.home.first.import} />}
+        {can('contacts.create') && can('data.import') && <Row to="/app/contacts?import=1" icon={UploadIcon} name={labels.home.first.importContacts} />}
+        <Row to="/help" icon={QuestionCircleIcon} name={labels.top.help} about={t.about.help} />
         <button
           type="button"
           className="more-row"

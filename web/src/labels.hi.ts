@@ -140,7 +140,6 @@ export const hi: Translation = {
     prevDay: 'पिछला दिन',
     nextDay: 'अगला दिन',
     today: 'आज',
-    newMeeting: 'नई मीटिंग',
     noMeetings: 'कोई मीटिंग या साइट विज़िट नहीं।',
     startingSoon: 'जल्द शुरू',
     taskTabs: { open: 'बाकी', done: 'पूरे' },

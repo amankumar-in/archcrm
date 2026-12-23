@@ -22,7 +22,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, isNull, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, isNull, asc, desc, eq, gte, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
@@ -36,6 +36,39 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, HttpError, notFound } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { filePath } from './media.js';
+
+/** A job type's stages, one after another from the start date. A handover date sooner than they need shortens them all to fit it. */
+export function planStages(template: { name: string; days: number }[], from: string, handover?: string | null) {
+  const needed = template.reduce((sum, s) => sum + s.days, 0);
+  const has = handover ? Math.round((Date.parse(handover) - Date.parse(from)) / 86_400_000) + 1 : needed;
+  const scale = has > 0 && has < needed ? has / needed : 1;
+  let done = 0;
+  return template.map((s, position) => {
+    const first = Math.floor(done * scale);
+    done += s.days;
+    return { name: s.name, position, plannedStart: addDays(from, first), plannedEnd: addDays(from, Math.max(first, Math.round(done * scale) - 1)) };
+  });
+}
+
+/** A job already going: the stages before the current one are done, and the rest are planned from today. */
+export function planRunning(template: { name: string; days: number }[], from: string, today: string, handover: string | null | undefined, current: number) {
+  const at = Math.min(current, template.length - 1);
+  const done = planStages(template.slice(0, at), from, addDays(today, -1)).map((s) => ({ ...s, status: 'done' as const, actualStart: null as string | null }));
+  const rest = planStages(template.slice(at), today, handover && handover >= today ? handover : null).map((s, i) => ({
+    ...s,
+    position: at + i,
+    plannedStart: at + i === 0 ? from : s.plannedStart,
+    status: i === 0 ? ('in_progress' as const) : ('not_started' as const),
+    actualStart: at + i === 0 ? from : null,
+  }));
+  return [...done, ...rest];
+}
+
+/** A job type's stages follow one another, so moving one's finish date can move those after it. */
+export async function linkStages(tx: Pick<typeof db, 'update'>, stages: { id: string; position: number }[]) {
+  const inOrder = [...stages].sort((a, b) => a.position - b.position);
+  for (const [i, s] of inOrder.entries()) if (i > 0) await tx.update(projectStage).set({ dependsOnId: inOrder[i - 1]!.id }).where(eq(projectStage.id, s.id));
+}
 
 export const projectStatuses = ['planning', 'in_progress', 'on_hold', 'completed', 'cancelled'] as const;
 /** Trades on an Indian interior site, for the DPR manpower count. */
@@ -151,7 +184,7 @@ const modelTypes: Record<string, string> = { 'model/gltf-binary': 'glb', 'applic
 const MODEL_MAX = 60 * 1024 * 1024;
 
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
-const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
+export const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 /** The cover picture: the one chosen, else the latest photo or render of the job. */
 const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = "project"."id" and kind in ('photo','render') order by created_at desc limit 1))`;
 
@@ -340,8 +373,8 @@ export async function clientContact(ctx: WorkspaceContext, chosen: unknown, name
 export async function createProject(ctx: WorkspaceContext, input: unknown): Promise<{ project: typeof project.$inferSelect; existing: boolean }> {
   const raw = (input ?? {}) as Record<string, unknown>;
   const fromDeal = z
-    .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: jobTypeKey.optional(), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
-    .parse({ dealId: raw.dealId, startDate: raw.startDate ?? undefined, withStages: raw.withStages, jobType: raw.jobType, mode: raw.mode, reference: raw.reference });
+    .object({ dealId: z.uuid().optional(), startDate: z.iso.date().optional(), withStages: z.boolean().default(true), jobType: jobTypeKey.optional(), currentStage: z.number().int().min(0).default(0), mode: z.string().max(40).nullish(), reference: z.string().trim().max(120).nullish() })
+    .parse({ dealId: raw.dealId, startDate: raw.startDate ?? undefined, withStages: raw.withStages, jobType: raw.jobType, currentStage: raw.currentStage, mode: raw.mode, reference: raw.reference });
   let defaults: Record<string, unknown> = {};
   let leadId: string | null = null;
   let contactId: string | null = null;
@@ -402,20 +435,15 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
   const created = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`projects:${ctx.workspace.id}`}))`);
     const [max] = await tx.select({ value: sql<number>`coalesce(max(${project.number}), 0)::int` }).from(project).where(eq(project.workspaceId, ctx.workspace.id));
-    let start = body.startDate ?? istToday();
-    const stages =
-      fromDeal.withStages && template
-        ? template.stages.map((s, position) => {
-            const plannedStart = start;
-            const plannedEnd = addDays(start, s.days - 1);
-            start = addDays(plannedEnd, 1);
-            return { name: s.name, position, plannedStart, plannedEnd };
-          })
-        : [];
+    const from = body.startDate ?? istToday();
+    // A job typed in after it began is under way at the stage said, not late on every stage before it.
+    const running = from < istToday();
+    const stages = !fromDeal.withStages || !template ? [] : running ? planRunning(template.stages, from, istToday(), body.targetDate, fromDeal.currentStage) : planStages(template.stages, from, body.targetDate);
     const [row] = await tx
       .insert(project)
       .values({
         ...body,
+        ...(running && stages.length && body.status === 'planning' ? { status: 'in_progress' as const } : {}),
         targetDate: body.targetDate ?? (stages.length ? stages[stages.length - 1]!.plannedEnd : null),
         number: (max?.value ?? 0) + 1,
         dealId: fromDeal.dealId ?? null,
@@ -427,6 +455,7 @@ export async function createProject(ctx: WorkspaceContext, input: unknown): Prom
       .returning();
     if (stages.length) {
       const saved = await tx.insert(projectStage).values(stages.map((s) => ({ ...s, projectId: row!.id }))).returning();
+      await linkStages(tx, saved);
       const milestones = await tx
         .insert(projectMilestone)
         .values(
@@ -463,7 +492,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
   app.get('/api/projects/options', async (request) => {
     await requireMember(request);
-    return { statuses: projectStatuses, trades, templates: Object.entries(jobTemplates).map(([key, t]) => ({ key, label: t.label })), paymentModes };
+    return { statuses: projectStatuses, trades, templates: Object.entries(jobTemplates).map(([key, t]) => ({ key, label: t.label, stages: t.stages.map((s) => s.name) })), paymentModes };
   });
 
   app.get('/api/projects', async (request) => {
@@ -698,8 +727,12 @@ export async function projectRoutes(app: FastifyInstance) {
     assertCan(ctx, 'projects.edit');
     const p = await loadProject(ctx, request.params.id);
     const body = stageBody.parse(request.body);
-    const [max] = await db.select({ value: sql<number>`coalesce(max(${projectStage.position}), -1)::int` }).from(projectStage).where(eq(projectStage.projectId, p.id));
-    const [row] = await db.insert(projectStage).values({ ...body, projectId: p.id, position: (max?.value ?? -1) + 1 }).returning();
+    // A stage with a date takes its place among the others by that date; one without goes last.
+    const all = await db.select().from(projectStage).where(eq(projectStage.projectId, p.id)).orderBy(asc(projectStage.position));
+    const at = body.plannedStart ? all.findIndex((s) => s.plannedStart && s.plannedStart > body.plannedStart!) : -1;
+    const position = at < 0 ? (all.at(-1)?.position ?? -1) + 1 : all[at]!.position;
+    if (at >= 0) await db.update(projectStage).set({ position: sql`${projectStage.position} + 1` }).where(and(eq(projectStage.projectId, p.id), gte(projectStage.position, position)));
+    const [row] = await db.insert(projectStage).values({ ...body, projectId: p.id, position }).returning();
     return reply.code(201).send({ stage: row });
   });
 

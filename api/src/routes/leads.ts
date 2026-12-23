@@ -331,7 +331,7 @@ export async function leadRoutes(app: FastifyInstance) {
       .limit(10_000);
     const label = (list: ReadonlyArray<{ key: string; label: string }>, key: string | null) => list.find((x) => x.key === key)?.label ?? key ?? '';
     const ist = (d: Date | null) => (d ? new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 16).replace('T', ' ') : '');
-    const head = ['Lead number', 'Name', 'Phone', 'Alternate phone', 'Email', 'City', 'Area', 'Source', 'Requirement', 'Property type', 'Configuration', 'Carpet area (sq ft)', 'Budget', 'Status', 'Priority', 'Owner', 'Next follow-up', 'Added', 'Notes'];
+    const head = ['Lead number', 'Name', 'Phone', 'Alternate phone', 'Email', 'City', 'Area', 'Source', 'Requirement', 'Property type', 'Home size', 'Carpet area (sq ft)', 'Budget', 'Status', 'Priority', 'Owner', 'Next follow-up', 'Added', 'Notes'];
     const cell = (v: unknown) => {
       const text = String(v ?? '');
       // Excel treats cells starting with = + - @ as formulas: prefix them so data stays data.
@@ -403,77 +403,6 @@ export async function leadRoutes(app: FastifyInstance) {
     }
     await db.insert(leadActivity).values(ids.map((leadId) => ({ workspaceId: ctx.workspace.id, leadId, type: (body.action === 'owner' ? 'owner' : 'status') as 'owner' | 'status', body: note, createdBy: ctx.user.id })));
     return { updated: ids.length };
-  });
-
-  /** Import rows from a spreadsheet (already mapped to fields by the app). Duplicate phones are skipped and reported. */
-  app.post('/api/leads/import', async (request) => {
-    const ctx = await requireMember(request);
-    assertCan(ctx, 'leads.create');
-    if (!ctx.permissions.has('data.import')) throw badRequest('Your role cannot import data. Ask the owner to allow "Import data".');
-    const body = z
-      .object({
-        rows: z.array(z.record(z.string(), z.string().nullish())).min(1, 'The file has no rows.').max(5000, 'Import up to 5,000 rows at a time.'),
-        ownerId: z.string().nullish(),
-        source: z.enum(k.source).default('other'),
-      })
-      .parse(request.body);
-    const ownerId = body.ownerId || ctx.user.id;
-    await assertActiveMember(ctx, ownerId);
-    const pick = (list: ReadonlyArray<{ key: string; label: string }>, v: string | null | undefined) => {
-      if (!v) return null;
-      const t = v.trim().toLowerCase();
-      return list.find((x) => x.key === t || x.label.toLowerCase() === t)?.key ?? null;
-    };
-    const results: { created: number; duplicates: number; errors: Array<{ row: number; message: string }> } = { created: 0, duplicates: 0, errors: [] };
-    const seen = new Set<string>();
-    for (const [i, r] of body.rows.entries()) {
-      const name = (r.name ?? '').trim();
-      const phone = normalizePhone(r.phone ?? '');
-      const mail = r.email?.trim().toLowerCase() ?? '';
-      const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail) ? mail.slice(0, 200) : null;
-      if (!name) {
-        results.errors.push({ row: i + 2, message: 'Name is missing.' });
-        continue;
-      }
-      if (!phone && !email) {
-        results.errors.push({ row: i + 2, message: 'Phone number or email is missing or not valid.' });
-        continue;
-      }
-      const key = phone ?? email!;
-      if (seen.has(key) || (await findDuplicates(ctx, { phones: [phone], email })).length) {
-        results.duplicates++;
-        continue;
-      }
-      seen.add(key);
-      await db.transaction(async (tx) => {
-        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ctx.workspace.id}))`);
-        const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, ctx.workspace.id));
-        const [row] = await tx
-          .insert(lead)
-          .values({
-            workspaceId: ctx.workspace.id,
-            number: (max?.value ?? 0) + 1,
-            name: name.slice(0, 160),
-            phone,
-            email,
-            city: r.city?.trim().slice(0, 80) || null,
-            locality: r.locality?.trim().slice(0, 120) || null,
-            source: pick(leadOptions.sources, r.source) ?? body.source,
-            service: pick(leadOptions.services, r.service),
-            budget: pick(leadOptions.budgets, r.budget),
-            requirements: r.requirements?.trim().slice(0, 4000) || null,
-            ownerId,
-            createdBy: ctx.user.id,
-          })
-          .returning();
-        await tx.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: row!.id, type: 'created', body: 'Imported from a spreadsheet', createdBy: ctx.user.id });
-      });
-      results.created++;
-    }
-    // Imported people join Contacts too (matched by phone or email).
-    const fresh = await db.select({ id: lead.id }).from(lead).where(and(eq(lead.workspaceId, ctx.workspace.id), isNull(lead.contactId), isNull(lead.archivedAt)));
-    for (const f of fresh) await linkLeadContact(ctx.workspace.id, f.id);
-    return results;
   });
 
   app.get('/api/leads/check-phone', async (request) => {
@@ -642,7 +571,7 @@ export async function leadRoutes(app: FastifyInstance) {
     return {
       lead: { ...row, ownerName: owner[0]?.name ?? null, ownerImage: ownerImage[0]?.image ?? null },
       // The pipeline this lead goes into when it moves past Contacted, until someone picks another.
-      pipelineId: stageInfo.pipelineId ?? pipelineFor(row, await loadPipelines(ctx.workspace.id)).id,
+      pipelineId: (row.status === 'converted' || !row.pipelineId ? stageInfo.pipelineId : null) ?? pipelineFor(row, await loadPipelines(ctx.workspace.id)).id,
       following: row.watchers.includes(ctx.user.id),
       activities,
       duplicates,
@@ -678,6 +607,12 @@ export async function leadRoutes(app: FastifyInstance) {
     const customIn = customBody.parse((request.body as { custom?: unknown } | null)?.custom);
     const customNext = customIn === undefined ? null : await cleanCustom(ctx.workspace.id, 'lead', customIn, current.custom);
     if (customNext) await db.update(lead).set({ custom: customNext }).where(eq(lead.id, current.id));
+    // Which stages it will go through, chosen before it is in any of them.
+    const chosen = z.object({ pipelineId: z.uuid().nullish() }).parse(request.body).pipelineId;
+    if (chosen !== undefined) {
+      if (chosen && !(await loadPipelines(ctx.workspace.id)).some((p) => p.id === chosen)) throw badRequest('Choose one of your organization’s pipelines.');
+      await db.update(lead).set({ pipelineId: chosen }).where(eq(lead.id, current.id));
+    }
 
     const status = body.status ?? current.status;
     const reason = body.unqualifiedReason !== undefined ? body.unqualifiedReason : current.unqualifiedReason;
@@ -694,8 +629,8 @@ export async function leadRoutes(app: FastifyInstance) {
     if (status !== 'not_now') body.reengageOn = null;
     // Not now: the follow-up moves to the re-engage day at 10 am IST, so it shows in Calendar and the follow-up lists.
     if (body.status === 'not_now' && reengage) (body as { nextFollowUpAt?: string | null }).nextFollowUpAt = new Date(`${reengage}T10:00:00+05:30`).toISOString();
-    if (body.status === 'converted' && current.status !== 'converted') throw badRequest('Choose the pipeline stage to move the lead to.');
-    if (body.status === 'unqualified' && current.status === 'converted') throw badRequest('Mark it lost in its pipeline stage.');
+    if (body.status === 'converted' && current.status !== 'converted') throw badRequest('Choose the stage to move the lead to.');
+    if (body.status === 'unqualified' && current.status === 'converted') throw badRequest('Mark it lost in the stage it is in.');
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
     if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
@@ -721,10 +656,12 @@ export async function leadRoutes(app: FastifyInstance) {
           : body.status === 'not_now' && reengage
             ? ` until ${new Date(`${reengage}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
             : '';
+      // What they typed about why stays in the history: the notice that shows it goes when the lead reopens.
+      const said = (body.status === 'not_now' || body.status === 'unqualified') && body.closeNote ? `. ${body.closeNote}` : '';
       changes.push({
         ...base,
         type: 'status',
-        body: `Moved from ${left ?? labelOf(leadOptions.statuses, current.status)} to ${paused?.stage ?? labelOf(leadOptions.statuses, body.status)}${why}`,
+        body: `Moved from ${left ?? labelOf(leadOptions.statuses, current.status)} to ${paused?.stage ?? labelOf(leadOptions.statuses, body.status)}${why}${said}`,
       });
     }
     if (body.ownerId !== undefined && body.ownerId !== current.ownerId) {

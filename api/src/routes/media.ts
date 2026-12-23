@@ -6,7 +6,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -210,7 +210,11 @@ export async function mediaRoutes(app: FastifyInstance) {
     ]);
     // "Hide zero-value line items" keeps ₹0 lines off the client's copy (they stay in the editor).
     const items = w.quoteHideZero ? view.items.filter((i) => Number(i.amount) > 0) : view.items;
-    return { ...view, items, quotation: quote, attachments: files, comments, canDecide: w.quoteClientAccept };
+    // An old link leads on to the newest version the client has been sent, where that one has a link of its own.
+    const [newer] = q.status === 'superseded'
+      ? await db.select({ status: quotation.status, token: quotation.shareToken }).from(quotation).where(and(eq(quotation.workspaceId, w.id), eq(quotation.number, q.number), gt(quotation.version, q.version), inArray(quotation.status, ['sent', 'accepted']))).orderBy(desc(quotation.version)).limit(1)
+      : [];
+    return { ...view, items, quotation: quote, attachments: files, comments, canDecide: w.quoteClientAccept, newer: newer?.token ?? null };
   });
 
   /** The client asks a question before deciding (PandaDoc's comment, Zoho's portal message): the team is told. */

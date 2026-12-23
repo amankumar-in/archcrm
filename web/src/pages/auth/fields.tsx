@@ -11,6 +11,7 @@ import { api } from '../../lib/api';
 import type { FirmType } from '../../lib/types';
 import { labels } from '../../labels';
 import { Picks } from '../../ui/Picks';
+import { ErrorNotice } from '../../components/common';
 
 const a = labels.auth;
 
@@ -26,13 +27,16 @@ const required = (message: string) => (value?: string) => (value && value.trim()
 
 /** What is needed to start: the organization's name and kind, which decides its words, choices and stages. The rest is in Organization details. */
 export function FirmFields({ defaults }: { defaults?: { name?: string } }) {
-  const types = useFirmTypes().data?.firmTypes ?? [];
+  const meta = useFirmTypes();
+  const types = meta.data?.firmTypes ?? [];
   return (
     <>
     <Field name="firmName" label={a.firmName} isRequired defaultValue={defaults?.name ?? ''} validate={required('Enter your organization name.')}
       component={({ fieldProps }) => <Textfield {...fieldProps} autoComplete="organization" />} />
     <Field<string> name="firmType" label={a.firmType} isRequired defaultValue="" validate={required(a.needFirmType)}
       component={({ fieldProps }) => <Picks label={a.firmType} options={types} value={fieldProps.value || null} onChange={fieldProps.onChange} />} />
+    {/* Without the list the form cannot be finished: say so and offer it again. */}
+    {meta.isError && <><ErrorNotice error={meta.error} /><div><Button onClick={() => void meta.refetch()}>{labels.common.retry}</Button></div></>}
     </>
   );
 }

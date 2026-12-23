@@ -58,7 +58,7 @@ export const isLogKind = (k: string | null): k is LogKind => k === 'note' || k =
  * The Activity card of a lead, deal or contact: what has happened, newest first, with one button to add a note.
  * Pressing Call in the header opens the same form asking how the call went, so that is one tap once you hang up.
  */
-export function LogActivity({ followUpAt, url, options, onSaved, initialKind = null, readOnly, action, children, addAbove }: { /** "Note or call" is already pressed from the page's header, so the card does not repeat it. */ addAbove?: boolean; /** Given, a call also asks for the next follow-up; this is the one planned now. */ followUpAt?: string | null; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
+export function LogActivity({ followUpAt, url, options, onSaved, onCancel, initialKind = null, readOnly, action, children, addAbove }: { /** Closed without saving: the page that opened it must know, or its button would find it open already. */ onCancel?: () => void; /** "Note or call" is already pressed from the page's header, so the card does not repeat it. */ addAbove?: boolean; /** Given, a call also asks for the next follow-up; this is the one planned now. */ followUpAt?: string | null; url: string; options?: LeadOptions; onSaved: () => Promise<void>; initialKind?: LogKind | null; readOnly?: boolean; action?: ReactNode; children?: ReactNode }) {
   const [kind, setKind] = useState<LogKind | null>(initialKind);
   const [body, setBody] = useState('');
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -114,7 +114,7 @@ export function LogActivity({ followUpAt, url, options, onSaved, initialKind = n
           <TextArea autoFocus={kind !== 'call'} aria-label={r.placeholders[kind]} placeholder={r.placeholders[kind]} value={body} minimumRows={2} resize="vertical" onChange={(e) => setBody(e.currentTarget.value)} />
           {kind === 'call' && followUpAt !== undefined && <WhenField id="log-next" label={l.nextFollowUp} value={next} onChange={setNext} />}
           <div className="log-foot">
-            <Button appearance="subtle" onClick={() => setKind(null)}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={() => { setKind(null); onCancel?.(); }}>{labels.common.cancel}</Button>
             <Button appearance="primary" isDisabled={!ready} isLoading={busy} onClick={() => void save()}>{r.logSave[kind]}</Button>
           </div>
         </div>
@@ -129,8 +129,8 @@ type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsa
 const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
 
 /** A move taken back within a few minutes (Undo) left nothing to read about: both lines go. */
-function withoutUndone(rows: LeadActivity[]) {
-  const move = (a: LeadActivity) => /^Moved from (.+?) to (.+?)(?: \(.*\)| until .*)?$/.exec(a.body);
+export function withoutUndone(rows: LeadActivity[]) {
+  const move = (a: LeadActivity) => /^Moved from (.+?) to (.+?)(?: \(.*?\)| until .*?)?(?:\. [\s\S]*)?$/.exec(a.body);
   const gone = new Set<string>();
   const moves = rows.filter(move).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   for (let i = 1; i < moves.length; i += 1) {

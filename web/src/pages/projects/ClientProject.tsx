@@ -23,6 +23,7 @@ interface Portal {
   documents: PortalDocument[];
   firm: { name: string; phone: string | null; email: string | null };
   project: { name: string; number: string; clientName: string; siteAddress: string | null; status: string; startDate: string | null; targetDate: string | null };
+  progress: number;
   stages: Array<{ id: string; name: string; status: 'not_started' | 'in_progress' | 'done'; plannedStart: string | null; plannedEnd: string | null; progress: number }>;
   payments: { contract: number | null; received: number; refunded: number; balance: number | null; changes: number; extra: { received: number; due: number }; due: number; schedule: Array<{ label: string; percent: number; amount: number; received: number; due: boolean; by?: string | null }> };
   changeOrders: Array<{ id: string; number: number; title: string; description: string | null; amount: number; gstRate: number; scheduleDays: number; status: string; decidedBy: string | null }>;
@@ -64,7 +65,7 @@ export function ClientProject() {
   }
   const d = query.data;
   const done = d.stages.filter((s) => s.status === 'done').length;
-  const progress = d.stages.length ? Math.round(d.stages.reduce((sum, s) => sum + (s.status === 'done' ? 100 : s.progress), 0) / d.stages.length) : 0;
+  const progress = d.progress;
   const balance = d.payments.balance ?? 0;
   const cancelled = d.project.status === 'cancelled';
   const submit = async () => {

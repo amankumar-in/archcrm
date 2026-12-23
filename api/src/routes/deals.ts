@@ -135,7 +135,9 @@ const jobName = (l: typeof lead.$inferSelect) => {
 const isSetAside = (d: { archivedAt: Date | null }, l: { status: string } | undefined | null) => Boolean(d.archivedAt && l && l.status !== 'converted');
 
 /** The pipeline a new lead belongs in: the firm's first, unless it is office or shop work and there is one named for that. */
-export function pipelineFor<P extends { name: string }>(l: { service: string | null; propertyType: string | null }, pipelines: P[]): P {
+export function pipelineFor<P extends { id: string; name: string }>(l: { pipelineId?: string | null; service: string | null; propertyType: string | null }, pipelines: P[]): P {
+  const chosen = l.pipelineId ? pipelines.find((p) => p.id === l.pipelineId) : undefined;
+  if (chosen) return chosen;
   const business = l.service === 'commercial' || l.propertyType === 'office' || l.propertyType === 'retail';
   return (business ? pipelines.find((p) => /commercial|office|retail/i.test(p.name)) : undefined) ?? pipelines[0]!;
 }
@@ -514,20 +516,68 @@ export async function dealRoutes(app: FastifyInstance) {
     return { open, booked: booked.map((b) => ({ ...b, value: Number(b.value) })) };
   });
 
-  /** Add a pipeline (it starts with the default stages). */
+  const stageList = z
+    .array(
+      z.object({
+        id: z.uuid().optional(),
+        name: z.string().trim().min(1, 'Every stage needs a name.').max(60),
+        probability: z.number().int().min(0).max(100),
+        kind: z.enum(['open', 'won', 'lost']),
+        rottingDays: z.number().int().min(1).max(365).nullish(),
+        requiredFields: z.array(z.string().max(80)).max(40).optional(),
+        approverIds: z.array(z.string().max(80)).max(20).optional(),
+      }),
+    )
+    .min(3)
+    .max(20)
+    .refine((l) => l.filter((s) => s.kind === 'won').length === 1 && l.filter((s) => s.kind === 'lost').length === 1, 'Keep exactly one booked stage and one lost stage.')
+    .refine((l) => l.some((s) => s.kind === 'open'), 'Add at least one stage.');
+
+  /** A new pipeline, with the stages someone typed; without any (setup files, tests) it takes the usual ones. */
   app.post('/api/pipelines', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
-    const { name } = z.object({ name: z.string().trim().min(1, 'Name the pipeline.').max(80) }).parse(request.body);
+    const { name, probabilityEnabled, stages } = z.object({ name: z.string().trim().min(1, 'Name the pipeline.').max(80), probabilityEnabled: z.boolean().optional(), stages: stageList.optional() }).parse(request.body);
+    for (const uid of new Set((stages ?? []).flatMap((s) => (s.approverIds ?? []).filter((x) => x !== MANAGER)))) await assertActiveMember(ctx, uid, 'Choose approvers who are active users in your organization.');
     await ensurePipelines(ctx.workspace.id);
     const [max] = await db.select({ v: sql<number>`coalesce(max(${pipeline.position}), -1)::int` }).from(pipeline).where(eq(pipeline.workspaceId, ctx.workspace.id));
-    const [p] = await db.insert(pipeline).values({ workspaceId: ctx.workspace.id, name, position: (max?.v ?? -1) + 1 }).returning();
-    // A new pipeline starts with the usual stages of the firm's kind of work.
-    await db.insert(pipelineStage).values((startingPipelines(ctx.workspace.firmType)[0]?.stages ?? defaultStages).map((st, position) => ({ name: st.name, probability: st.probability, kind: st.kind, pipelineId: p!.id, position })));
+    const from: Readonly<z.infer<typeof stageList>> = stages ?? (startingPipelines(ctx.workspace.firmType)[0]?.stages ?? defaultStages);
+    const p = await db.transaction(async (tx) => {
+      const [made] = await tx.insert(pipeline).values({ workspaceId: ctx.workspace.id, name, position: (max?.v ?? -1) + 1, ...(probabilityEnabled === undefined ? {} : { probabilityEnabled }) }).returning();
+      await tx.insert(pipelineStage).values(from.map((st, position) => ({
+        pipelineId: made!.id,
+        position,
+        name: st.name,
+        kind: st.kind,
+        probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability,
+        rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null,
+        requiredFields: st.requiredFields ?? [],
+        approverIds: st.approverIds ?? [],
+      })));
+      return made!;
+    });
     return reply.code(201).send({ pipeline: p });
   });
 
   /** Rename a pipeline and edit its stages: names, order, win chance; add and remove (only empty stages). */
+  /** What is in each stage: asked before one is removed, so nothing in it is lost. */
+  const stageUse = async (workspaceId: string, pipelineId: string) =>
+    (
+      await db.execute(sql`
+        select s.id, s.name,
+          (select count(*)::int from deal d where d.stage_id = s.id and d.archived_at is null) as leads,
+          (select count(*)::int from deal d where d.stage_id = s.id and d.archived_at is not null) as aside,
+          (select count(*)::int from automation a where a.workspace_id = ${workspaceId} and a.trigger->>'stageId' = s.id::text) as automations
+        from pipeline_stage s join pipeline p on p.id = s.pipeline_id
+        where p.id = ${pipelineId} and p.workspace_id = ${workspaceId}`)
+    ).rows as Array<{ id: string; name: string; leads: number; aside: number; automations: number }>;
+
+  app.get<{ Params: { id: string } }>('/api/pipelines/:id/use', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'settings.workspace');
+    return { stages: await stageUse(ctx.workspace.id, z.uuid().parse(request.params.id)) };
+  });
+
   app.put<{ Params: { id: string } }>('/api/pipelines/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
@@ -535,20 +585,9 @@ export async function dealRoutes(app: FastifyInstance) {
       .object({
         name: z.string().trim().min(1, 'Name the pipeline.').max(80),
         probabilityEnabled: z.boolean().optional(),
-        stages: z
-          .array(
-            z.object({
-              id: z.uuid().optional(),
-              name: z.string().trim().min(1, 'Every stage needs a name.').max(60),
-              probability: z.number().int().min(0).max(100),
-              kind: z.enum(['open', 'won', 'lost']),
-              rottingDays: z.number().int().min(1).max(365).nullish(),
-              requiredFields: z.array(z.string().max(80)).max(40).optional(),
-              approverIds: z.array(z.string().max(80)).max(20).optional(),
-            }),
-          )
-          .min(3)
-          .max(20),
+        stages: stageList,
+        /** Where the leads of a removed stage go: the place in `stages` of an open one. */
+        moves: z.array(z.object({ from: z.uuid(), to: z.number().int().min(0) })).max(20).default([]),
       })
       .parse(request.body);
     const pipelines = await loadPipelines(ctx.workspace.id);
@@ -556,24 +595,40 @@ export async function dealRoutes(app: FastifyInstance) {
     if (!current) throw notFound('Pipeline');
     const kinds = body.stages.map((s) => s.kind);
     if (kinds.filter((k) => k === 'won').length !== 1 || kinds.filter((k) => k === 'lost').length !== 1)
-      throw badRequest('A pipeline needs exactly one booked (won) stage and one lost stage.');
+      throw badRequest('Keep exactly one booked stage and one lost stage.');
     if (!kinds.includes('open')) throw badRequest('Add at least one open stage.');
     const keep = new Set(body.stages.map((s) => s.id).filter(Boolean));
     for (const st of body.stages) if (st.id && !current.stages.some((c) => c.id === st.id)) throw badRequest('That stage does not belong to this pipeline.');
     for (const uid of new Set(body.stages.flatMap((s) => (s.approverIds ?? []).filter((x) => x !== MANAGER)))) await assertActiveMember(ctx, uid, 'Choose approvers who are active users in your organization.');
     const removed = current.stages.filter((s) => !keep.has(s.id));
-    for (const st of removed) {
-      const [used] = await db.select({ c: count() }).from(deal).where(eq(deal.stageId, st.id));
-      if ((used?.c ?? 0) > 0) throw badRequest(`Move the leads out of "${st.name}" before removing it.`);
-    }
+    const use = removed.length ? await stageUse(ctx.workspace.id, current.id) : [];
+    const moves = removed.flatMap((from) => {
+      const u = use.find((x) => x.id === from.id);
+      const to = body.moves.find((m) => m.from === from.id)?.to;
+      if (to !== undefined && body.stages[to]?.kind === 'open') return [{ from, to }];
+      const n = (u?.leads ?? 0) + (u?.aside ?? 0);
+      if (n || u?.automations) throw badRequest(`${n ? `${n} lead${n === 1 ? ' is' : 's are'} in` : 'An automation uses'} "${from.name}". Choose the stage to use instead.`);
+      return [];
+    });
     await db.transaction(async (tx) => {
       await tx.update(pipeline).set({ name: body.name, ...(body.probabilityEnabled === undefined ? {} : { probabilityEnabled: body.probabilityEnabled }) }).where(eq(pipeline.id, current.id));
-      for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
+      const ids: string[] = [];
       for (const [position, st] of body.stages.entries()) {
         const values = { name: st.name, probability: st.kind === 'won' ? 100 : st.kind === 'lost' ? 0 : st.probability, kind: st.kind, position, rottingDays: st.kind === 'open' ? (st.rottingDays ?? null) : null, requiredFields: st.requiredFields ?? [], approverIds: st.approverIds ?? current.stages.find((c) => c.id === st.id)?.approverIds ?? [] };
         if (st.id) await tx.update(pipelineStage).set(values).where(eq(pipelineStage.id, st.id));
-        else await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id });
+        const [made] = st.id ? [{ id: st.id }] : await tx.insert(pipelineStage).values({ ...values, pipelineId: current.id }).returning({ id: pipelineStage.id });
+        ids.push(made!.id);
       }
+      // The leads of a removed stage, its automations and its approvals go on with the stage chosen for them.
+      for (const { from, to } of moves) {
+        const id = ids[to]!;
+        const went = await tx.update(deal).set({ stageId: id, stageChangedAt: now() }).where(and(eq(deal.workspaceId, ctx.workspace.id), eq(deal.stageId, from.id))).returning({ id: deal.id });
+        const note = `Moved from ${from.name} to ${body.stages[to]!.name} (${from.name} was removed)`;
+        for (let i = 0; i < went.length; i += 500) await tx.insert(dealActivity).values(went.slice(i, i + 500).map((d) => ({ workspaceId: ctx.workspace.id, dealId: d.id, type: 'stage' as const, body: note, createdBy: ctx.user.id })));
+        await tx.execute(sql`update automation set trigger = jsonb_set(trigger, '{stageId}', to_jsonb(${id}::text)) where workspace_id = ${ctx.workspace.id} and trigger->>'stageId' = ${from.id}`);
+        await tx.execute(sql`update deal_approval set stage_id = ${id}, change = case when change ? 'stageId' then jsonb_set(change, '{stageId}', to_jsonb(${id}::text)) else change end where stage_id = ${from.id}`);
+      }
+      for (const st of removed) await tx.delete(pipelineStage).where(eq(pipelineStage.id, st.id));
     });
     return { pipelines: await loadPipelines(ctx.workspace.id) };
   });

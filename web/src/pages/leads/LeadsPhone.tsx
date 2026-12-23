@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
+import { ImportWizard } from '../../components/ImportWizard';
 import { PeopleChoices, mineOrNone, usePeopleText } from '../../components/People';
 import { BottomSheet, ChipRow, PhoneSearch, SheetChoices } from '../../components/Phone';
 import { TextSelect } from '../../components/TextSelect';
@@ -20,7 +21,7 @@ import { Tabs } from '../../ui/Tabs';
 import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
 import { phoneFilters } from './phoneFilters';
-import { PipelinePick } from './LeadsList';
+import { PipelineChoice } from '../deals/PipelineChoice';
 import { pipelineOf } from './StageBar';
 
 const l = labels.leads;
@@ -55,7 +56,7 @@ export function LeadsPhone() {
     setN(STEP);
     setParams((x) => {
       // Changed by hand, it is no longer the saved view.
-      if (Object.keys(patch).some((k) => k !== 'create' && k !== 'view')) x.delete('saved');
+      if (Object.keys(patch).some((k) => k !== 'create' && k !== 'view' && k !== 'import')) x.delete('saved');
       for (const [k, v] of Object.entries(patch)) if (v) x.set(k, v); else x.delete(k);
       return x;
     }, { replace: true });
@@ -101,7 +102,7 @@ export function LeadsPhone() {
   const order = (x: PathRow) => (nextState(x) === 'closed' ? -new Date(x.createdAt).getTime() : x.nextAt ? new Date(x.nextAt).getTime() : 0);
   const shown = filtered.filter(inList[list]).sort((a, b) => order(a) - order(b));
   const pipeline = pipelineOf(path.data.pipelines, params.get('pipeline'))!;
-  const onBoard = filtered.filter((x) => x.kind === 'open' && (!x.pipelineId || x.pipelineId === pipeline.id));
+  const onBoard = filtered.filter((x) => x.kind === 'open' && x.stagesId === pipeline.id);
   const lanes = [...path.data.early.map((e) => ({ key: e.key as string, name: e.name })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name }))].map((x) => ({ ...x, rows: onBoard.filter((r) => r.stage === x.key).sort((a, b) => order(a) - order(b)) }));
   const at = lanes.find((x) => x.key === lane) ?? lanes.find((x) => x.rows.length) ?? lanes[0]!;
   const cards = board ? at.rows : shown.slice(0, n);
@@ -113,6 +114,7 @@ export function LeadsPhone() {
   const clear = () => set(Object.fromEntries([...FILTERS, ...FROM_LINK].map((k) => [k, null])));
   return (
     <div className="ph-page">
+      {params.get('import') === '1' && can('leads.create') && can('data.import') && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { set({ import: null }); void path.refetch(); }} />}
       <div className="hstack">
         <h1 className="page-title fill">{l.title}</h1>
         <Tabs label={p.view} value={board ? 'board' : 'list'} onChange={(v) => set({ view: v === 'board' ? 'board' : null })} tabs={[{ key: 'list', label: p.views.list }, { key: 'board', label: p.views.board }]} />
@@ -137,7 +139,7 @@ export function LeadsPhone() {
                 options={[...(Object.keys(names) as ListKey[]).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
               />
             )}
-            {board && <PipelinePick pipelines={path.data.pipelines} value={pipeline.id} onChange={(id) => set({ pipeline: id })} />}
+            {board && <PipelineChoice compact path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />}
             <span className="fill" />
             {icons}
           </div>
@@ -149,7 +151,7 @@ export function LeadsPhone() {
           {cards.map((x) => <LeadCard key={x.id} lead={x} stage={!board} />)}
         </ul>
       ) : rows.length || q || chips.length ? (
-        <p className="t-detail ph-none">{board ? labels.table.noneIn(at.name) : labels.table.noneIn(names[list])}</p>
+        <p className="t-detail ph-none">{labels.table.noneIn('leads', board ? at.name : names[list])}</p>
       ) : (
         <EmptyState header={l.empty} description={l.emptyBody} />
       )}

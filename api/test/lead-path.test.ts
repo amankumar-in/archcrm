@@ -176,4 +176,45 @@ describe('one path from the first call to the booking', () => {
     await app.inject({ method: 'POST', url: `/api/public/quotations/${token}/decision`, payload: { decision: 'accepted', name: 'Ritu Shah' } });
     expect(await row(l.id)).toMatchObject({ stageName: 'Quotation sent', quoteAccepted: true });
   });
+
+  it('puts a lead that is still before its stages under one set of stages, the one chosen for it', async () => {
+    const { owner } = await firmWithMember(app, 'designer');
+    const made = (await call(app, owner, 'POST', '/api/pipelines', { name: 'Offices', stages: [{ name: 'Fit-out plan', kind: 'open', probability: 30 }, { name: 'Booked', kind: 'won', probability: 100 }, { name: 'Lost', kind: 'lost', probability: 0 }] })).json().pipeline;
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Nisha Shah', phone: '9876501234', source: 'referral' })).json().lead;
+    const sets = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; stages: Array<{ name: string }> }>;
+    expect(sets.find((x) => x.id === made.id)!.stages.map((x) => x.name)).toEqual(['Fit-out plan', 'Booked', 'Lost']);
+    const row = async () => (await call(app, owner, 'GET', '/api/lead-path')).json().leads.find((x: { id: string }) => x.id === l.id);
+    expect((await row()).stagesId).not.toBe(made.id);
+    expect((await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { pipelineId: made.id })).statusCode).toBe(200);
+    expect((await row()).stagesId).toBe(made.id);
+    expect((await call(app, owner, 'GET', `/api/leads/${l.id}`)).json().pipelineId).toBe(made.id);
+    expect((await call(app, owner, 'PATCH', `/api/leads/${l.id}`, { pipelineId: crypto.randomUUID() })).statusCode).toBe(400);
+  });
+
+  it('asks where the leads of a removed stage go, and moves them, its automations and its history with them', async () => {
+    const { owner } = await firmWithMember(app, 'sales');
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Omkar Rane', phone: '9876501235', source: 'referral' })).json().lead;
+    const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
+    type S = { id: string; name: string; kind: string; probability: number };
+    const load = async () => ((await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; name: string; stages: S[] }>).find((x) => x.stages.some((s) => s.id === d.stageId || s.name === 'Handover'))!;
+    const p = await load();
+    const from = p.stages.find((s) => s.id === d.stageId)!;
+    const auto = await call(app, owner, 'POST', '/api/automations', { name: 'Brief', object: 'deal', trigger: { type: 'stage_entered', stageId: from.id }, conditions: [], actions: [{ type: 'create_task', title: 'Send the brief', dueDays: 1, assignee: 'owner' }] });
+    const use = (await call(app, owner, 'GET', `/api/pipelines/${p.id}/use`)).json().stages.find((x: S) => x.id === from.id);
+    expect(use.leads).toBe(1);
+    // The leads go to a stage that is itself new in the same save.
+    const stages = [{ name: 'Handover', kind: 'open', probability: 20 }, ...p.stages.filter((s) => s.id !== from.id).map(({ id, name, kind, probability }) => ({ id, name, kind, probability }))];
+    const refused = await call(app, owner, 'PUT', `/api/pipelines/${p.id}`, { name: p.name, stages });
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().message ?? refused.json().error).toContain('1 lead is in');
+    const won = stages.findIndex((s) => s.kind === 'won');
+    expect((await call(app, owner, 'PUT', `/api/pipelines/${p.id}`, { name: p.name, stages, moves: [{ from: from.id, to: won }] })).statusCode).toBe(400);
+    expect((await call(app, owner, 'PUT', `/api/pipelines/${p.id}`, { name: p.name, stages, moves: [{ from: from.id, to: 0 }] })).statusCode).toBe(200);
+    const now = (await load()).stages.find((s) => s.name === 'Handover')!;
+    const got = (await call(app, owner, 'GET', `/api/deals/${d.id}`)).json();
+    expect(got.deal.stageId).toBe(now.id);
+    expect(JSON.stringify(got)).toContain(`Moved from ${from.name} to Handover (${from.name} was removed)`);
+    if (auto.statusCode === 201) expect(JSON.stringify((await call(app, owner, 'GET', '/api/automations')).json())).toContain(now.id);
+    else expect(auto.json()).toBe('an automation was made');
+  });
 });

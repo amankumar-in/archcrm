@@ -1,7 +1,7 @@
-import Button from '../../ui/Button';
+import Button, { IconButton } from '../../ui/Button';
 import { useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
-import { AddIcon } from '../../ui/icons';
+import { AddIcon, EditIcon } from '../../ui/icons';
 import { TextAreaField } from '../../components/fields';
 import { SendMark } from '../../components/WaitingList';
 import { formatDateTime } from '../../lib/leads';
@@ -77,7 +77,7 @@ export function VisitNotes({ visit, notes, canEdit }: { visit: VisitRef; notes: 
                   <SendMark mark={x.mark} />
                   {canEdit && (
                     <>
-                      <Button spacing="compact" onClick={() => setEditing({ note: x, body: x.body })}>{labels.common.edit}</Button>
+                      <IconButton icon={EditIcon} spacing="compact" onClick={() => setEditing({ note: x, body: x.body })} label={labels.common.edit} />
                       <Button spacing="compact" appearance="subtle" onClick={() => void run(() => removeAtVisit(visit, { kind: 'note.delete', method: 'DELETE', path: `/notes/${x.id}`, json: { base: { body: x.body } }, about: short(x.body), key: `note:${x.id}` }))}>{labels.common.delete}</Button>
                     </>
                   )}

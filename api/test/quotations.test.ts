@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
 import { quoteTotals } from '../src/modules/quote-math.js';
-import { call, firmWithMember, freshApp } from './helpers.js';
+import { call, firmWithMember, freshApp, signUp } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -137,6 +137,26 @@ describe('quotations', () => {
     const versions = (await call(app, owner, 'GET', `/api/quotations/${v2.id}`)).json().versions.map((v: { status: string }) => v.status);
     expect(versions).toEqual(['superseded', 'accepted']);
     expect((await call(app, owner, 'GET', `/api/deals/${d.id}`)).json().deal.value).toBe(59000);
+    // The old link leads on to the new one, once that has a link of its own.
+    const oldLink = async () => (await app.inject({ method: 'GET', url: `/api/public/quotations/${share.token}` })).json().newer;
+    expect(await oldLink()).toBeNull();
+    const next = (await call(app, owner, 'POST', `/api/quotations/${v2.id}/share`, {})).json().token;
+    expect(await oldLink()).toBe(next);
+  });
+
+  it('puts the client of a quotation sent without a lead into Contacts, once', async () => {
+    const owner = await signUp(app, 'Asha Rao', 'walk-in-owner@example.com');
+    owner.workspaceId = (await call(app, owner, 'POST', '/api/workspaces', { name: 'Walk In Interiors', firmType: 'interior_design' })).json().workspace.id;
+    const send = async () => {
+      const q = (await call(app, owner, 'POST', '/api/quotations', { clientName: 'Walk In', clientPhone: '9876500077' })).json().quotation;
+      await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'Kitchen', quoteDate: q.quoteDate, clientName: 'Walk In', clientPhone: '9876500077', placeOfSupply: 'MH', items: [{ section: '', description: 'Units', unit: 'nos', quantity: 1, rate: 1000, gstRate: 18 }] });
+      expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' })).statusCode).toBe(200);
+      return (await call(app, owner, 'GET', `/api/quotations/${q.id}`)).json().quotation.contactId;
+    };
+    const first = await send();
+    expect(first).toBeTruthy();
+    expect(await send()).toBe(first);
+    expect((await call(app, owner, 'GET', '/api/contacts?q=Walk In')).json().contacts).toHaveLength(1);
   });
 
   it('keeps an item library with starter items', async () => {

@@ -121,7 +121,7 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
           >
             {!badEmail && <ErrorNotice error={error} />}
             <TextField id="inv-email" label={labels.auth.email} type="email" inputMode="email" required value={v.email} onChange={(email) => setV({ ...v, email })} error={badEmail ? t.badEmail : undefined} />
-            <SelectField id="inv-role" label={s.role} required options={options} value={v.roleId} onChange={(roleId) => setV({ ...v, roleId: roleId ?? '' })} />
+            <SelectField id="inv-role" label={s.role} required options={options} value={v.roleId} onChange={(roleId) => setV({ ...v, roleId: roleId ?? '' })} hint={roles.find((r) => r.id === v.roleId)?.description} />
             {has('teams') && teams.length > 0 && <TeamsPick id="inv-teams" label={t.colTeams} value={v.teamIds} onChange={(teamIds) => setV({ ...v, teamIds })} />}
             <BranchField id="inv-branch" value={v.branchId ?? branches.find((b) => b.isPrimary)?.id} onChange={(branchId) => setV({ ...v, branchId })} />
             <PersonField id="inv-manager" label={t.reportsTo} hint={t.reportsToHelp} clearable placeholder={t.teamLeadDefault} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} />
@@ -235,7 +235,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
             </span>
           </div>
           <ErrorNotice error={error} />
-          <SelectField id="mem-role" label={s.role} options={roles.map((r) => ({ key: r.id, label: r.name }))} value={v.roleId} onChange={(roleId) => roleId && setV({ ...v, roleId })} />
+          <SelectField id="mem-role" label={s.role} options={roles.map((r) => ({ key: r.id, label: r.name }))} value={v.roleId} onChange={(roleId) => roleId && setV({ ...v, roleId })} hint={roles.find((r) => r.id === v.roleId)?.description} />
           {has('teams') && teams.length > 0 && <TeamsPick id="mem-teams" label={t.colTeams} value={v.teamIds} onChange={(teamIds) => setV({ ...v, teamIds })} />}
           <BranchField id="mem-branch" value={v.branchId} onChange={(branchId) => setV({ ...v, branchId })} />
           <PersonField

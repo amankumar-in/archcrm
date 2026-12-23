@@ -37,7 +37,7 @@ import { useFields } from '../../lib/fields';
 import { useRecent } from '../../lib/recent';
 import { useVisitOptions, visitNumber } from '../../lib/visits';
 import { useSession } from '../../session/SessionProvider';
-import Button, { IconButton, LinkButton } from '../../ui/Button';
+import Button, { IconButton, LinkButton, LinkIconButton } from '../../ui/Button';
 import { AddIcon, ArrowRightIcon, ClockIcon, EditIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
 import { useFirmTypes } from '../auth/fields';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
@@ -49,7 +49,7 @@ import { BookVisit } from '../visits/BookVisit';
 import { Measurements } from '../visits/Measurements';
 import { wantOf } from './LeadCells';
 import { LeadDesign } from './LeadDesign';
-import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind } from './LeadParts';
+import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
 import { LeadSequenceCard } from './LeadSequence';
 import { StageBar, pipelineOf } from './StageBar';
 import { useMoveLead } from './useMoveLead';
@@ -134,7 +134,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const [sideOpen, setSideOpen] = useSideColumn();
   const [openedAt] = useState(() => Date.now());
   // The pipeline looked at before the lead is in one.
-  const [aimed, setAimed] = useState<string | null>(null);
   const smsOn = Boolean(useFirmTypes().data?.smsEnabled);
   const options = useLeadOptions().data;
   const firm = useFirmKind();
@@ -170,7 +169,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   if ((leadId && leadQ.isPending) || (dealId && can('deals.view') && dealQ.isPending) || !pipelineData) return <Loading />;
   if ((leadId && !answer) || (alone && !deal)) return <ErrorNotice error={leadQ.error ?? dealQ.error} />;
 
-  const pipeline = pipelineOf(pipelines, deal?.pipelineId ?? answer?.deal?.pipelineId ?? aimed ?? answer?.pipelineId)!;
+  const pipeline = pipelineOf(pipelines, deal?.pipelineId ?? answer?.deal?.pipelineId ?? answer?.pipelineId)!;
   const stage = deal ? pipeline.stages.find((s) => s.id === deal.stageId) : pipeline.stages.find((s) => s.name === answer?.deal?.stageName);
   const kind: PathLead['kind'] = stage ? stage.kind : lead?.status === 'unqualified' ? 'lost' : lead?.status === 'not_now' ? 'not_now' : 'open';
   const subject: PathLead = {
@@ -259,7 +258,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   }
 
   const same = (answer?.duplicates ?? []).filter((x) => x.canOpen);
-  const editLink = editLead && <Link className="lk" to={`/app/leads/${leadId}/edit`}>{labels.common.edit}</Link>;
+  const editLink = editLead && <LinkIconButton spacing="compact" icon={EditIcon} label={labels.common.edit} href={`/app/leads/${leadId}/edit`} />;
 
   const about = tab === 'overview' && (
     <>
@@ -289,16 +288,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               <>
                 <dt>{l.priority}</dt>
                 <dd>{editLead && options ? <TextSelect label={l.priority} value={lead.priority} onChange={(priority) => void patchLead({ priority })} options={options.priorities} /> : labelOf(options?.priorities, lead.priority)}</dd>
-              </>
-            )}
-            {pipelines.length > 1 && kind === 'open' && (
-              <>
-                <dt>{d.pipeline}</dt>
-                <dd>
-                  {(stage ? editDeal : editLead && can('deals.create')) ? (
-                    <TextSelect label={d.pipeline} value={pipeline.id} onChange={(id) => { const to = pipelines.find((x) => x.id === id)!; if (!stage) setAimed(id); else void mover.move(subject, to.stages.find((s) => s.kind === 'open' && s.name === stage.name) ?? to.stages.find((s) => s.kind === 'open')!); }} options={pipelines.map((x) => ({ key: x.id, label: x.name }))} />
-                  ) : pipeline.name}
-                </dd>
               </>
             )}
             {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name === name ? labels.quotes.linkContact : answer.client.name}</Link></Row>}
@@ -377,7 +366,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             )}
           </DropdownMenu>
         }
-        strip={kind === 'open' && <StageBar visited={visits.some((v) => v.status === 'completed')} lead={subject} pipeline={pipeline} history={activities} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        strip={kind === 'open' && <StageBar sets={pipelines} onSet={(stage ? editDeal : editLead && can('deals.create')) ? (id) => { const to = pipelines.find((x) => x.id === id)!; if (!stage) void patchLead({ pipelineId: id }); else void mover.move(subject, to.stages.find((s) => s.kind === 'open' && s.name === stage.name) ?? to.stages.find((s) => s.kind === 'open')!); } : undefined} visited={visits.some((v) => v.status === 'completed')} lead={subject} pipeline={pipeline} history={withoutUndone(activities)} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
         hub
         bare
         about={about}
@@ -397,10 +386,12 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               <>
                 {leadId && <StoppedNotice kind="lead" id={leadId} />}
                 {inPipeline?.approval && <DealApproval dealId={dealId!} approval={inPipeline.approval} />}
+                {/* A parked lead is a state, not something to press: a plain card, not a blue banner. */}
                 {kind === 'not_now' && lead?.reengageOn && (
-                  <SectionMessage appearance="information" title={labels.lost.notNowBanner(formatDate(lead.reengageOn))}>
-                    {lead.closeNote && <p>{lead.closeNote}</p>}
-                  </SectionMessage>
+                  <section className="card">
+                    <h2 className="item-title">{labels.lost.notNowBanner(formatDate(lead.reengageOn))}</h2>
+                    {lead.closeNote && <p className="item-detail">{lead.closeNote}</p>}
+                  </section>
                 )}
                 {lead?.returnedFromLeadId && (
                   <SectionMessage appearance="information">
@@ -426,7 +417,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                   without={inPipeline?.followUp?.id} {...(dealId ? { dealId } : { leadId: leadId! })} name={name} onVisit={next?.key === 'visit' ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />
                 <SummaryCard record={record} version={version} start={false} />
                 <div id="lead-composer">
-                  <LogActivity addAbove key={`${composer ?? 'closed'}-${followAt}`} followUpAt={kind === 'open' ? followAt : undefined} url={log} options={options} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canLog} action={<SummariseButton record={record} version={version} />}>
+                  <LogActivity addAbove key={`${composer ?? 'closed'}-${followAt}`} followUpAt={kind === 'open' ? followAt : undefined} url={log} options={options} onCancel={() => setComposer(null)} onSaved={async () => { setComposer(null); await refresh(); }} initialKind={composer} readOnly={!canLog} action={<SummariseButton record={record} version={version} />}>
                     <ActivityTimeline activities={activities} visits={visits} photos={photos} quotes={dealId ? [] : quotes} options={options} />
                   </LogActivity>
                 </div>
@@ -505,7 +496,7 @@ function MoneyRows({ answer, canEdit, onSave, reason }: { answer: DealAnswer; ca
   const { deal, figures: fig } = answer;
   const [edit, setEdit] = useState<{ value: string; close: string; advance: string; name: string } | null>(null);
   const booked = deal.advanceAmount != null;
-  const num = (x: string) => (x ? Number(x.replace(/[^\d]/g, '')) : null);
+  const num = (x: string) => (x ? Number(x) : null);
   const quoted = fig ? (fig.acceptedQuote ?? fig.latestQuote) : null;
   const text = deal.value != null ? `${inr(deal.value)} ${leadValueBasis(workspace)}` : null;
   const open = () => setEdit({ value: deal.value ? String(deal.value) : '', close: deal.expectedCloseDate ?? '', advance: booked ? String(deal.advanceAmount) : '', name: deal.name });

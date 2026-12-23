@@ -1,3 +1,4 @@
+import { TextSelect } from '../../components/TextSelect';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
@@ -141,20 +142,8 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
                           <div className="kitchen-mods">
                             {p[row].map((m, j) => (
                               <span key={j} className={`kitchen-mod kitchen-${m.kind}`}>
-                                <select aria-label={`${t.kinds[m.kind]} ${j + 1}`} value={m.kind} onChange={(e) => editMod(i, row, j, { kind: e.currentTarget.value as ModKind })}>
-                                  {kinds.map((k) => (
-                                    <option key={k} value={k}>
-                                      {t.kinds[k]}
-                                    </option>
-                                  ))}
-                                </select>
-                                <select aria-label={`${t.width} ${j + 1}`} value={m.width} onChange={(e) => editMod(i, row, j, { width: Number(e.currentTarget.value) })}>
-                                  {[...new Set([...widths, m.width])].sort((a, b) => a - b).map((w) => (
-                                    <option key={w} value={w}>
-                                      {w}
-                                    </option>
-                                  ))}
-                                </select>
+                                <TextSelect label={`${t.kinds[m.kind]} ${j + 1}`} value={m.kind} onChange={(v) => editMod(i, row, j, { kind: v })} options={kinds.map((k) => ({ key: k, label: t.kinds[k]! }))} />
+                                <TextSelect label={`${t.width} ${j + 1}`} value={String(m.width)} onChange={(v) => editMod(i, row, j, { width: Number(v) })} options={[...new Set([...widths, m.width])].sort((a, b) => a - b).map((w) => ({ key: String(w), label: String(w) }))} />
                                 <button type="button" className="kitchen-remove" aria-label={t.removeUnit(t.kinds[m.kind] ?? m.kind, m.width)} onClick={() => editMod(i, row, j, null)}>
                                   ×
                                 </button>

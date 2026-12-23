@@ -23,7 +23,7 @@ const call = (method, path, body) =>
 const month = '2019-01';
 try {
   await p.goto(`${APP}/app/reports?report=forecast&range=this_quarter`, { waitUntil: 'networkidle' });
-  check('the sales forecast opens with its weighted figure', (await p.getByText('Weighted forecast').count()) > 0);
+  check('the sales forecast opens with its likely-to-win figure', (await p.getByText('Likely to win').count()) > 0);
   await p.goto(`${APP}/app/reports?report=acquisition&range=custom&from=${month}-01&to=${month}-31`, { waitUntil: 'networkidle' });
   check('the cost-per-lead report opens', (await p.getByRole('heading', { name: 'Cost per lead' }).count()) + (await p.getByText('Cost per lead').count()) > 0);
   await p.getByRole('button', { name: 'Enter spend' }).click();

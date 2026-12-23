@@ -6,7 +6,7 @@ import { PeopleSelect, PersonSelect } from '../../components/People';
 import { ErrorMessage, Label } from '@atlaskit/form';
 import { AddIcon } from '../../ui/icons';
 import { DeleteIcon } from '../../ui/icons';
-import Lozenge from '@atlaskit/lozenge';
+import Lozenge from '../../components/Lozenge';
 import Select from '@atlaskit/select';
 import Textfield from '@atlaskit/textfield';
 import Toggle from '@atlaskit/toggle';

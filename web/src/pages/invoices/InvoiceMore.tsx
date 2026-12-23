@@ -39,6 +39,7 @@ import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useFirmTypes } from '../auth/fields';
 import { rupeesInWords } from '../quotations/QuotationPrint';
+import { settleAmount } from '../../lib/money';
 
 const t = labels.invoices;
 const todayIst = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -556,7 +557,7 @@ export function AdvancesBanner({ data, onChange }: { data: InvoiceDetail; onChan
                       <span className="muted">{[formatDate(a.receivedOn), `${t.colUnused} ${inr2(a.balance)}`, a.description].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span className="credit-use">
-                      <Textfield aria-label={`${t.amountToUse} ${a.number}`} inputMode="decimal" value={use[a.id] ?? ''} onChange={(e) => setUse({ ...use, [a.id]: e.currentTarget.value })} isCompact />
+                      <Textfield aria-label={`${t.amountToUse} ${a.number}`} inputMode="decimal" value={use[a.id] ?? ''} onChange={(e) => setUse({ ...use, [a.id]: e.currentTarget.value })} onBlur={() => use[a.id] && setUse({ ...use, [a.id]: settleAmount(use[a.id]!) })} isCompact />
                     </span>
                     <Button
                       spacing="compact"

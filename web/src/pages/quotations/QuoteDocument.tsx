@@ -46,6 +46,7 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { SendQuote } from './SendQuote';
+import { settleAmount } from '../../lib/money';
 
 const t = labels.quotes;
 const e = labels.quoteEdit;
@@ -1035,7 +1036,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     <SelectField id={`qd-u-${l.key}`} label={t.unit} options={unitOptions} value={l.unit} onChange={(v) => setLine(l.key, unitChange(l, v ?? 'nos'))} />
                   </Cell>
                   <Cell label={t.rate} className="num">
-                    <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} onBlur={() => { const v = evalMaths(l.rate); if (v !== null) setLine(l.key, { rate: v }); }} isInvalid={Boolean(itemError(l, 'rate'))} />
+                    <Textfield isCompact elemBeforeInput={<span className="field-affix">₹</span>} aria-label={t.rate} inputMode="decimal" value={l.rate} onFocus={selectAll} onMouseUp={keepSelection} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))} onChange={(e) => setLine(l.key, { rate: e.currentTarget.value })} onBlur={() => setLine(l.key, { rate: evalMaths(l.rate) ?? settleAmount(l.rate) })} isInvalid={Boolean(itemError(l, 'rate'))} />
                     {costOf(l) !== null && <span className="qt-note">{[labels.quoteX.cost(inr2(costOf(l)!)), marginText(costOf(l), num(l.quantity), lineAmount(toNums(l)))].filter(Boolean).join(' · ')}</span>}
                   </Cell>
                   <Cell label={t.discount} className="num">
@@ -1050,15 +1051,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), insertAfter(l.key, blankItem()))}
                       onChange={(e) => setLine(l.key, l.discountMode === 'amt' ? { discountAmount: e.currentTarget.value } : { discountPercent: e.currentTarget.value })}
                       elemAfterInput={
-                        <select
-                          className="field-unit-select"
-                          aria-label={labels.quoteX.discountIn}
-                          value={l.discountMode === 'amt' ? 'amt' : 'pct'}
-                          onChange={(e) => setLine(l.key, e.currentTarget.value === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' })}
-                        >
-                          <option value="pct">{labels.quoteX.discountPct}</option>
-                          <option value="amt">{labels.quoteX.discountRs}</option>
-                        </select>
+                        <TextSelect className="field-unit-select" label={labels.quoteX.discountIn} value={l.discountMode === 'amt' ? 'amt' : 'pct'} onChange={(v) => setLine(l.key, v === 'amt' ? { discountMode: 'amt', discountPercent: '' } : { discountMode: 'pct', discountAmount: '' })} options={[{ key: 'pct', label: labels.quoteX.discountPct }, { key: 'amt', label: labels.quoteX.discountRs }]} />
                       }
                     />
                   </Cell>
@@ -1103,7 +1096,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <section className="card qplan" aria-labelledby="qd-plan-title">
               <header className="hstack">
                 <h2 id="qd-plan-title" className="card-title fill">{e.plan}</h2>
-                {!planOpen && <button type="button" className="lk" onClick={() => setPlanOpen(true)}>{labels.common.edit}</button>}
+                {!planOpen && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setPlanOpen(true)} />}
               </header>
               {planOpen ? (
                 <>
@@ -1222,10 +1215,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   onMouseUp={keepSelection}
                   onChange={(ev) => change({ discountValue: ev.currentTarget.value })}
                   elemAfterInput={
-                    <select className="field-unit-select" aria-label={labels.quoteX.discountIn} value={h.discountType} onChange={(ev) => change({ discountType: ev.currentTarget.value as 'percent' | 'amount' })}>
-                      <option value="percent">{labels.quoteX.discountPct}</option>
-                      <option value="amount">{labels.quoteX.discountRs}</option>
-                    </select>
+                    <TextSelect className="field-unit-select" label={labels.quoteX.discountIn} value={h.discountType} onChange={(v) => change({ discountType: v })} options={[{ key: 'percent', label: labels.quoteX.discountPct }, { key: 'amount', label: labels.quoteX.discountRs }]} />
                   }
                 />
               </dd>

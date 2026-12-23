@@ -1,3 +1,4 @@
+import { AddIcon } from '../../ui/icons';
 // The one snag list: found before handover (snags) and reported after it (complaints), with the same form for both.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -95,7 +96,7 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
         edit && (
           <span className="quick-actions">
             {items.some((x) => x.vendorId && x.status !== 'closed') && <Button onClick={() => setSharing(true)}>{t.snagShare}</Button>}
-            <Button appearance="primary" onClick={() => setEditing('new')}>{t.newSnag}</Button>
+            <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newSnag}</Button>
           </span>
         )
       }
@@ -114,15 +115,17 @@ export function PunchList({ data, tools }: { data: ProjectDetail; tools: Tools }
                 <li key={x.id} className={`tool-row${x.status === 'closed' ? ' is-closed' : ''}`}>
                   <span className="tool-key">{x.key}</span>
                   <span className="tool-main">
-                    <button type="button" className="link-button strong" disabled={!edit} onClick={() => setEditing(x)}>
-                      {x.title}
-                    </button>
+                    <span className="title-with-tag">
+                      <button type="button" className="link-button strong" disabled={!edit} onClick={() => setEditing(x)}>
+                        {x.title}
+                      </button>
+                      {x.priority !== 'medium' && <span className={`priority-tag priority-${x.priority}`}>{t.priorities[x.priority]}</span>}
+                      <Lozenge appearance={appearance[x.status] ?? 'default'}>{t.punchStatus[x.status]}</Lozenge>
+                    </span>
                     <span className="muted">{[x.after ? t.afterHandover : null, x.location, x.who, c?.reportedBy ? w.byClient(c.reportedBy) : null, x.dueDate ? `${t.dueDate} ${formatDate(x.dueDate)}` : null].filter(Boolean).join(' · ')}</span>
                     {c?.visitId && c.visitAt && <Link className="lk" to={`/app/site-visits/${c.visitId}`}>{w.visit(`SV-${String(c.visitNumber).padStart(4, '0')}`, formatDateTime(c.visitAt))}</Link>}
                     {c?.resolution && <span className="tool-note">{[w.resolutions[c.resolution], c.resolutionNote].filter(Boolean).join(': ')}</span>}
                   </span>
-                  {x.priority !== 'medium' && <span className={`priority-tag priority-${x.priority}`}>{t.priorities[x.priority]}</span>}
-                  <Lozenge appearance={appearance[x.status] ?? 'default'}>{t.punchStatus[x.status]}</Lozenge>
                   {edit && (
                     <span className="tool-actions">
                       {c && c.status === 'open' && can('site_visits.create') && <LinkButton spacing="compact" href={`/app/site-visits/new?projectId=${data.project.id}&claimId=${c.id}&purpose=warranty&note=${encodeURIComponent(`W-${c.number} ${c.title}`)}`}>{w.schedule}</LinkButton>}
