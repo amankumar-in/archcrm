@@ -2,7 +2,6 @@ import { EditIcon } from '../ui/icons';
 import Button, { IconButton } from '../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
-import Toggle from '@atlaskit/toggle';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../lib/api';
@@ -13,11 +12,12 @@ import { ErrorNotice } from './common';
 import { SelectField, TextAreaField, TextField } from './fields';
 import { HsCard } from './HsRecord';
 import Lozenge from './Lozenge';
+import { TextSelect } from './TextSelect';
 import { toast } from './Toast';
 
 const t = labels.consent;
 type Kind = 'lead' | 'contact';
-const tone = { agreed: 'success', stopped: 'removed', none: 'default' } as const;
+const tone = { agreed: 'success', stopped: 'removed' } as const;
 const purposes: ConsentPurpose[] = ['contact', 'offers'];
 
 export const ConsentTag = ({ state }: { state: keyof typeof tone }) => <Lozenge appearance={tone[state]}>{t.state[state]}</Lozenge>;
@@ -25,20 +25,20 @@ export const ConsentTag = ({ state }: { state: keyof typeof tone }) => <Lozenge 
 /** "Website form (Home page form), 22 Dec, by Asha" */
 const lineText = (x: ConsentLine) => [`${t.ways[x.way] ?? x.way}${x.place ? ` (${x.place})` : ''}`, formatDateTime(x.givenAt), x.by && t.by(x.by)].filter(Boolean).join(', ');
 
-/** On a lead or contact: what they agreed to, the switch for offers, the history, and writing down what they said. */
+/** On a lead or contact: whether they may be contacted and sent campaigns (Yes until they say No), the history, and writing down what they said. */
 export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const q = useConsent(kind, id);
   const [open, setOpen] = useState<'record' | 'history' | null>(null);
   const [error, setError] = useState<unknown>(null);
   if (!q.data) return null;
-  const { offersOn, lines } = q.data;
-  const setOffers = async (on: boolean) => {
+  const { lines } = q.data;
+  const answer = async (purpose: ConsentPurpose, value: string) => {
     setError(null);
     try {
-      await api(`/api/marketing-choices/${kind}/${id}`, { method: 'PUT', json: { channel: 'whatsapp', optedOut: !on } });
-      await queryClient.invalidateQueries({ queryKey: consentKey(kind, id) });
+      queryClient.setQueryData(consentKey(kind, id), await api<Consent>(`/api/consents/${kind}/${id}`, { method: 'POST', json: { purpose, agreed: value === 'agreed', way: 'switch', on: today() } }));
       await queryClient.invalidateQueries({ queryKey: [kind, id] });
+      toast(t.saved, { kind: 'success' });
     } catch (e) {
       setError(e);
     }
@@ -52,28 +52,29 @@ export function ConsentCard({ kind, id, canEdit }: { kind: Kind; id: string; can
       <ul className="row-list">
         {purposes.map((p) => {
           const last = lines.find((x) => x.purpose === p);
+          // Yes unless they said no. A yes nobody gave is not in the history below.
+          const state = q.data[p] === 'stopped' ? 'stopped' : 'agreed';
           return (
             <li key={p} className="cmp-choice">
               <span className="cmp-choice-text">
                 {t.purpose[p]}
                 {last && <span className="muted">{lineText(last)}</span>}
               </span>
-              <ConsentTag state={q.data[p]} />
+              {canEdit ? (
+                <TextSelect label={t.purpose[p]} value={state} onChange={(v) => void answer(p, v)} options={(['agreed', 'stopped'] as const).map((key) => ({ key: key as string, label: t.state[key] }))} />
+              ) : (
+                <ConsentTag state={state} />
+              )}
             </li>
           );
         })}
-        <li className="cmp-choice">
-          <label className="cmp-choice-text" htmlFor={`offers-${id}`}>
-            {t.sendOffers}
-            {offersOn === null && <span className="muted">{t.noPhone}</span>}
-          </label>
-          <Toggle id={`offers-${id}`} isChecked={offersOn === true} isDisabled={!canEdit || offersOn === null} onChange={() => void setOffers(!offersOn)} />
-        </li>
       </ul>
       {lines.length > 0 && (
-        <button type="button" className="lk" onClick={() => setOpen('history')}>
-          {t.history(lines.length)}
-        </button>
+        <div>
+          <button type="button" className="lk" onClick={() => setOpen('history')}>
+            {t.history(lines.length)}
+          </button>
+        </div>
       )}
       {open === 'record' && <RecordConsent kind={kind} id={id} onClose={() => setOpen(null)} />}
       {open === 'history' && <ConsentHistory lines={lines} onClose={() => setOpen(null)} />}

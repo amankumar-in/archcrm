@@ -57,7 +57,7 @@ export async function consentRoutes(app: FastifyInstance) {
       .where(linesAbout(ctx.workspace.id, who))
       .orderBy(...newestFirst)
       .limit(200);
-    const [choice] = who.phone ? await db.select({ optedOut: marketingChoice.optedOut, source: marketingChoice.source }).from(marketingChoice).where(and(eq(marketingChoice.workspaceId, ctx.workspace.id), eq(marketingChoice.channel, 'whatsapp'), eq(marketingChoice.address, who.phone))) : [];
+    const [choice] = who.phone ? await db.select({ optedOut: marketingChoice.optedOut }).from(marketingChoice).where(and(eq(marketingChoice.workspaceId, ctx.workspace.id), eq(marketingChoice.channel, 'whatsapp'), eq(marketingChoice.address, who.phone))) : [];
     const state = (p: ConsentPurpose) => {
       const last = lines.find((x) => x.purpose === p);
       return last ? (last.agreed ? 'agreed' : 'stopped') : 'none';
@@ -65,7 +65,7 @@ export async function consentRoutes(app: FastifyInstance) {
     return {
       contact: state('contact'),
       // Campaigns obey the opt-out, so it wins over a later tick on a form.
-      offers: choice?.optedOut && choice.source !== 'person' ? 'stopped' : state('offers'),
+      offers: choice?.optedOut ? 'stopped' : state('offers'),
       offersOn: who.phone ? !choice?.optedOut : null,
       lines,
     };
@@ -82,9 +82,10 @@ export async function consentRoutes(app: FastifyInstance) {
     const { kind, who } = await load(ctx, request.params.kind, request.params.id);
     assertCan(ctx, kind === 'lead' ? 'leads.edit' : 'contacts.edit');
     const b = z
-      .object({ purpose: z.enum(consentPurposes), agreed: z.boolean(), way: z.enum(byHand, 'Choose how they told you.'), on: z.iso.date('Choose the date.'), told: z.string().trim().max(1000).nullish(), note: z.string().trim().max(1000).nullish() })
+      .object({ purpose: z.enum(consentPurposes), agreed: z.boolean(), way: z.enum([...byHand, 'switch'], 'Choose how they told you.'), on: z.iso.date('Choose the date.'), told: z.string().trim().max(1000).nullish(), note: z.string().trim().max(1000).nullish() })
       .parse(request.body);
-    if (b.agreed && !b.told) throw badRequest('Write what you told them, so you can show what they agreed to.');
+    // Yes or No picked on the record says who changed it and when; the full form also says what the client was told.
+    if (b.agreed && !b.told && b.way !== 'switch') throw badRequest('Write what you told them, so you can show what they agreed to.');
     const at = now();
     const today = new Date(at.getTime() + 330 * 60_000).toISOString().slice(0, 10);
     if (b.on > today) throw badRequest('The date can’t be in the future.');

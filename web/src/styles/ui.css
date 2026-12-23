@@ -1272,6 +1272,11 @@ button.jstep {
   list-style: none;
 }
 
+.choices .choice-row:not(.is-add) {
+  padding-block: 0;
+  border: 0;
+}
+
 .choice-row {
   display: flex;
   align-items: center;

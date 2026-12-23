@@ -155,14 +155,19 @@ describe('Consent records', () => {
     expect(await db.select().from(marketingChoice).where(eq(marketingChoice.address, '+919820010001'))).toHaveLength(1);
   });
 
-  it('keeps the office’s campaign switch apart from what the client agreed to', async () => {
+  it('takes a plain Yes or No on the record; campaigns reach Yes and Not recorded, never No', async () => {
     const { owner } = await firmWithMember(app, 'designer');
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Switch Rao', phone: '9876501299', source: 'referral' })).json().lead;
     const see = async () => (await call(app, owner, 'GET', `/api/consents/lead/${l.id}`)).json();
-    expect(await see()).toMatchObject({ offers: 'none', offersOn: true, lines: [] });
-    await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'whatsapp', optedOut: true });
-    expect(await see()).toMatchObject({ offers: 'none', offersOn: false, lines: [] });
-    await call(app, owner, 'PUT', `/api/marketing-choices/lead/${l.id}`, { channel: 'whatsapp', optedOut: false });
-    expect(await see()).toMatchObject({ offers: 'none', offersOn: true, lines: [] });
+    const on = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+    const say = (purpose: string, agreed: boolean) => call(app, owner, 'POST', `/api/consents/lead/${l.id}`, { purpose, agreed, way: 'switch', on });
+    expect(await see()).toMatchObject({ contact: 'none', offers: 'none', offersOn: true });
+    expect((await say('offers', false)).statusCode).toBe(201);
+    expect(await see()).toMatchObject({ contact: 'none', offers: 'stopped', offersOn: false });
+    expect((await say('offers', true)).statusCode).toBe(201);
+    expect(await see()).toMatchObject({ offers: 'agreed', offersOn: true });
+    expect((await say('contact', true)).json()).toMatchObject({ contact: 'agreed' });
+    // The full form still asks what the client was told.
+    expect((await call(app, owner, 'POST', `/api/consents/lead/${l.id}`, { purpose: 'offers', agreed: true, way: 'call', on })).statusCode).toBe(400);
   });
 });
