@@ -3494,7 +3494,7 @@ const en = {
   },
   pipelineEditor: {
     title: 'Edit pipeline',
-    titleOf: (set: string) => `Edit ${set} pipeline`,
+    titleOf: (set: string) => `Edit ${set}`,
     pipelineName: 'Pipeline name',
     deletePipeline: 'Delete pipeline',
     deleteTitle: (n: string) => `Delete ${n}?`,
