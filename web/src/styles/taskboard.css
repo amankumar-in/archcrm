@@ -1245,16 +1245,6 @@ h2.mw-head.is-late {
   gap: var(--ds-space-200);
 }
 
-.tb-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ds-space-200);
-}
-
-.tb-title .text-select {
-  font: var(--ds-font-body);
-}
-
 .tb-embedded {
   display: flex;
   justify-content: flex-end;

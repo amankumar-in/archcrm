@@ -425,7 +425,7 @@ export async function contactRoutes(app: FastifyInstance) {
       if (!row.phone) throw badRequest('Add a phone number to this contact first.');
       await sendFromOrgNumber(ctx.workspace.id, row.phone, body.body, body.template);
     }
-    const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : null;
+    const outcome = body.type === 'call' && body.outcome ? labelOf(leadOptions.callOutcomes, body.outcome) : body.type === 'whatsapp' && !body.send ? 'opened' : null;
     const [created] = await db.insert(contactActivity).values({ workspaceId: ctx.workspace.id, contactId: row.id, type: body.type, body: body.body, outcome, createdBy: ctx.user.id }).returning();
     return reply.code(201).send({ activity: created });
   });

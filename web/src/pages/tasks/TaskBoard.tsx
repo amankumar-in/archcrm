@@ -134,7 +134,8 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
     await queryClient.invalidateQueries({ queryKey: ['task-board'] });
     await queryClient.invalidateQueries({ queryKey: ['menu-counts'] });
   };
-  const data = query.data && scope === 'project' && projectId ? { ...query.data, oneProject: true } : query.data;
+  // On Tasks a project narrows the list; a project's own board asks the server for only its tasks.
+  const data = query.data && projectId ? (scope === 'project' ? { ...query.data, oneProject: true } : { ...query.data, tasks: query.data.tasks.filter((x) => x.projectId === projectId) }) : query.data;
   // Snags and RFIs open on their project; tasks open in the task view (one place to open any work item).
   const openItem = (id: string) => {
     const it = data?.tasks.find((x) => x.id === id);
@@ -188,7 +189,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   // Whose tasks: one choice.
   const whose = scope !== 'project' && <TextSelect label={b.whose} options={SCOPES.map((k) => ({ key: k, label: scopeName(k) }))} value={scope as (typeof SCOPES)[number]} onChange={(k) => set({ scope: k === 'mine' ? null : k, assignee: null })} />;
   const boards = scope !== 'project' && (projects.data?.projects.length ?? 0) > 0 && (
-    <TextSelect label={b.projectBoards} options={[{ key: '', label: b.projectBoards! }, ...projects.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value="" onChange={(id) => id && navigate(`/app/projects/${id}/board`)} />
+    <TextSelect search={b.findProject} label={b.project} options={[{ key: '', label: b.allProjects! }, ...projects.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value={projectId} onChange={(id) => set({ project: id || null })} />
   );
   const pickView = (v: string) => set({ view: v === home ? null : v });
   const viewChoices = VIEWS.map((key) => ({ key, label: b.viewNames[key]! }));
@@ -225,7 +226,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         <TaskPanel
           taskId={openId === 'new' ? null : openId}
           board={data}
-          defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: scope === 'project' ? projectId || null : null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null }}
+          defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: projectId || null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null }}
           onClose={() => {
             setNewIn(null);
             set({ task: null });
@@ -242,7 +243,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   );
 
   if (isMobile) {
-    const filterCount = filters.filter((k) => params.get(k)).length + (sort !== defaultSort ? 1 : 0);
+    const filterCount = filters.filter((k) => params.get(k)).length + (scope !== 'project' && projectId ? 1 : 0) + (sort !== defaultSort ? 1 : 0);
     const chips = [
       params.get('assignee') && { key: 'assignee', label: personText(params.get('assignee')!), onRemove: () => set({ assignee: null }) },
       ...pickedLabels.map((id) => ({ key: `l${id}`, label: data?.labels.find((x) => x.id === id)?.name ?? b.label, onRemove: () => set({ label: pickedLabels.filter((k) => k !== id).join(',') || null }) })),
@@ -295,7 +296,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
             {views}
           </div>
         )}
-        <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })} />
+        <ChipRow chips={chips} onClearAll={() => set({ assignee: null, label: null, priority: null, due: null, sort: null, ...(scope === 'project' ? {} : { project: null }) })} />
         <ErrorNotice error={query.error} />
         {approving ? (
           <ApprovalsList />
@@ -308,8 +309,9 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         ) : (
           <PhoneList data={data} byPerson={byPerson} showRecord={scope !== 'project'} onOpen={openItem} onDone={toggleDone} />
         )}
-        <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null })}>
+        <BottomSheet open={showFilters} title={labels.phone.filters} onClose={() => setShowFilters(false)} onClear={() => set({ assignee: null, label: null, priority: null, due: null, sort: null, ...(scope === 'project' ? {} : { project: null }) })}>
           <div className="tb-sheet">
+            {boards}
             {personChoice}
             {dueChoice}
             {priorityChoice}
@@ -331,6 +333,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const boardFilters = (
     <div className="toolbar tb-filters">
       {whose}
+      {boards}
       <ListSearch aria-label={b.search} placeholder={b.searchDots} value={search} onChange={(e) => set({ q: e.currentTarget.value || null })} />
       {personChoice}
       {dueChoice}
@@ -342,8 +345,8 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
           <TextSelect label={b.groupBy} options={[{ key: 'none', label: b.groupNone }, ...Object.entries(b.groups).map(([key, label]) => ({ key, label }))]} value={lane || 'none'} onChange={(v) => set({ group: v })} />
         </>
       )}
-      {(filters.some((f) => params.get(f)) || search) && (
-        <Button appearance="subtle" spacing="compact" onClick={() => set({ assignee: null, label: null, priority: null, due: null, q: null })}>
+      {(filters.some((f) => params.get(f)) || search || (scope !== 'project' && projectId)) && (
+        <Button appearance="subtle" spacing="compact" onClick={() => set({ assignee: null, label: null, priority: null, due: null, q: null, ...(scope === 'project' ? {} : { project: null }) })}>
           {b.clear}
         </Button>
       )}
@@ -369,12 +372,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
       ) : (
         <PageHeader
           crumbs={scope === 'project' ? [{ label: labels.nav.projects, to: '/app/projects' }, { label: project?.name ?? b.projectBoard, to: `/app/projects/${projectId}` }] : []}
-          title={
-            <span className="tb-title">
-              {title}
-              {boards}
-            </span>
-          }
+          title={title}
           actions={actions}
         />
       )}
@@ -393,7 +391,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
               byPerson={byPerson}
               onOpen={openItem}
               onDone={toggleDone}
-              toolbar={whose}
+              toolbar={<span className="quick-actions">{whose}{boards}</span>}
               search={{ value: search, onChange: (v) => set({ q: v || null }), placeholder: b.searchDots }}
             />
           ) : view === 'calendar' ? (

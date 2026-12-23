@@ -66,7 +66,7 @@ export async function setMarketingChoice(input: { workspaceId: string; channel: 
       if (!added.length) return false;
     }
     const how = input.source === 'reply' ? ' They asked for this in a reply.' : input.source === 'provider' ? ` ${channelName[channel]} reported this.` : '';
-    const body = `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
+    const body = input.source === 'person' ? `Can send campaigns: ${input.optedOut ? 'No' : 'Yes'}` : `${input.optedOut ? `Opted out of offers on ${channelName[channel]}.` : `Opted back in to offers on ${channelName[channel]}.`}${how}`;
     const leads = await tx.select({ id: lead.id, contactId: lead.contactId }).from(lead).where(matches(lead)).orderBy(desc(lead.createdAt));
     const contacts = await tx.select({ id: contact.id }).from(contact).where(matches(contact));
     await line(leads[0]?.id ?? null, leads[0]?.contactId ?? contacts[0]?.id ?? null);

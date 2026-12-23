@@ -235,7 +235,7 @@ export const hi: Translation = {
       groupKinds: { project: 'प्रोजेक्ट', deal: 'लीड', lead: 'लीड', none: 'किसी से नहीं जुड़े' },
       markDone: 'पूरा करें',
       markOpen: 'बाकी करें',
-      projectBoards: 'प्रोजेक्ट बोर्ड',
+      allProjects: 'सभी प्रोजेक्ट', findProject: 'प्रोजेक्ट खोजें',
       share: 'लिंक कॉपी करें',
       linkCopied: 'लिंक कॉपी हो गया',
       more: 'और',

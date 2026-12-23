@@ -816,7 +816,8 @@ export async function leadRoutes(app: FastifyInstance) {
           leadId: current.id,
           createdBy: ctx.user.id,
           type: body.type,
-          outcome: body.outcome ?? null,
+          // Opened in the person's own WhatsApp: whether it was sent there is not known here.
+          outcome: body.outcome ?? (body.type === 'whatsapp' && !send ? 'opened' : null),
           body: body.type === 'call' ? [outcomeLabel, body.body].filter(Boolean).join(': ') : body.body,
         })
         .returning();

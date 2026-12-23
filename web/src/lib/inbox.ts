@@ -27,7 +27,7 @@ export interface Thread {
   /** The app the person last wrote on. */
   channel: ChatChannel;
   chats: Array<{ id: string; channel: 'instagram' | 'messenger'; name: string | null; username: string | null; open: boolean; closedAt: string | null }>;
-  messages: Array<{ id: string; kind: 'in' | 'out' | 'note'; channel: ChatChannel | null; inApp: boolean; campaign: boolean; automation: boolean; body: string; at: string; by: string | null }>;
+  messages: Array<{ id: string; kind: 'in' | 'out' | 'note'; channel: ChatChannel | null; inApp: boolean; /** Opened in the person's own WhatsApp; ArchCRM cannot see whether it was sent. */ opened: boolean; campaign: boolean; automation: boolean; body: string; at: string; by: string | null }>;
 }
 
 /** Conversations with unread client replies, for the menu badge; refreshed every 30 seconds. */

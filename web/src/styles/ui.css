@@ -1266,6 +1266,28 @@ button.jstep {
   font: var(--ds-font-body);
 }
 
+.choices-search {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
+  box-sizing: border-box;
+  inline-size: calc(100% - 1rem);
+  min-block-size: 2.25rem;
+  margin: var(--ds-space-050) var(--ds-space-100);
+  padding-inline: var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+}
+
+.choices-none {
+  margin: 0;
+  padding: var(--ds-space-100) var(--ds-space-150);
+  color: var(--ds-text-subtle);
+}
+
 .choices > ul {
   margin: 0;
   padding: 0;

@@ -4,7 +4,7 @@ import { and, desc, eq, or, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { contact, contactActivity, inboxRead, lead, leadActivity, socialChat, user } from '../db/schema/index.js';
+import { contact, contactActivity, inboxRead, lead, leadActivity, socialChat, user, whatsappAccount } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { contactBase, leadBase } from '../lib/counts.js';
@@ -124,7 +124,7 @@ export async function inboxRoutes(app: FastifyInstance) {
         .leftJoin(user, eq(user.id, leadActivity.createdBy))
         .where(and(eq(leadActivity.leadId, t.id), sql`${leadActivity.type} in ('whatsapp','instagram','messenger','note')`))
         .orderBy(leadActivity.createdAt);
-      return thread(t.kind, rec, messages, await chatsOf(t));
+      return thread(t.kind, rec, messages, await chatsOf(t), await hasNumber(ctx.workspace.id));
     }
     const [rec] = await db.select({ id: contact.id, name: contact.name, phone: contact.phone, ownerId: contact.ownerId }).from(contact).where(and(contactBase(ctx), eq(contact.id, t.id)));
     if (!rec) throw notFound('Conversation');
@@ -134,7 +134,7 @@ export async function inboxRoutes(app: FastifyInstance) {
       .leftJoin(user, eq(user.id, contactActivity.createdBy))
       .where(and(eq(contactActivity.contactId, t.id), sql`${contactActivity.type} in ('whatsapp','instagram','messenger','note')`))
       .orderBy(contactActivity.createdAt);
-    return thread(t.kind, { ...rec, status: null, nextFollowUpAt: null, number: null }, messages, await chatsOf(t));
+    return thread(t.kind, { ...rec, status: null, nextFollowUpAt: null, number: null }, messages, await chatsOf(t), await hasNumber(ctx.workspace.id));
   });
 
   app.post<{ Params: { kind: string; id: string } }>('/api/inbox/:kind/:id/read', async (request) => {
@@ -200,11 +200,15 @@ async function loadTarget(ctx: WorkspaceContext, t: z.infer<typeof target>) {
   if (!rec) throw notFound('Conversation');
 }
 
+const hasNumber = async (workspaceId: string) => (await db.select({ id: whatsappAccount.id }).from(whatsappAccount).where(eq(whatsappAccount.workspaceId, workspaceId)).limit(1)).length > 0;
+
 function thread(
   kind: 'lead' | 'contact',
   rec: { id: string; name: string; phone: string | null; ownerId: string | null; status: string | null; nextFollowUpAt: Date | null; number: number | null },
   messages: Array<{ id: string; type: string; body: string; outcome: string | null; createdAt: Date; authorName: string | null }>,
   chats: Chat[],
+  /** The organization has its own number connected, so a message can have gone from here. */
+  connected: boolean,
 ) {
   const received = [...messages].reverse().filter((m) => m.type !== 'note' && m.outcome === 'received');
   const lastWa = received.find((m) => m.type === 'whatsapp');
@@ -215,6 +219,6 @@ function thread(
     windowOpen: Boolean(lastWa && now().getTime() - lastWa.createdAt.getTime() < DAY),
     channel: (last?.type ?? 'whatsapp') as Channel,
     chats: chats.map((c) => ({ id: c.id, channel: c.channel, name: c.name, username: c.username, open: chatOpen(c), closedAt: chatOpen(c) ? null : c.replyUntil })),
-    messages: messages.map((m) => ({ id: m.id, kind: m.type === 'note' ? 'note' : m.outcome === 'received' ? 'in' : 'out', channel: m.type === 'note' ? null : m.type, inApp: m.outcome === 'sent_in_app', campaign: m.outcome === 'campaign', automation: m.outcome === 'automation', body: m.body, at: m.createdAt, by: m.authorName })),
+    messages: messages.map((m) => ({ id: m.id, kind: m.type === 'note' ? 'note' : m.outcome === 'received' ? 'in' : 'out', channel: m.type === 'note' ? null : m.type, inApp: m.outcome === 'sent_in_app', opened: m.type === 'whatsapp' && (m.outcome === 'opened' || (m.outcome === null && !connected)), campaign: m.outcome === 'campaign', automation: m.outcome === 'automation', body: m.body, at: m.createdAt, by: m.authorName })),
   };
 }

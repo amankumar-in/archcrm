@@ -14,10 +14,11 @@ import Lozenge from '../../components/Lozenge';
 import { toast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { chatChannels, type ChatChannel, type Conversation, type Thread } from '../../lib/inbox';
-import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions } from '../../lib/leads';
+import { formatDateTime, formatPhone, labelOf, timeAgo, useLeadOptions, whatsappUrl } from '../../lib/leads';
 import { type WaStatus, type WaTemplate } from '../../lib/whatsapp';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { NewMessage } from './FindPerson';
 import { MoveChatDialog } from './MoveChatDialog';
 
 const t = labels.inbox;
@@ -33,6 +34,7 @@ export function InboxPage() {
   const asked = params.get('c');
   /** On a computer the newest conversation opens by itself; it stays open while newer ones arrive, so nobody's typing is lost. */
   const [newest, setNewest] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => {
@@ -63,7 +65,8 @@ export function InboxPage() {
 
   return (
     <>
-      {showList && <PageHeader title={t.title} />}
+      {showList && <PageHeader title={t.title} actions={<Button appearance="primary" onClick={() => setWriting(true)}>{t.newMessage}</Button>} />}
+      {writing && <NewMessage onClose={() => setWriting(false)} onPick={(c) => set({ c })} />}
       <div className={`inbox${picked ? ' has-thread' : ''}`}>
         {showList && (
           <aside className="inbox-list" aria-label={t.title}>
@@ -154,10 +157,12 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
   const chat = chats.filter((c) => c.channel === channel).sort((a, b) => Number(b.open) - Number(a.open))[0];
   const app = t.channels[channel]!;
   const username = chats.find((c) => c.username)?.username;
-  const needsTemplate = mode === 'reply' && !chat && !windowOpen;
+  const needsTemplate = mode === 'reply' && !chat && connected && !windowOpen;
   const text = needsTemplate && tpl ? fill(tpl, params) : body;
+  // Without the organization's own number a message still goes, from the person's own WhatsApp.
+  const byHand = mode === 'reply' && !chat && !connected && Boolean(record.phone);
   // Notes never leave the team, so they work without a connected number.
-  const canSend = mode === 'note' ? body.trim().length > 0 : chat ? chat.open && body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
+  const canSend = mode === 'note' ? body.trim().length > 0 : chat ? chat.open && body.trim().length > 0 : byHand ? body.trim().length > 0 : connected && (needsTemplate ? Boolean(tpl) && params.every((p) => p.trim()) : body.trim().length > 0);
 
   const send = async () => {
     setError(null);
@@ -166,6 +171,10 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
       if (mode === 'note') {
         await api(url, { method: 'POST', quiet: true, json: { type: 'note', body } });
         toast(t.noteSaved);
+      } else if (byHand) {
+        // Opened straight from the press: a browser stops a window that opens later.
+        window.open(`${whatsappUrl(record.phone!)}?text=${encodeURIComponent(body)}`, '_blank', 'noopener');
+        await api(url, { method: 'POST', quiet: true, json: { type: 'whatsapp', body } });
       } else if (chat) {
         await api(`/api/inbox/${kind}/${id}/reply`, { method: 'POST', quiet: true, json: { chatId: chat.id, body } });
         toast(t.replySent(app));
@@ -219,12 +228,14 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
       {record.nextFollowUpAt && <p className="inbox-follow">{`${t.nextFollowUp}: ${formatDateTime(record.nextFollowUpAt)}`}</p>}
       <div className="inbox-messages" role="log" aria-live="polite">
         {messages.map((m) => (
-          <div key={m.id} className={`inbox-msg is-${m.kind}`}>
+          <div key={m.id} className={`inbox-msg is-${m.kind}${m.opened ? ' is-opened' : ''}`}>
             {m.kind === 'note' && <span className="inbox-msg-tag">{t.note}</span>}
             <p className="inbox-msg-body">{m.body}</p>
+            {m.opened && <span className="inbox-msg-meta">{t.opened}</span>}
             <span className="inbox-msg-meta">{[m.kind === 'in' ? record.name : m.inApp && m.channel ? t.fromApp(t.channels[m.channel]!) : (m.by ?? (m.automation ? null : t.you)), m.campaign ? t.campaign : m.automation ? labels.automations.objectName : null, m.channel && !m.inApp && chats.length > 0 ? t.channels[m.channel] : null, formatDateTime(m.at)].filter(Boolean).join(' · ')}</span>
           </div>
         ))}
+        {!messages.length && <p className="muted inbox-none">{t.noneYet}</p>}
         <div ref={end} />
       </div>
       <ErrorNotice error={error} />
@@ -241,10 +252,8 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <p className="inbox-window">
             {t.socialClosed(app, chat.closedAt ? formatDateTime(chat.closedAt) : null)} {t.socialClosedHelp(Boolean(record.phone))}
           </p>
-        ) : mode === 'reply' && !chat && !connected ? (
-          <p className="inbox-window">
-            {t.notConnected} <Link to="/app/settings/whatsapp">{t.connect}</Link>
-          </p>
+        ) : mode === 'reply' && !chat && !connected && !byHand ? (
+          <p className="inbox-window">{t.noPhone}</p>
         ) : needsTemplate ? (
           <div className="inbox-template">
             <p className="inbox-window">{t.windowClosed}</p>
@@ -271,8 +280,9 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
           <textarea className="inbox-input" rows={3} value={body} placeholder={mode === 'note' ? t.writeNote : t.writeReply} aria-label={mode === 'note' ? t.writeNote : t.writeReply} onChange={(e) => setBody(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && canSend) void send(); }} />
         )}
         {/* With no way to send, there is no Send to press. */}
-        {!(mode === 'reply' && (chat ? !chat.open : !connected)) && <div className="inbox-send">
-          <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : t.send}</Button>
+        {!(mode === 'reply' && (chat ? !chat.open : !connected && !byHand)) && <div className="inbox-send">
+          {byHand && <span className="inbox-mode-hint">{t.byHand} <Link to="/app/settings/whatsapp">{t.connect}</Link></span>}
+          <Button appearance="primary" isDisabled={!canSend} onClick={() => void send()}>{mode === 'note' ? t.addNote : byHand ? labels.messages.openWhatsApp : t.send}</Button>
         </div>}
       </footer>
       {moving && chats[0] && <MoveChatDialog chat={chat ?? chats[0]} current={target} onClose={() => setMoving(false)} onMoved={onOpen} />}

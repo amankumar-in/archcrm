@@ -239,4 +239,13 @@ describe('one path from the first call to the booking', () => {
     expect(JSON.stringify(at)).toContain('pipeline (Villas was deleted)');
     expect(early.id).toBeTruthy();
   });
+
+  it('says a WhatsApp message was only opened, not sent, when it left through the person’s own WhatsApp', async () => {
+    const { owner } = await firmWithMember(app, 'admin');
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Opened Rao', phone: '9876501277', source: 'referral' })).json().lead;
+    await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'whatsapp', body: 'Saturday 11 am?' });
+    await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'note', body: 'Prefers mornings' });
+    const { messages } = (await call(app, owner, 'GET', `/api/inbox/lead/${l.id}`)).json() as { messages: Array<{ kind: string; opened: boolean }> };
+    expect(messages.map((m) => [m.kind, m.opened])).toEqual([['out', true], ['note', false]]);
+  });
 });

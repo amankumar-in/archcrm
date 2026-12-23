@@ -234,6 +234,11 @@
   background-color: var(--ds-background-success);
 }
 
+.inbox-msg.is-opened {
+  border: var(--ds-border-width) solid var(--ds-border);
+  background-color: var(--ds-surface-raised);
+}
+
 .inbox-msg.is-note {
   align-self: center;
   border: var(--ds-border-width) dashed var(--ds-border-warning);
@@ -304,9 +309,31 @@
   white-space: pre-wrap;
 }
 
+button.inbox-person {
+  inline-size: 100%;
+  border-width: 0 0 var(--ds-border-width);
+  border-style: solid;
+  background: none;
+  color: var(--ds-text);
+  font: var(--ds-font-body);
+  text-align: start;
+}
+
+button.inbox-person:disabled {
+  color: var(--ds-text-disabled);
+  cursor: default;
+}
+
+.inbox-none {
+  margin: auto;
+}
+
 .inbox-send {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--ds-space-100) var(--ds-space-200);
 }
 
 .inbox-link {

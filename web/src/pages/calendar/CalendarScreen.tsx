@@ -1399,7 +1399,7 @@ export function CalendarPage() {
     <>
       {(projectsList.data?.projects.length ?? 0) > 0 && (
         <section className="gc-rail-section">
-          <TextSelect label={t.project} options={[{ key: '', label: t.allProjects }, ...projectsList.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value={projectFilter} onChange={(v) => update({ project: v || null })} />
+          <TextSelect search={labels.tasks.board.findProject} label={t.project} options={[{ key: '', label: t.allProjects }, ...projectsList.data!.projects.map((p) => ({ key: p.id, label: p.name }))]} value={projectFilter} onChange={(v) => update({ project: v || null })} />
         </section>
       )}
       <section className="gc-rail-section">
