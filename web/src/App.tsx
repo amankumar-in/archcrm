@@ -104,6 +104,7 @@ const MessageTemplatesSettings = lazy(() => import('./pages/settings/MessageTemp
 const ChecklistsSettings = lazy(() => import('./pages/settings/ChecklistsSettings').then((m) => ({ default: m.ChecklistsSettings })));
 const ValidationRules = lazy(() => import('./pages/settings/ValidationRules').then((m) => ({ default: m.ValidationRules })));
 const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then((m) => ({ default: m.FieldsSettings })));
+const PipelinesSettings = lazy(() => import('./pages/settings/PipelinesSettings').then((m) => ({ default: m.PipelinesSettings })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
@@ -359,6 +360,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/profile', element: <ProfileSettings /> },
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
+              { path: '/app/settings/pipelines', element: <RequirePermission permission="settings.workspace"><PipelinesSettings /></RequirePermission> },
               { path: '/app/settings/close-reasons', element: <CloseReasons /> },
               { path: '/app/settings/automations', element: <RequirePermission permission="settings.workspace"><AutomationsList /></RequirePermission> },
               { path: '/app/settings/automations/:id', element: <RequirePermission permission="settings.workspace"><AutomationBuilder /></RequirePermission> },

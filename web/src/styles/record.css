@@ -1461,3 +1461,55 @@
   gap: var(--ds-space-150);
   margin-inline-end: auto;
 }
+
+/* Settings, Lead assignment: which leads on the left, who gets them beside it. */
+.who-gets > li {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr) auto;
+  align-items: center;
+  gap: var(--ds-space-050) var(--ds-space-200);
+  min-block-size: 2.75rem;
+}
+
+.who-which {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.who-people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--ds-space-150);
+  min-inline-size: 0;
+}
+
+@media (width < 48rem) {
+  .who-gets > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .who-gets .who-people {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+
+/* A pipeline's stages in the order a lead goes through them. */
+.pipe-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pipe-stages > li {
+  margin: 0;
+}
+
+.pipe-stages > li:not(:last-child)::after {
+  margin-inline: var(--ds-space-100);
+  color: var(--ds-text-subtlest);
+  content: "›";
+}

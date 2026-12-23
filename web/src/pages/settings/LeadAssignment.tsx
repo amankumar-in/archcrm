@@ -1,177 +1,170 @@
-import { useSession } from '../../session/SessionProvider';
-import { PeopleField } from '../../components/People';
-import Button, { IconButton } from '../../ui/Button';
-import { ArrowDownIcon, ArrowUpIcon } from '../../ui/icons';
-import { Card } from '../../ui/Card';
-import { Picks } from '../../ui/Picks';
-import { TextSelect } from '../../components/TextSelect';
-import { toast } from '../../components/Toast';
-import { Checkbox } from '@atlaskit/checkbox';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { MultiSelectField, TextField } from '../../components/fields';
-import { api } from '../../lib/api';
-import { useLeadOptions } from '../../lib/leads';
-import type { AssignmentRule } from '../../lib/lead-sources';
+import { PeopleField, PeopleSelect } from '../../components/People';
+import { TextSelect } from '../../components/TextSelect';
+import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
+import { api } from '../../lib/api';
+import type { AssignmentRule } from '../../lib/lead-sources';
+import { useLeadOptions } from '../../lib/leads';
+import { useSession } from '../../session/SessionProvider';
+import Button, { IconButton } from '../../ui/Button';
+import { Card } from '../../ui/Card';
+import { AddIcon, ArrowDownIcon, ArrowUpIcon, EditIcon } from '../../ui/icons';
+import Window, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { BackToSettings } from './SettingsHome';
 
 const r = labels.capture.rules;
+type Rule = Omit<AssignmentRule, 'id'>;
 
-type Draft = AssignmentRule & { key: number; citiesText: string };
+const forAll = (x: Rule) => !x.sources.length && !x.cities.length && !x.services.length;
+const BLANK: Rule = { name: '', active: true, sources: [], cities: [], services: [], method: 'round_robin', userIds: [] };
 
-let nextKey = 1;
-const toDraft = (rule: AssignmentRule): Draft => ({ ...rule, key: nextKey++, citiesText: rule.cities.join(', ') });
-
+/**
+ * Who gets a new lead: one line for all of them, chosen where it stands, and above it a line for each kind of lead that
+ * goes to someone else. With several people on a line they take turns.
+ */
 export function LeadAssignment() {
   const queryClient = useQueryClient();
   const options = useLeadOptions().data;
   const rules = useQuery({ queryKey: ['lead-assignment'], queryFn: () => api<{ rules: AssignmentRule[] }>('/api/lead-assignment') });
   const people = useQuery({ queryKey: ['lead-assignment-options'], queryFn: () => api<{ members: Array<{ id: string; name: string }> }>('/api/lead-assignment/options') });
-  const [edited, setDrafts] = useState<Draft[] | null>(null);
-  const [saving, setSaving] = useState(false);
-  // One rule is open at a time; the others are lines to read.
-  const [editing, setEditing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [error, setError] = useState<Error | null>(null);
-
-  const initial = useMemo(() => rules.data?.rules.map(toDraft) ?? null, [rules.data]);
-  const drafts = edited ?? initial;
-
-  if (rules.isPending || people.isPending || !drafts) return <Loading />;
+  if (rules.isPending || people.isPending) return <Loading />;
   if (rules.isError) return <ErrorNotice error={rules.error} />;
-  // Only people who can work leads take turns.
-  const able = (people.data?.members ?? []).map((m) => m.id);
 
-  const change = (key: number, patch: Partial<Draft>) => setDrafts(drafts.map((d) => (d.key === key ? { ...d, ...patch } : d)));
-  const close = () => {
-    setDrafts(null);
-    setEditing(null);
-    setError(null);
-  };
-  const save = async (next: Draft[]) => {
-    setSaving(true);
+  const all: Rule[] = rules.data.rules;
+  const rest = all.find((x) => x.active && forAll(x));
+  // Read from the top, so the line for everyone else comes last.
+  const some = all.filter((x) => x !== rest);
+  const names = (ids: string[]) => ids.map((id) => people.data?.members.find((m) => m.id === id)?.name).filter(Boolean).join(', ');
+  const which = (x: Rule) =>
+    [x.sources.map((k) => options?.sources.find((o) => o.key === k)?.label ?? k).join(', '), x.cities.join(', '), x.services.map((k) => options?.services.find((o) => o.key === k)?.label ?? k).join(', ')].filter(Boolean).join(' · ') || r.allNew;
+
+  const save = async (next: Rule[]) => {
     setError(null);
     try {
       const res = await api<{ rules: AssignmentRule[] }>('/api/lead-assignment', {
         method: 'PUT',
         quiet: true,
-        json: {
-          rules: next.map(({ name, active, sources, services, method, userIds, citiesText }) => ({
-            name,
-            active,
-            sources,
-            services,
-            method,
-            userIds,
-            cities: citiesText.split(',').map((x) => x.trim()).filter(Boolean),
-          })),
-        },
+        json: { rules: next.map((x) => ({ name: which(x).slice(0, 80), active: x.active, sources: x.sources, cities: x.cities, services: x.services, userIds: x.userIds, method: x.userIds.length > 1 ? 'round_robin' : 'single' })) },
       });
       queryClient.setQueryData(['lead-assignment'], res);
       await queryClient.invalidateQueries({ queryKey: ['lead-sources'] });
-      close();
       toast(r.saved, { kind: 'success' });
-    } catch (err) {
-      setError(err as Error);
-    } finally {
-      setSaving(false);
+      return true;
+    } catch (e) {
+      setError(e as Error);
+      return false;
     }
   };
-  const move = (index: number, by: number) => {
-    const next = [...drafts];
-    const [item] = next.splice(index, 1);
-    next.splice(index + by, 0, item!);
-    void save(next);
-  };
-  const nameOfPerson = (id: string) => people.data?.members.find((m) => m.id === id)?.name ?? '';
-  const summary = (d: Draft) =>
-    [
-      d.sources.map((k) => options?.sources.find((x) => x.key === k)?.label ?? k).join(', '),
-      d.citiesText,
-      d.services.map((k) => options?.services.find((x) => x.key === k)?.label ?? k).join(', '),
-    ]
-      .filter(Boolean)
-      .join(' · ') || r.anyLead;
-  const add = () => {
-    const rule = toDraft({ name: drafts.length ? r.ruleN(drafts.length + 1) : r.allNew, active: true, sources: [], cities: [], services: [], method: 'round_robin', userIds: [] });
-    setDrafts([...drafts, rule]);
-    setEditing(rule.key);
+  /** The line whose window is open; gone the moment it is removed. */
+  const opened = editing === 'new' ? BLANK : editing === null ? undefined : some[editing];
+  const withRest = (list: Rule[], everyone = rest) => [...list, ...(everyone ? [everyone] : [])];
+  const move = (i: number, by: number) => {
+    const next = [...some];
+    const [x] = next.splice(i, 1);
+    next.splice(i + by, 0, x!);
+    void save(withRest(next));
   };
 
   return (
     <>
       <BackToSettings />
-      <PageHeader title={labels.capture.assignment} actions={editing === null && <Button appearance="primary" onClick={add}>{r.add}</Button>} />
+      <PageHeader title={labels.capture.assignment} />
       <div className="stack">
+        <Card title={r.title}>
+          <p className="muted">{r.about}</p>
+          <ErrorNotice error={editing === null ? error : null} />
+          <ul className="row-list who-gets">
+            {some.map((x, i) => (
+              <li key={`${i}-${x.name}`}>
+                <span className="who-which">{which(x)}</span>
+                <span className="who-people">
+                  {names(x.userIds)}
+                  {x.userIds.length > 1 && <span className="muted">{r.turns}</span>}
+                  {!x.active && <Button spacing="compact" onClick={() => void save(withRest(some.map((y) => (y === x ? { ...x, active: true } : y))))}>{r.turnOn}</Button>}
+                </span>
+                <span className="hstack">
+                  {i > 0 && <IconButton spacing="compact" icon={ArrowUpIcon} label={r.moveUp} onClick={() => move(i, -1)} />}
+                  {i < some.length - 1 && <IconButton spacing="compact" icon={ArrowDownIcon} label={r.moveDown} onClick={() => move(i, 1)} />}
+                  <IconButton spacing="compact" icon={EditIcon} label={`${labels.common.edit}: ${which(x)}`} onClick={() => setEditing(i)} />
+                </span>
+              </li>
+            ))}
+            <li>
+              <span className="who-which">{some.some((x) => x.active) ? r.others : r.allNew}</span>
+              <span className="who-people who-pick">
+                <PeopleSelect
+                  label={some.some((x) => x.active) ? r.others : r.allNew}
+                  placeholder={r.nobody}
+                  value={rest?.userIds ?? []}
+                  only={people.data?.members.map((m) => m.id)}
+                  onChange={(userIds) => void save(userIds.length ? withRest(some, { ...(rest ?? BLANK), userIds }) : some)}
+                />
+                {(rest?.userIds.length ?? 0) > 1 && <span className="muted">{r.turns}</span>}
+              </span>
+            </li>
+          </ul>
+          <div>
+            <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{r.add}</Button>
+          </div>
+        </Card>
         <ResponseLimit />
-        {editing === null && <ErrorNotice error={error} />}
-        {drafts.length === 0 && <p className="muted">{r.none}</p>}
-        {drafts.map((d, index) =>
-          editing !== d.key ? (
-            <Card
-              key={d.key}
-              title={`${index + 1}. ${d.name || r.name}`}
-              actions={
-                editing === null && (
-                  <span className="hstack">
-                    {index > 0 && <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={r.moveUp} onClick={() => move(index, -1)} />}
-                    {index < drafts.length - 1 && <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={r.moveDown} onClick={() => move(index, 1)} />}
-                    <Button
-                      spacing="compact"
-                      aria-label={`${labels.common.edit}: ${d.name}`}
-                      onClick={() => {
-                        setDrafts(drafts);
-                        setEditing(d.key);
-                      }}
-                    >
-                      {labels.common.edit}
-                    </Button>
-                  </span>
-                )
-              }
-            >
-              <p>
-                {summary(d)} → {d.userIds.map(nameOfPerson).filter(Boolean).join(', ')}
-              </p>
-              {!d.active && <p className="muted">{r.off}</p>}
-            </Card>
-          ) : (
-            <Card key={d.key} title={`${index + 1}. ${d.name || r.name}`}>
-              <form
-                className="form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void save(drafts);
-                }}
-              >
-                <ErrorNotice error={error} />
-                <TextField id={`rule-name-${d.key}`} label={r.name} value={d.name} onChange={(v) => change(d.key, { name: v })} required />
-                <MultiSelectField id={`rule-sources-${d.key}`} label={r.sources} value={d.sources} options={options?.sources ?? []} onChange={(v) => change(d.key, { sources: v })} />
-                <TextField id={`rule-cities-${d.key}`} label={r.cities} value={d.citiesText} onChange={(v) => change(d.key, { citiesText: v })} hint={r.citiesHint} />
-                <MultiSelectField id={`rule-services-${d.key}`} label={r.services} value={d.services} options={options?.offered.services ?? []} onChange={(v) => change(d.key, { services: v })} />
-                <div className="field" role="group" aria-label={r.method}>
-                  <span className="field-label">{r.method}</span>
-                  <Picks
-                    label={r.method}
-                    options={[{ key: 'round_robin', label: r.roundRobin }, { key: 'single', label: r.single }]}
-                    value={d.method}
-                    onChange={(k) => change(d.key, { method: k as Draft['method'], userIds: k === 'single' ? d.userIds.slice(-1) : d.userIds })}
-                  />
-                </div>
-                <PeopleField id={`rule-people-${d.key}`} label={r.people} required value={d.userIds} only={able} onChange={(v) => change(d.key, { userIds: d.method === 'single' ? v.slice(-1) : v })} />
-                <Checkbox label={r.active} isChecked={d.active} onChange={(e) => change(d.key, { active: e.currentTarget.checked })} />
-                <div className="hstack">
-                  <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
-                  <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
-                  {rules.data.rules.some((x) => x.name === d.name) && <Button appearance="subtle" onClick={() => void save(drafts.filter((x) => x.key !== d.key))}>{r.remove}</Button>}
-                </div>
-              </form>
-            </Card>
-          ),
-        )}
       </div>
+      {opened && (
+        <RuleWindow
+          rule={opened}
+          error={error}
+          able={people.data?.members.map((m) => m.id) ?? []}
+          onClose={() => {
+            setError(null);
+            setEditing(null);
+          }}
+          onSave={async (x) => (await save(withRest(editing === 'new' ? [...some, x] : some.map((y, i) => (i === editing ? x : y))))) && setEditing(null)}
+          onRemove={editing === 'new' ? undefined : async () => (await save(withRest(some.filter((_, i) => i !== editing)))) && setEditing(null)}
+        />
+      )}
     </>
+  );
+}
+
+/** Which leads, and who gets them. */
+function RuleWindow({ rule, able, error, onClose, onSave, onRemove }: { rule: Rule; able: string[]; error: Error | null; onClose: () => void; onSave: (x: Rule) => Promise<unknown>; onRemove?: () => Promise<unknown> }) {
+  const options = useLeadOptions().data;
+  const [v, setV] = useState(rule);
+  const [cities, setCities] = useState(rule.cities.join(', '));
+  const [busy, setBusy] = useState(false);
+  const next = { ...v, cities: cities.split(',').map((x) => x.trim()).filter(Boolean) };
+  const run = async (what: () => Promise<unknown>) => {
+    setBusy(true);
+    await what();
+    setBusy(false);
+  };
+  return (
+    <Window onClose={onClose}>
+      <ModalHeader>
+        <ModalTitle>{onRemove ? r.edit : r.add}</ModalTitle>
+      </ModalHeader>
+      <ModalBody>
+        <div className="form">
+          <ErrorNotice error={error} />
+          <p className="muted">{r.whichHint}</p>
+          <MultiSelectField id="rule-sources" label={r.sources} placeholder={r.any} value={v.sources} options={options?.sources ?? []} onChange={(sources) => setV({ ...v, sources })} />
+          <TextField id="rule-cities" label={r.cities} placeholder={r.anyCity} value={cities} onChange={setCities} hint={r.citiesHint} />
+          <MultiSelectField id="rule-services" label={r.services} placeholder={r.any} value={v.services} options={options?.offered.services ?? []} onChange={(services) => setV({ ...v, services })} />
+          <PeopleField id="rule-people" label={r.people} required value={v.userIds} only={able} onChange={(userIds) => setV({ ...v, userIds })} hint={v.userIds.length > 1 ? r.turns : undefined} />
+        </div>
+      </ModalBody>
+      <ModalFooter>
+        {onRemove && <span className="se-other"><Button appearance="subtle" isDisabled={busy} onClick={() => void run(onRemove)}>{r.remove}</Button></span>}
+        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="primary" isLoading={busy} isDisabled={forAll(next) || !next.userIds.length} onClick={() => void run(() => onSave(next))}>{labels.common.save}</Button>
+      </ModalFooter>
+    </Window>
   );
 }
 
@@ -209,6 +202,7 @@ function ResponseLimit() {
           />
         </dd>
       </dl>
+      {value !== 'off' && <p className="muted">{t.responseIntro}</p>}
     </Card>
   );
 }
