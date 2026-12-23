@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import Button, { IconButton } from '../../ui/Button';
 import { EditIcon } from '../../ui/icons';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
@@ -57,6 +58,9 @@ function EditDialog({ item, onClose }: { item: AdLabel; onClose: () => void }) {
   const [service, setService] = useState(item.service);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const { changed } = useChanged([name, service]);
+  const unsaved = useUnsaved(changed && !busy);
+  const cancel = () => void unsaved.leave(onClose);
   const save = async () => {
     setBusy(true);
     setError(null);
@@ -70,7 +74,7 @@ function EditDialog({ item, onClose }: { item: AdLabel; onClose: () => void }) {
     }
   };
   return (
-    <ModalDialog onClose={onClose} width="small">
+    <ModalDialog onClose={cancel} width="small">
       <ModalHeader hasCloseButton>
         <ModalTitle>{a.dialog[item.kind]}</ModalTitle>
       </ModalHeader>
@@ -82,7 +86,7 @@ function EditDialog({ item, onClose }: { item: AdLabel; onClose: () => void }) {
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>
+        <Button appearance="subtle" onClick={cancel}>
           {labels.common.cancel}
         </Button>
         <Button appearance="primary" isLoading={busy} isDisabled={!name.trim()} onClick={save}>

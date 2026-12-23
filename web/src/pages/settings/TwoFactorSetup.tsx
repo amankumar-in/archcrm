@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import Button from '../../ui/Button';
 import { ErrorMessage, HelperMessage, Label } from '@atlaskit/form';
 import Textfield from '@atlaskit/textfield';
@@ -22,6 +23,7 @@ export function TwoFactorSetup() {
   const [busy, setBusy] = useState(false);
   // Closed until someone asks to turn it on or off: the password box is not left standing open.
   const [open, setOpen] = useState(false);
+  const unsaved = useUnsaved(!busy && (password !== '' || code !== ''));
   useEffect(() => {
     if (!setup) return;
     let live = true;
@@ -92,7 +94,7 @@ export function TwoFactorSetup() {
               <HelperMessage>{enabled ? t.passwordOff : t.passwordOn}</HelperMessage>
             </div>
             <div className="form-actions">
-              <Button appearance="subtle" onClick={() => { setOpen(false); setPassword(''); setError(null); }}>{labels.common.cancel}</Button>
+              <Button appearance="subtle" onClick={() => void unsaved.leave(() => { setOpen(false); setPassword(''); setError(null); })}>{labels.common.cancel}</Button>
               <Button appearance="primary" isLoading={busy} isDisabled={!password} onClick={() => void (enabled ? turnOff() : start())}>{enabled ? t.turnOff : t.turnOn}</Button>
             </div>
           </>

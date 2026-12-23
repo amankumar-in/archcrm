@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import { Card } from '../../ui/Card';
 import { Picks } from '../../ui/Picks';
@@ -124,6 +125,8 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { changed, saved: keep } = useChanged([name, object, trigger, conditions, actions, enabled]);
+  const unsaved = useUnsaved(changed && !saving);
   const fieldOptions = useTestFields(object);
   const notSettable = allFields.filter((f) => f.object === object && (f.type === 'file' || f.type === 'formula' || f.type === 'link')).map((f) => `custom.${f.key}`);
   const setFieldOptions = fieldOptions.filter((f) => settable[object].includes(f.value) || (f.value.startsWith('custom.') && !notSettable.includes(f.value)));
@@ -167,6 +170,8 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
       await queryClient.invalidateQueries({ queryKey: ['automations'] });
       await queryClient.invalidateQueries({ queryKey: ['automation', res.automation.id] });
       toast(t.saved(name), { kind: 'success' });
+      keep();
+      unsaved.release();
       if (!initial) navigate(`/app/settings/automations/${res.automation.id}`, { replace: true });
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t.failed);
@@ -192,6 +197,7 @@ function Builder({ initial, runs }: { initial: Automation | null; runs: Run[] })
                   if (!(await confirm({ title: t.deleteTitle(initial.name), body: t.deleteBody, action: t.deleteAction, danger: true }))) return;
                   await api(`/api/automations/${initial.id}`, { method: 'DELETE' });
                   await queryClient.invalidateQueries({ queryKey: ['automations'] });
+                  unsaved.release();
                   navigate('/app/settings/automations');
                 }}
               >

@@ -539,6 +539,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                   (Boolean(closing) || drawingJob || p.status === 'on_hold' || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
                   // The overview has the pencil on Project details; the Money tab's Quotations card has New quotation.
                   can('projects.edit') && (tab !== 'overview' || isMobile) && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
+                  !canRefund && (data.refundable ?? 0) > 0 && can('invoices.edit') && { label: labels.invoices.refund, onClick: () => setRefunding(true) },
                   can('projects.edit') && (p.status === 'planning' || p.status === 'in_progress') && { label: t.hold, onClick: () => void setHold(true) },
                   can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   // What the client will see, looked at before the link is sent.

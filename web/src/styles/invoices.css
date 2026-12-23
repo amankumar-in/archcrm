@@ -139,6 +139,10 @@
   margin: 0;
 }
 
+.receipt-part {
+  display: block;
+}
+
 .receipt-amount {
   display: inline-block;
   padding: var(--ds-space-150) var(--ds-space-300);

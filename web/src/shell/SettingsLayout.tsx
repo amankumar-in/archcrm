@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { labels } from '../labels';
+import { UnsavedGuard } from '../components/Unsaved';
 import { BackLink } from '../ui/BackLink';
 import { useBranches } from '../lib/branches';
 import { useSession } from '../session/SessionProvider';
@@ -83,8 +84,9 @@ export function SettingsLayout() {
   const isMobile = useIsMobile();
   const { pathname } = useLocation();
   const group = useSettingsPages().find((x) => x.items.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`)));
-  if (isMobile || pathname === '/app/settings') return <Outlet />;
+  if (isMobile || pathname === '/app/settings') return <UnsavedGuard><Outlet /></UnsavedGuard>;
   return (
+    <UnsavedGuard>
     <div className="settings-layout">
       <nav className="settings-nav" aria-label={s.title}>
         <BackToSettings />
@@ -103,6 +105,7 @@ export function SettingsLayout() {
         <Outlet />
       </div>
     </div>
+    </UnsavedGuard>
   );
 }
 

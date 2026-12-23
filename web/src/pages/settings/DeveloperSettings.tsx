@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import { AddIcon } from '../../ui/icons';
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
@@ -74,6 +75,10 @@ export function DeveloperSettings() {
   const [adding, setAdding] = useState<'key' | 'hook' | null>(null);
   const [k, setK] = useState({ name: '', access: 'read' });
   const [h, setH] = useState<{ url: string; events: string[] }>({ url: '', events: ['lead.created'] });
+  const keyForm = useUnsaved(Boolean(k.name) || k.access !== 'read');
+  const hookForm = useUnsaved(Boolean(h.url) || h.events.join() !== 'lead.created');
+  const cancelKey = () => void keyForm.leave(() => { setK({ name: '', access: 'read' }); setAdding(null); });
+  const cancelHook = () => void hookForm.leave(() => { setH({ url: '', events: ['lead.created'] }); setAdding(null); });
   const run = async (fn: () => Promise<void>) => {
     setError(null);
     try {
@@ -127,7 +132,7 @@ export function DeveloperSettings() {
               <TextField id="key-name" label={t.keyName} hint={t.keyNameHint} value={k.name} onChange={(name) => setK({ ...k, name })} />
               <SelectField id="key-access" label={t.access} options={Object.entries(t.accessOptions).map(([key, label]) => ({ key, label }))} value={k.access} onChange={(access) => setK({ ...k, access: access ?? 'read' })} />
               <span>
-                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
+                <Button appearance="subtle" onClick={cancelKey}>{labels.common.cancel}</Button>
                 <Button
                   appearance="primary"
                   isDisabled={!k.name.trim()}
@@ -196,7 +201,7 @@ export function DeveloperSettings() {
               <TextField id="hook-url" label={t.url} type="url" inputMode="text" value={h.url} onChange={(url) => setH({ ...h, url })} />
               <MultiSelectField id="hook-events" label={t.events} options={(hooks.data?.events ?? []).map((e) => ({ key: e, label: t.eventNames[e] ?? e }))} value={h.events} onChange={(events) => setH({ ...h, events })} />
               <span>
-                <Button appearance="subtle" onClick={() => setAdding(null)}>{labels.common.cancel}</Button>
+                <Button appearance="subtle" onClick={cancelHook}>{labels.common.cancel}</Button>
                 <Button
                   appearance="primary"
                   isDisabled={!h.url.trim() || !h.events.length}

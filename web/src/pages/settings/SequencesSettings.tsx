@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
@@ -68,6 +69,7 @@ function SequencePanel({ seq, onClose, onSaved }: { seq: Sequence | null; onClos
   const [steps, setSteps] = useState<SequenceStep[]>(() => seq?.steps ?? [{ day: 0, kind: 'email', templateId: null, subject: '', body: '' }]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const { changed } = useChanged([name, steps]);
   const patch = (i: number, p: Partial<SequenceStep>) => setSteps(steps.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const save = async () => {
     setSaving(true);
@@ -86,8 +88,8 @@ function SequencePanel({ seq, onClose, onSaved }: { seq: Sequence | null; onClos
     }
   };
   return (
-    <CreatePanel title={seq ? t.editTitle(seq.name) : t.create} onClose={onClose}>
-      {() => (
+    <CreatePanel title={seq ? t.editTitle(seq.name) : t.create} onClose={onClose} dirty={changed && !saving}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -125,7 +127,7 @@ function SequencePanel({ seq, onClose, onSaved }: { seq: Sequence | null; onClos
             </Button>
           </span>
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>
+            <Button appearance="subtle" onClick={close}>
               {labels.common.cancel}
             </Button>
             <Button appearance="primary" type="submit" isLoading={saving} isDisabled={!name.trim()}>

@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
@@ -69,6 +70,7 @@ export function BillingSettings() {
   const [coupon, setCoupon] = useState('');
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const unsaved = useUnsaved(!paying && (coupon !== '' || seats !== null));
   const b = q.data;
   // Back from PayU: ?paid=1 or ?paid=failed.
   const paidParam = new URLSearchParams(window.location.search).get('paid');
@@ -88,6 +90,7 @@ export function BillingSettings() {
     try {
       // PayU: one payment for the month or year, on PayU's page; renewal is a new payment (Razorpay subscribes instead).
       if (b.gateway === 'payu') {
+        unsaved.release();
         goToPayu(await api<PayuForm>('/api/billing/payu', { method: 'POST', json: { plan, cycle, seats: seatCount, coupon: coupon.trim() || null } }));
         return;
       }

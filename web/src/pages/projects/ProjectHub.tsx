@@ -195,6 +195,8 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
           <span className="t-num">{balance === null ? inr0(received) : inr0(Math.abs(balance))}</span>
           {!nothingPaid && <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received + refunded)) : pv.receivedOf(inr0(received + refunded), inr0(contract!))}</span>}
           {refunded > 0 && <span className="tile-sub">{pv.refundedPart(inr0(refunded))}</span>}
+          {/* Money already on an invoice goes back only after a credit note; the rest has Record refund on the page. */}
+          {balance !== null && balance < 0 && !data.refundable && <span className="tile-sub">{pv.creditOnInvoices}</span>}
           {dueNow > 0 && <span className="tile-sub text-danger">{pv.dueNow(inr0(dueNow))}</span>}
         </Link>
       )}

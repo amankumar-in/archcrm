@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import Button from '../../ui/Button';
 import Lozenge from '../../components/Lozenge';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
@@ -44,6 +45,8 @@ export function LeadSources() {
   // Name a source before it is saved, so cancelling leaves nothing behind.
   const [naming, setNaming] = useState<{ kind: CaptureKind; name: string } | null>(null);
 
+  const unsaved = useUnsaved(naming !== null && naming.name !== naming.kind.label);
+  const cancel = () => void unsaved.leave(() => setNaming(null));
   if (query.isPending) return <Loading />;
   if (query.isError) return <ErrorNotice error={query.error} />;
   const { kinds, sources, hasAssignmentRules } = query.data;
@@ -106,7 +109,7 @@ export function LeadSources() {
         <AdLabels />
       </div>
       {naming && (
-        <ModalDialog onClose={() => setNaming(null)} width="small">
+        <ModalDialog onClose={cancel} width="small">
           <ModalHeader>
             <ModalTitle>{c.nameTitle(naming.kind.label)}</ModalTitle>
           </ModalHeader>
@@ -116,7 +119,7 @@ export function LeadSources() {
             </div>
           </ModalBody>
           <ModalFooter>
-            <Button appearance="subtle" onClick={() => setNaming(null)}>
+            <Button appearance="subtle" onClick={cancel}>
               {labels.common.cancel}
             </Button>
             <Button
@@ -125,6 +128,7 @@ export function LeadSources() {
               isLoading={adding === naming.kind.key}
               onClick={() => {
                 const { kind, name } = naming;
+                unsaved.release();
                 setNaming(null);
                 void add(kind, name.trim());
               }}

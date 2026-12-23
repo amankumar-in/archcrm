@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import Button from '../../ui/Button';
 import { BackLink } from '../../ui/BackLink';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -54,6 +55,8 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const { changed } = useChanged(draft);
+  const unsaved = useUnsaved(changed && !saving);
   const locked = role?.key === 'owner';
   const editable = can('settings.roles') && !locked;
   const has = (p: string) => draft.permissions.includes(p);
@@ -82,6 +85,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
       if (isNew) await api('/api/roles', { method: 'POST', json: draft });
       else await api(`/api/roles/${id}`, { method: 'PATCH', json: draft });
       await queryClient.invalidateQueries();
+      unsaved.release();
       navigate('/app/settings/roles');
     } catch (e) {
       setError(e as Error);
@@ -96,6 +100,7 @@ function RoleForm({ role, catalog }: { role?: Role; catalog: PermissionCatalog }
     try {
       await api(`/api/roles/${id}`, { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: ['roles'] });
+      unsaved.release();
       navigate('/app/settings/roles');
     } catch (e) {
       setError(e as Error);

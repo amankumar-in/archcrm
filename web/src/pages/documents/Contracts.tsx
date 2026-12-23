@@ -1,5 +1,7 @@
 // Contracts from a template (PandaDoc): pick one, it fills from the project, deal or lead, check the wording, and it
 // becomes a PDF in Documents, ready to send for approval or signature.
+import { ChevronLeftIcon } from '../../ui/icons';
+import { useUnsaved } from '../../components/Unsaved';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
@@ -165,6 +167,14 @@ export function ContractTemplatesSettings() {
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const [ask, confirmUi] = useConfirm();
+  // The template as it was opened; what differs from it is not saved.
+  const [opened, setOpened] = useState('');
+  const open = (next: { id: string | null; name: string; body: string }) => {
+    setOpened(JSON.stringify([next.name, next.body]));
+    setEditing(next);
+  };
+  const unsaved = useUnsaved(Boolean(editing) && !busy && JSON.stringify([editing?.name, editing?.body]) !== opened);
+  const back = () => void unsaved.leave(() => { setEditing(null); setError(null); });
   if (q.isPending) return <Loading />;
   const list = q.data?.templates ?? [];
   const own = list.filter((x) => !x.starter);
@@ -186,14 +196,15 @@ export function ContractTemplatesSettings() {
   if (editing) {
     return (
       <>
-        <PageHeader crumbs={[{ label: t.settingsTitle, to: '/app/settings/contracts' }]} title={editing.id ? t.editTemplate : t.newTemplate} />
+        <div><Button appearance="subtle" spacing="compact" iconBefore={ChevronLeftIcon} onClick={back}>{t.settingsTitle}</Button></div>
+        <PageHeader title={editing.id ? t.editTemplate : t.newTemplate} />
         <Panel>
           <div className="form">
             <ErrorNotice error={error} />
             <TextField id="tpl-name" label={t.name} required value={editing.name} onChange={(name) => setEditing({ ...editing, name })} />
             <ContractText value={editing.body} onChange={(body) => setEditing({ ...editing, body })} fields={q.data?.fields} canInsert />
             <div className="form-actions form-actions-sticky">
-              <Button appearance="subtle" onClick={() => { setEditing(null); setError(null); }}>{labels.common.cancel}</Button>
+              <Button appearance="subtle" onClick={back}>{labels.common.cancel}</Button>
               <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
             </div>
           </div>
@@ -203,7 +214,7 @@ export function ContractTemplatesSettings() {
   }
   return (
     <>
-      <PageHeader title={t.settingsTitle} actions={<Button appearance="primary" onClick={() => setEditing({ id: null, name: '', body: '' })}>{t.newTemplate}</Button>} />
+      <PageHeader title={t.settingsTitle} actions={<Button appearance="primary" onClick={() => open({ id: null, name: '', body: '' })}>{t.newTemplate}</Button>} />
       <ErrorNotice error={error ?? q.error} />
       <div className="stack">
         <Panel title={t.own}>
@@ -214,7 +225,7 @@ export function ContractTemplatesSettings() {
               {own.map((x) => (
                 <li key={x.id} className="tool-row">
                   <span className="tool-main">
-                    <button type="button" className="link-button strong" onClick={() => setEditing(x)}>{x.name}</button>
+                    <button type="button" className="link-button strong" onClick={() => open(x)}>{x.name}</button>
                     {x.updatedAt && <span className="muted">{t.changed(formatDate(x.updatedAt))}</span>}
                   </span>
                   <Button
@@ -239,7 +250,7 @@ export function ContractTemplatesSettings() {
             {list.filter((x) => x.starter).map((x) => (
               <li key={x.id} className="tool-row">
                 <span className="tool-main strong">{x.name}</span>
-                <Button spacing="compact" onClick={() => setEditing({ id: null, name: x.name, body: x.body })}>{t.copyStarter}</Button>
+                <Button spacing="compact" onClick={() => open({ id: null, name: x.name, body: x.body })}>{t.copyStarter}</Button>
               </li>
             ))}
           </ul>

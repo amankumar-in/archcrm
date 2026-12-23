@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import Textfield from '@atlaskit/textfield';
 import { useState, type ReactNode } from 'react';
 import { ErrorNotice } from '../../components/common';
@@ -38,10 +39,14 @@ export function NameList({
   const [draft, setDraft] = useState<Named | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
-  const open = (next: Named | null) => {
-    setError(null);
-    setDraft(next);
-  };
+  const was = draft && (draft.id ? items.find((x) => x.id === draft.id) : { name: '', color: 'blue' });
+  const changed = Boolean(draft && was && (draft.name !== was.name || (draft.color ?? '') !== (was.color ?? '')));
+  const unsaved = useUnsaved(changed && !busy);
+  const open = (next: Named | null) =>
+    void unsaved.leave(() => {
+      setError(null);
+      setDraft(next);
+    });
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);

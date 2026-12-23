@@ -1,11 +1,10 @@
+import { useAskUnsaved, useUnsaved } from '../../components/Unsaved';
 import Button from '../../ui/Button';
-import Field from '@atlaskit/form/field';
-import Form from '@atlaskit/form';
-import { FormFooter } from '@atlaskit/form/form-footer';
 import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useState } from 'react';
-import { PageHeader } from '../../components/common';
+import { ErrorNotice, PageHeader } from '../../components/common';
+import { TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { TwoFactorSetup } from './TwoFactorSetup';
 import { authClient } from '../../lib/auth-client';
@@ -26,6 +25,22 @@ export function ProfileSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
+  const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
+  const [pwErrors, setPwErrors] = useState<{ currentPassword?: string; newPassword?: string }>({});
+  const [passwordError, setPasswordError] = useState<Error | null>(null);
+  const [changing, setChanging] = useState(false);
+  const password = useUnsaved(open === 'password' && !changing && (pw.currentPassword !== '' || pw.newPassword !== ''));
+  const ask = useAskUnsaved();
+  const openCard = async (card: 'name' | 'password') => {
+    if (!(await ask())) return false;
+    setPw({ currentPassword: '', newPassword: '' });
+    setPwErrors({});
+    setPasswordError(null);
+    setError(null);
+    setOpen(card);
+    return true;
+  };
+
   if (!user) return null;
   const close = () => {
     setOpen(null);
@@ -42,6 +57,18 @@ export function ProfileSettings() {
     toast(labels.common.saved, { kind: 'success' });
   };
 
+  const savePassword = async () => {
+    setPwErrors({});
+    setPasswordError(null);
+    if (pw.newPassword.length < 8) return setPwErrors({ newPassword: labels.auth.passwordHint });
+    setChanging(true);
+    const res = await authClient.changePassword({ ...pw, revokeOtherSessions: true });
+    setChanging(false);
+    if (res.error) return setPwErrors({ currentPassword: s.wrongPassword });
+    close();
+    toast(s.passwordChanged, { kind: 'success' });
+  };
+
   return (
     <>
       <BackToSettings />
@@ -53,11 +80,10 @@ export function ProfileSettings() {
               title={s.you}
               open={open === 'name'}
               onOpen={() => {
-                setName(user.name);
-                setError(null);
-                setOpen('name');
+                void openCard('name').then((ok) => ok && setName(user.name));
               }}
               onClose={close}
+              dirty={name !== user.name}
               onSave={() => void saveName()}
               saving={busy}
               error={error}
@@ -69,31 +95,24 @@ export function ProfileSettings() {
               </label>
             </Part>
 
-            <Card title={labels.auth.password} actions={open !== 'password' && <Button spacing="compact" onClick={() => setOpen('password')}>{s.changePassword}</Button>}>
+            <Card title={labels.auth.password} actions={open !== 'password' && <Button spacing="compact" onClick={() => void openCard('password')}>{s.changePassword}</Button>}>
               {open === 'password' && (
-                <Form<{ currentPassword: string; newPassword: string }>
+                <form
+                  className="form"
                   noValidate
-                  onSubmit={async (values) => {
-                    if (values.newPassword.length < 8) return { newPassword: labels.auth.passwordHint };
-                    const res = await authClient.changePassword({ ...values, revokeOtherSessions: true });
-                    if (res.error) return { currentPassword: s.wrongPassword };
-                    close();
-                    toast(s.passwordChanged, { kind: 'success' });
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void savePassword();
                   }}
                 >
-                  {({ formProps, submitting }) => (
-                    <form {...formProps} className="form">
-                      <Field name="currentPassword" label={s.currentPassword} defaultValue="" isRequired
-                        component={({ fieldProps }) => <Textfield {...fieldProps} autoFocus type="password" autoComplete="current-password" />} />
-                      <Field name="newPassword" label={s.newPassword} defaultValue="" isRequired helperMessage={labels.auth.passwordHint}
-                        component={({ fieldProps }) => <Textfield {...fieldProps} type="password" autoComplete="new-password" />} />
-                      <FormFooter align="start">
-                        <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
-                        <Button type="submit" appearance="primary" isLoading={submitting}>{s.changePassword}</Button>
-                      </FormFooter>
-                    </form>
-                  )}
-                </Form>
+                  <ErrorNotice error={passwordError} />
+                  <TextField id="pw-current" label={s.currentPassword} type="password" autoComplete="current-password" autoFocus required value={pw.currentPassword} onChange={(currentPassword) => setPw((x) => ({ ...x, currentPassword }))} error={pwErrors.currentPassword} />
+                  <TextField id="pw-new" label={s.newPassword} type="password" autoComplete="new-password" required value={pw.newPassword} onChange={(newPassword) => setPw((x) => ({ ...x, newPassword }))} hint={labels.auth.passwordHint} error={pwErrors.newPassword} />
+                  <div className="form-actions">
+                    <Button appearance="subtle" onClick={() => void password.leave(close)}>{labels.common.cancel}</Button>
+                    <Button type="submit" appearance="primary" isLoading={changing}>{s.changePassword}</Button>
+                  </div>
+                </form>
               )}
             </Card>
 

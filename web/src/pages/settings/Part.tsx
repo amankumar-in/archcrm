@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { useUnsaved } from '../../components/Unsaved';
 import { ErrorNotice } from '../../components/common';
 import { labels } from '../../labels';
 import Button from '../../ui/Button';
@@ -18,6 +19,7 @@ export function Part({
   rows,
   top,
   children,
+  dirty = false,
 }: {
   title: string;
   open: boolean;
@@ -34,7 +36,10 @@ export function Part({
   top?: ReactNode;
   /** The form. */
   children: ReactNode;
+  /** Something in the open form differs from what is saved. */
+  dirty?: boolean;
 }) {
+  const unsaved = useUnsaved(open && dirty && !saving);
   return (
     <Card title={title} actions={editable && !open && <Button spacing="compact" aria-label={`${edit}: ${title}`} onClick={onOpen}>{edit}</Button>}>
       {top}
@@ -50,7 +55,7 @@ export function Part({
           <ErrorNotice error={error ?? null} />
           {children}
           <div className="form-actions">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={() => void unsaved.leave(onClose)}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={saving}>{labels.common.save}</Button>
           </div>
         </form>

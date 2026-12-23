@@ -117,7 +117,7 @@ const LeadFormPage = lazy(() => import('./pages/leads/LeadForm').then((m) => ({ 
 const LeadsList = lazy(() => import('./pages/leads/LeadsList').then((m) => ({ default: m.LeadsList })));
 const ModulePage = lazy(() => import('./pages/ModulePage').then((m) => ({ default: m.ModulePage })));
 const FirmSettings = lazy(() => import('./pages/settings/FirmSettings').then((m) => ({ default: m.FirmSettings })));
-const MoneySettings = lazy(() => import('./pages/settings/FirmSettings').then((m) => ({ default: m.MoneySettings })));
+const MoneySettings = lazy(() => import('./pages/settings/MoneySettings').then((m) => ({ default: m.MoneySettings })));
 const NotificationSettings = lazy(() => import('./pages/settings/NotificationSettings').then((m) => ({ default: m.NotificationSettings })));
 const ProfileSettings = lazy(() => import('./pages/settings/ProfileSettings').then((m) => ({ default: m.ProfileSettings })));
 const RoleEditor = lazy(() => import('./pages/settings/RoleEditor').then((m) => ({ default: m.RoleEditor })));

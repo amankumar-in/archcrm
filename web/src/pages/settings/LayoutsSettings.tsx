@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import { closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor, useDroppable, useSensor, useSensors, type CollisionDetection, type DragMoveEvent } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable';
@@ -38,6 +39,7 @@ export function LayoutsSettings() {
   const [pipelineId, setPipelineId] = useState('');
   const [dirty, setDirty] = useState(false);
   const [confirm, confirmUi] = useConfirm();
+  useUnsaved(dirty);
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<{ roles: Array<{ id: string; key: string; name: string }> }>('/api/roles') });
   const pipelines = usePipelines().data?.pipelines ?? [];
   const line = object === 'deal' ? pipelineId : '';

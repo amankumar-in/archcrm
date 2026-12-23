@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
@@ -139,13 +140,16 @@ function RuleWindow({ rule, able, error, onClose, onSave, onRemove }: { rule: Ru
   const [cities, setCities] = useState(rule.cities.join(', '));
   const [busy, setBusy] = useState(false);
   const next = { ...v, cities: cities.split(',').map((x) => x.trim()).filter(Boolean) };
+  const { changed } = useChanged([v, cities]);
+  const unsaved = useUnsaved(changed && !busy);
+  const cancel = () => void unsaved.leave(onClose);
   const run = async (what: () => Promise<unknown>) => {
     setBusy(true);
     await what();
     setBusy(false);
   };
   return (
-    <Window onClose={onClose}>
+    <Window onClose={cancel}>
       <ModalHeader>
         <ModalTitle>{onRemove ? r.edit : r.add}</ModalTitle>
       </ModalHeader>
@@ -161,7 +165,7 @@ function RuleWindow({ rule, able, error, onClose, onSave, onRemove }: { rule: Ru
       </ModalBody>
       <ModalFooter>
         {onRemove && <span className="se-other"><Button appearance="subtle" isDisabled={busy} onClick={() => void run(onRemove)}>{r.remove}</Button></span>}
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="subtle" onClick={cancel}>{labels.common.cancel}</Button>
         <Button appearance="primary" isLoading={busy} isDisabled={forAll(next) || !next.userIds.length} onClick={() => void run(() => onSave(next))}>{labels.common.save}</Button>
       </ModalFooter>
     </Window>

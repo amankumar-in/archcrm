@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import Avatar from '@atlaskit/avatar';
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { ErrorMessage } from '@atlaskit/form';
@@ -85,10 +86,11 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
   const [busy, setBusy] = useState(false);
   const options = roles.filter((r) => r.key !== 'owner' || myRole?.key === 'owner').map((r) => ({ key: r.id, label: r.name }));
   const [v, setV] = useState({ email: '', roleId: roles.find((r) => r.key === 'sales')?.id ?? options[0]?.key ?? '', managerId: null as string | null, branchId: null as string | null, teamIds: [] as string[] });
+  const { changed } = useChanged(v);
   const badEmail = Boolean(error) && !/.+@.+\..+/.test(v.email);
   return (
-    <CreatePanel title={s.inviteUser} onClose={onClose}>
-      {() =>
+    <CreatePanel title={s.inviteUser} onClose={onClose} dirty={changed && !busy && !created}>
+      {(_round, _another, close) =>
         created ? (
           <div className="stack create-form">
             <p>{created.emailed ? t.invited(created.email) : s.inviteHelp}</p>
@@ -126,7 +128,7 @@ function InvitePanel({ roles, onClose }: { roles: Role[]; onClose: () => void })
             <BranchField id="inv-branch" value={v.branchId ?? branches.find((b) => b.isPrimary)?.id} onChange={(branchId) => setV({ ...v, branchId })} />
             <PersonField id="inv-manager" label={t.reportsTo} hint={t.reportsToHelp} clearable placeholder={t.teamLeadDefault} value={v.managerId} onChange={(managerId) => setV({ ...v, managerId })} />
             <div className="form-actions create-panel-foot">
-              <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+              <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
               <Button appearance="primary" type="submit" isLoading={busy}>{s.inviteUser}</Button>
             </div>
           </form>
@@ -201,6 +203,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
   const [v, setV] = useState({ roleId: member.roleId, managerId: member.setManagerId, branchId: member.branchId, teamIds: member.teamIds });
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const { changed } = useChanged(v);
   const self = member.userId === user?.id;
   const people = under(members, member.userId).length;
   const send = async (json: Record<string, unknown>, done: string) => {
@@ -218,8 +221,8 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
     }
   };
   return (
-    <CreatePanel title={member.name} onClose={onClose}>
-      {() => (
+    <CreatePanel title={member.name} onClose={onClose} dirty={changed && !busy}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           onSubmit={(e) => {
@@ -261,7 +264,7 @@ function PersonPanel({ member, roles, onClose, onReset, onLeave }: { member: Mem
             </div>
           )}
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
           </div>
         </form>
@@ -277,8 +280,11 @@ function LeaveModal({ member, onClose }: { member: Member; onClose: () => void }
   const [handTo, setHandTo] = useState<string | null>(member.managerId ?? user?.id ?? null);
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const { changed } = useChanged(handTo);
+  const unsaved = useUnsaved(changed && !busy);
+  const cancel = () => void unsaved.leave(onClose);
   return (
-    <ModalDialog onClose={onClose} width="small">
+    <ModalDialog onClose={cancel} width="small">
       <ModalHeader>
         <ModalTitle>{t.leaveTitle(member.name)}</ModalTitle>
       </ModalHeader>
@@ -290,7 +296,7 @@ function LeaveModal({ member, onClose }: { member: Member; onClose: () => void }
         </div>
       </ModalBody>
       <ModalFooter>
-        <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+        <Button appearance="subtle" onClick={cancel}>{labels.common.cancel}</Button>
         <Button
           appearance="danger"
           isLoading={busy}
@@ -322,6 +328,7 @@ function TeamPanel({ team, onClose }: { team: OrgTeam | null; onClose: () => voi
   const [v, setV] = useState({ name: team?.name ?? '', parentId: team?.parentId ?? null, leadId: team?.leadId ?? null, members: team?.members.filter((id) => members.find((m) => m.userId === id)?.status === 'active') ?? [] });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { changed } = useChanged(v);
   // A team can't sit under itself or a team below it.
   const below = team ? [team.id] : [];
   for (let i = 0; i < below.length; i++) teams.filter((x) => x.parentId === below[i]).forEach((x) => below.push(x.id));
@@ -341,8 +348,8 @@ function TeamPanel({ team, onClose }: { team: OrgTeam | null; onClose: () => voi
     }
   };
   return (
-    <CreatePanel title={team ? t.editTitle(team.name) : t.create} onClose={onClose}>
-      {() => (
+    <CreatePanel title={team ? t.editTitle(team.name) : t.create} onClose={onClose} dirty={changed && !saving}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -357,7 +364,7 @@ function TeamPanel({ team, onClose }: { team: OrgTeam | null; onClose: () => voi
           <PeopleField id="team-members" label={t.members} hint={t.membersHelp} value={v.members} onChange={(list) => setV({ ...v, members: list })} />
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={saving}>{team ? labels.common.save : t.createBtn}</Button>
           </div>
         </form>

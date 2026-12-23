@@ -8,7 +8,7 @@ import SectionMessage, { SectionMessageAction } from '@atlaskit/section-message'
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { ErrorNotice, Panel } from '../../components/common';
-import { SelectField, TextAreaField, TextField } from '../../components/fields';
+import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
@@ -268,90 +268,6 @@ export function QuoteActivity({ id }: { id: string }) {
   const q = useQuoteActivity(id);
   const queryClient = useQueryClient();
   return <HistoryPanel entity="quotation" entityId={id} items={q.data?.history ?? []} onChange={() => queryClient.invalidateQueries({ queryKey: ['quote-activity', id] })} />;
-}
-
-/** Firm settings: quote numbering, validity, client acceptance, conversion, layout and approvals (owners). */
-export function QuoteSettingsPanel() {
-  const { workspace, role, refresh } = useSession();
-  const w = workspace;
-  const [v, setV] = useState({
-    quotePrefix: w?.quotePrefix ?? 'Q',
-    quoteNextNumber: w?.quoteNextNumber ? String(w.quoteNextNumber) : '',
-    quoteValidityDays: String(w?.quoteValidityDays ?? 30),
-    quoteClientAccept: w?.quoteClientAccept ?? true,
-    quoteEditAccepted: w?.quoteEditAccepted ?? false,
-    quoteAutoInvoice: w?.quoteAutoInvoice ?? 'none',
-    quoteHideZero: w?.quoteHideZero ?? false,
-    quoteTemplate: w?.quoteTemplate ?? 'standard',
-    quoteAccent: w?.quoteAccent ?? 'blue',
-    quoteApprovalLimit: w?.quoteApprovalLimit ? String(w.quoteApprovalLimit) : '',
-    quoteMaxDiscount: w?.quoteMaxDiscount != null ? String(w.quoteMaxDiscount) : '',
-    defaultQuoteNotes: w?.defaultQuoteNotes ?? '',
-    defaultQuoteTerms: w?.defaultQuoteTerms ?? '',
-  });
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  if (role?.key !== 'owner') return null;
-  const set = (patch: Partial<typeof v>) => {
-    setV({ ...v, ...patch });
-    setDone(false);
-  };
-  const n = (s: string) => (s.trim() ? Number(s.replace(/,/g, '')) : null);
-  return (
-    <Panel title={t.settingsTitle}>
-      <div className="form">
-        <ErrorNotice error={error} />
-        <div className="form-grid form-grid-pair">
-          <TextField id="qs-prefix" label={t.prefix} value={v.quotePrefix} onChange={(quotePrefix) => set({ quotePrefix })} hint={t.prefixHint} />
-          <TextField id="qs-next" label={t.nextNumber} inputMode="numeric" value={v.quoteNextNumber} onChange={(quoteNextNumber) => set({ quoteNextNumber })} hint={t.nextNumberHint} />
-          <TextField id="qs-valid" label={t.validityDays} inputMode="numeric" value={v.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
-          <SelectField id="qs-auto" label={t.autoInvoice} hint={v.quoteAutoInvoice === 'none' ? undefined : t.autoInvoiceHint} options={Object.entries(t.autoInvoiceOptions).map(([key, label]) => ({ key, label }))} value={v.quoteAutoInvoice} onChange={(x) => set({ quoteAutoInvoice: (x as typeof v.quoteAutoInvoice) ?? 'none' })} />
-          <SelectField id="qs-tpl" label={t.template} options={Object.entries(t.templates).map(([key, label]) => ({ key, label }))} value={v.quoteTemplate} onChange={(x) => set({ quoteTemplate: (x as typeof v.quoteTemplate) ?? 'standard' })} />
-          <SelectField id="qs-accent" label={t.accent} options={Object.entries(t.accents).map(([key, label]) => ({ key, label }))} value={v.quoteAccent} onChange={(x) => set({ quoteAccent: x ?? 'blue' })} />
-          <TextField id="qs-limit" label={t.approvalLimit} inputMode="numeric" value={v.quoteApprovalLimit} onChange={(quoteApprovalLimit) => set({ quoteApprovalLimit })} />
-          <TextField id="qs-disc" label={t.maxDiscount} inputMode="decimal" value={v.quoteMaxDiscount} onChange={(quoteMaxDiscount) => set({ quoteMaxDiscount })} hint={t.approvalHint} />
-        </div>
-        <Checkbox label={t.clientAccept} isChecked={v.quoteClientAccept} onChange={(e) => set({ quoteClientAccept: e.currentTarget.checked })} />
-        <Checkbox label={t.editAccepted} isChecked={v.quoteEditAccepted} onChange={(e) => set({ quoteEditAccepted: e.currentTarget.checked })} />
-        <Checkbox label={t.showZero} isChecked={!v.quoteHideZero} onChange={(e) => set({ quoteHideZero: !e.currentTarget.checked })} />
-        <TextAreaField id="qs-notes" label={t.defaultNotes} value={v.defaultQuoteNotes} onChange={(defaultQuoteNotes) => set({ defaultQuoteNotes })} rows={2} />
-        <TextAreaField id="qs-terms" label={t.defaultTerms} value={v.defaultQuoteTerms} onChange={(defaultQuoteTerms) => set({ defaultQuoteTerms })} rows={4} />
-        <span className="quick-actions">
-          <Button
-            isLoading={busy}
-            onClick={async () => {
-              setBusy(true);
-              setError(null);
-              try {
-                await api('/api/quote-settings', {
-                  method: 'PUT',
-                  json: {
-                    ...v,
-                    quoteNextNumber: n(v.quoteNextNumber),
-                    quoteValidityDays: n(v.quoteValidityDays) ?? 30,
-                    quoteApprovalLimit: n(v.quoteApprovalLimit),
-                    quoteMaxDiscount: n(v.quoteMaxDiscount),
-                    defaultQuoteNotes: v.defaultQuoteNotes.trim() || null,
-                    defaultQuoteTerms: v.defaultQuoteTerms.trim() || null,
-                  },
-                });
-                await refresh();
-                setDone(true);
-              } catch (e) {
-                setError(e as Error);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {labels.common.save}
-          </Button>
-          {done && <span className="muted">{labels.pay.saved}</span>}
-        </span>
-      </div>
-    </Panel>
-  );
 }
 
 export const marginText = (cost: number | null, qty: number, amount: number) => (cost === null || cost <= 0 || amount <= 0 ? null : t.margin(inr2(amount - cost * qty), Math.round(((amount - cost * qty) / amount) * 100)));

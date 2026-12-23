@@ -1,11 +1,10 @@
 import Button from '../../ui/Button';
 import { Part } from './Part';
-import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition } from '../../ui/Window';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useBlocker } from 'react-router';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from '../../components/Toast';
 import { Picks } from '../../ui/Picks';
-import { PageHeader, useConfirm } from '../../components/common';
+import { useAskUnsaved } from '../../components/Unsaved';
+import { PageHeader } from '../../components/common';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
@@ -14,9 +13,6 @@ import { allGstRates, defaultGstRates } from '../../lib/quote-math';
 import { formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
-import { InvoiceSettingsPanel, PayuSettingsPanel, ReminderSettingsPanel } from '../invoices/InvoiceMore';
-import { QuoteSettingsPanel } from '../quotations/QuoteExtras';
 import { useFirmTypes } from '../auth/fields';
 import { BackToSettings } from './SettingsHome';
 
@@ -136,19 +132,10 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const [error, setError] = useState<Error | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const dirty = open !== null && keysOf[open].some((k) => draft[k] !== now[k]) && !saving;
-  const [confirm, confirmDialog] = useConfirm();
-  // Warn before leaving with unsaved changes: in-app links and closing or reloading the tab.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', onUnload);
-    return () => window.removeEventListener('beforeunload', onUnload);
-  }, [dirty]);
-
+  const dirty = open !== null && keysOf[open].some((k) => draft[k] !== now[k]);
+  const ask = useAskUnsaved();
   const start = async (part: PartKey | null) => {
-    if (dirty && !(await confirm({ title: labels.common.unsavedTitle, body: labels.common.unsavedBody, action: labels.common.discard }))) return;
+    if (!(await ask())) return;
     setDraft(now);
     setErrors({});
     setError(null);
@@ -192,7 +179,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
   const chosen = draft.gstRates ? draft.gstRates.split(',').map(Number) : [];
 
   const part = (key: PartKey, title: string, rows: Array<[string, string | undefined]>, form: ReactNode, top?: ReactNode) => (
-    <Part title={title} editable={editable} open={open === key} onOpen={() => void start(key)} onClose={() => void start(null)} onSave={() => void save()} saving={saving} error={error} rows={rows} top={top}>
+    <Part title={title} editable={editable} open={open === key} onOpen={() => void start(key)} onClose={() => setOpen(null)} dirty={dirty} onSave={() => void save()} saving={saving} error={error} rows={rows} top={top}>
       {form}
     </Part>
   );
@@ -201,7 +188,6 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
     <>
       <BackToSettings />
       <PageHeader title={labels.settings.firm} />
-      {confirmDialog}
       <div className="stack">
         {part(
           'about',
@@ -276,39 +262,6 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
             {field('googleReviewUrl', f.googleReviewUrl, { hint: f.googleReviewHint })}
           </div>,
         )}
-      </div>
-      <ModalTransition>
-        {blocker.state === 'blocked' && (
-          <ModalDialog onClose={() => blocker.reset()} width="small">
-            <ModalHeader>
-              <ModalTitle>{labels.common.unsavedTitle}</ModalTitle>
-            </ModalHeader>
-            <ModalBody>
-              <p>{labels.common.unsavedBody}</p>
-            </ModalBody>
-            <ModalFooter>
-              <Button appearance="subtle" onClick={() => blocker.proceed()}>{labels.common.discard}</Button>
-              <Button appearance="primary" onClick={() => blocker.reset()}>{labels.common.keepEditing}</Button>
-            </ModalFooter>
-          </ModalDialog>
-        )}
-      </ModalTransition>
-    </>
-  );
-}
-
-/** How quotations and invoices are numbered, printed, approved, chased and paid. */
-export function MoneySettings() {
-  return (
-    <>
-      <BackToSettings />
-      <PageHeader title={labels.settings.moneyRules} />
-      <div className="stack">
-        <QuoteSettingsPanel />
-        <InvoiceSettingsPanel />
-        <PurchaseApprovalSetting />
-        <ReminderSettingsPanel />
-        <PayuSettingsPanel />
       </div>
     </>
   );

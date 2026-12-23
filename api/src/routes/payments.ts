@@ -2,7 +2,7 @@ import { firmAt } from '../lib/branches.js';
 // Payment detail pages (Zoho's Payments Received receipt and Payments Made page): one payment with its number, what it
 // paid, the receipt, Edit, Delete, Refund of money not yet on an invoice, and Email. Client payments live on projects
 // (project_payment) or invoices (invoice_payment); vendor payments on bills (purchase_bill_payment).
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
@@ -79,6 +79,25 @@ async function loadReceipt(ctx: WorkspaceContext, src: string, id: string): Prom
   return { src: 'i', id: x.id, number: receiptNo(x.number), amount: x.amount, tds: x.tds, bankCharges: x.bankCharges, receivedOn: x.receivedOn, mode: x.mode, reference: x.reference, depositTo: x.depositTo, note: x.note, refunded: 0, clientName: r.inv.clientName, invoiceId: r.inv.id, invoiceNumber: r.inv.number, projectId: r.inv.projectId, projectName: null, byName: r.byName };
 }
 
+/** Every part of one payment: money split over several invoices keeps one number. A payment that is not split is its only part. */
+async function partsOf(r: Receipt) {
+  const alone = [{ id: r.id, amount: r.amount, tds: r.tds, bankCharges: r.bankCharges, refunded: r.refunded, invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber }];
+  if (r.src !== 'p' || !r.number) return alone;
+  const rows = await db
+    .select({ id: projectPayment.id, amount: projectPayment.amount, tds: projectPayment.tds, bankCharges: projectPayment.bankCharges, refunded: projectPayment.refunded, invoiceId: invoice.id, invoiceNumber: invoice.number })
+    .from(projectPayment)
+    .leftJoin(invoice, eq(invoice.id, projectPayment.invoiceId))
+    .where(and(eq(projectPayment.projectId, r.projectId!), eq(projectPayment.number, Number(r.number.slice(3)))))
+    .orderBy(projectPayment.createdAt, projectPayment.id);
+  return rows.length ? rows : alone;
+}
+type Part = Awaited<ReturnType<typeof partsOf>>[number];
+/** The payment as the client made it: what the page, the receipt and the email say, whichever part was opened. */
+const wholeOf = (r: Receipt, parts: Part[]): Receipt => {
+  const sum = (k: 'amount' | 'tds' | 'bankCharges' | 'refunded') => r2(parts.reduce((n, p) => n + Number(p[k]), 0));
+  return { ...r, amount: sum('amount'), tds: sum('tds'), bankCharges: sum('bankCharges'), refunded: sum('refunded'), invoiceNumber: parts.map((p) => p.invoiceNumber).filter(Boolean).join(', ') || null };
+};
+
 async function invoiceRow(id: string | null) {
   if (!id) return null;
   const [inv] = await db.select().from(invoice).where(eq(invoice.id, id));
@@ -108,19 +127,12 @@ export async function paymentRoutes(app: FastifyInstance) {
     if (!ctx.permissions.has('costs.view')) throw forbidden('Payments are for people who can see money.');
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
     const [at] = (await db.execute(sql`select coalesce((select branch_id from invoice where id = ${r.invoiceId}::uuid), (select branch_id from project where id = ${r.projectId}::uuid)) as id`)).rows as Array<{ id: string | null }>;
-    // Other parts of the same payment (a payment split across invoices keeps one number).
-    const parts =
-      r.src === 'p' && r.number
-        ? await db
-            .select({ id: projectPayment.id, amount: projectPayment.amount, tds: projectPayment.tds, bankCharges: projectPayment.bankCharges, invoiceId: invoice.id, invoiceNumber: invoice.number })
-            .from(projectPayment)
-            .leftJoin(invoice, eq(invoice.id, projectPayment.invoiceId))
-            .where(and(eq(projectPayment.projectId, r.projectId!), eq(projectPayment.number, Number(r.number.slice(3)))))
-        : [];
+    const parts = await partsOf(r);
     // Only this payment's own events: by its number, or (for lines logged before numbers) by its amount.
     const amountText = rupees(r.amount);
     const history = r.invoiceId ? (await purchaseHistory('invoice', r.invoiceId)).filter((h) => (r.number && h.text.includes(r.number)) || (!/PR-\d{4}/.test(h.text) && h.text.includes(amountText) && /payment|receipt|refund/i.test(h.text))) : [];
-    return { receipt: r, refunds: r.src === 'p' ? await refundsOf({ paymentId: r.id }) : [], parts: parts.map((p) => ({ ...p, total: p.amount + p.tds + p.bankCharges })), history, firm: firmDetails(await firmAt(ctx.workspace, at?.id)), emailOn: emailEnabled() };
+    const refunds = r.src === 'p' ? (await Promise.all(parts.map((p) => refundsOf({ paymentId: p.id })))).flat() : [];
+    return { receipt: wholeOf(r, parts), refunds, parts: parts.map((p) => ({ ...p, total: r2(p.amount + p.tds + p.bankCharges) })), history, firm: firmDetails(await firmAt(ctx.workspace, at?.id)), emailOn: emailEnabled() };
   });
 
   /** Edit a payment (Zoho's Edit on a payment): amount, TDS, charges, date, mode and reference, within what is due. */
@@ -141,6 +153,10 @@ export async function paymentRoutes(app: FastifyInstance) {
       if (!Number.isInteger(body.amount) || !Number.isInteger(body.tds) || !Number.isInteger(body.bankCharges)) throw badRequest('Enter the amount in whole rupees.');
       assertAboveRefund(r, body.amount);
       await db.update(projectPayment).set(body).where(eq(projectPayment.id, r.id));
+      // The day, the way it came and its reference belong to the whole payment, not to one part of it.
+      const { amount: _a, tds: _t, bankCharges: _b, ...shared } = body;
+      const others = (await partsOf(r)).filter((p) => p.id !== r.id).map((p) => p.id);
+      if (others.length) await db.update(projectPayment).set(shared).where(inArray(projectPayment.id, others));
     } else {
       if (inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, body);
       await db.update(invoicePayment).set(body).where(eq(invoicePayment.id, r.id));
@@ -157,14 +173,18 @@ export async function paymentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.edit');
     const r = await loadReceipt(ctx, request.params.src, request.params.id);
-    const inv = await invoiceRow(r.invoiceId);
-    if (r.src === 'i' && inv?.kind === 'retainer') await changeRetainerPayment(inv, r.id, null);
-    assertAboveRefund(r, 0);
-    if (r.src === 'p') await db.delete(projectPayment).where(eq(projectPayment.id, r.id));
-    else await db.delete(invoicePayment).where(eq(invoicePayment.id, r.id));
-    if (inv) {
-      await settle(inv);
-      await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Payment ${r.number ?? ''} of ${rupees(r.amount)} deleted`, ctx.user.id);
+    // Deleting a payment deletes all of it, whichever of its invoices it was opened from.
+    const parts = await partsOf(r);
+    for (const p of parts) assertAboveRefund(p, 0);
+    for (const p of parts) {
+      const inv = await invoiceRow(p.invoiceId);
+      if (r.src === 'i' && inv?.kind === 'retainer') await changeRetainerPayment(inv, p.id, null);
+      if (r.src === 'p') await db.delete(projectPayment).where(eq(projectPayment.id, p.id));
+      else await db.delete(invoicePayment).where(eq(invoicePayment.id, p.id));
+      if (inv) {
+        await settle(inv);
+        await logPurchase(ctx.workspace.id, 'invoice', inv.id, `Payment ${r.number ?? ''} of ${rupees(p.amount)} deleted`, ctx.user.id);
+      }
     }
     return reply.code(204).send();
   });
@@ -193,10 +213,11 @@ export async function paymentRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
     if (!emailEnabled()) throw new HttpError(503, 'no_email', 'Email is not set up for ArchCRM yet. Share the receipt on WhatsApp instead.');
-    const r = await loadReceipt(ctx, request.params.src, request.params.id);
+    const one = await loadReceipt(ctx, request.params.src, request.params.id);
+    const r = wholeOf(one, await partsOf(one));
     const body = z.object({ to: z.array(z.email()).min(1).max(10), cc: z.array(z.email()).max(10).default([]), subject: z.string().trim().min(1).max(200), message: z.string().trim().min(1).max(5000) }).parse(request.body);
     const total = r.amount + r.tds + r.bankCharges;
-    const facts = [`Receipt ${r.number ?? ''}`, `Received ${rupees(total)} on ${r.receivedOn} (${r.mode.toUpperCase()}${r.reference ? `, ref ${r.reference}` : ''})${r.invoiceNumber ? ` against invoice ${r.invoiceNumber}` : ''}`, ctx.workspace.legalName || ctx.workspace.name];
+    const facts = [`Receipt ${r.number ?? ''}`, `Received ${rupees(total)} on ${r.receivedOn} (${r.mode.toUpperCase()}${r.reference ? `, ref ${r.reference}` : ''})${r.invoiceNumber ? ` against ${r.invoiceNumber}` : ''}`, ctx.workspace.legalName || ctx.workspace.name];
     for (const to of [...body.to, ...body.cc]) await sendMail({ to, subject: body.subject, text: [body.message, '', ...facts].join('\n') });
     const to = body.to.join(', ');
     if (r.invoiceId) await logPurchase(ctx.workspace.id, 'invoice', r.invoiceId, `Receipt ${r.number ?? ''} emailed to ${to}`, ctx.user.id);

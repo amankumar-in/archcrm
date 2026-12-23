@@ -133,6 +133,7 @@ function Wording({ wording }: { wording: Log['wording'] }) {
     <Part
       title={t.wordingTitle}
       open={open}
+      dirty={notice !== (wording.notice ?? '') || offers !== (wording.offers ?? '')}
       onOpen={() => {
         setNotice(wording.notice ?? '');
         setOffers(wording.offers ?? '');

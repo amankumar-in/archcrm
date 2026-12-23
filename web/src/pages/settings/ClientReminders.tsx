@@ -49,6 +49,7 @@ export function ClientReminders({ templates }: { templates: WaTemplate[] }) {
     <Part
       title={t.title}
       open={open}
+      dirty={v !== null && JSON.stringify(v) !== JSON.stringify(saved)}
       onOpen={() => {
         setV(saved);
         setError(null);

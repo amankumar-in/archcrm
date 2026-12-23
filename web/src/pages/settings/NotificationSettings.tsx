@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button from '../../ui/Button';
 import Toggle from '@atlaskit/toggle';
@@ -130,6 +131,8 @@ function WhatsAppNotifications({ value }: { value: Settings['whatsapp'] }) {
       toast(said, { kind: 'success' });
     });
   const asking = !value.on || changing;
+  const was = value.phone ? formatPhone(value.phone) : '';
+  const unsaved = useUnsaved(asking && !busy && phone !== was);
   return (
     <section className="rcard nset">
       <ErrorNotice error={error} />
@@ -150,6 +153,11 @@ function WhatsAppNotifications({ value }: { value: Settings['whatsapp'] }) {
             <Button type="submit" appearance="primary" isLoading={busy} isDisabled={!phone.trim()}>
               {value.on ? labels.common.save : n.waTurnOn}
             </Button>
+            {value.on && (
+              <Button appearance="subtle" onClick={() => void unsaved.leave(() => { setPhone(was); setChanging(false); })}>
+                {labels.common.cancel}
+              </Button>
+            )}
           </form>
         ) : (
           <span className="quick-actions">

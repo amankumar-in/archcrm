@@ -58,6 +58,7 @@ export function AdConversions() {
         <Part
           title={t.metaTitle}
           open={v !== null}
+          dirty={v !== null && (v.datasetId !== (meta?.datasetId ?? '') || v.token !== '' || v.enabled !== (meta?.enabled ?? true))}
           edit={meta ? labels.common.edit : t.connect}
           onOpen={() => setV({ datasetId: meta?.datasetId ?? '', token: '', enabled: meta?.enabled ?? true })}
           onClose={() => setV(null)}

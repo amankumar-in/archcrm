@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -74,6 +75,7 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
   const [items, setItems] = useState<Item[]>(() => list?.items ?? [{ id: `i${Date.now().toString(36)}`, label: '', type: 'check', required: false }]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { changed } = useChanged([name, chosen, items]);
   const patch = (i: number, p: Partial<Item>) => setItems(items.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const move = (i: number, by: number) => {
     const j = i + by;
@@ -100,8 +102,8 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
     }
   };
   return (
-    <CreatePanel title={list ? t.editTitle(list.name) : t.create} onClose={onClose}>
-      {() => (
+    <CreatePanel title={list ? t.editTitle(list.name) : t.create} onClose={onClose} dirty={changed && !saving}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -145,7 +147,7 @@ function ChecklistPanel({ list, purposes, onClose, onSaved }: { list: Checklist 
           </fieldset>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={saving}>{list ? labels.common.save : t.createBtn}</Button>
           </div>
         </form>

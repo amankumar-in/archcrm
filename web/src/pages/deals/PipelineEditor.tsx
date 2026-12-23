@@ -1,3 +1,4 @@
+import { useUnsaved } from '../../components/Unsaved';
 import { TextSelect } from '../../components/TextSelect';
 import { Checkbox } from '@atlaskit/checkbox';
 import Textfield from '@atlaskit/textfield';
@@ -65,6 +66,7 @@ export function PipelineEditor({ pipeline, copyFrom, first, others, onClose, onS
   const [began] = useState(() => JSON.stringify([name, withProbability, stages]));
   const changed = JSON.stringify([name, withProbability, stages]) !== began;
 
+  useUnsaved(changed && !saving);
   const close = async () => {
     if (changed && !(await askConfirm({ title: t.discardTitle, body: t.discardBody, action: t.discard, danger: true }))) return;
     onClose();

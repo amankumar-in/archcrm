@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import { TextField } from '../../components/fields';
 import { useRoles } from './RolesSettings';
 import Button, { IconButton } from '../../ui/Button';
@@ -136,6 +137,7 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hasOptions = type === 'select' || type === 'multi_select';
+  const { changed, restart } = useChanged([object, label, type, options, groupName, description, required, showOnCreate, linkObject, formula, formulaFormat, hiddenFrom, dependsOn]);
   const save = async (another: boolean, reset: () => void) => {
     setSaving(true);
     setError(null);
@@ -167,8 +169,8 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
     }
   };
   return (
-    <CreatePanel title={field ? t.editTitle(field.label) : t.createTitle(objectName(object, own))} onClose={onClose}>
-      {(_round, another) => (
+    <CreatePanel title={field ? t.editTitle(field.label) : t.createTitle(objectName(object, own))} onClose={onClose} dirty={changed && !saving}>
+      {(_round, another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -290,6 +292,7 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
                     setDescription('');
                     setRequired(false);
                     setShowOnCreate(false);
+                    restart();
                     another();
                   })
                 }
@@ -297,7 +300,7 @@ function FieldPanel({ object: tab, field, groups, onClose, onSaved }: { object: 
                 {t.createAnother}
               </Button>
             )}
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
           </div>
         </form>
       )}

@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
@@ -138,9 +139,10 @@ function RulePanel({ object: tab, noun, rule, fields: leadFields, dealFields, on
   const [message, setMessage] = useState(rule?.message ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { changed } = useChanged([object, name, match, tests, message]);
   return (
-    <CreatePanel title={rule ? t.editTitle(rule.name) : t.createTitle(noun)} onClose={onClose}>
-      {() => (
+    <CreatePanel title={rule ? t.editTitle(rule.name) : t.createTitle(noun)} onClose={onClose} dirty={changed && !busy}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -189,7 +191,7 @@ function RulePanel({ object: tab, noun, rule, fields: leadFields, dealFields, on
           <p className="muted">{t.where}</p>
           {error && <ErrorMessage>{error}</ErrorMessage>}
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={busy}>{rule ? labels.common.save : t.create}</Button>
           </div>
         </form>

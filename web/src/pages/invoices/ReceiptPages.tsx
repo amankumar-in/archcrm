@@ -4,13 +4,13 @@ import { MoneyFiles } from '../../components/MoneyFiles';
 // money not yet on an invoice, and Email. Payments live on projects or on invoices, so the address carries which.
 import { HsRecord } from '../../components/HsRecord';
 import { Initials } from '../../components/Initials';
-import Button, { LinkButton } from '../../ui/Button';
+import Button, { IconButton, LinkButton } from '../../ui/Button';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { EmailModal } from '../../components/EmailModal';
-import { ErrorNotice, Loading, Panel } from '../../components/common';
+import { ErrorNotice, Loading, Panel, useConfirm } from '../../components/common';
 import {MoreActions } from '../../components/Record';
 import { toast } from '../../components/Toast';
 import { PAPER, usePaperTheme } from '../../components/paper';
@@ -28,6 +28,7 @@ import { PaymentModal } from './InvoicePages';
 
 const t = labels.invoices;
 
+interface Part { id: string; amount: number; tds: number; bankCharges: number; refunded: number; total: number; invoiceId: string | null; invoiceNumber: string | null }
 interface ReceiptDetail {
   receipt: {
     src: 'p' | 'i';
@@ -50,7 +51,8 @@ interface ReceiptDetail {
     byName: string | null;
   };
   refunds?: Refund[];
-  parts: Array<{ id: string; total: number; invoiceId: string | null; invoiceNumber: string | null }>;
+  /** One part for each invoice the money went on, and one for what is on none. */
+  parts: Part[];
   history: Array<{ id: string; text: string; at: string; byName: string | null }>;
   firm: InvoiceDetail['firm'];
   emailOn: boolean;
@@ -63,20 +65,35 @@ export function ReceiptPage() {
   const { can, workspace } = useSession();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [modal, setModal] = useState<'edit' | 'delete' | 'refund' | 'email' | null>(null);
+  const [modal, setModal] = useState<'delete' | 'refund' | 'email' | null>(null);
+  // Money split over several invoices is changed one part at a time: each has its own limit.
+  const [editing, setEditing] = useState<Part | null>(null);
+  const [askConfirm, confirmDialog] = useConfirm();
+  const [error, setError] = useState<Error | null>(null);
   const q = useQuery({ queryKey: ['receipt', src, id], queryFn: () => api<ReceiptDetail>(`/api/receipts/${src}/${id}`) });
   const due = useQuery({
-    queryKey: ['invoice', q.data?.receipt.invoiceId],
-    enabled: Boolean(q.data?.receipt.invoiceId),
-    queryFn: () => api<InvoiceDetail>(`/api/invoices/${q.data!.receipt.invoiceId}`),
+    queryKey: ['invoice', editing?.invoiceId],
+    enabled: Boolean(editing?.invoiceId),
+    queryFn: () => api<InvoiceDetail>(`/api/invoices/${editing!.invoiceId}`),
   });
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
   const { receipt: r, parts } = q.data;
-  const total = r.amount + r.tds + r.bankCharges;
+  const split = parts.length > 1;
+  /** What is on no invoice can go back to the client. */
+  const free = r.src === 'p' ? parts.find((p) => !p.invoiceId && p.amount > p.refunded) : undefined;
   const label = r.number ?? t.paymentNo;
   const refresh = () => queryClient.invalidateQueries();
   const edit = can('invoices.edit');
+  const removeRefund = async (f: Refund) => {
+    if (!(await askConfirm({ title: t.removeRefundTitle(f.number), body: t.removeRefundBody, action: t.removeRefund, danger: true }))) return;
+    try {
+      await api(`/api/refunds/${f.id}`, { method: 'DELETE' });
+      await refresh();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   return (
     <>
       <HsRecord
@@ -93,12 +110,12 @@ export function ReceiptPage() {
         buttons={[]}
         primary={<span className="quick-actions">
             <LinkButton href={`${receiptHref(r.src, r.id)}/print`}>{t.receipt}</LinkButton>
-            {edit && <Button iconBefore={EditIcon} onClick={() => setModal('edit')}>{labels.common.edit}</Button>}
+            {edit && !split && <Button iconBefore={EditIcon} onClick={() => setEditing(parts[0]!)}>{labels.common.edit}</Button>}
             <MoreActions
               label={labels.common.more}
               items={[
                 ...(q.data.emailOn ? [{ label: t.emailReceipt, onClick: () => setModal('email') }] : []),
-                ...(edit && r.src === 'p' && !r.invoiceId && r.amount > r.refunded ? [{ label: t.refund, onClick: () => setModal('refund') }] : []),
+                ...(edit && free ? [{ label: t.refund, onClick: () => setModal('refund') }] : []),
                 ...(edit ? [{ label: t.deletePayment, onClick: () => setModal('delete') }] : []),
               ]}
             />
@@ -109,19 +126,17 @@ export function ReceiptPage() {
         onTab={() => undefined}
         main={
           <div className="stack">
+          <ErrorNotice error={error} />
           <Panel title={t.paidInvoice}>
-            {r.invoiceId ? (
-              <ul className="tool-list money-list">
-                {(parts.length > 1 ? parts : [{ id: r.id, total, invoiceId: r.invoiceId, invoiceNumber: r.invoiceNumber }]).map((p) => (
-                  <li key={p.id} className="tool-row">
-                    <span className="tool-main">{p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`} className="strong">{p.invoiceNumber ?? t.draftNumber}</Link> : <span className="muted">{t.notOnInvoice}</span>}</span>
-                    <span>{inr2(p.total)}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">{t.notOnInvoice}</p>
-            )}
+            <ul className="tool-list money-list">
+              {parts.map((p) => (
+                <li key={p.id} className="tool-row">
+                  <span className="tool-main">{p.invoiceId ? <Link to={`/app/invoices/${p.invoiceId}`} className="strong">{p.invoiceNumber ?? t.draftNumber}</Link> : <span className="muted">{t.notOnInvoice}</span>}</span>
+                  <span>{inr2(p.total)}</span>
+                  {split && edit && <IconButton spacing="compact" appearance="subtle" icon={EditIcon} label={t.editPart(p.invoiceNumber ?? t.notOnInvoice)} onClick={() => setEditing(p)} />}
+                </li>
+              ))}
+            </ul>
             {q.data.history.length > 0 && (
               <ul className="tool-list">
                 {q.data.history.map((h) => (
@@ -159,7 +174,10 @@ export function ReceiptPage() {
               {(q.data.refunds ?? []).map((f) => (
                 <Fragment key={f.id}>
                   <dt>{`${t.refundedLabel} ${f.number}`}</dt>
-                  <dd>{`${inr2(f.amount)} · ${[formatFullDate(f.refundedOn), t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' · ')}`}</dd>
+                  <dd>
+                    {`${inr2(f.amount)} · ${[formatFullDate(f.refundedOn), t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' · ')}`}
+                    {edit && <> <button type="button" className="lk" onClick={() => void removeRefund(f)}>{t.removeRefund}</button></>}
+                  </dd>
                 </Fragment>
               ))}
               {r.depositTo && (
@@ -192,20 +210,21 @@ export function ReceiptPage() {
           </Panel>
         }
       />
-      {modal === 'edit' && (
+      {editing && (!editing.invoiceId || due.data) && (
         <PaymentModal
           own={r.number}
-          url={`/api/receipts/${r.src}/${r.id}`}
-          due={r.invoiceId ? (due.data?.balance ?? 0) + total : total}
-          initial={{ amount: String(r.amount), tds: r.tds ? String(r.tds) : '', bankCharges: r.bankCharges ? String(r.bankCharges) : '', receivedOn: r.receivedOn, mode: r.mode, reference: r.reference ?? '', depositTo: r.depositTo ?? '', note: r.note ?? '' }}
-          onClose={() => setModal(null)}
+          url={`/api/receipts/${r.src}/${editing.id}`}
+          due={editing.invoiceId ? (due.data?.balance ?? 0) + editing.total : editing.total}
+          initial={{ amount: String(editing.amount), tds: editing.tds ? String(editing.tds) : '', bankCharges: editing.bankCharges ? String(editing.bankCharges) : '', receivedOn: r.receivedOn, mode: r.mode, reference: r.reference ?? '', depositTo: r.depositTo ?? '', note: r.note ?? '' }}
+          onClose={() => setEditing(null)}
           onDone={() => {
-            setModal(null);
+            setEditing(null);
             void refresh();
           }}
         />
       )}
-      {modal === 'refund' && <RefundModal id={r.id} url={`/api/receipts/p/${r.id}/refund`} left={r.amount - r.refunded} onClose={() => setModal(null)} onDone={refresh} />}
+      {confirmDialog}
+      {modal === 'refund' && free && <RefundModal id={free.id} url={`/api/receipts/p/${free.id}/refund`} left={free.amount - free.refunded} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'email' && <EmailModal url={`/api/receipts/${r.src}/${r.id}/email`} title={t.emailReceipt} to={null} subject={t.receiptSubject(label, workspace?.legalName || workspace?.name || '')} message={t.receiptMessage(r.clientName)} note={t.receiptEmailNote} onClose={() => setModal(null)} />}
       {modal === 'delete' && (
         <ModalDialog onClose={() => setModal(null)} width="small">
@@ -242,7 +261,7 @@ export function ReceiptPrint() {
   const q = useQuery({ queryKey: ['receipt', src, id], queryFn: () => api<ReceiptDetail>(`/api/receipts/${src}/${id}`) });
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
-  const { receipt: r, firm } = q.data;
+  const { receipt: r, parts, firm } = q.data;
   const total = r.amount + r.tds + r.bankCharges;
   return (
     <div className="print-page">
@@ -283,7 +302,11 @@ export function ReceiptPrint() {
           {r.invoiceNumber && (
             <>
               <dt>{t.paidInvoice}</dt>
-              <dd>{r.invoiceNumber}</dd>
+              <dd>
+                {parts.length > 1
+                  ? parts.map((p) => <span key={p.id} className="receipt-part">{`${p.invoiceNumber ?? t.notOnInvoice}: ${inr2(p.total)}`}</span>)
+                  : r.invoiceNumber}
+              </dd>
             </>
           )}
           {r.tds > 0 && (

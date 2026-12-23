@@ -29,7 +29,7 @@ export function PortalSettings() {
     try {
       await api('/api/portal-settings', { method: 'PUT', json: { accent, welcome, hide, ...patch }, quiet: true });
       await refresh();
-      setDraft(null);
+      if (patch.welcome !== undefined) setDraft(null);
       toast(t.saved);
     } catch (err) {
       setError(err as Error);
@@ -46,6 +46,7 @@ export function PortalSettings() {
         <Part
           title={t.look}
           open={draft !== null}
+          dirty={draft !== null && draft !== welcome}
           onOpen={() => setDraft(welcome)}
           onClose={() => setDraft(null)}
           onSave={() => void save({ welcome: draft ?? '' })}

@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import Button, { LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { useQueryClient } from '@tanstack/react-query';
@@ -70,9 +71,10 @@ function ObjectPanel({ object, onClose, onSaved }: { object: CustomObject | null
   const [v, setV] = useState({ label: object?.label ?? '', labelPlural: object?.labelPlural ?? '', description: object?.description ?? '', links: object?.links ?? (['project'] as CustomObject['links']) });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const { changed } = useChanged(v);
   return (
-    <CreatePanel title={object ? t.editTitle(object.labelPlural) : t.createTitle} onClose={onClose}>
-      {() => (
+    <CreatePanel title={object ? t.editTitle(object.labelPlural) : t.createTitle} onClose={onClose} dirty={changed && !busy}>
+      {(_round, _another, close) => (
         <form
           className="form"
           onSubmit={async (e) => {
@@ -103,11 +105,12 @@ function ObjectPanel({ object, onClose, onSaved }: { object: CustomObject | null
               <Checkbox key={k} label={t.linkNames[k]} isChecked={v.links.includes(k)} onChange={(e) => setV({ ...v, links: e.currentTarget.checked ? [...v.links, k] : v.links.filter((x) => x !== k) })} />
             ))}
           </fieldset>
-          <span>
+          <div className="form-actions create-panel-foot">
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={busy}>
               {labels.common.save}
             </Button>
-          </span>
+          </div>
         </form>
       )}
     </CreatePanel>

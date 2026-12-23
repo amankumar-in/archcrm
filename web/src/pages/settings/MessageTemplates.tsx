@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import { BackToSettings } from './SettingsHome';
 import Button, { IconButton } from '../../ui/Button';
 import { DeleteIcon } from '../../ui/icons';
@@ -73,6 +74,7 @@ function TemplatePanel({ tpl, onClose, onSaved }: { tpl: MessageTemplate | null;
   const [v, setV] = useState({ name: tpl?.name ?? '', channel: tpl?.channel ?? 'whatsapp', subject: tpl?.subject ?? '', body: tpl?.body ?? '' });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const { changed } = useChanged(v);
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -90,8 +92,8 @@ function TemplatePanel({ tpl, onClose, onSaved }: { tpl: MessageTemplate | null;
     }
   };
   return (
-    <CreatePanel title={tpl?.id ? t.editTitle(tpl.name) : tpl?.starter ? t.copyTitle : t.create} onClose={onClose}>
-      {() => (
+    <CreatePanel title={tpl?.id ? t.editTitle(tpl.name) : tpl?.starter ? t.copyTitle : t.create} onClose={onClose} dirty={changed && !saving}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -106,7 +108,7 @@ function TemplatePanel({ tpl, onClose, onSaved }: { tpl: MessageTemplate | null;
           {v.channel === 'email' && <TextField id="mt-subject" label={t.subject} value={v.subject} onChange={(subject) => setV({ ...v, subject })} />}
           <TextAreaField id="mt-body" label={t.body} rows={8} value={v.body} onChange={(body) => setV({ ...v, body })} hint={t.intro} />
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>
+            <Button appearance="subtle" onClick={close}>
               {labels.common.cancel}
             </Button>
             <Button appearance="primary" type="submit" isLoading={saving} isDisabled={!v.name.trim() || !v.body.trim()}>

@@ -1,3 +1,4 @@
+import { useChanged, useUnsaved } from '../../components/Unsaved';
 import { AddIcon } from '../../ui/icons';
 import { useFirmKind } from '../../lib/firm-kind';
 import { WordingFields } from '../../components/ConsentFields';
@@ -171,6 +172,7 @@ function GoogleSetup({ source, googleKey }: { source: LeadSource; googleKey: str
 function IndiaMartSetup({ source, refresh }: { source: LeadSource; refresh: () => Promise<void> }) {
   const [pullKey, setPullKey] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  useUnsaved(pullKey !== '' && busy === null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -306,6 +308,8 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const formUrl = source.links.formUrl ?? '';
+  const { changed, saved: keep } = useChanged([title, intro, fields, submitLabel, thankYou, consent, offers, redirectUrl, questions, stepTitles, landing]);
+  useUnsaved(changed && !saving);
   const embed = `<iframe src="${formUrl}?embed=1" title="Enquiry form" width="100%" height="680" loading="lazy" style="border:0"></iframe>
 <script>(function(){var f=document.currentScript.previousElementSibling;var p=new URLSearchParams(location.search);p.set('landing_page',location.href);if(document.referrer)p.set('referrer',document.referrer);f.src='${formUrl}?embed=1&'+p.toString();})();</script>`;
   const html = `<form action="${source.links.formPostUrl}" method="post">
@@ -347,6 +351,7 @@ function FormSetup({ source, refresh }: { source: LeadSource; refresh: () => Pro
               json: { form: { title, intro: intro || null, fields, submitLabel, thankYou, consent: consent || null, offers: offers || null, redirectUrl: redirectUrl || null, questions: questions.filter((q) => q.label.trim()), stepTitles, page: { ...landing, headline: landing.headline || null, subheadline: landing.subheadline || null, points: landing.points.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 5) } } },
             });
             await refresh();
+            keep();
             setSaved(true);
           } catch (err) {
             setError(err as Error);
@@ -477,6 +482,8 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
     retry: false,
   });
   const selected = picked ?? pages.data?.pages.filter((p) => p.selected).map((p) => p.id) ?? null;
+  const chosenNow = pages.data?.pages.filter((p) => p.selected).map((p) => p.id);
+  useUnsaved(Boolean(picked && chosenNow && !busy && [...picked].sort().join() !== chosenNow.sort().join()));
 
   if (!metaAvailable) return <SectionMessage appearance="information"><p>{c.meta.unavailable}</p></SectionMessage>;
 
@@ -556,6 +563,7 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
                   try {
                     await api(`/api/lead-sources/${source.id}/meta/pages`, { method: 'PUT', json: { pageIds: selected ?? [] } });
                     await refresh();
+                    await pages.refetch();
                     setSaved(true);
                   } catch (err) {
                     setError(err as Error);
@@ -621,6 +629,7 @@ export function LeadSourceDetailPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [name, setName] = useState<string | null>(null);
+  const unsaved = useUnsaved(Boolean(name !== null && query.data && name !== query.data.source.name && busy !== 'name'));
 
   // Do not keep the one-time key in browser history.
   useEffect(() => {
@@ -784,6 +793,7 @@ export function LeadSourceDetailPage() {
             onConfirm={async () => {
               await api(`/api/lead-sources/${source.id}`, { method: 'DELETE' });
               await queryClient.invalidateQueries({ queryKey: ['lead-sources'] });
+              unsaved.release();
               navigate('/app/settings/lead-sources', { replace: true });
             }}
           />

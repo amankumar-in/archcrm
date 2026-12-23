@@ -1,3 +1,4 @@
+import { useChanged } from '../../components/Unsaved';
 import Button from '../../ui/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -26,6 +27,7 @@ function BranchPanel({ branch, onClose }: { branch: Branch | null; onClose: () =
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const main = branch?.isPrimary;
+  const { changed } = useChanged(v);
   const send = async (work: () => Promise<unknown>, done: string) => {
     setBusy(true);
     setError(null);
@@ -51,8 +53,8 @@ function BranchPanel({ branch, onClose }: { branch: Branch | null; onClose: () =
   );
   const elsewhere = v.state && workspace?.state && v.state !== workspace.state;
   return (
-    <CreatePanel title={branch ? branch.name : t.add} onClose={onClose}>
-      {() => (
+    <CreatePanel title={branch ? branch.name : t.add} onClose={onClose} dirty={changed && !busy}>
+      {(_round, _another, close) => (
         <form
           className="stack create-form"
           noValidate
@@ -99,7 +101,7 @@ function BranchPanel({ branch, onClose }: { branch: Branch | null; onClose: () =
             </div>
           )}
           <div className="form-actions create-panel-foot">
-            <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
+            <Button appearance="subtle" onClick={close}>{labels.common.cancel}</Button>
             <Button type="submit" appearance="primary" isLoading={busy}>{labels.common.save}</Button>
           </div>
           {confirmUi}
