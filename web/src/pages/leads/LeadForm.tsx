@@ -22,6 +22,8 @@ import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 
+/** Sources where a person sent the lead. */
+const REFERRED = ['referral', 'existing_client', 'builder'];
 const l = labels.leads;
 
 interface Draft {
@@ -91,7 +93,8 @@ const toBody = (d: Draft) => ({
   priority: d.priority,
   ownerId: d.ownerId,
   requirements: d.requirements || null,
-  referredById: d.referredById,
+  // Only a lead that came from someone keeps who sent it.
+  referredById: REFERRED.includes(d.source) ? d.referredById : null,
 });
 
 export function LeadFormPage() {
@@ -282,7 +285,7 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
         </div>
         {dupWarning}
         <SelectField id="source" label={l.source} required options={options.sources} value={draft.source || null} onChange={(v) => set('source')(v ?? '')} error={errors.source} />
-        {['referral', 'existing_client', 'builder'].includes(draft.source) && referredBy}
+        {REFERRED.includes(draft.source) && referredBy}
         <TextAreaField id="requirements" label={l.requirements} value={draft.requirements} onChange={set('requirements')} error={errors.requirements} rows={2} />
         <div className="g2 create-row">
           <WhenField id="nextFollowUpAt" label={l.nextFollowUp} value={draft.nextFollowUpAt} onChange={set('nextFollowUpAt')} />
@@ -372,7 +375,7 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
 
         <Panel title={l.sectionLead}>
           <div className="form-grid">
-            {['referral', 'existing_client', 'builder'].includes(draft.source) && referredBy}
+            {REFERRED.includes(draft.source) && referredBy}
             <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
             <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />
             <PersonField id="ownerId" label={l.owner} value={draft.ownerId} onChange={set('ownerId')} clearable placeholder={l.unassigned} />

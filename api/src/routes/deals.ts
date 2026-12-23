@@ -773,6 +773,26 @@ export async function dealRoutes(app: FastifyInstance) {
     if (missing.length) throw new HttpError(400, 'stage_requirements', `Fill in ${missing.join(', ')} to move to ${to.name}.`);
   };
 
+  /** The client's payments on this job, one line each, also when the money was split over several invoices. */
+  const paymentsOn = async (dealId: string) => {
+    const { rows } = await db.execute(sql`
+      select min(r.id::text) as id, r.src, r.number, r.mode, r.reference, min(r.created_at) as at, sum(r.amount + r.refunded)::float as amount,
+        (select u.name from "user" u where u.id = min(coalesce(pp.created_by, ip.created_by, ca.created_by))) as by
+      from client_receipt r
+        left join project p on p.id = r.project_id left join invoice i on i.id = r.invoice_id
+        left join project_payment pp on r.src = 'p' and pp.id = r.id left join invoice_payment ip on r.src = 'i' and ip.id = r.id left join customer_advance ca on r.src = 'a' and ca.id = r.id
+      where p.deal_id = ${dealId} or i.deal_id = ${dealId}
+      group by r.src, r.number, coalesce(r.number::text, r.id::text), r.mode, r.reference`);
+    return (rows as Array<{ id: string; src: string; number: number | null; mode: string; reference: string | null; at: string | Date; amount: number; by: string | null }>).map((r) => ({
+      id: `payment-${r.id}`,
+      type: 'note' as const,
+      body: `Payment received ₹${Number(r.amount).toLocaleString('en-IN')} (${r.mode.replaceAll('_', ' ').toUpperCase()}${r.reference ? `, ${r.reference}` : ''})`,
+      createdAt: new Date(r.at),
+      authorName: r.by,
+      asLead: false,
+    }));
+  };
+
   app.get<{ Params: { id: string } }>('/api/deals/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'deals.view');
@@ -829,7 +849,11 @@ export async function dealRoutes(app: FastifyInstance) {
     const started = activities.map((a) => /^Moved from (.+?) to /.exec(a.body)?.[1]).filter(Boolean).pop() ?? stageName;
     for (const a of [...leadHistory, ...activities]) a.body = plainMove(a.body, started);
     const [followUp] = await followUpTask(row.id);
-    const merged = [...activities.map((a) => ({ ...a, asLead: false })), ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
+    // Payments come from the one source of receipts, wherever they were recorded, so the history adds up to what was received.
+    const seesMoney = ctx.permissions.has('costs.view') || ctx.permissions.has('invoices.view');
+    const paid = seesMoney ? await paymentsOn(row.id) : [];
+    const said = seesMoney ? activities.filter((a) => !(a.type === 'note' && a.body.startsWith('Payment received ₹'))) : activities;
+    const merged = [...said.map((a) => ({ ...a, asLead: false })), ...paid, ...leadHistory].sort((a, z) => +new Date(z.createdAt) - +new Date(a.createdAt));
     // Quoted, billed, received and due for the deal, from the one source of figures.
     const figures = (await dealFigures([row.id])).get(row.id) ?? null;
     const [waiting] = await db

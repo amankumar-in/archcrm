@@ -97,6 +97,8 @@ const leadFields = {
   branchId: z.uuid().optional(),
 };
 
+/** Sources that come from a person: only these keep a referrer (the form asks for one). */
+const REFERRED = ['referral', 'existing_client', 'builder'];
 const createBody = z
   .object({
     ...leadFields,
@@ -560,7 +562,7 @@ export async function leadRoutes(app: FastifyInstance) {
       db.execute(sql`select count(*)::int as n from site_media m join site_visit v on v.id = m.visit_id where v.lead_id = ${row.id} and m.kind in ('photo', 'pano')`),
       db.execute(sql`select id, number, version, title, status, total::float as total, sent_at as "sentAt", created_at as "createdAt" from quotation where workspace_id = ${ctx.workspace.id} and (lead_id = ${row.id} or deal_id = ${dealId}) order by created_at desc`),
       db.execute(sql`select (select count(*)::int from task where (lead_id = ${row.id} or deal_id = ${dealId}) and status = 'open') as tasks,
-        (select count(*)::int from document where lead_id = ${row.id} or deal_id = ${dealId}) as documents`),
+        (select count(*)::int from document where deleted_at is null and (lead_id = ${row.id} or deal_id = ${dealId})) as documents`),
       dealId
         ? db.execute(sql`select d.value::float as value, s.name as "stageName", s.kind, d.pipeline_id as "pipelineId" from deal d left join pipeline_stage s on s.id = d.stage_id where d.id = ${dealId}`)
         : Promise.resolve({ rows: [] }),
@@ -633,6 +635,8 @@ export async function leadRoutes(app: FastifyInstance) {
     if (body.ownerId) await assertActiveMember(ctx, body.ownerId);
     if (body.branchId) await openBranch(ctx, body.branchId);
     if (body.referredById) await assertContact(ctx, body.referredById);
+    // No longer a referral: nobody referred it, and nobody is owed a commission for it.
+    if (body.source !== undefined && body.source !== current.source && !REFERRED.includes(body.source)) body.referredById = null;
     // Only when the number or e-mail is what changes: a lead that never had one can still be moved and worked on.
     if ((body.phone !== undefined || body.email !== undefined) && !(body.phone !== undefined ? body.phone : current.phone) && !(body.email !== undefined ? body.email : current.email)) throw badRequest(NO_WAY_TO_REACH);
     if (chosen !== undefined) await db.update(lead).set({ pipelineId: chosen }).where(eq(lead.id, current.id));

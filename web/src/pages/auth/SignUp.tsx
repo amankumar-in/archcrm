@@ -2,6 +2,7 @@ import Button from '../../ui/Button';
 import Field from '@atlaskit/form/field';
 import Form from '@atlaskit/form';
 import { FormFooter } from '@atlaskit/form/form-footer';
+import { ErrorMessage } from '@atlaskit/form/error-message';
 import { HelperMessage } from '@atlaskit/form/helper-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery } from '@tanstack/react-query';
@@ -96,11 +97,11 @@ export function SignUp() {
               <Field name="email" label={a.email} isRequired defaultValue="" validate={(v) => (v && /.+@.+\..+/.test(v) ? undefined : 'Enter a valid email address.')}
                 component={({ fieldProps }) => <Textfield {...fieldProps} type="email" autoComplete="email" inputMode="email" />} />
             )}
-            <Field name="password" label={a.password} isRequired defaultValue="">
-              {({ fieldProps }) => (
+            <Field name="password" label={a.password} isRequired defaultValue="" validate={(v) => ((v ?? '').length >= 8 ? undefined : 'Use at least 8 characters.')}>
+              {({ fieldProps, error }) => (
                 <>
                   <PasswordInput {...fieldProps} autoComplete="new-password" />
-                  <HelperMessage>{a.passwordHint}</HelperMessage>
+                  {error ? <ErrorMessage>{error}</ErrorMessage> : <HelperMessage>{a.passwordHint}</HelperMessage>}
                 </>
               )}
             </Field>

@@ -87,7 +87,7 @@ export async function commissionRoutes(app: FastifyInstance) {
     const q = z.object({ contactId: z.uuid().optional(), dealId: z.uuid().optional() }).parse(request.query);
     const list = await commissions(ctx, q);
     const due = list.filter((c) => c.status === 'due').reduce((s, c) => s + c.amount, 0);
-    return { commissions: q.contactId || q.dealId ? list : list.filter((c) => c.status !== 'no_rate'), due };
+    return { commissions: list, due };
   });
 
   const one = async (ctx: WorkspaceContext, id: string) => {

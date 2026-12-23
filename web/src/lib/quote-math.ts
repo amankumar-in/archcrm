@@ -133,3 +133,7 @@ export const paymentSteps = (terms: string | null | undefined, total: number) =>
   const dues = stepDues(total, steps);
   return steps.map((s, i) => ({ ...s, amount: dues[i] ?? 0 }));
 };
+
+const several: Record<string, string> = { set: 'sets', pair: 'pairs', point: 'points', lot: 'lots', day: 'days', visit: 'visits', tonne: 'tonnes', bag: 'bags', ltr: 'litres', sheet: 'sheets', coil: 'coils', month: 'months' };
+/** "4 sheets", "1 sheet", "12 kg": a quantity with its unit, as it is said. */
+export const quantityOf = (n: number, unit: string) => `${n} ${n === 1 ? (units.find((u) => u.key === unit)?.label ?? unit) : (several[unit] ?? units.find((u) => u.key === unit)?.label ?? unit)}`;

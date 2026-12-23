@@ -18,7 +18,7 @@ import { ViewPicker } from '../../components/ViewPicker';
 import { api, openUnsaved } from '../../lib/api';
 import { formatDate} from '../../lib/leads';
 import { poNumber } from '../../lib/purchase';
-import { units } from '../../lib/quote-math';
+import { quantityOf, units } from '../../lib/quote-math';
 import { inr2 } from '../../lib/quotations';
 import { PersonField } from '../../components/People';
 import { labels } from '../../labels';
@@ -146,7 +146,7 @@ export function StockPage() {
                     onClick: () => canMove && setMoving({ row, kind: 'transfer_out' }),
                     title: row.material,
                     meta: [row.minimum === null ? null : `${t.minimum} ${row.minimum}`, office && row.value !== null ? inr2(row.value) : null],
-                    amount: `${row.inStock} ${unitLabel(row.unit)}`,
+                    amount: quantityOf(row.inStock, row.unit),
                     tag: row.low ? <Lozenge appearance="moved">{t.low}</Lozenge> : null,
                   }))}
                 />
@@ -160,7 +160,7 @@ export function StockPage() {
                 empty={<EmptyState header={t.empty} description={t.emptyBody} />}
                 columns={[
                   { key: 'material', label: labels.siteOps.colMaterial, fixed: true, value: (s) => s.material, render: (s) => <span className="title-with-tag"><span className="strong">{s.material}</span>{s.low && <Lozenge appearance="moved">{t.low}</Lozenge>}</span> },
-                  { key: 'inStock', label: t.inStock, align: 'end', value: (s) => s.inStock, filter: 'number', render: (s) => <span className="strong">{`${s.inStock} ${unitLabel(s.unit)}`}</span> },
+                  { key: 'inStock', label: t.inStock, align: 'end', value: (s) => s.inStock, filter: 'number', render: (s) => <span className="strong">{quantityOf(s.inStock, s.unit)}</span> },
                   { key: 'minimum', label: t.minimum, align: 'end', value: (s) => s.minimum, filter: 'number', render: (s) => (office ? <Button spacing="compact" onClick={(e) => { e.stopPropagation(); setMinimum(s); }} aria-label={t.setMinimum(s.material)}>{s.minimum === null ? t.set : String(s.minimum)}</Button> : (s.minimum ?? '')) },
                   { secondary: true, key: 'in', label: t.cameIn, align: 'end', value: (s) => s.received + s.movedIn, filter: 'number', render: (s) => s.received + s.movedIn },
                   { secondary: true, key: 'out', label: t.wentOut, align: 'end', value: (s) => s.used + s.movedOut, filter: 'number', render: (s) => s.used + s.movedOut },
@@ -192,7 +192,7 @@ export function MoveList({ moves }: { moves: StockMove[] }) {
         <li key={m.id} className="site-list-item">
           <span className="site-list-head">
             <span className="strong">{m.material}</span>
-            <span className={m.quantity < 0 ? 'strong' : 'strong text-success'}>{`${m.quantity > 0 ? '+' : '−'}${Math.abs(m.quantity)} ${unitLabel(m.unit)}`}</span>
+            <span className={m.quantity < 0 ? 'strong' : 'strong text-success'}>{`${m.quantity > 0 ? '+' : '−'}${quantityOf(Math.abs(m.quantity), m.unit)}`}</span>
           </span>
           <span className="muted">{[formatDate(m.date), `${t.moveKinds[m.kind] ?? m.kind}${m.otherName ? ` ${m.otherName}` : ''}`, m.charge ? t.charged(inr2(Math.abs(m.charge)), m.charge > 0 === m.quantity > 0) : null, m.byName, m.note].filter(Boolean).join(' · ')}</span>
         </li>
@@ -280,7 +280,7 @@ function WarehouseMoveModal({ place, others, stock, row, startKind, onClose, onD
               <SelectField id="wm-unit" label={labels.siteOps.unit} options={unitOptions} value={fresh.unit} onChange={(u) => setFresh({ ...fresh, unit: u ?? 'nos' })} />
             </div>
           ) : (
-            <SelectField id="wm-item" label={labels.siteOps.item} options={(kind === 'adjust' ? stock : held).map((x) => ({ key: `${x.material}|${x.unit}`, label: `${x.material} (${x.inStock} ${unitLabel(x.unit)})` }))} value={key} onChange={(k) => { setKey(k ?? ''); setCharge(null); }} />
+            <SelectField id="wm-item" label={labels.siteOps.item} options={(kind === 'adjust' ? stock : held).map((x) => ({ key: `${x.material}|${x.unit}`, label: `${x.material} (${quantityOf(x.inStock, x.unit)})` }))} value={key} onChange={(k) => { setKey(k ?? ''); setCharge(null); }} />
           )}
           <TextField id="wm-qty" label={`${labels.siteOps.qty} (${unitLabel(unit)})`} required inputMode="decimal" value={qty} onChange={setQty} hint={kind === 'adjust' ? labels.siteOps.adjustHint : undefined} />
           {kind === 'transfer_out' && others.length > 0 && <SelectField id="wm-to" label={labels.siteOps.otherSite} options={[{ key: 'site', label: t.aSite }, ...others.map((o) => ({ key: o.id, label: o.name }))]} value={to} onChange={(k) => setTo(k ?? 'site')} />}

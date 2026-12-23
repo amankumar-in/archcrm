@@ -868,7 +868,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 {m.due !== null && <span className={`pill ${paid && (p.status !== 'cancelled' || m.invoice?.status === 'paid') ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{p.status === 'cancelled' && m.invoice?.status !== 'paid' ? pm.cancelled : paid ? (m.billed || (m.invoice?.kind === 'tax' && m.invoice.number) ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>}
                                 {!paid && m.received > 0 && p.status !== 'cancelled' && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
-                                {m.canBill && m.due !== null && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><Button spacing="compact" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button></span>}
+                                {/* A step that is due has its button in the strip above. */}
+                                {m.canBill && m.due !== null && paid && can('invoices.create') && <span className="cell-sub"><Button spacing="compact" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button></span>}
                               </td>
                             </tr>
                           );

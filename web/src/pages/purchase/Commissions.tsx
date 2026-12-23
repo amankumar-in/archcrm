@@ -18,7 +18,7 @@ import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { PurchaseHead } from './parts';
+import { PhoneRows, PurchaseHead } from './parts';
 
 const t = labels.commissions;
 
@@ -40,6 +40,9 @@ interface Commission {
 }
 
 const look = { due: 'moved', expected: 'default', billed: 'default', paid: 'success', waived: 'default', no_rate: 'default' } as const;
+
+/** What the button does: record what is owed, say how much, or change what was said. */
+const actionOf = (c: Commission) => (c.status === 'due' ? t.pay : c.status === 'no_rate' ? t.setRate : t.change);
 
 const useCommissions = (query: string, enabled = true) => useQuery({ queryKey: ['commissions', query], enabled, queryFn: () => api<{ commissions: Commission[]; due: number }>(`/api/commissions${query}`) });
 
@@ -112,7 +115,7 @@ export function CommissionCard({ dealId, contactId }: { dealId?: string; contact
           <li key={c.dealId} className="assoc-item">
             <span className="assoc-main">
               {dealId ? <Link to={`/app/contacts/${c.contactId}`} className="strong">{c.contactName}</Link> : <Link to={`/app/pipeline/${c.dealId}`} className="strong">{c.dealName}</Link>}
-              <span className="muted">{c.percent != null ? t.line(inr2(c.amount), c.percent) : t.noRate}</span>
+              {c.percent != null && <span className="muted">{t.line(inr2(c.amount), c.percent)}</span>}
               <span>
                 <Lozenge appearance={look[c.status]}>{t.status[c.status]}</Lozenge>
               </span>
@@ -121,7 +124,7 @@ export function CommissionCard({ dealId, contactId }: { dealId?: string; contact
               ) : (
                 can('purchase.create') && (
                   <span>
-                    <Button spacing="compact" onClick={() => setOpen(c)}>{c.status === 'due' ? t.pay : t.change}</Button>
+                    <Button spacing="compact" onClick={() => setOpen(c)}>{actionOf(c)}</Button>
                   </span>
                 )
               )}
@@ -152,6 +155,21 @@ export function CommissionsList() {
             rows={q.data?.commissions ?? []}
             rowKey={(c) => c.dealId}
             exportName="commissions"
+            phone={{
+              list: (shown) => (
+                <PhoneRows
+                  rows={shown.map((c) => ({
+                    key: c.dealId,
+                    // A recorded bill opens; until then the row opens the same window as the button on a computer.
+                    ...(c.bill ? { to: `/app/purchase/bills/${c.bill.id}` } : can('purchase.create') ? { onClick: () => setOpen(c) } : {}),
+                    title: c.contactName,
+                    meta: [c.dealName, c.bookedOn && formatDate(c.bookedOn), c.percent != null && `${c.percent}%`],
+                    amount: c.percent != null ? inr2(c.amount) : null,
+                    tag: <Lozenge appearance={look[c.status]}>{t.status[c.status]}</Lozenge>,
+                  }))}
+                />
+              ),
+            }}
             toolbar={q.data?.due ? <span className="muted">{t.totalDue(inr2(q.data.due))}</span> : undefined}
             empty={<EmptyState header={t.none} description={t.noneBody} />}
             columns={[
@@ -163,7 +181,7 @@ export function CommissionsList() {
               { key: 'base', label: t.base, align: 'end', filter: 'number', secondary: true, value: (c) => c.base, render: (c) => inr2(c.base) },
               { key: 'received', label: t.colReceived, align: 'end', filter: 'number', secondary: true, value: (c) => c.received, render: (c) => inr2(c.received) },
               { key: 'amount', label: t.colAmount, align: 'end', filter: 'number', value: (c) => c.amount, render: (c) => <span className="strong">{inr2(c.amount)}</span> },
-              { key: 'bill', label: t.colBill, render: (c) => (c.bill ? <Link to={`/app/purchase/bills/${c.bill.id}`}>{t.openBill}</Link> : can('purchase.create') ? <Button spacing="compact" onClick={() => setOpen(c)}>{c.status === 'due' ? t.pay : t.change}</Button> : '—') },
+              { key: 'bill', label: t.colBill, render: (c) => (c.bill ? <Link to={`/app/purchase/bills/${c.bill.id}`}>{t.openBill}</Link> : can('purchase.create') ? <Button spacing="compact" onClick={() => setOpen(c)}>{actionOf(c)}</Button> : '—') },
             ]}
           />
         )}

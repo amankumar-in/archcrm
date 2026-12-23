@@ -111,6 +111,7 @@ function CompleteDialog({ projectId, closeout, onClose }: { projectId: string; c
           )}
           <fieldset className="fieldset stack-sm">
             <legend className="field-label">{labels.hub.handover}</legend>
+            {done.size < items.length && <span className="t-detail">{labels.hub.tickEach}</span>}
             {items.map((x) => (
               <Checkbox
                 key={x}

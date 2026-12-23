@@ -18,7 +18,7 @@ import { formatDate } from '../../lib/leads';
 import { inr2 } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { units } from '../../lib/quote-math';
+import { quantityOf, units } from '../../lib/quote-math';
 import { ProjectSelect, VendorSelect } from '../purchase/pickers';
 import { unitLabel, useWarehouses, type Warehouse, type WarehouseRow } from '../purchase/StockPage';
 
@@ -107,7 +107,7 @@ export function MaterialsTab({ projectId, projectName }: { projectId: string; pr
                   <Lozenge appearance={r.status === 'ordered' || r.status === 'issued' ? 'success' : r.status === 'approved' ? 'inprogress' : r.status === 'rejected' ? 'removed' : 'default'}>{t.status[r.status]}</Lozenge>
                   {r.neededBy && <span className="muted">{`${t.colNeeded} ${formatDate(r.neededBy)}`}</span>}
                 </span>
-                <span>{r.items.map((i) => `${i.description} × ${i.quantity} ${unitLabel(i.unit)}${i.sent ? ` (${labels.stock.sentSoFar(i.sent, unitLabel(i.unit))})` : ''}`).join(', ')}</span>
+                <span>{r.items.map((i) => `${i.description} × ${quantityOf(i.quantity, i.unit)}${i.sent ? ` (${labels.stock.sentSoFar(i.sent, unitLabel(i.unit))})` : ''}`).join(', ')}</span>
                 {(r.byName || r.rejectReason) && <span className="muted">{[r.byName, r.rejectReason].filter(Boolean).join(' · ')}</span>}
                 <span className="quick-actions">
                   {canBuy && r.status === 'requested' && (
@@ -312,7 +312,7 @@ function RecordModal({ projectId, projectName, stock, row, warehouses, onClose, 
             <SelectField
               id="stk-mat"
               label={t.item}
-              options={stock.map((s) => ({ key: s.material, label: `${s.material} (${s.inStock} ${unitLabel(s.unit)})` }))}
+              options={stock.map((s) => ({ key: s.material, label: `${s.material} (${quantityOf(s.inStock, s.unit)})` }))}
               value={material}
               onChange={(v) => {
                 setMaterial(v ?? '');
@@ -388,7 +388,7 @@ function IssueModal({ request, warehouses, onClose, onSaved }: { request: Materi
           {lines.map((x) => (
             <div key={x.index} className="form-grid form-grid-pair">
               <SelectField id={`is-item-${x.index}`} label={s.issueItem(x.item.description)} options={[{ key: '', label: s.issueNone }, ...x.choices.map((y) => ({ key: y.material, label: `${y.material} (${y.inStock} ${unitLabel(y.unit)})` }))]} value={x.material} onChange={(m) => patch(x.index, { material: m ?? '', quantity: undefined })} hint={q.data && !x.choices.length ? s.issueNoMatch(unitLabel(x.item.unit)) : undefined} />
-              {x.material && <TextField id={`is-qty-${x.index}`} label={s.issueQty(`${x.left} ${unitLabel(x.item.unit)}`)} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(x.index, { quantity })} />}
+              {x.material && <TextField id={`is-qty-${x.index}`} label={s.issueQty(quantityOf(x.left, x.item.unit))} inputMode="decimal" value={x.quantity} onChange={(quantity) => patch(x.index, { quantity })} />}
             </div>
           ))}
         </div>

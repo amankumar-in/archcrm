@@ -599,7 +599,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
         back={{ to: '/app/purchase', label: labels.purchase.module }}
         highlight={
           <>
-            <h1 className="hs-name">{isNew ? t.add : `${poNumber(o.number)} · ${h.vendorName || t.title}`}</h1>
+            <h1 className="hs-name">{isNew ? t.add : [poNumber(o.number), h.vendorName].filter(Boolean).join(' · ')}</h1>
             <span className="hs-tags">
               <Lozenge appearance={statusAppearance[o.status] ?? 'default'}>{t.status[o.status]}</Lozenge>
             </span>

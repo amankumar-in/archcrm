@@ -1,6 +1,7 @@
 import { openBranch } from '../lib/branches.js';
 // Warehouses (Zoho Inventory's locations, a contractor's godown): what each holds, what came in and went out, transfers
 // between a warehouse and a site, a minimum per material, and material requests met from stock instead of an order.
+import { units } from '../modules/quote-math.js';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -156,7 +157,8 @@ export const moveBody = z.object({
   kind: z.enum(['used', 'transfer_out', 'adjust', 'opening']),
   date: z.iso.date().refine((d) => d <= istToday(), 'The date cannot be in the future.').optional(),
   material: z.string().trim().min(1, 'Choose the material.').max(300),
-  unit: z.string().trim().max(20).default('nos'),
+  // The units a purchase order takes, so what runs short can be ordered.
+  unit: z.enum(units.map((u) => u.key) as [string, ...string[]], 'Choose one of the units.').default('nos'),
   quantity: z.number().refine((n) => n !== 0, 'Enter the quantity.').refine((n) => Math.abs(n) <= 10_000_000, 'That is too much.'),
   otherProjectId: z.uuid().nullish(),
   otherLocationId: z.uuid().nullish(),
