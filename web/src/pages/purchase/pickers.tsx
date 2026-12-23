@@ -1,3 +1,4 @@
+import { showMissing } from '../../ui/show-missing';
 // Pickers and small dialogs shared by the purchase screens: vendor and project search, "paid through" accounts,
 // a date-with-note dialog (expected delivery or payment), and the Comments & History panel.
 import Button from '../../ui/Button';
@@ -161,17 +162,18 @@ export function HistoryPanel({ entity, entityId, items, onChange }: { entity: 'o
         <TextAreaField id={`c-${entityId}`} label={t.addComment} value={text} onChange={setText} rows={2} />
         <span>
           <Button
-            isDisabled={!text.trim()}
             isLoading={busy}
-            onClick={async () => {
+            onClick={async (e) => {
+              // Pressed with nothing written, it goes to the box.
+              if (!text.trim()) return showMissing(e.currentTarget);
               setBusy(true);
               setError(null);
               try {
                 await api('/api/purchase-comments', { method: 'POST', json: { entity, entityId, text } });
                 setText('');
                 await onChange();
-              } catch (e) {
-                setError(e as Error);
+              } catch (err) {
+                setError(err as Error);
               } finally {
                 setBusy(false);
               }

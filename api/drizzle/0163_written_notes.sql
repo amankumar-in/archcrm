@@ -6,7 +6,8 @@ ALTER TABLE contact_activity ADD COLUMN written boolean NOT NULL DEFAULT false;
 ALTER TABLE deal_activity ADD COLUMN written boolean NOT NULL DEFAULT false;
 --> statement-breakpoint
 CREATE FUNCTION pg_temp.app_line(b text) RETURNS boolean LANGUAGE sql AS $$
-  SELECT b ~ '^(Site visit SV-|Opted (out|back)|Can send campaigns|Included in |Taken out of |Agreed to |Asked not to be contacted|Document "|Client link for "|Updated from an import|From .*, row [0-9]+:|Converted to |Added to the sequence|Sequence “|Booked “|Chat |Quotation |Question on quotation |Project P-|Payment received |Refunded |Restored |Archived$|Asked for approval |Approved the move |Did not approve |Withdrew the request |Note from site visit )' OR b ~ ' \(client\) (approved|asked for changes)'
+  -- Each pattern is the whole of what the app writes, so a person's "Quotation is too high" stays theirs.
+  SELECT b ~ '^(Site visit SV-[0-9]+ |Note from site visit SV-[0-9]+|Opted (out of|back in to) offers on |Can send campaigns: (Yes|No)$|Agreed to [^\n]*(\.|”)|Asked not to be contacted\.|Document ".*" .*sent to |Client link for ".*" |Updated from an import \(|From .*, row [0-9]+:|Converted to deal D-[0-9]+|Added to the sequence “|Sequence “|Booked “.*” online|Quotation [^ ]*[0-9]+( v[0-9]+)? (started|sent to the client|accepted by the client|rejected by the client)|Question on quotation [^ ]*[0-9]+|Project P-[0-9]+ started|Payment received ₹[0-9]|Refunded ₹[0-9]|Restored (from the archive|after being deleted)|Archived$|Asked for approval to move to |(Approved|Did not approve) the move to |Withdrew the request to move to |(WhatsApp|Instagram|Messenger) chat with .* added here$)' OR b ~ ' \(client\) (approved|asked for changes on) "'
 $$;
 --> statement-breakpoint
 UPDATE lead_activity SET written = true WHERE type = 'note' AND created_by IS NOT NULL AND NOT pg_temp.app_line(body);
