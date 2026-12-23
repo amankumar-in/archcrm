@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { labels } from '../labels';
 import { BackLink } from '../ui/BackLink';
+import { useBranches } from '../lib/branches';
 import { useSession } from '../session/SessionProvider';
 import { useIsMobile } from './use-is-mobile';
 
@@ -12,13 +13,15 @@ export function useSettingsPages() {
   const firm = can('settings.workspace');
   const g = s.groups;
   const a = s.about;
+  // With one office there is nothing to look at unless you can add a second.
+  const { branches } = useBranches();
   return [
     {
       title: g.company,
       items: [
         { to: '/app/settings/firm', label: s.firm, about: a.firm, show: true },
         { to: '/app/settings/money', label: s.moneyRules, about: a.money, show: firm },
-        { to: '/app/settings/branches', label: labels.branches.title, about: a.branches, show: true },
+        { to: '/app/settings/branches', label: labels.branches.title, about: a.branches, show: firm || branches.length > 0 },
         { to: '/app/settings/billing', label: labels.billing.title, about: a.billing, show: firm },
       ],
     },

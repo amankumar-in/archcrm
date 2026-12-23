@@ -157,7 +157,8 @@ export function CalendarPage() {
   const { sees } = usePeople();
   const seeAll = !sees || sees.length > 1;
   const seen = members.filter((m) => !sees || sees.includes(m.userId));
-  const allowed = VIEWS.filter((v) => (v !== 'team' || seeAll) && (v !== '3day' || isMobile) && (v !== '4day' || !isMobile));
+  // A link from a computer can name a view a phone does not have (year, team): it falls back instead of opening on nothing.
+  const allowed = VIEWS.filter((v) => (v !== 'team' || (seeAll && !isMobile)) && (v !== 'year' || !isMobile) && (v !== '3day' || isMobile) && (v !== '4day' || !isMobile));
   const fallback = isMobile ? 'agenda' : 'week';
   const view = (allowed as readonly string[]).includes(params.get('view') ?? '') ? (params.get('view') as (typeof VIEWS)[number]) : fallback;
   const anchor = params.get('date') ? parseDay(params.get('date') as string) : new Date();
@@ -254,10 +255,15 @@ export function CalendarPage() {
     ;
   const itemsOn = (day: Date) => items.filter((i) => onDay(i, day));
 
+  const teamPeople = seen.filter((m) => !people.size || people.has(m.userId));
+  // More people than a screen holds: the whole grid scrolls sideways, the hours staying put.
+  const wide = view === 'team' && teamPeople.length > 7;
   // Open the time grid at the working morning (7:30 am), as Google Calendar does.
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = (scrollRef.current.scrollHeight / 24) * 7.5;
-  }, [view]);
+    const body = scrollRef.current;
+    const box = body?.closest('.gc-wide') ?? body;
+    if (body && box) box.scrollTop = (body.scrollHeight / 24) * 7.5;
+  }, [view, wide]);
 
   const go = (step: number) => update({ date: dayKey(shift(view, anchor, step)) });
   const setView = (v: string) => update({ view: v === fallback ? null : v });
@@ -348,7 +354,9 @@ export function CalendarPage() {
     queryClient.setQueryData<{ items: CalendarItem[] }>(queryKey, (old) => old && { items: old.items.map((i) => (itemKey(i) === itemKey(item) ? { ...i, start: start.toISOString(), end: newEnd.toISOString() } : i)) });
     try {
       const res = await api<{ undo?: Undo }>(`/api/calendar/move${notify ? '?notify=1' : ''}`, { method: 'POST', json: { kind: item.kind, id: item.id, start: start.toISOString(), end: end ? end.toISOString() : undefined, occurrence: item.repeats ? item.start : undefined, scope } });
-      toast(t.rescheduled(`${formatShortDay(start)}, ${formatTime(start.toISOString())}`), {
+      // A moved item and a stretched one are told apart, and each is called what it is.
+      const what = item.kind === 'task' ? t.taskWord : (t.kindOne[item.kind] ?? '');
+      toast(start.getTime() === new Date(item.start).getTime() ? t.endChanged(what, formatTime(newEnd.toISOString())) : t.rescheduled(what, `${formatShortDay(start)}, ${formatTime(start.toISOString())}`), {
         actions: [
           {
             label: t.undo,
@@ -508,7 +516,6 @@ export function CalendarPage() {
       </>
     ),
   }));
-  const teamPeople = seen.filter((m) => !people.size || people.has(m.userId));
   const teamCols: Col[] = teamPeople.map((m) => ({
     key: m.userId,
     day: days[0]!,
@@ -613,7 +620,7 @@ export function CalendarPage() {
       item.kind === 'visit'
         ? { text: lateVisit(item) ? labels.visits.complete : t.openVisit, run: () => navigate(`/app/site-visits/${item.id}`) }
         : item.kind === 'event'
-          ? { text: t.edit, run: () => update({ event: item.id, occ: item.repeats ? item.start : null }) }
+          ? null // the pencil at the top edits a meeting
           : item.kind === 'follow_up'
             ? { text: t.openLead, run: () => navigate(`/app/leads/${item.id}`) }
             : item.kind === 'stage'
@@ -700,7 +707,7 @@ export function CalendarPage() {
               <span className="gc-pop-notes">{item.notes}</span>
             </li>
           )}
-          {(ppl.length > 0 || (item.guestContacts?.length ?? 0) > 0) && item.kind === 'event' && (
+          {(ppl.some((m) => m.userId !== item.ownerId) || (item.guestContacts?.length ?? 0) > 0) && item.kind === 'event' && (
             <li>
               <PeopleGroupIcon label={t.guests} color="currentColor" />
               <span className="gc-pop-people">
@@ -787,9 +794,11 @@ export function CalendarPage() {
               {t.markCompleted}
             </Button>
           )}
-          <Button appearance={item.kind === 'task' ? 'default' : 'primary'} onClick={primary.run}>
-            {primary.text}
-          </Button>
+          {primary && (
+            <Button appearance={item.kind === 'task' ? 'default' : 'primary'} onClick={primary.run}>
+              {primary.text}
+            </Button>
+          )}
           {(lead || deal) && can('leads.view') && <Button onClick={() => navigate(deal ?? lead!)}>{deal ? t.openDeal : t.openLead}</Button>}
         </div>
       </div>
@@ -1120,7 +1129,8 @@ export function CalendarPage() {
   const hourLabels = Array.from({ length: 24 }, (_, h) => h);
   const nowSlot = nowRow(now);
   const timeGrid = (
-    <div className={`gc-grid gc-cols-${Math.min(cols.length, 12)}`} role="grid" aria-label={t.title}>
+    <div className={`gc-grid gc-cols-${Math.min(cols.length, 40)}${wide ? ' gc-wide' : ''}`} role="grid" aria-label={t.title}>
+      <div className="gc-heads">
       <div className="gc-head-row">
         <div className="gc-gutter-head" />
         {cols.map((c) => (
@@ -1155,7 +1165,7 @@ export function CalendarPage() {
           <span className={`gc-abar-cell gc-ac-${Math.min(...stagePlaced.map((p) => p.start)) + 1} gc-as-${Math.max(...stagePlaced.map((p) => p.end)) - Math.min(...stagePlaced.map((p) => p.start)) + 1} gc-ar-${realRows + 1}`}>
             <button type="button" className="gc-chip gc-abar gc-stage-bar gc-stage-sum cal-kind-stage" aria-expanded={false} onClick={() => setStages(true)} title={t.showStages}>
               <FlagIcon label="" size="small" color="currentColor" />
-              <span className="gc-stage-text">{t.stagesSummary(stagePlaced.length)}</span>
+              <span className="gc-stage-text">{(view === 'week' ? t.stagesSummary : t.stagesRunning)(new Set(stagePlaced.map((p) => itemKey(p.item))).size)}</span>
               <ChevronDownIcon label="" size="small" color="currentColor" />
             </button>
           </span>
@@ -1176,6 +1186,7 @@ export function CalendarPage() {
               </button>
             ) : null;
           })}
+      </div>
       </div>
       <div className="gc-scroll" ref={scrollRef}>
         <div className="gc-body" onPointerMove={onMove} onPointerUp={(e) => onUp(e)} onPointerCancel={() => setDrag(null)}>

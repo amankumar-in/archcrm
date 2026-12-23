@@ -18,6 +18,7 @@ import { inr } from '../../lib/money';
 import { LostBreakdown } from './LostReport';
 import { labels } from '../../labels';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { PhoneRows } from '../purchase/parts';
 import { leadValueBasis } from '../../lib/lead-value';
 import { useSession } from '../../session/SessionProvider';
 
@@ -263,7 +264,7 @@ export function ReportsPage() {
             <Loading />
           ) : (
             <>
-              <div className="kpi-grid">
+              <div className="kpi-grid is-wrap">
                 {/* The funnel's table already gives the counts and rates; only the money is not in it. */}
                 {data.kpis.filter((k) => !!customId || key !== 'funnel' || k.format === 'inr').map((k) => (
                   <KpiTile key={k.key} kpi={k} />
@@ -273,6 +274,15 @@ export function ReportsPage() {
               <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>
+                ) : isMobile ? (
+                  // Six columns do not fit a phone: each line of the report is a row, its figures named under it.
+                  <PhoneRows
+                    rows={data.rows.map((r, i) => {
+                      const cell = (c: ReportData['columns'][number]) => String((c.key === 'step' ? (t.steps[String(r[c.key])] ?? r[c.key]) : fmt(r[c.key], c.format, true)) ?? '');
+                      const [first, ...rest] = shownColumns;
+                      return { key: String(i), to: typeof r._link === 'string' ? r._link : undefined, title: first ? cell(first) : '', meta: rest.map((c) => (cell(c) ? `${c.label ?? named(t.col, c.key)} ${cell(c)}` : null)) };
+                    })}
+                  />
                 ) : (
                   <div className="table-wrap">
                     <table className="dtable">
@@ -370,7 +380,6 @@ function BuilderPanel({ catalogue, onClose, onSaved }: { catalogue: Built['catal
           }}
         >
           <ErrorNotice error={error} />
-          <p className="muted">{t.builderIntro}</p>
           <TextField id="rb-name" label={t.builderName} value={v.name} onChange={(name) => setV({ ...v, name })} />
           <SelectField
             id="rb-source"
@@ -403,7 +412,7 @@ function BuilderPanel({ catalogue, onClose, onSaved }: { catalogue: Built['catal
               <p className="muted">{t.noRows}</p>
             ))}
           </fieldset>
-          <div className="form-actions">
+          <div className="create-foot">
             <Button appearance="subtle" onClick={onClose}>
               {labels.common.cancel}
             </Button>
@@ -556,14 +565,12 @@ function ScheduleModal({ reportKey, name, onClose }: { reportKey: string; name: 
       </ModalHeader>
       <ModalBody>
         <p>{s.intro}</p>
-        {list.data && !list.data.emailReady && <p className="text-warning">{s.noEmail}</p>}
+        {list.data && !list.data.emailReady && <p className="text-warning schedule-note">{s.noEmail}</p>}
         <ErrorNotice error={error} />
-        <h3 className="schedule-sub">{s.existing}</h3>
+        {(list.data?.schedules ?? []).length > 0 && <h3 className="schedule-sub">{s.existing}</h3>}
         {list.isPending ? (
           <Loading />
-        ) : (list.data?.schedules ?? []).length === 0 ? (
-          <p className="muted">{s.none}</p>
-        ) : (
+        ) : (list.data?.schedules ?? []).length === 0 ? null : (
           <ul className="schedule-list">
             {list.data!.schedules.map((x) => (
               <li key={x.id} className="schedule-row">

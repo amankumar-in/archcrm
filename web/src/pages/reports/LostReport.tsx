@@ -30,7 +30,7 @@ export function LostBreakdown({ from, to, owner }: { from: string; to: string; o
   const chart = (rows: Row[], key: keyof Row, title: string, money = false) =>
     rows.length > 0 && (
       <Card title={title}>
-        <BarChart colours label={title} data={rows.map((x) => ({ label: key === 'source' ? labelOf(options?.sources, String(x[key])) : String(x[key] ?? ''), value: x.n, note: money && x.value ? inrShort(x.value) : undefined }))} />
+        <BarChart label={title} data={rows.map((x) => ({ label: key === 'source' ? labelOf(options?.sources, String(x[key])) : String(x[key] ?? ''), value: x.n, note: money && x.value ? inrShort(x.value) : undefined }))} />
       </Card>
     );
   return (

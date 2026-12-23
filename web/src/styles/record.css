@@ -1513,3 +1513,21 @@
   color: var(--ds-text-subtlest);
   content: "›";
 }
+
+/* Totals inside a card stand on it: no box in a box. */
+:is(.card, .panel) .card.tile {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* A second heading inside one card stands clear of the table above it. */
+.card-title-next {
+  margin-block-start: var(--ds-space-300);
+}
+
+/* A button under a label in a table cell does not touch it. */
+.cell-sub > .btn {
+  margin-block-start: var(--ds-space-050);
+}

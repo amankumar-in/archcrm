@@ -100,7 +100,7 @@ export interface TaskDetail {
   parent?: { id: string; number: number | null; title: string } | null;
 }
 
-export const taskKey = (n: number | null) => (n ? `T-${n}` : 'T-');
+export const taskKey = (n: number | null) => (n ? `T-${n}` : '');
 export const isOverdueTask = (t: { dueAt: string | null; status: string }) => t.status === 'open' && Boolean(t.dueAt && new Date(t.dueAt).getTime() < Date.now());
 
 /** The key shown on a card: T-12 for a task, S-3 for a snag, RFI-2 for an RFI. */

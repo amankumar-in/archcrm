@@ -759,12 +759,12 @@ export async function leadRoutes(app: FastifyInstance) {
     const current = await loadLead(ctx, request.params.id);
     const { sequenceId } = z.object({ sequenceId: z.uuid() }).parse(request.body);
     const [s] = await db.select().from(sequence).where(and(eq(sequence.id, sequenceId), eq(sequence.workspaceId, ctx.workspace.id)));
-    if (!s) throw notFound('Sequence');
+    if (!s) throw notFound('Follow-up plan');
     const [already] = await db.select({ id: sequenceEnrollment.id }).from(sequenceEnrollment).where(and(eq(sequenceEnrollment.leadId, current.id), eq(sequenceEnrollment.status, 'active')));
-    if (already) throw badRequest('This lead is already in a sequence. Stop it first.');
+    if (already) throw badRequest('This lead is already in a follow-up plan. Stop it first.');
     const startedAt = now();
     const [row] = await db.insert(sequenceEnrollment).values({ workspaceId: ctx.workspace.id, sequenceId: s.id, leadId: current.id, senderId: ctx.user.id, startedAt, nextAt: dueAt(startedAt, s.steps[0]) }).returning();
-    await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: current.id, type: 'note', body: `Added to the sequence “${s.name}”`, createdBy: ctx.user.id });
+    await db.insert(leadActivity).values({ workspaceId: ctx.workspace.id, leadId: current.id, type: 'note', body: `Started follow-up plan “${s.name}”`, createdBy: ctx.user.id });
     // A day-0 step runs straight away, as HubSpot sends the first e-mail on enrolling.
     if (row && s.steps[0]?.day === 0) await runEnrollment(row, request.log);
     return reply.code(201).send({ enrollments: await activeEnrollments([current.id]) });
@@ -775,7 +775,7 @@ export async function leadRoutes(app: FastifyInstance) {
     assertCan(ctx, 'leads.edit');
     const current = await loadLead(ctx, request.params.id);
     const eid = z.uuid().safeParse(request.params.enrollmentId);
-    if (!eid.success) throw notFound('Sequence');
+    if (!eid.success) throw notFound('Follow-up plan');
     await db.update(sequenceEnrollment).set({ status: 'stopped', stopReason: `Stopped by ${ctx.user.name}`, nextAt: null }).where(and(eq(sequenceEnrollment.id, eid.data), eq(sequenceEnrollment.leadId, current.id), eq(sequenceEnrollment.status, 'active')));
     return { enrollments: await activeEnrollments([current.id]) };
   });

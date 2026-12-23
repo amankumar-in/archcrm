@@ -308,6 +308,11 @@
   inset-block-end: calc(var(--ds-space-800, 4rem) + env(safe-area-inset-bottom));
   z-index: 1;
   padding: var(--ds-space-150) 0;
+  background-color: var(--app-bg);
+}
+
+/* On a card, the card's own colour. */
+:is(.panel, .card) .form-actions-sticky {
   background-color: var(--ds-surface);
 }
 
@@ -622,6 +627,11 @@
 .room-list > li {
   padding-block: var(--ds-space-100);
   border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+/* A line under the last room only when something follows it. */
+.room-list:last-child > li:last-child {
+  border-block-end: 0;
 }
 
 .room-row {
@@ -1277,10 +1287,7 @@ dl.qdoc-totals dd {
 .feature-form {
   display: grid;
   gap: var(--ds-space-100);
-  padding: var(--ds-space-150);
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface);
+  padding-block: var(--ds-space-100);
 }
 
 .feature-grid {
@@ -1505,8 +1512,10 @@ dl.qdoc-totals dd {
   overflow: visible;
 }
 
+/* A search box is as tall as the typing box beside it. */
 .is-search .modal-select__control.modal-select__control {
   inline-size: 100%;
+  min-block-size: calc(var(--app-control-height) + 0.125rem);
   border-inline-width: var(--ds-border-width);
   border-color: var(--ds-border-input);
   background-color: var(--ds-background-input);

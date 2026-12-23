@@ -130,7 +130,7 @@ export async function bookingRoutes(app: FastifyInstance) {
   const pageByToken = async (token: string) => {
     if (!/^[A-Za-z0-9_-]{8,40}$/.test(token)) return null;
     const [row] = await db
-      .select({ p: bookingPage, hostName: user.name, firm: workspace.name, wording: workspace.consentWording })
+      .select({ p: bookingPage, hostName: user.name, firm: workspace.name, firmPhone: workspace.phone, wording: workspace.consentWording })
       .from(bookingPage)
       .innerJoin(user, eq(user.id, bookingPage.hostId))
       .innerJoin(workspace, eq(workspace.id, bookingPage.workspaceId))
@@ -144,7 +144,7 @@ export async function bookingRoutes(app: FastifyInstance) {
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Robots-Tag', 'noindex');
     const p = row.p;
-    return { page: { name: p.name, kind: p.kind, durationMinutes: p.durationMinutes, location: p.location, intro: p.intro, host: row.hostName, firm: row.firm, consent: row.wording?.notice || null, offers: row.wording?.offers || null }, days: await freeSlots(p) };
+    return { page: { name: p.name, kind: p.kind, durationMinutes: p.durationMinutes, location: p.location, intro: p.intro, host: row.hostName, firm: row.firm, phone: row.firmPhone, consent: row.wording?.notice || null, offers: row.wording?.offers || null }, days: await freeSlots(p) };
   });
 
   app.post<{ Params: { token: string } }>('/api/public/book/:token', async (request, reply) => {
@@ -156,8 +156,8 @@ export async function bookingRoutes(app: FastifyInstance) {
       .object({
         start: z.iso.datetime({ offset: true }),
         name: z.string().trim().min(1, 'Enter your name.').max(120),
-        phone: z.string().trim().min(6, 'Enter your mobile number.').max(20),
-        email: z.email('Enter a valid e-mail.').max(200).nullish().or(z.literal('')),
+        phone: z.string().trim().min(6, 'Enter a valid mobile number.').max(20),
+        email: z.email('Enter a valid email.').max(200).nullish().or(z.literal('')),
         address: z.string().trim().max(400).nullish(),
         note: z.string().trim().max(1000).nullish(),
         consent_text: z.string().max(1000).nullish(),

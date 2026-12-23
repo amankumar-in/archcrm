@@ -3,7 +3,6 @@ import { ListSearch } from '../../components/ListSearch';
 import { BottomSheet, ChipRow } from '../../components/Phone';
 import { PeopleMenu, usePeopleText } from '../../components/People';
 import { TextSelect } from '../../components/TextSelect';
-import { Tabs } from '../../ui/Tabs';
 import { dragAnnouncements } from '../../lib/dragAnnounce';
 import { DropdownItem, DropdownItemGroup, } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -163,6 +162,12 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const pickedLabels = (params.get('label') ?? '').split(',').filter(Boolean);
   // In "Assigned to me" every task is mine, so there is no one to choose between and no name to repeat.
   const byPerson = scope !== 'mine';
+  // A day pressed in the calendar: the new task is due that day, with no time.
+  const [newDue, setNewDue] = useState<string | null>(null);
+  const addOn = (day: Date) => {
+    setNewDue(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59).toISOString());
+    addIn(null);
+  };
   const addIn = (statusId: string | null) => {
     setNewIn(statusId);
     set({ task: 'new' });
@@ -194,7 +199,11 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const pickView = (v: string) => set({ view: v === home ? null : v });
   const viewChoices = VIEWS.map((key) => ({ key, label: b.viewNames[key]! }));
   // A phone has no width for three tabs beside search, filter and New task: the view is one choice there.
-  const views = isMobile ? <TextSelect label={b.views} options={viewChoices} value={view} onChange={pickView} /> : <Tabs label={b.views} value={view} onChange={pickView} tabs={viewChoices} />;
+  const views = isMobile ? <TextSelect label={b.views} options={viewChoices} value={view} onChange={pickView} /> : (
+    <div className="seg" role="group" aria-label={b.views}>
+      {viewChoices.map((v) => <button key={v.key} type="button" className="seg-option" aria-pressed={view === v.key} onClick={() => pickView(v.key)}>{v.label}</button>)}
+    </div>
+  );
   // The same choices beside the board and in the phone's filter sheet, each one press.
   const dueChoice = <TextSelect label={b.due} options={[{ key: '', label: b.anyDue }, ...Object.entries(b.dues).map(([key, label]) => ({ key, label }))]} value={params.get('due') ?? ''} onChange={(v) => set({ due: v || null })} />;
   const priorityChoice = <TextSelect label={b.priority} options={[{ key: '', label: b.anyPriority }, ...Object.entries(t.priorities).map(([key, label]) => ({ key, label }))]} value={params.get('priority') ?? ''} onChange={(v) => set({ priority: v || null })} />;
@@ -226,14 +235,16 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         <TaskPanel
           taskId={openId === 'new' ? null : openId}
           board={data}
-          defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: projectId || null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null }}
+          defaults={{ assignedTo: scope === 'mine' ? (user?.id ?? null) : null, projectId: projectId || null, statusId: openId === 'new' ? (newIn ?? (isMobile && view === 'board' ? phoneColumn : null)) : null, dueAt: openId === 'new' ? newDue : null }}
           onClose={() => {
             setNewIn(null);
+            setNewDue(null);
             set({ task: null });
           }}
           // A new task closes the form and shows in the list, so the next one is one press away.
           onCreated={(id) => {
             setNewIn(null);
+            setNewDue(null);
             set({ task: null });
             toast(b.created, { actions: [{ label: b.openTask, run: () => set({ task: id }) }] });
           }}
@@ -281,12 +292,12 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
               <IconButton appearance="subtle" icon={FilterIcon} label={filterCount ? labels.phone.filtersN(filterCount) : labels.phone.filters} isSelected={filterCount > 0} onClick={() => setShowFilters(true)} />
               {filterCount > 0 && <span className="ph-filter-count">{filterCount}</span>}
             </span>
-            {!embedded && more}
             {can('tasks.create') && data && (
               <Button appearance="primary" onClick={() => addIn(null)}>
                 {b.createTask}
               </Button>
             )}
+            {!embedded && more}
           </div>
         )}
         {!embedded && (
@@ -305,7 +316,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
         ) : view === 'board' ? (
           <PhoneBoard data={data} sort={sort} onOpen={openItem} onColumn={setPhoneColumn} />
         ) : view === 'calendar' ? (
-          <PhoneTaskAgenda data={data} onOpen={openItem} />
+          <PhoneTaskAgenda data={data} onOpen={openItem} onAdd={can('tasks.create') ? addOn : undefined} />
         ) : (
           <PhoneList data={data} byPerson={byPerson} showRecord={scope !== 'project'} onOpen={openItem} onDone={toggleDone} />
         )}
@@ -356,12 +367,12 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
   const actions = (
     <span className="quick-actions">
       {views}
-      {more}
       {can('tasks.create') && data && (
         <Button appearance="primary" onClick={() => addIn(null)}>
           {b.createTask}
         </Button>
       )}
+      {more}
     </span>
   );
 
@@ -395,7 +406,7 @@ export function TaskBoardPage({ projectId: fixedProject, embedded = false }: { p
               search={{ value: search, onChange: (v) => set({ q: v || null }), placeholder: b.searchDots }}
             />
           ) : view === 'calendar' ? (
-            <TaskCalendar data={data} onOpen={openItem} />
+            <TaskCalendar data={data} onOpen={openItem} onAdd={can('tasks.create') ? addOn : undefined} />
           ) : (
             <Lanes data={data} group={lane} render={(laneData, inLane) => <Board data={laneData} inLane={inLane} sort={sort} queryKey={key} canEdit={can('tasks.edit')} canCreate={can('tasks.create')} onOpen={openItem} onAdd={addIn} onManual={() => set({ sort: 'manual' })} />} />
           )}
@@ -545,7 +556,7 @@ function PhoneBoard({ data, sort, onOpen, onColumn }: { data: BoardData; sort: S
  * Tasks by day on a phone, as the Google Calendar app does: a schedule from the chosen day on, with a month strip that
  * drops down from the title (today in a filled circle, dots on days with tasks; tap a day to jump to it).
  */
-function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+function PhoneTaskAgenda({ data, onOpen, onAdd }: { data: BoardData; onOpen: (id: string) => void; onAdd?: (day: Date) => void }) {
   const [today] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -555,7 +566,7 @@ function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: strin
   const [open, setOpen] = useState(false);
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const byDay = new Map<string, BoardTask[]>();
-  for (const x of data.tasks) {
+  for (const x of sortTasks(data.tasks, 'due')) {
     if (!x.dueAt) continue;
     const d = new Date(x.dueAt);
     byDay.set(key(d), [...(byDay.get(key(d)) ?? []), x]);
@@ -564,7 +575,7 @@ function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: strin
   start.setDate(1 - ((month.getDay() + 6) % 7));
   const grid = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const days = Array.from({ length: 30 }, (_, i) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)).filter((d) => byDay.has(key(d)));
-  const late = data.tasks.filter((x) => x.dueAt && x.status !== 'done' && new Date(x.dueAt) < today);
+  const late = data.tasks.filter((x) => x.dueAt && x.status !== 'done' && new Date(x.dueAt) < today).sort((x, y) => x.dueAt!.localeCompare(y.dueAt!));
   const fmtMonth = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' });
   const fmtDay = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
   const fmtTime = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit' });
@@ -609,6 +620,8 @@ function PhoneTaskAgenda({ data, onOpen }: { data: BoardData; onOpen: (id: strin
                 onClick={() => {
                   setFrom(d);
                   setOpen(false);
+                  // An empty day is pressed to put a task on it.
+                  if (!byDay.has(key(d))) onAdd?.(d);
                 }}
               >
                 <span>{d.getDate()}</span>
@@ -1168,7 +1181,7 @@ function TaskTable({ data, onOpen, onDone, mine, byPerson, toolbar, search }: { 
   );
 }
 
-function TaskCalendar({ data, onOpen }: { data: BoardData; onOpen: (id: string) => void }) {
+function TaskCalendar({ data, onOpen, onAdd }: { data: BoardData; onOpen: (id: string) => void; onAdd?: (day: Date) => void }) {
   const [anchor, setAnchor] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
@@ -1178,13 +1191,15 @@ function TaskCalendar({ data, onOpen }: { data: BoardData; onOpen: (id: string) 
   const days = Array.from({ length: 42 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const byDay = new Map<string, BoardTask[]>();
-  for (const x of data.tasks) {
+  // Earliest first within a day.
+  for (const x of sortTasks(data.tasks, 'due')) {
     if (!x.dueAt) continue;
     const k = key(new Date(x.dueAt));
     byDay.set(k, [...(byDay.get(k) ?? []), x]);
   }
   const month = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(anchor);
   const wd = new Intl.DateTimeFormat('en-IN', { weekday: 'short' });
+  const dayLong = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long' });
   const today = key(new Date());
   return (
     <div className="stack-sm">
@@ -1208,6 +1223,8 @@ function TaskCalendar({ data, onOpen }: { data: BoardData; onOpen: (id: string) 
                 {x.title}
               </button>
             ))}
+            {/* The rest of the day is one press: a task due then. */}
+            {onAdd && <button type="button" className="tcal-add" aria-label={b.addOn(dayLong.format(d))} title={b.createTask} onClick={() => onAdd(d)}><AddIcon label="" color="currentColor" /></button>}
           </div>
         ))}
       </div>

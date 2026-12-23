@@ -508,8 +508,8 @@ export function UsersSettings() {
       ),
     },
     { key: 'role', label: s.role, value: (m) => m.roleName, filter: [...new Set(members.map((m) => m.roleName))].sort().map((x) => ({ value: x, label: x })), render: (m) => m.roleName },
-    { key: 'manager', label: t.reportsTo, value: (m) => nameOf(m.managerId), filter: 'people', render: (m) => nameOf(m.managerId) || '—' },
-    ...(has('teams') ? [{ key: 'teams', label: t.colTeams, value: teamsOf, filter: teams.map((x) => ({ value: x.name, label: x.name })), render: (m: Member) => teamsOf(m) || '—' }] : []),
+    { key: 'manager', label: t.reportsTo, value: (m) => nameOf(m.managerId), filter: 'people', render: (m) => nameOf(m.managerId) },
+    ...(has('teams') ? [{ key: 'teams', label: t.colTeams, value: teamsOf, filter: teams.map((x) => ({ value: x.name, label: x.name })), render: (m: Member) => teamsOf(m) }] : []),
     { key: 'status', label: s.status, value: status, filter: [s.active, s.deactivated].map((x) => ({ value: x, label: x })), render: (m) => <Lozenge appearance={m.status === 'active' ? 'success' : 'default'}>{status(m)}</Lozenge> },
   ];
   const pending = invites.data?.invitations ?? [];

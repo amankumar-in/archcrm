@@ -1493,7 +1493,7 @@ button.jstep {
   color: var(--ds-text);
 }
 
-/* One of a few answers, as words; the chosen one is ticked. */
+/* A shortcut that fills something in: a blue word. */
 .pick {
   display: inline-flex;
   align-items: center;
@@ -1502,7 +1502,7 @@ button.jstep {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ds-text);
+  color: var(--ds-link);
   font: var(--app-font-control);
   cursor: pointer;
 }
@@ -1580,15 +1580,15 @@ button.jstep {
 
 .fpick-drop {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--ds-space-050);
+  flex-wrap: wrap;
+  gap: var(--ds-space-050) var(--ds-space-100);
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: 11rem;
-  padding: var(--ds-space-300) var(--ds-space-200);
-  border: var(--ds-border-width-selected, 2px) dashed var(--ds-border-bold);
+  min-block-size: 4.5rem;
+  padding: var(--ds-space-150) var(--ds-space-200);
+  border: var(--ds-border-width) dashed var(--ds-border-bold);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
   color: var(--ds-text-subtle);
@@ -1604,9 +1604,13 @@ button.jstep {
 }
 
 .fpick-drop > .icon {
-  inline-size: 2rem;
-  block-size: 2rem;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
   color: var(--ds-link);
+}
+
+.fpick-drop > .t-detail {
+  flex-basis: 100%;
 }
 
 .fpick-title {
@@ -1731,12 +1735,3 @@ button.jstep {
   }
 }
 
-/* Among other questions on a phone, the place for a photo is one band, not half the screen. */
-@media (width < 48rem) {
-  .field > .fpick > .fpick-drop {
-    flex-direction: row;
-    gap: var(--ds-space-100);
-    min-block-size: 4.5rem;
-    padding: var(--ds-space-150);
-  }
-}

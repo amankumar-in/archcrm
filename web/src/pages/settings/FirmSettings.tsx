@@ -11,6 +11,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api, ApiError } from '../../lib/api';
 import type { Workspace } from '../../lib/types';
 import { allGstRates, defaultGstRates } from '../../lib/quote-math';
+import { formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import { PurchaseApprovalSetting } from '../purchase/ApprovalSetting';
@@ -62,7 +63,7 @@ function FirmLogo({ hasLogo, editable, onChange }: { hasLogo: boolean; editable:
         {hasLogo ? <img src={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}&v=${version}`} alt={f.logo} /> : <span className="muted">{f.logo}</span>}
       </div>
       <div className="firm-logo-actions">
-        <p className="muted">{f.logoHint}</p>
+        {editable && <p className="muted">{f.logoHint}</p>}
         {editable && (
           <div className="form-actions">
             <input
@@ -267,7 +268,7 @@ function FirmForm({ workspace }: { workspace: Workspace }) {
         {part(
           'contact',
           f.sectionContact,
-          [[f.phone, now.phone], [f.email, now.email], [f.website, now.website], [f.googleReviewUrl, now.googleReviewUrl]],
+          [[f.phone, now.phone ? formatPhone(now.phone) : now.phone], [f.email, now.email], [f.website, now.website], [f.googleReviewUrl, now.googleReviewUrl]],
           <div className="form-grid">
             {field('phone', f.phone, { type: 'tel', inputMode: 'tel' })}
             {field('email', f.email, { type: 'email', inputMode: 'email' })}

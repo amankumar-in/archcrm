@@ -19,7 +19,7 @@ export function useFirmKind() {
     type,
     /** Labels for the fields of a lead. */
     lead: { ...labels.leads, ...words },
-    fold: { title: words.foldProperty ?? labels.leadNew.foldProperty, inside: words.foldPropertyIn ?? labels.leadNew.foldPropertyIn },
+    fold: { title: words.foldProperty ?? labels.leadNew.foldProperty },
     heading: words.heading ?? labels.quotes.headingPlaceholder,
     asks: (field: string, value?: unknown) => !hidden[type]?.includes(field) || Boolean(value),
     /** An architect does not fit out kitchens and wardrobes. */

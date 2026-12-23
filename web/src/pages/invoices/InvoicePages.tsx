@@ -1,4 +1,6 @@
-import { ListSearch } from '../../components/ListSearch';
+import { Figures, PhoneRows } from '../purchase/parts';
+import { BackLink } from '../../ui/BackLink';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 import { BranchField, RecordBranch } from '../../components/Branch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 import { LinkedTo } from '../../components/LinkedTo';
@@ -90,6 +92,8 @@ export function InvoiceList() {
     queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; dueToday: number; dueIn30: number; avgDaysToPay: number | null; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
     placeholderData: keepPreviousData,
   });
+  const asked = params.get('q') ?? '';
+  const noMatch = <NoSearchMatch q={asked} onClear={() => { setSearch(''); setParams((p) => { const next = new URLSearchParams(p); next.delete('q'); return next; }, { replace: true }); }} />;
   const rows = list.data?.invoices ?? [];
   const s = list.data?.summary;
   const navigate = useNavigate();
@@ -151,7 +155,7 @@ export function InvoiceList() {
           <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
             </div>
             {rows.length === 0 ? (
-              <EmptyState header={tab !== 'all' || params.get('q') ? t.noneFound : t.empty} />
+              asked ? noMatch : <EmptyState header={tab !== 'all' ? t.noneFound : t.empty} />
             ) : (
               <ul className="card-list">
             {rows.map((r) => (
@@ -184,7 +188,7 @@ export function InvoiceList() {
             rowHref={(r) => `/app/invoices/${r.id}`}
             exportName="invoices"
             empty={
-              tab !== 'all' || params.get('q') ? (
+              asked ? noMatch : tab !== 'all' ? (
                 <EmptyState
                   header={t.noneFound}
                   primaryAction={
@@ -252,6 +256,7 @@ export function InvoiceList() {
                     {
                       label: t.deleteDrafts,
                       confirm: t.deleteDraftsTitle,
+                      applies: (r: InvoiceRow) => r.status === 'draft',
                       run: async (list: InvoiceRow[]) => {
                         const drafts = list.filter((x) => x.status === 'draft');
                         for (const r of drafts) await api(`/api/invoices/${r.id}`, { method: 'DELETE' });
@@ -388,7 +393,7 @@ export function InvoicePage() {
   const { id = '' } = useParams();
   const query = useQuery({ queryKey: ['invoices', 'detail', id], queryFn: () => api<InvoiceDetail>(`/api/invoices/${id}`) });
   if (query.isPending) return <Loading />;
-  if (!query.data) return <ErrorNotice error={query.error} />;
+  if (!query.data) return <><BackLink to="/app/invoices">{labels.invoices.module}</BackLink><ErrorNotice error={query.error} /></>;
   return <InvoiceEditor key={`${id}-${query.data.invoice.status}-${query.data.payments.length}-${query.data.items.map((i) => i.id).join('.')}`} data={query.data} />;
 }
 
@@ -553,11 +558,11 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
         const r = await api<{ token: string; phone: string | null; balance: number; daysLate: number; number: string | null; dueDate: string | null }>(`/api/invoices/${inv.id}/reminder`, { method: 'POST' });
         phone = r.phone;
         // The words are the ones shown in the preview; only the link is added here.
-        textMsg = message ? `${message.trim()} ${window.location.origin}/inv/${r.token}` : t.reminderDue(inv.clientName, firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`, r.balance < Number(inv.total) ? inr2(Number(inv.total)) : '');
+        textMsg = message ? `${message.trim()}\n${window.location.origin}/inv/${r.token}` : t.reminderDue(inv.clientName, firm, r.number ?? '', inr2(r.balance), r.dueDate ? formatFullDate(r.dueDate) : '', r.daysLate, `${window.location.origin}/inv/${r.token}`, r.balance < Number(inv.total) ? inr2(Number(inv.total)) : '');
       } else {
         const c = await clientLink();
         phone = c.phone;
-        textMsg = `${sendText(Number(inv.total))} ${c.link}`;
+        textMsg = `${message?.trim() || sendText(Number(inv.total))}\n${c.link}`;
       }
       const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(textMsg)}`;
       if (win) win.location.href = target;
@@ -600,6 +605,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
   }, []);
   // "Remind" on an overdue row in the list opens the invoice with the message ready to read.
   const [reminding, setReminding] = useState(() => new URLSearchParams(window.location.search).has('remind'));
+  // Sending again on WhatsApp shows the message first, like every other send.
+  const [sharing, setSharing] = useState(false);
+  // Once the invoice has a number its link exists, and the window shows it with the message.
+  const sharedLink = useQuery({ queryKey: ['invoice-link', inv.id], enabled: (sharing || reminding || sending) && inv.status !== 'draft', queryFn: clientLink });
   // One Send window for an invoice the client is billed with; notes, and invoices above the approval limit, keep "Issue".
   const sendable = (inv.kind === 'tax' || inv.kind === 'proforma' || inv.kind === 'retainer') && !(inv.kind === 'tax' && workspace?.invoiceApprovalLimit != null && totals.total > workspace.invoiceApprovalLimit && role?.key !== 'owner');
   /** Sending numbers and locks the invoice first, then goes the way that was chosen. */
@@ -614,7 +623,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       } else if (how === 'whatsapp' || how === 'copy') {
         const c = await clientLink();
         if (how === 'whatsapp') {
-          const target = `https://wa.me/${c.phone ? c.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`${message.trim()} ${c.link}`.trim())}`;
+          const target = `https://wa.me/${c.phone ? c.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(`${message.trim()}\n${c.link}`.trim())}`;
           if (win) win.location.href = target;
           else window.open(target, '_blank', 'noopener');
         } else {
@@ -685,7 +694,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                 label={labels.quoteX.send}
                 items={[
                   open && data.ask.due > 0 && { label: t.remind, onClick: () => setReminding(true) },
-                  { label: t.share, onClick: () => void whatsapp(false) },
+                  { label: t.share, onClick: () => setSharing(true) },
                   inv.status !== 'pending_approval' && { label: t.emailInvoice, onClick: () => setModal('email') },
                   {
                     label: t.copyLink,
@@ -1172,6 +1181,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
       />
       {sending && (
         <SendQuote
+          link={sharedLink.data?.link ?? null}
           title={iv.sendTitle(kindLabel(inv.kind), h.clientName)}
           initialMessage={sendText(totals.total)}
           number=""
@@ -1188,8 +1198,30 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
           onMarkSent={() => void issueThen('none')}
         />
       )}
+      {sharing && (
+        <SendQuote
+          link={sharedLink.data?.link ?? null}
+          whatsappOnly
+          title={iv.sendTitle(kindLabel(inv.kind), h.clientName)}
+          initialMessage={sendText(Number(inv.total))}
+          number=""
+          client={h.clientName}
+          phone={h.clientPhone}
+          email=""
+          total=""
+          validUntil=""
+          firm=""
+          onClose={() => setSharing(false)}
+          onCopy={() => undefined}
+          onWhatsApp={(message) => {
+            setSharing(false);
+            void whatsapp(false, message);
+          }}
+        />
+      )}
       {reminding && (
         <SendQuote
+          link={sharedLink.data?.link ?? null}
           whatsappOnly
           title={iv.remindTitle(inv.number ?? '', h.clientName)}
           initialMessage={t.reminderDue(inv.clientName, workspace?.legalName || workspace?.name || '', inv.number ?? '', inr2(data.ask.due), inv.dueDate ? formatFullDate(inv.dueDate) : '', overdueDays, '', data.ask.due < Number(inv.total) ? inr2(Number(inv.total)) : '').trim()}
@@ -1232,7 +1264,7 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
             <ModalTitle appearance="danger">{modal === 'delete' ? t.deleteDraftTitle : t.removePaymentConfirm}</ModalTitle>
           </ModalHeader>
           <ModalBody>
-            <p>{modal === 'delete' ? t.deleteDraftBody : t.removePaymentBody}</p>
+            <p>{modal === 'delete' ? t.deleteDraftBody : t.removePaymentBody(Boolean(data.project))}</p>
           </ModalBody>
           <ModalFooter>
             <Button appearance="subtle" onClick={() => setModal(null)}>
@@ -1246,7 +1278,10 @@ function InvoiceEditor({ data }: { data: InvoiceDetail }) {
                       await refresh();
                       navigate('/app/invoices', { replace: true });
                     })
-                  : void act(() => api(`/api/invoices/${inv.id}/payments/${removeId}`, { method: 'DELETE' }))
+                  : void act(async () => {
+                      await api(`/api/invoices/${inv.id}/payments/${removeId}`, { method: 'DELETE' });
+                      toast(t.paymentRemoved);
+                    })
               }
             >
               {modal === 'delete' ? t.deleteDraft : t.removePayment}
@@ -1423,8 +1458,8 @@ export function InvoiceAgeing() {
   const query = useQuery({ queryKey: ['invoice-ageing'], queryFn: () => api<{ rows: Array<{ clientName: string; contactId: string | null; current: number; d15: number; d30: number; d45: number; over45: number; total: number; credit: number }> }>('/api/invoices/ageing') });
   const rows = query.data?.rows ?? [];
   const isMobile = useIsMobile();
-  // Advances held are money for work not billed yet: beside what is owed, never taken off it. A phone shows only the columns that hold something.
-  const cols = (['current', 'd15', 'd30', 'd45', 'over45', 'total', 'credit'] as const).filter((c) => (c === 'credit' ? rows.some((r) => r.credit > 0) : !isMobile || rows.some((r) => r[c] > 0)));
+  // Advances held are money for work not billed yet: beside what is owed, never taken off it.
+  const cols = (['current', 'd15', 'd30', 'd45', 'over45', 'total', 'credit'] as const).filter((c) => c !== 'credit' || rows.some((r) => r.credit > 0));
   const head: Record<(typeof cols)[number], string> = { ...t.ageCols, credit: t.colCredit };
   return (
     <>
@@ -1437,6 +1472,24 @@ export function InvoiceAgeing() {
           <Loading />
         ) : rows.length === 0 ? (
           <EmptyState header={t.noAgeing} />
+        ) : isMobile ? (
+          // Eight columns do not fit a phone: each client is a row, with what is late said in words.
+          <>
+            <Figures items={[{ label: t.owedToYou, value: inrFull(rows.reduce((x, r) => x + r.total, 0)) }, { label: head.credit, value: inrFull(rows.reduce((x, r) => x + r.credit, 0)), hide: !rows.some((r) => r.credit > 0) }]} />
+            <PhoneRows
+              rows={rows.map((r) => {
+                const late = r.d15 + r.d30 + r.d45 + r.over45;
+                return {
+                  key: r.contactId ?? r.clientName,
+                  to: r.contactId ? `/app/contacts/${r.contactId}?tab=money` : `/app/invoices?tab=unpaid&q=${encodeURIComponent(r.clientName)}`,
+                  title: r.clientName,
+                  meta: [r.credit > 0 && t.paidAhead(inrFull(r.credit))],
+                  amount: inrFull(r.total),
+                  tag: late > 0 ? <span className="text-danger">{t.lateAmount(inrFull(late))}</span> : <span className="muted">{t.toPay}</span>,
+                };
+              })}
+            />
+          </>
         ) : (
           <div className="rate-matrix-wrap">
             <table className="budget-table is-aligned is-narrow">

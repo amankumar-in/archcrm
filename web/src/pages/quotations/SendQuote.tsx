@@ -31,6 +31,7 @@ export function SendQuote({
   initialMessage,
   copyLabel,
   whatsappOnly = false,
+  link = whatsappOnly ? undefined : null,
 }: {
   number: string;
   client: string;
@@ -53,6 +54,8 @@ export function SendQuote({
   copyLabel?: string;
   /** A reminder: one message to read, change and send on WhatsApp. No link is added. */
   whatsappOnly?: boolean;
+  /** The link that goes after the message: the address, or null when it is only made on sending. Left out when no link goes. */
+  link?: string | null;
 }) {
   const [message, setMessage] = useState(initialMessage ?? labels.quotes.sendMessage(client, firm, number, total));
   const ways = [
@@ -67,6 +70,7 @@ export function SendQuote({
         <div className="vstack send-quote">
           {total && <p className="send-sum">{e.sendSummary(total, validUntil ? formatFullDate(validUntil) : '')}</p>}
           <TextAreaField id="sq-message" label={e.message} value={message} onChange={setMessage} />
+          {link !== undefined && <p className="muted send-link">{link ? e.linkAdded(link) : e.linkLater}</p>}
           <ul className="send-ways">
             {ways.map((w) => (
               <li key={w.key}>

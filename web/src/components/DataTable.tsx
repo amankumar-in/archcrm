@@ -78,6 +78,10 @@ export interface BulkAction<R> {
   run: (rows: R[], value?: string) => Promise<unknown> | void;
   /** Asks first, naming how many records it touches. */
   confirm?: string;
+  /** The picked rows this action can change, where it is not all of them: the question counts only these. */
+  applies?: (row: R) => boolean;
+  /** Nothing is destroyed: the question's button is the ordinary blue one. */
+  safe?: boolean;
   /** Opens a dialog of its own (Create tasks) with the picked rows; call done(true) after it saved to clear the selection. */
   dialog?: (rows: R[], done: (saved: boolean) => void) => ReactNode;
 }
@@ -197,6 +201,7 @@ export function DataTable<R>({
   rowHref,
   onRowClick,
   bulk = [],
+  selectable = true,
   toolbar,
   exportName,
   empty,
@@ -223,6 +228,8 @@ export function DataTable<R>({
   /** Instead of a link, open something in place (the task popup). */
   onRowClick?: (row: R) => void;
   bulk?: Array<BulkAction<R>>;
+  /** False where there is nothing to do with picked rows: no tick boxes. */
+  selectable?: boolean;
   /** Search box and quick filters, shown before the table tools. */
   toolbar?: ReactNode;
   /** The toolbar has its own list of views, "All" included, so the table's All tab shows only beside saved views. */
@@ -256,7 +263,7 @@ export function DataTable<R>({
   const branchOf = (r: R) => branchName((r as { branchId?: string | null }).branchId) || null;
   const byBranch = several && rows.some((r) => 'branchId' in (r as object));
   const columns: Array<Column<R>> = byBranch
-    ? [...ownColumns, { key: 'branch', label: labels.branches.one, value: branchOf, filter: branches.map((b) => ({ value: b.name, label: b.name })), render: (r) => branchOf(r) ?? '—' }]
+    ? [...ownColumns, { key: 'branch', label: labels.branches.one, value: branchOf, filter: branches.map((b) => ({ value: b.name, label: b.name })), render: (r) => <span className="nowrap">{branchOf(r)}</span> }]
     : ownColumns;
   // Every list offers its own columns to filter by, so Filter never opens on nothing. A list may name the ones that matter most.
   const choices = columns.filter((c) => c.value && c.filter && c.filter !== 'text' && c.filter !== 'number' && !(Array.isArray(c.filter) && c.filter.length < 2)).map((c) => c.key);
@@ -438,9 +445,10 @@ export function DataTable<R>({
 
   const [bulkDialog, setBulkDialog] = useState<{ b: BulkAction<R>; rows: R[] } | null>(null);
   const runBulk = async (b: BulkAction<R>, value?: string) => {
-    const list = pickedRows;
+    const list = b.applies ? pickedRows.filter(b.applies) : pickedRows;
+    if (!list.length) return toast(t.bulkNone);
     if (b.dialog) return setBulkDialog({ b, rows: list });
-    if (b.confirm && !(await askConfirm({ title: b.confirm, body: t.confirmCount(noun(list.length)), action: b.label }))) return;
+    if (b.confirm && !(await askConfirm({ title: b.confirm, body: t.confirmCount(noun(list.length), pickedRows.length - list.length), action: b.label, danger: !b.safe }))) return;
     setBusy(true);
     try {
       const said = await b.run(list, value);
@@ -471,7 +479,8 @@ export function DataTable<R>({
     setLastBaseline(baseline);
     if (activeBuiltIn && encode(state) === lastBaseline) setState({ ...EMPTY, ...activeBuiltIn.state });
   }
-  const changed = baseline !== encode(state);
+  // A rule still waiting for its value filters nothing, so it is not a change to keep or take back.
+  const changed = baseline !== encode({ ...state, filters: state.filters.filter((f) => !needsValue(f.op) || f.value !== '') });
   // The tab kept from last time may have nothing in it today. Coming back to an empty list reads as "everything is
   // gone", so the list opens on its usual tab instead. A tab the person has just pressed stays, empty or not.
   const keptTab = useRef(openedFromLink ? null : viewId);
@@ -748,7 +757,7 @@ export function DataTable<R>({
           </Button>
         )}
         {/* On a computer the column headings sort. */}
-        <span className="dt-sort">{SORT_MENU}</span>
+        {rows.length > 1 && <span className="dt-sort">{SORT_MENU}</span>}
         {GROUP_MENU}
         {!short && !other && columnsMenu('icon')}
       </div>
@@ -988,7 +997,7 @@ export function DataTable<R>({
           <table className="dtable">
             <thead>
               <tr>
-                <th className="col-check">
+                {selectable && (<th className="col-check">
                   <Checkbox
                     aria-label={t.selectPage}
                     isChecked={allOnPage}
@@ -998,7 +1007,7 @@ export function DataTable<R>({
                       setSelected(allOnPage ? new Set() : new Set(shown.map(rowKey)));
                     }}
                   />
-                </th>
+                </th>)}
                 {expand && <th className="col-expand" aria-label={t.expand} />}
                 {visible.map((c) => (
                   <th key={c.key} className={[c.align === 'end' ? 'r' : '', c.secondary ? 'dt-secondary' : '', c.tabletHidden ? 'dt-tablet-hide' : ''].filter(Boolean).join(' ') || undefined} aria-sort={state.sort?.key === c.key ? (state.sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
@@ -1057,7 +1066,7 @@ export function DataTable<R>({
                   <Fragment key={key}>
                   {newGroup && g && (
                     <tr className="dt-group-row">
-                      <td colSpan={visible.length + 2 + (expand ? 1 : 0) + (rowActions ? 1 : 0)}>
+                      <td colSpan={visible.length + (selectable ? 2 : 1) + (expand ? 1 : 0) + (rowActions ? 1 : 0)}>
                         <button
                           type="button"
                           aria-expanded={!hidden}
@@ -1072,7 +1081,7 @@ export function DataTable<R>({
                   )}
                   {!hidden && (<>
                   <tr className={`${rowHref || onRowClick ? 'is-clickable' : ''}${on ? ' is-selected' : ''}`} onClick={onRowClick ? () => onRowClick(r) : rowHref ? () => { rememberList(groupedRows.map(rowHref)); navigate(rowHref(r)); } : undefined}>
-                    <td className="col-check" onClick={(e) => e.stopPropagation()}>
+                    {selectable && (<td className="col-check" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         aria-label={t.selectRow}
                         isChecked={on}
@@ -1084,7 +1093,7 @@ export function DataTable<R>({
                           setSelected(next);
                         }}
                       />
-                    </td>
+                    </td>)}
                     {expand && (
                       <td className="col-expand" onClick={(e) => e.stopPropagation()}>
                         <IconButton
@@ -1115,7 +1124,7 @@ export function DataTable<R>({
                   </tr>
                   {expand && isOpen && (
                     <tr className="dt-expanded">
-                      <td colSpan={visible.length + 2 + (rowActions ? 1 : 0)}>{expand(r)}</td>
+                      <td colSpan={visible.length + (selectable ? 2 : 1) + (rowActions ? 1 : 0)}>{expand(r)}</td>
                     </tr>
                   )}
                   </>)}

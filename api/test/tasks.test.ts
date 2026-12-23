@@ -33,6 +33,18 @@ describe('tasks', () => {
     expect((await call(app, owner, 'GET', `/api/tasks?leadId=${l.id}`)).json().tasks).toHaveLength(1);
   });
 
+  it('shows the lead’s own tasks on the project that came from it', async () => {
+    const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Drawing Lead', phone: '9822334466', source: 'walk_in' })).json().lead;
+    await call(app, owner, 'POST', '/api/tasks', { title: 'Client approved the drawing', leadId: l.id });
+    const made = (await call(app, owner, 'POST', '/api/projects', { name: 'Drawing home', clientName: 'Drawing Lead', jobType: 'custom', startDate: '2026-03-01', contractValue: 0 })).json().project;
+    await pool.query('update project set lead_id = $1 where id = $2', [l.id, made.id]);
+    const board = (await call(app, owner, 'GET', `/api/task-board?scope=project&projectId=${made.id}`)).json();
+    expect(JSON.stringify(board)).toContain('Client approved the drawing');
+    expect((await call(app, owner, 'GET', `/api/tasks?projectId=${made.id}&assigned=all`)).json().tasks).toHaveLength(1);
+    await call(app, owner, 'POST', '/api/tasks', { title: 'Another lead task' });
+    expect((await call(app, owner, 'GET', `/api/tasks?projectId=${made.id}&assigned=all`)).json().tasks).toHaveLength(1);
+  });
+
   it('marks done and reopens', async () => {
     const t = (await call(app, sales, 'GET', '/api/tasks?view=overdue')).json().tasks[0];
     const done = await call(app, sales, 'PATCH', `/api/tasks/${t.id}`, { status: 'done' });

@@ -86,14 +86,14 @@ export async function runEnrollment(e: typeof sequenceEnrollment.$inferSelect, l
   const subject = fillTemplate(text.subject ?? w.name, vars) || w.name;
   try {
     if (nothingDue) {
-      await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Sequence “${s.name}”: payment reminder skipped, nothing is due.`, createdBy: e.senderId });
+      await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Follow-up plan “${s.name}”: payment reminder skipped, nothing is due.`, createdBy: e.senderId });
     } else if (step.kind === 'email') {
       if (l.email && sender) {
         await sendAs(sender, w.name, l.email, subject, body);
         await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'email', body: `${subject}\n\n${body}`, createdBy: e.senderId });
         if (l.status === 'new') await db.update(lead).set({ status: 'attempting' }).where(eq(lead.id, l.id));
       } else {
-        await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Sequence “${s.name}”: e-mail step skipped, no e-mail address.`, createdBy: e.senderId });
+        await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Follow-up plan “${s.name}”: e-mail step skipped, no e-mail address.`, createdBy: e.senderId });
       }
     } else {
       // A person sends WhatsApps and makes calls: the step becomes a task due today, with the message ready.
@@ -107,7 +107,7 @@ export async function runEnrollment(e: typeof sequenceEnrollment.$inferSelect, l
     }
   } catch (err) {
     log?.warn({ err, enrollment: e.id }, 'Sequence step failed');
-    await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Sequence “${s.name}”: step ${e.nextStep + 1} could not run (${(err as Error).message}).`, createdBy: e.senderId });
+    await db.insert(leadActivity).values({ workspaceId: w.id, leadId: l.id, type: 'note', body: `Follow-up plan “${s.name}”: step ${e.nextStep + 1} could not run (${(err as Error).message}).`, createdBy: e.senderId });
   }
   const next = e.nextStep + 1;
   const nextAt = dueAt(e.startedAt, s.steps[next]);

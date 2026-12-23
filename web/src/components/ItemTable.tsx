@@ -1,10 +1,10 @@
-import { AddIcon } from '../ui/icons';
+import { AddIcon, CrossIcon } from '../ui/icons';
 import { TextSelect } from './TextSelect';
 import { wideMenu } from './fields';
 // One item table for every money document (Zoho's item table on invoices, recurring invoices, bills and purchase
 // orders): item and HSN, any extra columns the document needs, quantity, unit, rate, discount, GST, the line amount and
 // a remove button, with Add line and Add from catalogue under it. On a phone each line becomes a small card.
-import Button from '../ui/Button';
+import Button, { IconButton } from '../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import Select from '@atlaskit/select';
 import TextArea from '@atlaskit/textarea';
@@ -165,9 +165,7 @@ export function ItemTable<T extends ItemLine>({
                 )}
                 <td className="item-cell-remove">
                   {editable && (
-                    <Button appearance="subtle" spacing="compact" isDisabled={rows.length <= minRows} onClick={() => onChange(rows.filter((x) => x.key !== r.key))} aria-label={t.removeLine(i + 1)}>
-                      ×
-                    </Button>
+                    <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeLine(i + 1)} isDisabled={rows.length <= minRows} onClick={() => onChange(rows.filter((x) => x.key !== r.key))} />
                   )}
                 </td>
               </tr>

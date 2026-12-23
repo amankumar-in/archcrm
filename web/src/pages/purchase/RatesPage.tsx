@@ -1,4 +1,4 @@
-import { ListSearch } from '../../components/ListSearch';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
@@ -36,6 +36,7 @@ export function RatesPage() {
   const periods = Object.entries(r.periods).map(([value, label]) => ({ value, label }));
   const items = list.data?.items ?? [];
   const isMobile = useIsMobile();
+  const empty = q ? <NoSearchMatch q={q} onClear={() => setSearch('')} /> : <EmptyState header={r.empty} description={r.emptyBody} />;
   const filters = (
     <>
       <ListSearch aria-label={r.search} placeholder={r.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
@@ -56,9 +57,9 @@ export function RatesPage() {
             <>
               <div className="toolbar">{filters}</div>
               {items.length === 0 ? (
-                <EmptyState header={r.empty} description={r.emptyBody} />
+                empty
               ) : (
-                <PhoneRows rows={items.map((x) => ({ key: x.key, onClick: () => setOpen(x), title: x.description, meta: [x.best?.vendorName, x.last ? formatDate(x.last.date) : null], amount: x.best ? r.perUnit(inr2(x.best.rate), x.unit) : null }))} />
+                <PhoneRows rows={items.map((x) => ({ key: x.key, onClick: () => setOpen(x), title: x.description, meta: x.best ? [x.best.vendorName, x.last ? formatDate(x.last.date) : null] : [x.agreed[0]?.vendorName, x.agreed[0] ? labels.rateCard.agreed : null], amount: x.best ? r.perUnit(inr2(x.best.rate), x.unit) : x.agreed[0] ? r.perUnit(inr2(x.agreed[0].rate), x.unit) : null }))} />
               )}
             </>
           ) : (
@@ -69,7 +70,7 @@ export function RatesPage() {
             rowKey={(x) => x.key}
             onRowClick={(x) => setOpen(x)}
             exportName="vendor-rates"
-            empty={<EmptyState header={r.empty} description={r.emptyBody} />}
+            empty={empty}
             toolbar={filters}
             columns={[
               { key: 'item', label: r.item, fixed: true, value: (x) => x.description, render: (x) => <button type="button" className="link-button strong" onClick={() => setOpen(x)}>{x.description}</button> },

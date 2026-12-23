@@ -1,4 +1,5 @@
-import Button from '../ui/Button';
+import Button, { IconButton } from '../ui/Button';
+import { CrossIcon } from '../ui/icons';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
@@ -61,24 +62,17 @@ export function Reminders() {
         const day = dayKey(new Date(r.start));
         return (
           <div key={key} className="reminder">
-            <div className="reminder-text">
-              <strong>{t.reminderTitle}</strong>
-              <span>{[t.reminderAt(r.title, r.allDay ? t.allDayShort : formatTime(r.start)), r.location].filter(Boolean).join(' · ')}</span>
-            </div>
-            <div className="reminder-actions">
-              <Button
-                spacing="compact"
-                onClick={() => {
-                  dismiss(key);
-                  navigate(`/app/calendar?date=${day}&day=${day}&event=${r.id}`);
-                }}
-              >
-                {t.open}
-              </Button>
-              <Button spacing="compact" appearance="subtle" onClick={() => dismiss(key)}>
-                {t.dismiss}
-              </Button>
-            </div>
+            <span className="reminder-text">{[t.reminderAt(r.title, r.allDay ? t.allDayShort : formatTime(r.start)), r.location].filter(Boolean).join(' · ')}</span>
+            <Button
+              spacing="compact"
+              onClick={() => {
+                dismiss(key);
+                navigate(`/app/calendar?date=${day}&day=${day}&event=${r.id}`);
+              }}
+            >
+              {t.open}
+            </Button>
+            <IconButton spacing="compact" icon={CrossIcon} label={t.dismiss} isTooltipDisabled onClick={() => dismiss(key)} />
           </div>
         );
       })}

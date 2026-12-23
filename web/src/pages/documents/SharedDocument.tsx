@@ -1,5 +1,6 @@
 import { DxfPreview } from '../../components/DxfPreview';
 import Button from '../../ui/Button';
+import { PhoneIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -190,11 +191,8 @@ export function SharedDocument() {
       )}
       {firm.phone && (
         <div className="quick-actions">
-          <a className="doc-action" href={`tel:${firm.phone}`}>{`${t.call} ${firm.name}`}</a>
+          <a className="doc-action" href={`tel:${firm.phone}`}><PhoneIcon label="" color="currentColor" />{`${t.call} ${firm.name}`}</a>
         </div>
-      )}
-      {(firm.phone || firm.email) && (
-        <p className="muted">{`${t.contactDesigner} ${firm.name}: ${[firm.phone ? formatPhone(firm.phone) : null, firm.email].filter(Boolean).join(' · ')}`}</p>
       )}
     </div>
   );

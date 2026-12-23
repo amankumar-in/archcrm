@@ -156,7 +156,8 @@ export function SketchEditor({ src, onSave, onClose }: { src: string; onSave: (p
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button
-          appearance="primary"
+          // Grey until something is drawn: blue, it looked ready and did nothing when pressed.
+          appearance={marks.length ? 'primary' : 'default'}
           isLoading={saving}
           isDisabled={!img || !marks.length}
           onClick={() => {

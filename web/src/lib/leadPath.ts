@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import type { Pipeline, Stage } from './deals';
+import { useSession } from '../session/SessionProvider';
 
 /** The stages before a firm's own pipeline. */
 export const EARLY = ['new', 'attempting', 'contacted'] as const;
@@ -69,7 +70,9 @@ export interface LeadPath {
 }
 
 export function useLeadPath(q = '') {
-  return useQuery({ queryKey: ['lead-path', q], queryFn: () => api<LeadPath>(`/api/lead-path${q ? `?q=${encodeURIComponent(q)}` : ''}`), placeholderData: keepPreviousData });
+  // A role that sees neither leads nor deals is not asked for them (a supervisor adding a task got a refusal).
+  const { can } = useSession();
+  return useQuery({ enabled: can('leads.view') || can('deals.view'), queryKey: ['lead-path', q], queryFn: () => api<LeadPath>(`/api/lead-path${q ? `?q=${encodeURIComponent(q)}` : ''}`), placeholderData: keepPreviousData });
 }
 
 export const stagesOf = (pipelines: Pipeline[], id: string | null): Stage[] => (pipelines.find((p) => p.id === id) ?? pipelines[0])?.stages ?? [];

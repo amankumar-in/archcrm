@@ -22,6 +22,8 @@ interface Owner {
   type: 'lead' | 'deal' | 'project';
   id: string;
   name: string;
+  /** Said after the name in the list only: a lead's stage, or a project's client. */
+  note?: string;
 }
 
 let current: CreateKind | null = null;
@@ -123,31 +125,36 @@ function Go({ kind, ids, onDone }: { kind: CreateKind; ids: Record<string, strin
 /** "For which lead or project?" with search and recent items (spec step 4), so nothing is created orphaned. */
 function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKind; allowed: Owner['type'][]; onPick: (o: Owner) => void; onSkip?: () => void; onClose: () => void }) {
   const [term, setTerm] = useState('');
-  const t = term.trim();
-  const found = useQuery({
-    queryKey: ['create-owner', t, allowed.join()],
-    enabled: t.length >= 2,
-    queryFn: async () => {
-      const e = encodeURIComponent(t);
-      const safe = <T,>(p: Promise<T>) => p.catch(() => null);
-      const [leads, projects] = await Promise.all([
-        allowed.includes('lead') ? safe(api<LeadPath>(`/api/lead-path?q=${e}`)) : null,
-        safe(api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${e}`)),
-      ]);
-      return [
-        ...(projects?.projects ?? []).slice(0, 5).map((p) => ({ type: 'project' as const, id: p.id, name: `${p.name} · ${p.clientName}` })),
-        // In the pipeline, what is made goes on its deal; before it, on the lead. It reads as a lead either way.
-        ...(leads?.leads ?? []).slice(0, 6).map((l) => ({ type: l.dealId ? ('deal' as const) : ('lead' as const), id: l.dealId ?? l.id, name: `${l.name} · ${l.stageName}` })),
-      ];
-    },
-  });
+  const t = term.trim().length >= 2 ? term.trim() : '';
+  const { can } = useSession();
   const recent = recentItems()
     .map((r) => {
       const m = /^\/app\/(leads|pipeline|projects)\/([0-9a-f-]{36})$/.exec(r.to);
       return m ? { type: (m[1] === 'leads' ? 'lead' : m[1] === 'pipeline' ? 'deal' : 'project') as Owner['type'], id: m[2]!, name: r.title } : null;
     })
     .filter((x): x is Owner => Boolean(x) && allowed.includes(x!.type));
-  const list = t.length >= 2 ? (found.data ?? []) : recent;
+  // Opens on something to pick: what was looked at lately, or failing that the newest projects and leads.
+  const found = useQuery({
+    queryKey: ['create-owner', t, allowed.join()],
+    enabled: t !== '' || recent.length === 0,
+    queryFn: async () => {
+      const e = encodeURIComponent(t);
+      const safe = <T,>(p: Promise<T>) => p.catch(() => null);
+      const [leads, projects] = await Promise.all([
+        allowed.includes('lead') && can('leads.view') ? safe(api<LeadPath>(`/api/lead-path?q=${e}`)) : null,
+        safe(api<{ projects: Array<{ id: string; name: string; clientName: string }> }>(`/api/projects?q=${e}`)),
+      ]);
+      return [
+        ...(projects?.projects ?? []).slice(0, 5).map((p) => ({ type: 'project' as const, id: p.id, name: p.name, note: p.name.trim().toLowerCase() === p.clientName.trim().toLowerCase() ? undefined : p.clientName })),
+        // In the pipeline, what is made goes on its deal; before it, on the lead. It reads as a lead either way.
+        ...(leads?.leads ?? []).slice(0, 6).map((l) => ({ type: l.dealId ? ('deal' as const) : ('lead' as const), id: l.dealId ?? l.id, name: l.name, note: l.stageName })),
+      ];
+    },
+  });
+  const list: Owner[] = t === '' && recent.length > 0 ? recent : (found.data ?? []);
+  // The kind is said only when it tells rows apart: a list of projects under "for which project?" needs no "Project".
+  const kindOf = (o: Owner) => labels.tasks.board.groupKinds[o.type];
+  const mixed = new Set(list.map(kindOf)).size > 1;
   return (
     <ModalDialog onClose={onClose} width="medium">
       <ModalHeader>
@@ -156,18 +163,18 @@ function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKin
       <ModalBody>
         <div className="stack-sm">
           <Textfield autoFocus aria-label={g.search} placeholder={allowed.length === 1 ? g.searchProject : g.search} value={term} onChange={(e) => setTerm(e.currentTarget.value)} />
-          {t.length < 2 && recent.length > 0 && <h3 className="search-group-title">{labels.top.recent}</h3>}
+          {t === '' && recent.length > 0 && <h3 className="search-group-title">{labels.top.recent}</h3>}
           <ul className="merge-list">
             {list.map((o) => (
               <li key={`${o.type}${o.id}`}>
                 <button type="button" className="merge-pick" onClick={() => onPick(o)}>
-                  <span className={`mw-kind k-${o.type}`}>{labels.tasks.board.groupKinds[o.type]}</span>
-                  <span>{o.name}</span>
+                  {mixed && <span className={`mw-kind k-${o.type}`}>{kindOf(o)}</span>}
+                  <span>{o.note ? `${o.name} · ${o.note}` : o.name}</span>
                 </button>
               </li>
             ))}
           </ul>
-          {t.length >= 2 && found.data?.length === 0 && <p className="muted">{g.none}</p>}
+          {found.data?.length === 0 && (t !== '' || recent.length === 0) && <p className="muted">{g.none}</p>}
         </div>
       </ModalBody>
       <ModalFooter>

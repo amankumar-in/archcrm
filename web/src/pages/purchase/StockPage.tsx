@@ -71,6 +71,23 @@ export function StockPage() {
   const canMove = can('purchase.edit') && place && !place.closedAt;
   const isMobile = useIsMobile();
   const picker = all.length > 1 && place ? <ViewPicker label={t.title} views={all.map((l) => ({ key: l.id, label: l.closedAt ? `${l.name} (${t.closed})` : l.name }))} active={place.id} onChange={(k) => setParams({ place: k })} /> : undefined;
+  const placeMenu = office && place && (
+    <MoreActions
+      label={labels.pay.more}
+      items={[
+        { label: labels.common.edit, onClick: () => setEditing(place) },
+        place.closedAt
+          ? { label: t.reopen, onClick: () => void act(() => api(`/api/stock/locations/${place.id}`, { method: 'PATCH', json: { closed: false } })) }
+          : {
+              label: t.close,
+              onClick: () =>
+                void askConfirm({ title: `${t.close}: ${place.name}?`, body: t.closeBody, action: t.close }).then((ok) => {
+                  if (ok) void act(() => api(`/api/stock/locations/${place.id}`, { method: 'PATCH', json: { closed: true } }));
+                }),
+            },
+      ]}
+    />
+  );
   return (
     <>
       <PurchaseHead
@@ -91,27 +108,11 @@ export function StockPage() {
         </div>
       ) : (
         <div className="stack">
+          {/* With more than one warehouse the picker names the one shown, so the card does not say it again. */}
+          {picker && <div className="toolbar">{picker}{placeMenu}</div>}
           <Panel
-            title={place.name}
-            actions={
-              office && (
-                <MoreActions
-                  label={labels.pay.more}
-                  items={[
-                    { label: labels.common.edit, onClick: () => setEditing(place) },
-                    place.closedAt
-                      ? { label: t.reopen, onClick: () => void act(() => api(`/api/stock/locations/${place.id}`, { method: 'PATCH', json: { closed: false } })) }
-                      : {
-                          label: t.close,
-                          onClick: () =>
-                            void askConfirm({ title: `${t.close}: ${place.name}?`, body: t.closeBody, action: t.close }).then((ok) => {
-                              if (ok) void act(() => api(`/api/stock/locations/${place.id}`, { method: 'PATCH', json: { closed: true } }));
-                            }),
-                        },
-                  ]}
-                />
-              )
-            }
+            title={picker ? undefined : place.name}
+            actions={picker ? undefined : placeMenu}
           >
             <p className="muted">{[place.address, place.keeperName ? t.keptBy(place.keeperName) : null, place.value ? t.worth(inr2(place.value)) : null, place.closedAt ? t.closed : null].filter(Boolean).join(' · ') || t.noAddress}</p>
             {low.length > 0 && office && !place.closedAt && (
@@ -139,7 +140,6 @@ export function StockPage() {
             <div className="list-panel">
               {isMobile ? (
                 <>
-                {picker && <div className="toolbar">{picker}</div>}
                 {!q.data?.stock.length && <EmptyState header={t.empty} description={t.emptyBody} />}
                 <PhoneRows
                   rows={(q.data?.stock ?? []).map((row) => ({
@@ -161,7 +161,6 @@ export function StockPage() {
                 onRowClick={canMove ? (s) => setMoving({ row: s, kind: 'transfer_out' }) : undefined}
                 exportName={`stock-${place.name}`}
                 empty={<EmptyState header={t.empty} description={t.emptyBody} />}
-                toolbar={picker}
                 columns={[
                   { key: 'material', label: labels.siteOps.colMaterial, fixed: true, value: (s) => s.material, render: (s) => <span className="title-with-tag"><span className="strong">{s.material}</span>{s.low && <Lozenge appearance="moved">{t.low}</Lozenge>}</span> },
                   { key: 'inStock', label: t.inStock, align: 'end', value: (s) => s.inStock, filter: 'number', render: (s) => <span className="strong">{`${s.inStock} ${unitLabel(s.unit)}`}</span> },

@@ -6,7 +6,7 @@ import { PanoViewer } from '../../components/media/Viewers';
 import { toast } from '../../components/Toast';
 import { formatDateTime } from '../../lib/leads';
 import { SketchEditor } from './SketchEditor';
-import { ErrorNotice, Panel } from '../../components/common';
+import { ErrorNotice, Panel, useConfirm } from '../../components/common';
 import { MenuButton } from '../../components/MenuButton';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { AddIcon, CameraIcon, GlobeIcon, ImageIcon, MicIcon, VideoIcon } from '../../ui/icons';
@@ -89,8 +89,12 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
   };
   /** Clears the field after, so the same file can be picked again. */
   const pick = (field: HTMLInputElement, fields?: Record<string, string>) => void send(field.files, fields).then(() => (field.value = ''));
-  const remove = (m: Media) =>
-    removeAtVisit(visit, { kind: 'media.delete', method: 'DELETE', path: `/api/media/${m.id}`, about: m.caption ?? m.fileName, key: `media:${m.id}` }).catch((e: Error) => setError(e));
+  const [askConfirm, confirmDialog] = useConfirm();
+  /** A photo, video or voice note cannot be had again once the visit is over, so deleting asks. */
+  const remove = async (m: Media) => {
+    if (!(await askConfirm({ title: v.askDeleteFile[m.kind], body: v.askDeleteFileBody, action: labels.common.delete, danger: true }))) return;
+    await removeAtVisit(visit, { kind: 'media.delete', method: 'DELETE', path: `/api/media/${m.id}`, about: m.caption ?? m.fileName, key: `media:${m.id}` }).catch((e: Error) => setError(e));
+  };
 
   // What ArchCRM has, less what was deleted here, then what is still on this phone.
   const saved = (media.data?.media ?? []).map((m): Media => {
@@ -179,6 +183,7 @@ export function VisitMedia({ visit, canEdit }: { visit: VisitRef; canEdit: boole
           ))}
         </ul>
       )}
+      {confirmDialog}
       <ModalTransition>
         {viewing && (
           <ModalDialog onClose={() => setViewing(null)} width="x-large">

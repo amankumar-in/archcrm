@@ -130,7 +130,7 @@ export function ContactRecord() {
   const loaded = Boolean(query.data);
   useEffect(() => {
     if (!loaded || !logParam) return;
-    requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' }));
+    requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'start' }));
     setParams((p) => { p.delete('log'); return p; }, { replace: true });
   }, [loaded, logParam, setParams]);
   if (query.isPending) return <Loading />;
@@ -249,7 +249,7 @@ export function ContactRecord() {
           ] : []),
           ...(x.email ? [{ key: 'email', label: labels.leadRecord.email, icon: EmailIcon, onClick: () => setMessage('email') }] : []),
           ...(smsOn && x.phone ? [{ key: 'sms', label: labels.messages.sms, icon: DeviceMobileIcon, onClick: () => setMessage('sms') }] : []),
-          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { openTab('overview'); setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'center' })); } }] : []),
+          ...(canEdit ? [{ key: 'note', label: labels.leadRecord.noteOrCall, icon: EditIcon, onClick: () => { openTab('overview'); setLog('note'); requestAnimationFrame(() => document.getElementById('contact-log')?.scrollIntoView({ block: 'start' })); } }] : []),
         ]}
         primary={!supplier && can('leads.create') ? <Button appearance="primary" onClick={() => setWindow('lead')}>{r.newLead}</Button> : null}
         more={

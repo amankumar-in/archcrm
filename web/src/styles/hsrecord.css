@@ -905,25 +905,6 @@
   gap: var(--ds-space-100);
 }
 
-.dup-body {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
-  gap: var(--ds-space-200);
-}
-
-.dup-props-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-block-end: var(--ds-space-100);
-}
-
-.dup-props-head h3,
-.dup-preview h3 {
-  margin: 0;
-  font: var(--ds-font-heading-xsmall);
-}
-
 .dup-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -950,26 +931,79 @@
 }
 
 .dup-tile.is-on {
-  border-color: var(--ds-border-success);
-  background-color: var(--ds-background-success);
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
 }
 
-.dup-preview {
-  align-self: start;
-  padding: var(--ds-space-150);
-  border: var(--ds-border-width, 1px) solid var(--ds-border);
-  border-radius: var(--ds-radius-medium);
-  background-color: var(--ds-surface-sunken);
+.dup-manager .dt-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
 }
 
-.dup-what summary {
-  color: var(--ds-link);
-  cursor: pointer;
-}
-
+/* Side by side, an email on a phone breaks in the middle: the two values go one above the other, as the two records do. */
 @media (width < 48rem) {
-  .dup-body {
+  .dup-row {
     grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-050);
+  }
+}
+
+/* A phone has no room for seven columns: each pair is a few lines, in the one card, with a line between pairs. */
+@media (width < 48rem) {
+  .dup-toolbar .spacer,
+  .dup-table thead,
+  .dup-table td:nth-child(5),
+  .dup-table td:nth-child(6) {
+    display: none;
+  }
+
+  /* No box round the table inside the card. */
+  .dup-manager .table-wrap {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .dup-table,
+  .dup-table tbody {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .dup-table tbody {
+    border: 0;
+  }
+
+  .dup-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: var(--ds-space-100);
+    padding-block: var(--ds-space-150);
+    border-block-start: var(--ds-border-width) solid var(--ds-border);
+  }
+
+  .dup-table.dup-table tbody td {
+    grid-column: 2 / -1;
+    padding: var(--ds-space-025) 0;
+    border: 0;
+  }
+
+  /* The tick sits level with the first name. */
+  .dup-table.dup-table tbody td:nth-child(1) {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+
+  .dup-table.dup-table tbody td:nth-child(4) {
+    grid-area: 3 / 2;
+  }
+
+  .dup-table.dup-table tbody td:nth-child(7) {
+    grid-area: 3 / 3;
   }
 }
 

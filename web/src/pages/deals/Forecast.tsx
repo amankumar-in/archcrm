@@ -127,7 +127,7 @@ export function Forecast({ pipeline, pick }: { pipeline: Pipeline; /** Which pip
       <div className="pd-fc-bar">
         <IconButton appearance="subtle" icon={ChevronDoubleLeftIcon} label={t.fcBack(count)} onClick={() => setShift(shift - count)} />
         <IconButton appearance="subtle" icon={ChevronLeftIcon} label={t.fcPrev} onClick={() => setShift(shift - 1)} />
-        <Button onClick={() => setShift(0)}>{labels.calendar.today}</Button>
+        <Button onClick={() => setShift(0)}>{t.fcNow[interval]}</Button>
         <IconButton appearance="subtle" icon={ChevronRightIcon} label={t.fcNext} onClick={() => setShift(shift + 1)} />
         <IconButton appearance="subtle" icon={ChevronDoubleRightIcon} label={t.fcForward(count)} onClick={() => setShift(shift + count)} />
         <span className="spacer" />

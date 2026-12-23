@@ -71,8 +71,7 @@
 .cal-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ds-space-100);
-  margin-block-end: var(--ds-space-200);
+  gap: var(--ds-space-050);
 }
 
 .cal-legend-item {
@@ -1083,25 +1082,16 @@
 
 .reminder {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--ds-space-100);
-  padding: var(--ds-space-150);
-  border-inline-start: var(--ds-border-width-outline, 3px) solid var(--ds-border-brand);
+  padding: var(--ds-space-050) var(--ds-space-050) var(--ds-space-050) var(--ds-space-150);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-background-information);
 }
 
 .reminder-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ds-space-025);
-}
-
-.reminder-actions {
-  display: flex;
-  gap: var(--ds-space-050);
+  flex: 1;
+  min-inline-size: 0;
 }
 
 
@@ -1597,7 +1587,4 @@
 .dtable .visit-sub {
   display: block;
   max-inline-size: 28rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

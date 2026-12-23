@@ -220,7 +220,8 @@ export async function inboxRoutes(app: FastifyInstance) {
   /** Leads and contacts a chat could belong to, by name or number. */
   app.get('/api/inbox/people', async (request) => {
     const ctx = await requireMember(request);
-    const { q } = z.object({ q: z.string().trim().min(2).max(100) }).parse(request.query);
+    // With nothing typed: the people worked on last, so the window never opens empty.
+    const { q } = z.object({ q: z.string().trim().max(100).default('') }).parse(request.query);
     const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
     const digits = q.replace(/\D/g, '');
     const match = (name: unknown, phone: unknown, username: unknown) => or(sql`${name} ilike ${like}`, sql`${username} ilike ${like}`, digits.length >= 4 ? sql`${phone} like ${`%${digits}%`}` : undefined);

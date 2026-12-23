@@ -47,7 +47,7 @@ const stepSchema = z.object({
   body: z.string().trim().max(4000).nullish(),
 });
 const sequenceFields = z.object({
-  name: z.string().trim().min(1, 'Give the sequence a name.').max(80),
+  name: z.string().trim().min(1, 'Give the follow-up plan a name.').max(80),
   steps: z
     .array(stepSchema)
     .min(1, 'Add at least one step.')
@@ -96,10 +96,10 @@ export async function messageRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
     const id = z.uuid().safeParse(request.params.id);
-    if (!id.success) throw notFound('Sequence');
+    if (!id.success) throw notFound('Follow-up plan');
     const b = sequenceFields.parse(request.body);
     const [row] = await db.update(sequence).set(b).where(and(eq(sequence.id, id.data), eq(sequence.workspaceId, ctx.workspace.id))).returning();
-    if (!row) throw notFound('Sequence');
+    if (!row) throw notFound('Follow-up plan');
     return { sequence: row };
   });
 
@@ -107,7 +107,7 @@ export async function messageRoutes(app: FastifyInstance) {
     const ctx = await requireMember(request);
     assertCan(ctx, 'settings.workspace');
     const id = z.uuid().safeParse(request.params.id);
-    if (!id.success) throw notFound('Sequence');
+    if (!id.success) throw notFound('Follow-up plan');
     await db.delete(sequence).where(and(eq(sequence.id, id.data), eq(sequence.workspaceId, ctx.workspace.id)));
     return reply.code(204).send();
   });

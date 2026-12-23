@@ -19,6 +19,8 @@ export default function Window({ onClose, width = 'medium', label, shouldCloseOn
   const box = useRef<HTMLElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
+  // A window that guards its form against Esc still closes with it while nothing has been typed or picked.
+  const typed = useRef(false);
   useEffect(() => {
     close.current = onClose;
   });
@@ -41,15 +43,15 @@ export default function Window({ onClose, width = 'medium', label, shouldCloseOn
     };
   }, []);
   useEffect(() => {
-    if (!shouldCloseOnEscapePress) return;
     // With one window over another, Esc closes the one on top.
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && [...document.querySelectorAll('.create-wrap')].at(-1) === wrap.current && close.current?.();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // Heard before the field is: with a list or calendar open, Esc closes that and leaves the window.
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !wrap.current?.querySelector('[aria-expanded="true"]') && (shouldCloseOnEscapePress || !typed.current) && [...document.querySelectorAll('.create-wrap')].at(-1) === wrap.current && close.current?.();
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [shouldCloseOnEscapePress]);
   return createPortal(
-    <div ref={wrap} className="create-wrap" role="presentation" onMouseDown={(e) => shouldCloseOnOverlayClick && e.target === e.currentTarget && onClose?.()}>
-      <section ref={box} tabIndex={-1} className={`card create-dialog ${typeof width === 'string' && width in sizes ? sizes[width] : 'is-large'}`} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={label ? undefined : titleId}>
+    <div ref={wrap} className="create-wrap" role="presentation" onMouseDown={(e) => shouldCloseOnOverlayClick && (shouldCloseOnEscapePress || !typed.current) && e.target === e.currentTarget && onClose?.()}>
+      <section ref={box} tabIndex={-1} className={`card create-dialog ${typeof width === 'string' && width in sizes ? sizes[width] : 'is-large'}`} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={label ? undefined : titleId} onInput={() => { typed.current = true; }}>
         <WindowContext.Provider value={{ onClose, titleId }}>{children}</WindowContext.Provider>
       </section>
     </div>,

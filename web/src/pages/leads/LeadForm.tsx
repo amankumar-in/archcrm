@@ -290,7 +290,7 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
         </div>
         <div className="folds">
           <details className="fold" open={has('carpetArea', 'possessionDate') || undefined}>
-            <summary><span className="fold-title">{kind.fold.title}</span><span className="t-detail fill">{kind.fold.inside}</span><ChevronDownIcon label="" size="small" /></summary>
+            <summary><span className="fold-title">{kind.fold.title}</span><span className="fill" /><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
               <SelectField id="service" label={l.service} options={options.offered.services} value={draft.service} onChange={set('service')} clearable />
               <SelectField id="propertyType" label={kind.lead.propertyType} options={options.offered.propertyTypes} value={draft.propertyType} onChange={set('propertyType')} clearable />
@@ -303,7 +303,7 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
             </div>
           </details>
           <details className="fold" open={has('altPhone', 'email', 'city', 'locality') || undefined}>
-            <summary><span className="fold-title">{labels.leadNew.foldContact}</span><span className="t-detail fill">{labels.leadNew.foldContactIn}</span><ChevronDownIcon label="" size="small" /></summary>
+            <summary><span className="fold-title">{labels.leadNew.foldContact}</span><span className="fill" /><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
               <TextField id="altPhone" label={l.altPhone} type="tel" inputMode="tel" value={draft.altPhone} onChange={set('altPhone')} error={errors.altPhone} />
               <TextField id="email" label={l.email} type="email" inputMode="email" value={draft.email} onChange={set('email')} onBlur={() => void lookUp()} error={errors.email} />
@@ -312,7 +312,7 @@ function LeadForm({ lead, referredName, panel, person, pipelineId }: { pipelineI
             </div>
           </details>
           <details className="fold" open={has('sourceDetail') || undefined}>
-            <summary><span className="fold-title">{labels.leadNew.foldLead}</span><span className="t-detail fill">{labels.leadNew.foldLeadIn}</span><ChevronDownIcon label="" size="small" /></summary>
+            <summary><span className="fold-title">{labels.leadNew.foldLead}</span><span className="fill" /><ChevronDownIcon label="" size="small" /></summary>
             <div className="g2 create-row">
               <TextField id="sourceDetail" label={l.sourceDetail} value={draft.sourceDetail} onChange={set('sourceDetail')} hint={l.sourceDetailHint} />
               <SelectField id="priority" label={l.priority} required options={options.priorities} value={draft.priority} onChange={(v) => set('priority')(v ?? 'warm')} />

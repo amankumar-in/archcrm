@@ -4,7 +4,6 @@ import { Card } from '../../ui/Card';
 import Button, { LinkButton } from '../../ui/Button';
 import { CheckMarkIcon, AddIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
-import { toast } from '../../components/Toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Checkbox } from '@atlaskit/checkbox';
@@ -15,13 +14,13 @@ import { ErrorNotice, Loading, Panel } from '../../components/common';
 import { api } from '../../lib/api';
 import { formatDate, formatDateTime } from '../../lib/leads';
 import { costsSoFar, isLate, type ProjectDetail, type Stage } from '../../lib/projects';
-import { displayStatus, inr0, inr2, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
+import { displayStatus, inr0, quoteNumber, statusAppearance, useNewQuote } from '../../lib/quotations';
 import { useCreateInvoice } from '../invoices/InvoicePages';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
-import { type Tools, useProjectTools } from './ProjectTools';
+import { type Tools } from './ProjectTools';
 import { useSnags } from './Snags';
-import { useVisitOptions } from '../../lib/visits';
+import { useVisitOptions, visitNumber } from '../../lib/visits';
 
 const t = labels.hub;
 
@@ -172,6 +171,8 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
   const refunded = f?.refunded ?? 0;
   // From the one source of figures: a cancelled job has no contract left to collect.
   const balance = f ? f.balance : contract !== null && contract !== undefined ? contract - received : null;
+  // A cancelled job nobody paid for owes nothing either way.
+  const nothingPaid = data.project.status === 'cancelled' && received === 0 && (f?.refunded ?? 0) === 0;
   const dueNow = data.milestones.reduce((n, m) => n + (m.isDue && m.due && m.received < m.due ? m.due - m.received : 0), 0) + (data.extra?.due ?? 0);
   return (
     <div className="g4 proj-tiles">
@@ -190,9 +191,9 @@ export function ProjectTiles({ data, tools, base, money = false }: { data: Proje
       )}
       {data.canSeeMoney && (
         <Link to={`${base}/money`} className="card tile">
-          <span className="t-detail">{balance !== null && (balance < 0 || (balance === 0 && data.project.status === 'cancelled')) ? pv.advanceHeld : pv.toCollect}</span>
+          <span className="t-detail">{balance === null || nothingPaid ? pv.receivedSoFar : balance < 0 || (balance === 0 && data.project.status === 'cancelled') ? pv.advanceHeld : pv.toCollect}</span>
           <span className="t-num">{balance === null ? inr0(received) : inr0(Math.abs(balance))}</span>
-          <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received + refunded)) : pv.receivedOf(inr0(received + refunded), inr0(contract!))}</span>
+          {!nothingPaid && <span className="tile-sub">{balance === null ? pv.noContract : data.project.status === 'cancelled' ? pv.receivedOnly(inr0(received + refunded)) : pv.receivedOf(inr0(received + refunded), inr0(contract!))}</span>}
           {refunded > 0 && <span className="tile-sub">{pv.refundedPart(inr0(refunded))}</span>}
           {dueNow > 0 && <span className="tile-sub text-danger">{pv.dueNow(inr0(dueNow))}</span>}
         </Link>
@@ -224,9 +225,9 @@ export function ProjectCosts({ projectId }: { projectId: string }) {
   const [all, setAll] = useState(false);
   const q = useQuery({ queryKey: ['project-costs', projectId], queryFn: () => api<{ total: number; costs: Cost[] }>(`/api/projects/${projectId}/costs`) });
   if (!q.data) return <ErrorNotice error={q.error} />;
-  const { costs, total } = q.data;
+  const { costs } = q.data;
   return (
-    <Card title={pv.spent} actions={costs.length > 0 && <span className="t-num-sm">{inr0(total)}</span>}>
+    <Card title={pv.spent}>
       {costs.length === 0 ? (
         <p className="muted">{pv.noCosts}</p>
       ) : (
@@ -375,7 +376,7 @@ export function Visits({ data }: { data: ProjectDetail }) {
   const purposes = useVisitOptions().data?.purposes ?? [];
   const statusText = labels.visits.status as Record<string, string>;
   return (
-    <Panel title={t.visits} actions={can('site_visits.create') && <LinkButton appearance="primary" href={`/app/site-visits/new?projectId=${data.project.id}`}>{t.scheduleVisit}</LinkButton>}>
+    <Panel title={t.visits} actions={can('site_visits.create') && <LinkButton href={`/app/site-visits/new?projectId=${data.project.id}`}>{t.scheduleVisit}</LinkButton>}>
       {q.isPending ? (
         <Loading />
       ) : !q.data?.visits.length ? (
@@ -384,7 +385,7 @@ export function Visits({ data }: { data: ProjectDetail }) {
         <ul className="tool-list">
           {q.data.visits.map((v) => (
             <li key={v.id} className="tool-row">
-              <span className="tool-key">{`V-${String(v.number).padStart(4, '0')}`}</span>
+              <span className="tool-key">{visitNumber(v.number)}</span>
               <span className="tool-main">
                 <span className="title-with-tag">
                   <Link to={`/app/site-visits/${v.id}`} className="strong">{purposes.find((x) => x.key === v.purpose)?.label ?? v.purpose}</Link>
@@ -418,27 +419,10 @@ export function Quotes({ data }: { data: ProjectDetail }) {
   const newQuote = useNewQuote();
   const q = useQuery({ queryKey: ['quotations', `projectId=${data.project.id}`], queryFn: () => api<{ quotations: QuoteRow[] }>(`/api/quotations?projectId=${data.project.id}`) });
   const rows = q.data?.quotations ?? [];
-  const tools = useProjectTools(data.project.id);
-  const tradeDone = tools.data?.tradeTasksMade ?? true;
   return (
     <Panel
       title={labels.quotes.title}
-      actions={
-        <span className="quick-actions">
-          {can('tasks.create') && rows.some((x) => x.status === 'accepted') && !tradeDone && (
-            <Button
-              onClick={async () => {
-                const res = await api<{ created: number }>(`/api/projects/${data.project.id}/tasks/from-quote`, { method: 'POST' });
-                toast(t.tasksMade(res.created));
-                await tools.refetch();
-              }}
-            >
-              {t.tasksFromQuote}
-            </Button>
-          )}
-          {can('quotations.create') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
-        </span>
-      }
+      actions={can('quotations.create') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => void newQuote({ projectId: data.project.id })}>{labels.quotes.newQuote}</Button>}
     >
       {q.isPending ? (
         <Loading />
@@ -458,7 +442,7 @@ export function Quotes({ data }: { data: ProjectDetail }) {
                   </span>
                   <span className="muted">{formatDate(x.quoteDate)}</span>
                 </span>
-                {data.canSeeMoney && <span className="tool-amount strong">{inr2(x.total)}</span>}
+                {data.canSeeMoney && <span className="tool-amount strong">{inr0(x.total)}</span>}
               </li>
             );
           })}

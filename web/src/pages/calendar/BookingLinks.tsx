@@ -100,7 +100,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
             {editing.kind === 'meeting' && <TextField id="bl-location" label={t.location} hint={t.locationHint} value={editing.location ?? ''} onChange={(location) => setEditing({ ...editing, location })} />}
             <TextAreaField id="bl-intro" label={t.intro} rows={2} value={editing.intro ?? ''} onChange={(intro) => setEditing({ ...editing, intro })} />
             <Checkbox label={t.on} isChecked={editing.enabled} onChange={(e) => setEditing({ ...editing, enabled: e.currentTarget.checked })} />
-            <div className="form-actions">
+            <div className="create-foot">
               <Button appearance="subtle" onClick={() => setEditing(null)}>
                 {labels.common.cancel}
               </Button>
@@ -112,9 +112,8 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="stack">
             {confirmDialog}
-            <p className="muted">{t.manageIntro}</p>
             <ErrorNotice error={q.error ?? error} />
-            {(q.data?.pages ?? []).length === 0 && <p className="muted">{t.none}</p>}
+            {q.data?.pages.length === 0 && <p className="muted">{t.none}</p>}
             <ul className="site-list">
               {(q.data?.pages ?? []).map((p) => (
                 <li key={p.id} className="site-list-item">
@@ -122,7 +121,7 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
                     <strong>{p.name}</strong>
                     {!p.enabled && <Lozenge>{t.off}</Lozenge>}
                   </span>
-                  <span className="muted">{[t.kinds[p.kind], p.hostName, t.minutes(p.durationMinutes), t.count(p.bookings)].filter(Boolean).join(' · ')}</span>
+                  <span className="muted">{[t.kinds[p.kind], p.hostName, t.minutes(p.durationMinutes), p.bookings ? t.count(p.bookings) : null].filter(Boolean).join(' · ')}</span>
                   <span className="quick-actions">
                     <Button
                       spacing="compact"
@@ -134,6 +133,11 @@ export function BookingLinksPanel({ onClose }: { onClose: () => void }) {
                     >
                       {copied === p.id ? t.copied : t.copy}
                     </Button>
+                    {p.enabled && (
+                      <a className="lk" href={link(p.token)} target="_blank" rel="noreferrer">
+                        {t.view}
+                      </a>
+                    )}
                     <Button spacing="compact" onClick={() => setEditing({ ...p, location: p.location ?? '', intro: p.intro ?? '' })}>
                       {labels.common.edit}
                     </Button>

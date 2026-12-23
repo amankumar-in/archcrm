@@ -185,6 +185,22 @@ html[data-color-mode="light"][data-theme]:root:root:root {
   --ds-shadow-overflow: 0 0 10px #091E421F;
 }
 
+/* A light page inside a dark app (the client's pages and printed sheets) takes the light buttons and pills too. */
+[data-subtree-theme][data-color-mode="light"] {
+  --app-bg: #F4F6FA;
+  --app-pill-text: #44546F;
+  --app-next-border: #CFE1FD;
+  --app-warn-border: #F5D99A;
+  --app-avatar-bg: #DCE7FB;
+  --app-avatar-text: #0C4AA6;
+  --app-track: #E6EAF0;
+  --app-marker: #F2B544;
+  --app-shadow-dialog: 0 24px 60px #091E424D;
+  --app-button-bg: #F7F8FA;
+  --app-button-bg-hovered: #EBEEF3;
+  --app-button-border: #C3CBD7;
+}
+
 /* ---------- Dark: the same roles on a dark, slightly cool ground ---------- */
 html[data-color-mode="dark"][data-theme]:root:root:root {
   --app-bg: #14171C;

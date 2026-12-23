@@ -36,7 +36,7 @@ await go('/app');
 
 if (live) {
   await go('/app/settings/validation');
-  check('the Validation rules page opens', await seen(p.getByRole('button', { name: 'Create rule' })));
+  check('the Validation rules page opens', await seen(p.getByRole('button', { name: 'New rule' })));
   await fits('validation rules');
   await shot('rules');
   await go('/app/settings/fields');
@@ -122,7 +122,7 @@ if (live) {
 
   // A validation rule, made in Settings, stops the save with its message.
   await go('/app/settings/validation');
-  await p.getByRole('button', { name: 'Create rule' }).click();
+  await p.getByRole('button', { name: 'New rule' }).click();
   await p.locator('#vr-name').fill(`${mark} hot needs budget`);
   const row = (i) => p.locator('.create-form .test-row').nth(i);
   await p.getByRole('button', { name: 'Add condition' }).click();

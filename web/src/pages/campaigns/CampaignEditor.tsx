@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { MultiSelectField, SelectField, TextField } from '../../components/fields';
-import { TextSelect } from '../../components/TextSelect';
+import { MenuButton } from '../../components/MenuButton';
 import { toast } from '../../components/Toast';
 import { CrossIcon } from '../../ui/icons';
 import { API_URL } from '../../config';
@@ -86,7 +86,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
   const save = async (): Promise<string | null> => {
     setError(null);
     try {
-      const json = { name: name.trim() || template?.name.replace(/_/g, ' ') || '', audience, template: template ? { name: template.name, language: template.language, params } : null };
+      const json = { name: name.trim() || template?.name.replace(/_/g, ' ') || '', audience, template: template ? { name: template.name, language: template.language, params } : null, at: later && at ? fromLocalInput(at) : null };
       const r = id ? await api<{ campaign: Campaign }>(`/api/campaigns/${id}`, { method: 'PATCH', json }) : await api<{ campaign: Campaign }>('/api/campaigns', { method: 'POST', json });
       setId(r.campaign.id);
       setName(r.campaign.name);
@@ -196,7 +196,7 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
                   </div>
                 ))}
                 {filters.some((f) => !f.used && !added.includes(f.key)) && (
-                  <TextSelect label={t.addFilter} value="" onChange={(k) => k && setAdded([...added, k])} options={[{ key: '', label: t.addFilter }, ...filters.filter((f) => !f.used && !added.includes(f.key)).map((f) => ({ key: f.key, label: f.name }))]} />
+                  <span><MenuButton label={t.addFilter} spacing="compact" items={filters.filter((f) => !f.used && !added.includes(f.key)).map((f) => ({ label: f.name, onClick: () => setAdded([...added, f.key]) }))} /></span>
                 )}
               </div>
             )}
@@ -296,7 +296,8 @@ export function CampaignEditor({ campaign }: { campaign?: Campaign }) {
             </Panel>
           )}
           <div className="cmp-actions">
-            {missing && <p className="muted">{missing}</p>}
+            {/* Not connected: the notice at the top says why, and there are no templates to choose. */}
+            {missing && options.data?.connected && <p className="muted">{missing}</p>}
             <Button appearance="primary" isDisabled={Boolean(missing) || busy !== null || !options.data?.connected} isLoading={busy === 'send'} onClick={() => setConfirming(true)}>
               {later ? t.schedule : t.send}
             </Button>

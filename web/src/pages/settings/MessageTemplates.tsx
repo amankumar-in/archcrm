@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { ErrorNotice, PageHeader, useConfirm } from '../../components/common';
 import { CreatePanel } from '../../components/CreatePanel';
 import { DataTable, type Column } from '../../components/DataTable';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -22,11 +23,16 @@ export function MessageTemplatesSettings() {
   const [confirm, confirmUi] = useConfirm();
   const [editing, setEditing] = useState<MessageTemplate | 'new' | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['message-templates'] });
-  const columns: Array<Column<MessageTemplate>> = [
-    { key: 'name', label: t.colName, fixed: true, render: (m) => <span className="cell-main">{m.name} {m.starter && <Lozenge>{t.starter}</Lozenge>}</span>, value: (m) => m.name, filter: 'text' },
-    { key: 'channel', label: t.colChannel, render: (m) => t.channels[m.channel], value: (m) => t.channels[m.channel] ?? m.channel },
-    { key: 'body', label: t.body, render: (m) => <span className="muted">{m.body.slice(0, 90)}</span> },
-  ];
+  const isMobile = useIsMobile();
+  const name = (m: MessageTemplate) => <span className="cell-main">{m.name} {m.starter && <Lozenge>{t.starter}</Lozenge>}</span>;
+  // A phone has no width for three columns: how it is sent and its first lines go under the name.
+  const columns: Array<Column<MessageTemplate>> = isMobile
+    ? [{ key: 'name', label: t.colName, fixed: true, render: (m) => <>{name(m)}<span className="cell-sub msg-preview">{t.channels[m.channel]}: {m.body.slice(0, 90)}</span></>, value: (m) => m.name, filter: 'text' }]
+    : [
+        { key: 'name', label: t.colName, fixed: true, render: name, value: (m) => m.name, filter: 'text' },
+        { key: 'channel', label: t.colChannel, render: (m) => t.channels[m.channel], value: (m) => t.channels[m.channel] ?? m.channel },
+        { key: 'body', label: t.body, render: (m) => <span className="muted">{m.body.slice(0, 90)}</span> },
+      ];
   return (
     <>
       <BackToSettings />
@@ -37,7 +43,7 @@ export function MessageTemplatesSettings() {
         rows={q.data?.templates ?? []}
         columns={columns}
         rowKey={(m) => m.id}
-        onRowClick={(m) => setEditing(m.starter ? { ...m, id: '', starter: false } : m)}
+        onRowClick={(m) => setEditing(m.starter ? { ...m, id: '' } : m)}
         noun={(n) => `${n} ${t.count}`}
         empty={<p className="muted">{t.empty}</p>}
         rowActions={(m) =>
@@ -84,7 +90,7 @@ function TemplatePanel({ tpl, onClose, onSaved }: { tpl: MessageTemplate | null;
     }
   };
   return (
-    <CreatePanel title={tpl?.id ? t.editTitle(tpl.name) : t.create} onClose={onClose}>
+    <CreatePanel title={tpl?.id ? t.editTitle(tpl.name) : tpl?.starter ? t.copyTitle : t.create} onClose={onClose}>
       {() => (
         <form
           className="stack create-form"

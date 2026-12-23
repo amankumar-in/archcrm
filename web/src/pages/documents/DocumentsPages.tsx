@@ -2,11 +2,12 @@ import { MoreActions } from '../../components/Record';
 import { ListSearch } from '../../components/ListSearch';
 import { FilePick } from '../../components/FilePick';
 import { AddIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
+import { DayPick } from '../../components/DayPick';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { DxfPreview } from '../../components/DxfPreview';
 import { SignButton, SignPanel } from './SignPanel';
-import { MarkupViewer, useMarkups } from './Markup';
+import { MarkupViewer, useAllMarkups, useMarkups } from './Markup';
 import { ContractEditModal, ContractModal } from './Contracts';
 import { clientIds, searchClients, type ClientOption } from './client-search';
 import { LinkedTo, linkedName } from '../../components/LinkedTo';
@@ -322,7 +323,7 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove }: { docs: DocumentRo
           ),
         },
         { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: cats, render: (d) => t.categories[d.category] },
-        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.currentRevision === 0 ? null : d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
+        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
         { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
         { key: 'size', label: t.colSize, align: 'end', hidden: true, value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
@@ -447,7 +448,7 @@ function DocumentList({ docs, showClient }: { docs: DocumentRow[]; showClient?: 
             <span className="doc-main">
               <span className="doc-title">{d.title}</span>
               <span className="doc-meta">
-                {[t.categories[d.category], d.currentRevision === 0 ? null : d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? linkedName(d) : null, formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
+                {[t.categories[d.category], d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision), showClient ? linkedName(d) : null, formatDate(d.updatedAt)].filter(Boolean).join(' · ')}
               </span>
             </span>
             <Lozenge appearance={statusAppearance[d.status] ?? 'default'}>{t.status[d.status]}</Lozenge>
@@ -470,8 +471,13 @@ export function RecordDocuments({ leadId, dealId, projectId, contactId, clientNa
     <section className="card next-card">
       <div className="hstack doc-card-head">
         <h2 className="card-title fill">{labels.contactRecord.documents}</h2>
-        {can('documents.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setContracting(true)}>{labels.contracts.create}</Button>}
-        {can('documents.create') && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading(true)}>{t.upload}</Button>}
+        {can('documents.create') && (
+          // Wrapped as one, so on a phone the two stay side by side under the heading.
+          <span className="quick-actions">
+            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setContracting(true)}>{labels.contracts.create}</Button>
+            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading(true)}>{t.upload}</Button>
+          </span>
+        )}
       </div>
       {docs.length ? <DocumentList docs={docs} /> : <p className="muted">{t.emptyRecord}</p>}
       {contracting && <ContractModal leadId={leadId} dealId={dealId} projectId={projectId} contactId={contactId} onClose={() => setContracting(false)} />}
@@ -636,6 +642,9 @@ function DocumentView({ data }: { data: Detail }) {
   const kind = previewKind(rev?.mimeType ?? null, rev?.fileName);
   const url = rev ? fileUrl(doc.id, rev.revision) : '';
   const markups = useMarkups(doc.id, rev?.revision ?? 0);
+  // Comments still open on revisions before the one on screen: newest of those first.
+  const earlier = (useAllMarkups(doc.id).data?.pins ?? []).filter((x) => !x.resolvedAt && x.revision < (rev?.revision ?? 0));
+  const earlierRev = earlier.length ? Math.max(...earlier.map((x) => x.revision)) : null;
   const current = revLabel(doc.currentRevision);
   const latest = data.responses[0];
   // A newer revision can be sent even while an older one is waiting for the client.
@@ -689,6 +698,14 @@ function DocumentView({ data }: { data: Detail }) {
       setError(e as Error);
     }
   };
+  const setExpiry = async (shareExpiresOn: string | null) => {
+    try {
+      await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { shareExpiresOn } });
+      await refresh();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   const missing = Boolean(rev?.missing);
   const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend ? (data.clientPhone ? 'send' : 'link') : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
   const remind = async () => {
@@ -732,7 +749,6 @@ function DocumentView({ data }: { data: Detail }) {
               <DropdownItemGroup>
                 {rev && !missing && main !== 'download' && <DropdownItem href={fileUrl(doc.id, rev.revision, true)}>{t.download}</DropdownItem>}
                 {rev && !missing && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
-                {can('documents.edit') && !missing && <DropdownItem onClick={() => setRevising(true)}>{t.newRevision}</DropdownItem>}
                 {can('documents.edit') && doc.sourceText && <DropdownItem onClick={() => setWording(true)}>{labels.contracts.edit}</DropdownItem>}
                 {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && <DropdownItem onClick={() => void copyLink()}>{t.copyLink}</DropdownItem>}
                 {can('documents.edit') && <DropdownItem onClick={() => setEditing(true)}>{t.edit}</DropdownItem>}
@@ -768,9 +784,9 @@ function DocumentView({ data }: { data: Detail }) {
           <p>{t.oldRevision(revLabel(shown), current)}</p>
         </SectionMessage>
       )}
-      {doc.status === 'for_approval' && doc.sharedRevision !== null && (
-        <SectionMessage appearance="information">
-          <p>{t.sentNotice(revLabel(doc.sharedRevision))}</p>
+      {earlierRev !== null && (
+        <SectionMessage appearance="warning" actions={[<SectionMessageAction key="open" onClick={() => { setShown(earlierRev); setMarking(true); }}>{t.markup.openEarlier(revLabel(earlierRev))}</SectionMessageAction>]}>
+          <p>{t.markup.stillOpen(earlier.filter((x) => x.revision === earlierRev).length, revLabel(earlierRev))}</p>
         </SectionMessage>
       )}
       {doc.status === 'draft' && doc.sharedRevision !== null && (
@@ -795,7 +811,7 @@ function DocumentView({ data }: { data: Detail }) {
           {kind === 'pdf' && (
             <>
               <iframe className="doc-preview" src={url} title={doc.title} />
-              <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
+              <p className="doc-preview-phone"><LinkButton href={url} target="_blank" rel="noopener">{t.openPdf}</LinkButton></p>
             </>
           )}
           {kind === 'image' && <img className="doc-preview-image" src={url} alt={doc.title} />}
@@ -806,7 +822,7 @@ function DocumentView({ data }: { data: Detail }) {
           </>}
         </Panel>
         <div className="stack">
-          <Panel title={t.revisions}>
+          <Panel title={t.revisions} actions={can('documents.edit') && !missing && <Button spacing="compact" iconBefore={AddIcon} onClick={() => setRevising(true)}>{t.newRevision}</Button>}>
             <ul className="followups">
               {data.revisions.map((r) => (
                 <li key={r.id} className="followup">
@@ -830,7 +846,7 @@ function DocumentView({ data }: { data: Detail }) {
                       <span className="followup-when">{`${r.name} · ${formatDateTime(r.createdAt)}`}</span>
                       {r.note && <span className="followup-when prewrap-inline">{r.note}</span>}
                       {r.verifiedBy === 'phone_digits' && <span className="followup-when">{t.verifiedDigits}</span>}
-                      <Link className="followup-when" to={`/app/documents/${doc.id}/certificate/${r.id}`}>{t.certificate.link}</Link>
+                      <Link className="lk" to={`/app/documents/${doc.id}/certificate/${r.id}`}>{t.certificate.link}</Link>
                     </div>
                   </li>
                 ))}
@@ -844,21 +860,16 @@ function DocumentView({ data }: { data: Detail }) {
           )}
           {can('documents.edit') && doc.shared && doc.sharedRevision !== null && (
             <Panel>
-              <TextField
+              <span className="field-label">{t.linkEnds}</span>
+              <DayPick
                 id="doc-expiry"
-                type="date"
                 label={t.linkEnds}
-                hint={t.linkEndsHint}
+                empty={t.linkEndsNever}
+                min={indiaToday()}
                 value={doc.shareExpiresOn ?? ''}
-                onChange={async (v) => {
-                  try {
-                    await api(`/api/documents/${doc.id}`, { method: 'PATCH', json: { shareExpiresOn: v || null } });
-                    await refresh();
-                  } catch (e) {
-                    setError(e as Error);
-                  }
-                }}
+                onChange={(v) => void setExpiry(v || null)}
               />
+              {doc.shareExpiresOn && <Button spacing="compact" appearance="subtle" onClick={() => void setExpiry(null)}>{t.linkEndsClear}</Button>}
               {doc.shareExpiresOn && doc.shareExpiresOn < indiaToday() && <p className="text-warning">{t.linkEnded}</p>}
             </Panel>
           )}
@@ -931,7 +942,7 @@ function RevisionModal({ docId, onClose, onDone }: { docId: string; onClose: () 
             }
           }}
         >
-          {t.upload}
+          {t.newRevision}
         </Button>
       </ModalFooter>
     </ModalDialog>

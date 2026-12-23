@@ -9,7 +9,8 @@ import type { WardrobePlan } from '../../lib/wardrobe';
 // customer, number, dates and validity at the top; one line table with search-as-you-type from the
 // catalogue, free-text rows, section headings and area × rate rows; GST per line, a live total, and
 // autosave as a draft. Templates, tiers and package rates are an optional "Start from template".
-import Button, { IconButton, LinkButton } from '../../ui/Button';
+import { BackLink } from '../../ui/BackLink';
+import Button, { IconButton, LinkButton, LinkIconButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
@@ -114,7 +115,8 @@ const keepSelection = (e: { currentTarget: HTMLInputElement; preventDefault: () 
     delete e.currentTarget.dataset.justFocused;
   }
 };
-const isFilled = (r: Item) => Boolean(r.description.trim() || r.quantity || r.rate);
+/** A row the person has put something on. A new row's quantity of 1 is ours, not theirs, so it does not count. */
+const isFilled = (r: Item) => Boolean(r.description.trim() || r.rate || r.details || r.lengthFt || (r.quantity && r.quantity !== '1'));
 
 interface Step {
   key: string;
@@ -419,7 +421,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     touch();
   };
   const insertAfter = (k: string | null, line: Line) => {
-    setLines((ls) => {
+    setLines((all) => {
+      // A measured line takes the place of the empty row a new quotation opens with.
+      const ls = !k && line.kind === 'item' && line.showSize && all.length === 1 && all[0]!.kind === 'item' && untyped(all[0]!) ? [] : all;
       const i = k ? ls.findIndex((l) => l.key === k) : ls.length - 1;
       return [...ls.slice(0, i + 1), line, ...ls.slice(i + 1)];
     });
@@ -664,7 +668,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       const res = await api<{ token: string; phone: string | null }>(`/api/quotations/${q.id}/share`, { method: 'POST' });
       const url = `${window.location.origin}/q/${res.token}`;
       if (how === 'whatsapp') {
-        const text = `${message.trim()} ${url}`.trim();
+        const text = `${message.trim()}\n${url}`.trim();
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
         else window.open(target, '_blank', 'noopener');
@@ -685,6 +689,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   };
   /** Saves first, so the window shows what is on the page; a missing rate or quantity is asked about before anything can go. */
   const openSend = async () => {
+    if (!items.some(isFilled)) {
+      setError(new Error(t.noItems));
+      return;
+    }
     if (!(await zeroCheck())) return;
     if (placeUnknown) {
       setError(new Error(t.placeAsk));
@@ -796,28 +804,32 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
 
   return (
     <>
-      <div className="rec qedit">
-        <div className="rec-back">
-          <Link className="lk rec-back-link" to="/app/quotations">
-            <ChevronLeftIcon label="" size="small" color="currentColor" />
-            {e.back}
-          </Link>
-        </div>
+      <div className={phone ? 'rec qedit rec-phone' : 'rec qedit'}>
+        {/* A phone keeps the arrow beside the name, as on every other record. */}
+        {!phone && (
+          <div className="rec-back">
+            <BackLink to="/app/quotations">{e.back}</BackLink>
+          </div>
+        )}
         <header className="rec-head qedit-head">
-          <div className="rec-id qedit-id">
+          <div className="rec-top">
+            {phone && <LinkIconButton href="/app/quotations" icon={ChevronLeftIcon} label={e.back} appearance="subtle" isTooltipDisabled />}
+            <div className="rec-id qedit-id">
             <h1 className="hs-name">{quoteNumber(q.number, q.version)}</h1>
             <span className="hs-tags">
               <span className="pill">{t.status.draft}</span>
               <span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>
             </span>
             <span className="hs-sub">{[h.clientName.trim(), h.title.trim() === t.printTitle ? '' : h.title.trim()].filter(Boolean).join(' · ')}</span>
+            </div>
+            {phone && more}
           </div>
           <div className="rec-acts">
             {!phone && <Button onClick={() => void openPreview()}>{e.preview}</Button>}
             {!phone && <LinkButton href={`/app/quotations/${q.id}/print?pdf=1`}>{t.print}</LinkButton>}
             <Button onClick={() => void save(true)}>{t.saveDraft}</Button>
             <Button appearance="primary" isLoading={sending} onClick={() => void openSend()}>{e.send}</Button>
-            {more}
+            {!phone && more}
           </div>
         </header>
         <Journey from="quotation" id={q.id} here="quotation" />
@@ -890,7 +902,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   change({ placeOfSupply, placeChosen: placeOfSupply !== site });
                 }}
               />
-              {placeUnknown && <span className="field-hint text-warning">{t.placeAsk}</span>}
+              {placeUnknown && error?.message !== t.placeAsk && <span className="field-hint text-warning">{t.placeAsk}</span>}
               {site && h.placeOfSupply && site !== h.placeOfSupply && <span className="field-hint text-warning">{t.placeDiffers(stateName(site))}</span>}
               {placeNote && <span className="field-hint text-warning" role="status">{placeNote}</span>}
               {otherState && <span className="field-hint">{t.posOtherState(otherState)}</span>}
@@ -944,7 +956,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                   <DragHandle onStart={() => setDragKey(l.key)} onEnd={() => setDragKey(null)} />
                   <Textfield aria-label={kind.heading} placeholder={kind.heading} value={l.name} autoFocus={focusKey === l.key} onChange={(e) => setLine(l.key, { name: e.currentTarget.value })} />
                   <span className="qt-heading-total">{`${t.sectionSubtotal}: ${inr2(sectionTotal(l.key))}`}</span>
-                  <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} />
+                  <RowMenu first={index === 0} last={index === lines.length - 1} onMove={(d) => move(l.key, d)} onDelete={() => remove(l.key)} deleteLabel={t.deleteHeading} />
                 </div>
               ) : (
                 <div
@@ -1488,7 +1500,7 @@ function DragHandle({ onStart, onEnd }: { onStart: () => void; onEnd: () => void
   );
 }
 
-function RowMenu({ first, last, onMove, onDelete, onDuplicate, extra = [] }: { first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onDuplicate?: () => void; extra?: Array<{ label: string; onClick: () => void }> }) {
+function RowMenu({ first, last, onMove, onDelete, onDuplicate, extra = [], deleteLabel = t.deleteRow }: { deleteLabel?: string; first: boolean; last: boolean; onMove: (d: -1 | 1) => void; onDelete: () => void; onDuplicate?: () => void; extra?: Array<{ label: string; onClick: () => void }> }) {
   return (
     <DropdownMenu<HTMLButtonElement>
       placement="bottom-end"
@@ -1502,7 +1514,7 @@ function RowMenu({ first, last, onMove, onDelete, onDuplicate, extra = [] }: { f
         {extra.map((x) => (
           <DropdownItem key={x.label} onClick={x.onClick}>{x.label}</DropdownItem>
         ))}
-        <DropdownItem onClick={onDelete}>{t.deleteRow}</DropdownItem>
+        <DropdownItem onClick={onDelete}>{deleteLabel}</DropdownItem>
       </DropdownItemGroup>
     </DropdownMenu>
   );

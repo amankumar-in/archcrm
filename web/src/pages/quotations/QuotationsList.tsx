@@ -1,4 +1,4 @@
-import { ListSearch } from '../../components/ListSearch';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 import Button, { LinkButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
@@ -103,7 +103,7 @@ export function QuotationsList() {
   const search_ = (
     <ListSearch aria-label={labels.top.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
   );
-  const empty = <EmptyState header={q || tab !== 'all' ? t.noneFound : t.empty} primaryAction={!q && tab === 'all' && can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
+  const empty = q ? <NoSearchMatch q={q} onClear={() => { setSearch(''); setQ(''); }} /> : <EmptyState header={q || tab !== 'all' ? t.noneFound : t.empty} primaryAction={!q && tab === 'all' && can('quotations.create') ? <Button appearance="primary" onClick={() => void create()} isLoading={creating}>{t.newQuote}</Button> : undefined} />;
   return (
     <>
       <PageHeader
@@ -191,6 +191,9 @@ export function QuotationsList() {
                   ? [
                       {
                         label: t.markSentBulk,
+                        confirm: t.markSentBulkTitle,
+                        safe: true,
+                        applies: (r: Row & { shown: string }) => r.status === 'draft' || r.status === 'approved',
                         run: async (list: Array<Row & { shown: string }>) => {
                           let n = 0;
                           for (const x of list.filter((r) => r.status === 'draft' || r.status === 'approved')) await api(`/api/quotations/${x.id}/status`, { method: 'POST', json: { status: 'sent' }, quiet: true }).then(() => n++).catch(() => undefined);
@@ -205,6 +208,7 @@ export function QuotationsList() {
                     {
                       label: t.deleteDrafts,
                       confirm: t.deleteDraftsTitle,
+                      applies: (r: Row & { shown: string }) => r.status === 'draft',
                       run: async (list: Array<Row & { shown: string }>) => {
                         const drafts = list.filter((r) => r.status === 'draft');
                         for (const x of drafts) await api(`/api/quotations/${x.id}`, { method: 'DELETE' });

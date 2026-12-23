@@ -479,3 +479,14 @@ dl.quote-totals {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ds-space-150);
 }
+
+/* The quiet line under a row's name is quiet, heading cell or not. */
+.budget-table th .cell-stack .muted {
+  font-weight: var(--ds-font-weight-regular);
+}
+
+/* A name on a phone is read whole, over two lines if it must be. */
+.phone-rows .doc-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

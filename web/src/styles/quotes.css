@@ -1230,6 +1230,19 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   background: var(--app-bg);
 }
 
+.qedit-head > .rec-top {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
+}
+
+.qedit-head .rec-top > .rec-id {
+  flex: 1;
+  min-inline-size: 0;
+}
+
 .qedit-id {
   display: flex;
   flex-wrap: wrap;
@@ -1457,6 +1470,11 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   font-weight: var(--ds-font-weight-semibold);
 }
 
+.send-link {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .send-ways {
   display: flex;
   flex-direction: column;
@@ -1560,4 +1578,10 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 
 .qtot-list.qtot-list > :is(dt, dd) {
   margin: 0;
+}
+
+/* The person reads the whole message before it goes. */
+#sq-message {
+  field-sizing: content;
+  min-block-size: 6rem;
 }

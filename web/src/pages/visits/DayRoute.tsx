@@ -94,19 +94,15 @@ export function DayRoute() {
                     <span className="site-list-head">
                       <strong>{`${time(v.scheduledAt)} to ${time(endOf(v))}`}</strong>
                       <Link to={`/app/site-visits/${v.id}`}>{v.contactName}</Link>
-                      <Lozenge appearance={statusTone[v.status] ?? 'default'}>{statuses[v.status] ?? v.status}</Lozenge>
-                    </span>
-                    <span className="muted">{[purposes.find((p) => p.key === v.purpose)?.label ?? v.purpose, oneLine(v.address) || t.noAddress].join(' · ')}</span>
-                    <span className="quick-actions">
+                      {v.status !== 'scheduled' && <Lozenge appearance={statusTone[v.status] ?? 'default'}>{statuses[v.status] ?? v.status}</Lozenge>}
+                      {v.contactPhone && <LinkIconButton spacing="compact" appearance="subtle" icon={PhoneIcon} label={`${t.call} ${v.contactName}`} href={`tel:${v.contactPhone}`} />}
                       {oneLine(v.address) && (
                         <LinkButton spacing="compact" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(oneLine(v.address))}`} target="_blank">
                           {t.directions}
                         </LinkButton>
                       )}
-                      {v.contactPhone && (
-                        <LinkIconButton spacing="compact" appearance="subtle" icon={PhoneIcon} label={`${t.call} ${v.contactName}`} href={`tel:${v.contactPhone}`} />
-                      )}
                     </span>
+                    <span className="muted">{[purposes.find((p) => p.key === v.purpose)?.label ?? v.purpose, oneLine(v.address) || t.noAddress].join(' · ')}</span>
                     {gap != null && <span className={gap < 0 ? 'text-danger' : gap < 30 ? 'text-warning' : 'muted'}>{gap < 0 ? t.overlap : gap < 30 ? t.tight(gap) : t.gap(gap)}</span>}
                   </div>
                 </li>

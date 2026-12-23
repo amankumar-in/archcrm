@@ -139,6 +139,11 @@ textarea {
   font: var(--ds-font-heading-medium);
 }
 
+/* A window is already narrow: its boxes end on one edge, level with the description under them. */
+.create-body .field {
+  max-inline-size: none;
+}
+
 .create-intro {
   margin: var(--ds-space-025) 0 0;
 }
@@ -242,6 +247,15 @@ textarea {
   color: var(--ds-text);
   font: var(--app-font-detail);
   font-weight: var(--ds-font-weight-semibold);
+}
+
+/* With nothing filled in to show, the arrow stands beside the words it opens. */
+.fold-title:not(:has(+ .fill:not(:empty))) {
+  inline-size: auto;
+}
+
+.fold > summary > .fill:empty {
+  display: none;
 }
 
 .fold[open] > summary {

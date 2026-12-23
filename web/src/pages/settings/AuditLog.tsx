@@ -12,6 +12,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatDateTime} from '../../lib/leads';
 import { labels } from '../../labels';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import { ConsentSettings } from './ConsentLog';
 
@@ -39,13 +40,19 @@ export function AuditLog() {
     if (area === 'firm' && verb === 'post') return `${t.verbs.patch} ${t.areas.firm}`;
     if (area === 'import') return verb === 'undone' ? t.importUndone : t.imported;
     if (area === 'support') return verb === 'started' ? t.supportStarted : t.supportEnded;
-    return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? t.otherArea((area ?? '').replaceAll('-', ' '))}`;
+    if (t.lines[e.action]) return t.lines[e.action]!;
+    return `${t.verbs[verb as 'post'] ?? verb} ${t.areas[area as 'roles'] ?? (area ?? '').replaceAll(/[-_]/g, ' ')}`;
   };
   const who = (e: Entry) => (e.support ? t.supportFor(e.who ?? '') : (e.who ?? ''));
+  const isMobile = useIsMobile();
+  // A phone has no width for four columns: each entry is what happened and to what, then who and when.
+  const phoneColumns: Array<Column<Entry>> = [
+    { key: 'at', label: t.colWhen, fixed: true, value: (e) => e.at, render: (e) => <><span className="cell-main">{what(e)}{e.target ? `: ${e.target}` : ''}</span><span className="cell-sub">{who(e)} · {formatDateTime(e.at)}</span></> },
+  ];
   const columns: Array<Column<Entry>> = [
-    { key: 'at', label: t.colWhen, fixed: true, render: (e) => formatDateTime(e.at), value: (e) => e.at, filter: 'date' },
+    { key: 'at', label: t.colWhen, fixed: true, render: (e) => <span className="nowrap">{formatDateTime(e.at)}</span>, value: (e) => e.at },
     { key: 'who', label: t.colWho, render: (e) => who(e), value: (e) => who(e) },
-    { key: 'what', label: t.colWhat, render: (e) => what(e), value: (e) => what(e), filter: 'text' },
+    { key: 'what', label: t.colWhat, render: (e) => what(e), value: (e) => what(e) },
     { key: 'target', label: t.colTarget, render: (e) => e.target ?? '', value: (e) => e.target ?? '' },
   ];
   const kinds = (['all', 'changes', 'deletions', 'signins', 'support'] as const).map((k) => ({ key: k, label: t.kinds[k] }));
@@ -59,7 +66,7 @@ export function AuditLog() {
         <TextSelect label={t.period} options={dayOptions} value={String(days)} onChange={(v) => setDays(Number(v))} />
         <PersonSelect inline label={t.person} clearable placeholder={t.everyone} value={userId} onChange={setUserId} />
       </div>
-      {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : <DataTable id="audit" rows={q.data.entries} columns={columns} rowKey={(e) => e.id} noun={t.count} exportName="audit-log" empty={<p className="muted">{t.empty}</p>} />}
+      {q.isPending ? <Loading /> : q.error ? <ErrorNotice error={q.error} /> : <DataTable id="audit" rows={q.data.entries} columns={isMobile ? phoneColumns : columns} rowKey={(e) => e.id} noun={t.count} exportName="audit-log" selectable={false} empty={<p className="muted">{t.empty}</p>} />}
     </>
   );
 }

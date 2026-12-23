@@ -22,7 +22,7 @@ function Picked({ file, onRemove }: { file: File; onRemove: () => void }) {
 }
 
 /**
- * Choosing a file: one large place to press or drop on, then the file itself with its picture, name and size.
+ * Choosing a file: one band to press or drop on, then the file itself with its picture, name and size.
  * Every window that takes a file uses this. In a window that is only about the file, ask the rest once it is chosen.
  */
 export function FilePick({ id, files, onFiles, accept, multiple, hint, error }: { id: string; files: File[]; onFiles: (files: File[]) => void; accept?: string; multiple?: boolean; /** What is accepted, and how large. */ hint?: string; error?: string }) {

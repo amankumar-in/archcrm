@@ -43,10 +43,16 @@
 .tboard {
   display: flex;
   flex: 1;
-  align-items: flex-start;
+
+  /* Every column is as tall as the board, so a card dropped anywhere under a column's name lands in it (Trello). */
+  align-items: stretch;
   gap: var(--ds-space-150);
   overflow-x: auto;
   padding-block-end: var(--ds-space-100);
+}
+
+.tboard:not(.is-lane) .tcol:not(.tcol-collapsed) {
+  min-block-size: 20rem;
 }
 
 .tcol {
@@ -373,6 +379,24 @@
 
 .tcal-day.is-muted {
   background-color: var(--ds-surface-sunken);
+}
+
+/* Fills what the day's tasks leave; its plus shows under the pointer. */
+.tcal-add {
+  flex: 1;
+  min-block-size: var(--ds-space-300);
+  border: 0;
+  background: none;
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.tcal-add:hover,
+.tcal-add:focus-visible {
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-neutral-subtle-hovered);
+  opacity: 1;
 }
 
 .tcal-num {
@@ -882,24 +906,6 @@
   border-radius: var(--ds-radius-xsmall);
   font: var(--ds-font-body-small);
   font-weight: var(--ds-font-weight-bold);
-}
-
-.mw-kind.k-project {
-  background-color: var(--ds-background-success);
-  color: var(--ds-text-success);
-}
-
-.mw-kind.k-deal {
-  background-color: var(--ds-background-warning);
-  color: var(--ds-text-warning);
-}
-
-.mw-kind.k-lead {
-  background-color: var(--ds-background-information);
-  color: var(--ds-text-information);
-}
-
-.mw-kind.k-none {
   background-color: var(--ds-background-neutral);
   color: var(--ds-text-subtle);
 }
@@ -1070,10 +1076,19 @@ h2.mw-head.is-late {
   grid-template-columns: 6.5rem minmax(0, 1fr);
 }
 
+/* The question stands level with its answer, whichever kind of answer it is. */
+.tp-dl dt {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--app-control-height);
+}
+
 .tp-dl dd {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: center;
+  min-block-size: var(--app-control-height);
   gap: var(--ds-space-025);
 }
 
@@ -1268,6 +1283,7 @@ h2.mw-head.is-late {
 
 .tp-dl dd [class*='__value-container'] {
   padding-inline-start: 0;
+  min-inline-size: max-content;
 }
 
 /* The parts a task does not have yet, offered as words. */
@@ -1318,9 +1334,10 @@ h2.mw-head.is-late {
     grid-template-columns: 5.5rem minmax(0, 1fr);
   }
 
-  .tp-dl .line-picks {
+  /* A chosen day and time only: the four ways of picking one wrap, with the usual space between them. */
+  .tp-dl .line-picks:not(:has(> .pick)) {
     flex-wrap: nowrap;
-    gap: 0;
+    gap: var(--ds-space-100);
     white-space: nowrap;
   }
 }

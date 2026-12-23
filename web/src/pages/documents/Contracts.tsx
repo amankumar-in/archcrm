@@ -1,20 +1,17 @@
 // Contracts from a template (PandaDoc): pick one, it fills from the project, deal or lead, check the wording, and it
 // becomes a PDF in Documents, ready to send for approval or signature.
-import { ChevronDownIcon } from '../../ui/icons';
-import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
-import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import SectionMessage from '@atlaskit/section-message';
 import { AsyncSelect } from '@atlaskit/select';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { SelectField, TextField } from '../../components/fields';
 import { toast } from '../../components/Toast';
+import { ContractText, type FieldGroup } from '../../components/ContractText';
 import { api } from '../../lib/api';
 import { clientIds, searchClients } from './client-search';
 import { formatDate } from '../../lib/leads';
@@ -23,72 +20,7 @@ import { labels } from '../../labels';
 const t = labels.contracts;
 
 interface Template { id: string; name: string; body: string; updatedAt: string | null; starter: boolean }
-interface Fields { group: string; fields: Array<[string, string]> }
-export const useContractTemplates = () => useQuery({ queryKey: ['contract-templates'], queryFn: () => api<{ templates: Template[]; fields: Fields[] }>('/api/contract-templates') });
-
-const bold = (s: string) => s.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((x, i) => (x.startsWith('**') && x.endsWith('**') ? <strong key={i}>{x.slice(2, -2)}</strong> : x));
-
-/** The contract as it will read: the same # headings, - bullets and **bold** the PDF uses. */
-export function ContractPreview({ text }: { text: string }) {
-  const parts = text.split('\n').reduce<string[][]>((all, line) => {
-    if (!line.trim()) all.push([]);
-    else if (/^(#|##|-)\s/.test(line.trim())) all.push([line.trim()], []);
-    else (all[all.length - 1] ?? (all.push([]), all[0]!)).push(line);
-    return all;
-  }, []);
-  return (
-    <div className="contract-paper">
-      {parts.filter((p) => p.length).map((p, i) => {
-        const line = p.join('\n');
-        if (line.startsWith('## ')) return <h4 key={i}>{bold(line.slice(3))}</h4>;
-        if (line.startsWith('# ')) return <h3 key={i}>{bold(line.slice(2))}</h3>;
-        if (line.startsWith('- ')) return <p key={i} className="contract-bullet">{bold(line.slice(2))}</p>;
-        return <p key={i} className="prewrap-inline">{bold(line)}</p>;
-      })}
-    </div>
-  );
-}
-
-/** The wording with Write and Preview; fields are put in at the cursor from the list, so names are never mistyped. */
-function ContractEditor({ value, onChange, fields }: { value: string; onChange: (v: string) => void; fields?: Fields[] }) {
-  const [view, setView] = useState<'write' | 'preview'>('write');
-  const area = useRef<HTMLTextAreaElement>(null);
-  const insert = (key: string) => {
-    const el = area.current;
-    const at = el ? el.selectionStart : value.length;
-    const end = el ? el.selectionEnd : at;
-    const tag = `{{${key}}}`;
-    onChange(value.slice(0, at) + tag + value.slice(end));
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at + tag.length, at + tag.length);
-    });
-  };
-  return (
-    <div className="stack-sm">
-      <div className="contract-bar">
-        <Tabs label={t.wording} value={view} onChange={setView} tabs={(['write', 'preview'] as const).map((key) => ({ key, label: t[key] }))} />
-        {fields && view === 'write' && (
-          <DropdownMenu<HTMLButtonElement> shouldRenderToParent={false} trigger={({ triggerRef, ...props }) => <Button {...props} ref={triggerRef} spacing="compact" iconAfter={ChevronDownIcon}>{t.insert}</Button>}>
-            {fields.map((g) => (
-              <DropdownItemGroup key={g.group} title={g.group}>
-                {g.fields.map(([k, label]) => <DropdownItem key={k} onClick={() => insert(k)}>{label}</DropdownItem>)}
-              </DropdownItemGroup>
-            ))}
-          </DropdownMenu>
-        )}
-      </div>
-      {view === 'write' ? (
-        <>
-          <textarea ref={area} className="contract-text" aria-label={t.wording} value={value} onChange={(e) => onChange(e.currentTarget.value)} />
-          <p className="muted">{t.format}</p>
-        </>
-      ) : (
-        <ContractPreview text={value} />
-      )}
-    </div>
-  );
-}
+export const useContractTemplates = () => useQuery({ queryKey: ['contract-templates'], queryFn: () => api<{ templates: Template[]; fields: FieldGroup[] }>('/api/contract-templates') });
 
 /** Make a contract for a record; opened from Documents, it asks which project or lead first. */
 export function ContractModal({ projectId, dealId, leadId, contactId, onClose }: { projectId?: string; dealId?: string; leadId?: string; contactId?: string; onClose: () => void }) {
@@ -126,11 +58,11 @@ export function ContractModal({ projectId, dealId, leadId, contactId, onClose }:
             <>
               {draft.missing.length > 0 && (
                 <SectionMessage appearance="warning" title={t.missingTitle}>
-                  <p>{t.missing(draft.missing.map((m) => m.label).join(', '))}</p>
+                  <p>{t.missing(draft.missing.map((m) => m.label).join(', '))}{draft.missing.some((m) => m.key === 'scope') ? ` ${t.scopeIs}` : ''}</p>
                 </SectionMessage>
               )}
               <TextField id="ct-title" label={labels.documents.docTitle} required value={draft.title} onChange={(title) => setDraft({ ...draft, title })} />
-              <ContractEditor value={draft.text} onChange={(text) => setDraft({ ...draft, text })} />
+              <ContractText value={draft.text} onChange={(text) => setDraft({ ...draft, text })} fields={templates.data?.fields} />
             </>
           ) : (
             <>
@@ -146,7 +78,7 @@ export function ContractModal({ projectId, dealId, leadId, contactId, onClose }:
                     loadOptions={async (q: string) => {
                       const [p, clients] = await Promise.all([api<{ projects: Array<{ id: string; name: string; clientName: string }> }>('/api/projects').catch(() => ({ projects: [] })), searchClients(q)]);
                       const s = q.trim().toLowerCase();
-                      const projects = p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: `${x.name} · ${x.clientName}` }));
+                      const projects = p.projects.filter((x) => !s || `${x.name} ${x.clientName}`.toLowerCase().includes(s)).slice(0, 15).map((x) => ({ value: `project:${x.id}`, label: x.name === x.clientName ? x.name : `${x.name} · ${x.clientName}` }));
                       return [...(projects.length ? [{ label: labels.nav.projects, options: projects }] : []), ...clients];
                     }}
                     value={record}
@@ -198,7 +130,7 @@ export function ContractEditModal({ docId, text, onClose, onSaved }: { docId: st
       </ModalHeader>
       <ModalBody>
         <ErrorNotice error={error} />
-        <ContractEditor value={v} onChange={setV} />
+        <ContractText value={v} onChange={setV} />
       </ModalBody>
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
@@ -259,7 +191,7 @@ export function ContractTemplatesSettings() {
           <div className="form">
             <ErrorNotice error={error} />
             <TextField id="tpl-name" label={t.name} required value={editing.name} onChange={(name) => setEditing({ ...editing, name })} />
-            <ContractEditor value={editing.body} onChange={(body) => setEditing({ ...editing, body })} fields={q.data?.fields} />
+            <ContractText value={editing.body} onChange={(body) => setEditing({ ...editing, body })} fields={q.data?.fields} canInsert />
             <div className="form-actions form-actions-sticky">
               <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>
               <Button appearance="subtle" onClick={() => { setEditing(null); setError(null); }}>{labels.common.cancel}</Button>

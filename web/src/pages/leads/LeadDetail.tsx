@@ -38,6 +38,7 @@ import { leadValueBasis } from '../../lib/lead-value';
 import { useFields } from '../../lib/fields';
 import { useRecent } from '../../lib/recent';
 import { useVisitOptions, visitNumber } from '../../lib/visits';
+import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import Button, { IconButton, LinkButton, LinkIconButton } from '../../ui/Button';
 import { AddIcon, ArrowRightIcon, ClockIcon, EditIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
@@ -125,6 +126,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const client = useQueryClient();
   const newQuote = useNewQuote();
   const { can, workspace } = useSession();
+  const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const logParam = params.get('log');
   const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
@@ -165,7 +167,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const loaded = Boolean(name);
   useEffect(() => {
     if (!loaded || !logParam) return;
-    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ block: 'center' }));
+    requestAnimationFrame(() => document.getElementById('lead-composer')?.scrollIntoView({ block: 'start' }));
     setParams((x) => { x.delete('log'); return x; }, { replace: true });
   }, [loaded, logParam, setParams]);
 
@@ -360,7 +362,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               {editLead && kind === 'open' && !deal && <DropdownItem onClick={() => { setTab('overview'); setWindow('plan'); }}>{labels.sequences.add}</DropdownItem>}
               {leadId && <DropdownItem onClick={() => setWindow('history')}>{labels.recordHistory.viewHistory}</DropdownItem>}
               <DropdownItem href={`https://www.google.com/search?q=${encodeURIComponent([name, person?.city].filter(Boolean).join(' '))}`} target="_blank">{labels.hsLead.searchGoogle}</DropdownItem>
-              <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>
+              {!isMobile && <DropdownItem onClick={() => setSideOpen(!sideOpen)}>{sideOpen ? labels.hsRecord.hideRight : labels.hsRecord.showRight}</DropdownItem>}
             </DropdownItemGroup>
             {kind !== 'won' && (leadId ? can('leads.delete') : can('deals.delete')) && (
               <DropdownItemGroup hasSeparator>

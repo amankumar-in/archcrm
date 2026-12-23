@@ -309,5 +309,7 @@ describe('Instagram and Messenger in the inbox', () => {
     const lines = ['From the lead', 'From the contact', 'Prefers mornings', 'From the pipeline', 'Wants walnut'];
     for (const at of [`lead/${l.id}`, `contact/${row!.contactId}`]) expect(((await call(app, owner, 'GET', `/api/inbox/${at}`)).json().messages as Array<{ body: string }>).map((m) => m.body)).toEqual(lines);
     expect((await call(app, owner, 'GET', '/api/inbox/people?q=nisha')).json().people).toMatchObject([{ kind: 'lead', id: l.id }]);
+    // Nothing typed yet: the people worked on last.
+    expect((await call(app, owner, 'GET', '/api/inbox/people')).json().people.length).toBeGreaterThan(0);
   });
 });

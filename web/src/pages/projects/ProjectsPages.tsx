@@ -446,6 +446,15 @@ function ProjectView({ data }: { data: ProjectDetail }) {
         : data.canSeeMoney
           ? { tab: null, label: labels.hub.complete, go: () => navigate(`${base}?do=complete`) }
           : null;
+  const setHold = async (hold: boolean) => {
+    try {
+      await api(`/api/projects/${p.id}/hold`, { method: 'POST', quiet: true, json: { hold } });
+      toast(hold ? t.held : t.resumed);
+      await queryClient.invalidateQueries();
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
   const workersText = (r: Report) => r.manpower.map((m) => `${m.trade} × ${m.count}`).join(', ');
   const share = (r: Report) => {
     const text = t.reportText(p.name, formatFullDate(r.reportDate), r.workDone, workersText(r), r.nextPlan ?? '');
@@ -513,6 +522,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
               ? closing.tab !== tab && <Button appearance="primary" onClick={closing.go}>{closing.label}</Button>
               : canRefund
                 ? <Button appearance="primary" onClick={() => setRefunding(true)}>{labels.invoices.refund}</Button>
+                : p.status === 'on_hold'
+                  ? can('projects.edit') && <Button appearance="primary" onClick={() => void setHold(false)}>{t.resume}</Button>
                 : drawingJob && can('documents.create') && p.status !== 'completed' && p.status !== 'cancelled'
                   ? <Button appearance="primary" onClick={() => setUploading(true)}>{labels.documents.upload}</Button>
                 : can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && <Button appearance="primary" iconBefore={CameraIcon} onClick={() => setReportFor(todaysReport ?? 'new')}>{todaysReport ? t.editReport : t.addReport}</Button>}
@@ -535,8 +546,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
-                  (Boolean(closing) || drawingJob || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
-                  can('projects.edit') && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
+                  (Boolean(closing) || drawingJob || p.status === 'on_hold' || p.status === 'completed' || (canRefund && p.status !== 'cancelled')) && can('projects.edit') && { label: todaysReport ? t.editReport : t.addReport, onClick: () => setReportFor(todaysReport ?? 'new') },
+                  // The overview has the pencil on Project details; the Money tab's Quotations card has New quotation.
+                  can('projects.edit') && (tab !== 'overview' || isMobile) && { label: t.edit, onClick: () => navigate(`${base}/edit`) },
+                  can('projects.edit') && (p.status === 'planning' || p.status === 'in_progress') && { label: t.hold, onClick: () => void setHold(true) },
                   can('projects.edit') && p.status !== 'completed' && p.status !== 'cancelled' && { label: labels.hub.complete, onClick: () => navigate(`${base}?do=complete`) },
                   // What the client will see, looked at before the link is sent.
                   can('projects.edit') && {
@@ -578,7 +591,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                       }
                     },
                   },
-                  can('quotations.create') && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
+                  can('quotations.create') && tab !== 'money' && { label: labels.quotes.newQuote, onClick: () => void newQuote({ projectId: p.id }).catch((e: Error) => setError(e)) },
                   can('projects.delete') && {
                     label: labels.common.delete,
                     onClick: async () => {
@@ -769,8 +782,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               </div>
                             )}
                             <div className="quick-actions">
-                              <Button spacing="compact" onClick={() => share(r)}>{t.shareReport}</Button>
-                              <Button spacing="compact" onClick={() => shareTeam(r)}>{t.teamShare}</Button>
+                              <Button spacing="compact" iconBefore={WhatsappIcon} onClick={() => share(r)}>{t.shareReport}</Button>
+                              <Button spacing="compact" iconBefore={WhatsappIcon} onClick={() => shareTeam(r)}>{t.teamShare}</Button>
                               {can('projects.edit') && !r.completedAt && <IconButton icon={EditIcon} spacing="compact" onClick={() => setReportFor(r)} label={labels.common.edit} />}
                               {can('projects.edit') && (
                                 <Button
@@ -814,7 +827,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           ))}
                         </div>
                       )}
-                      {can('projects.edit') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
+                      {can('projects.edit') && p.status !== 'cancelled' && <Button iconBefore={AddIcon} spacing="compact" onClick={() => setStageFor('new')}>{t.addStage}</Button>}
                     </>
                   }
                 >
@@ -826,8 +839,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             {tab === 'money' && (
               <>
                 {data.canSeeMoney && (
-                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><IconButton icon={EditIcon} spacing="compact" label={t.editSchedule} onClick={() => setScheduling(true)} />{!dueNow.length && p.status !== 'cancelled' && !(data.refundable ?? 0) && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
-                    {!p.contractValue && <p className="muted">{t.noContract}</p>}
+                  <Card title={pm.schedule} className="proj-schedule" actions={can('projects.edit') && <><IconButton icon={EditIcon} spacing="compact" label={t.editSchedule} onClick={() => setScheduling(true)} />{!dueNow.length && p.status !== 'cancelled' && !(data.refundable ?? 0) && !(p.status === 'completed' && (data.figures?.balance ?? 1) <= 0) && <Button spacing="compact" onClick={() => setPaying(null)}>{t.recordPayment}</Button>}</>}>
+                    {!p.contractValue && p.status !== 'cancelled' && can('projects.edit') && <p><LinkButton spacing="compact" href={`${base}/edit`}>{t.addContract}</LinkButton></p>}
                     {data.milestoneTotal !== 100 && <SectionMessage appearance="warning"><p>{`${t.scheduleTotal(data.milestoneTotal)}. ${t.scheduleMust}`}</p></SectionMessage>}
                     <table className="ptable">
                       <thead>
@@ -847,7 +860,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                           return (
                             <tr key={m.id}>
                               <th scope="row">
-                                {m.canBill && !m.isDue && !paid && can('invoices.create') ? (
+                                {m.canBill && m.due !== null && !m.isDue && !paid && can('invoices.create') ? (
                                   <MenuButton label={m.label} appearance="subtle" spacing="compact" items={[
                                     { label: labels.hub.raiseInvoice, onClick: () => createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e)) },
                                     !paid && can('projects.edit') && { label: t.recordPayment, onClick: () => setPaying(m.id) },
@@ -855,16 +868,16 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                                 ) : m.label}
                               </th>
                               <td className="r wide-only">{`${Number(m.percent)}%`}</td>
-                              <td className="r">{m.due !== null ? inr(m.due) : '—'}</td>
+                              <td className="r">{m.due !== null && inr(m.due)}</td>
                               <td className="wide-only">
                                 {m.stageName ? pm.whenDone(m.stageName) : pm.atStart}
                                 {st?.plannedEnd && st.status !== 'done' && <span className="cell-sub">{pm.planned(formatDate(st.plannedEnd))}</span>}
                               </td>
                               <td>
-                                <span className={`pill ${paid && (p.status !== 'cancelled' || m.invoice?.status === 'paid') ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{p.status === 'cancelled' && m.invoice?.status !== 'paid' ? pm.cancelled : paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>
+                                {m.due !== null && <span className={`pill ${paid && (p.status !== 'cancelled' || m.invoice?.status === 'paid') ? 'pill-done' : m.isDue ? 'pill-late' : ''}`}>{p.status === 'cancelled' && m.invoice?.status !== 'paid' ? pm.cancelled : paid ? (m.invoice?.kind === 'tax' && m.invoice.number ? pm.paid : pm.paidNotBilled) : m.isDue ? pm.dueNow : p.status === 'cancelled' ? pm.cancelled : pm.notDue}</span>}
                                 {!paid && m.received > 0 && p.status !== 'cancelled' && <span className="cell-sub">{pm.receivedPart(inr(m.received))}</span>}
                                 {m.invoice && can('invoices.view') && <span className="cell-sub"><Link className="lk" to={`/app/invoices/${m.invoice.id}`}>{m.invoice.number ?? labels.invoices.draftNumber}</Link></span>}
-                                {m.canBill && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><button type="button" className="link-button" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</button></span>}
+                                {m.canBill && m.due !== null && (m.isDue || paid) && can('invoices.create') && <span className="cell-sub"><Button spacing="compact" onClick={() => void createInvoice({ projectId: p.id, milestoneId: m.id }).catch((e: Error) => setError(e))}>{labels.hub.raiseInvoice}</Button></span>}
                               </td>
                             </tr>
                           );
@@ -922,8 +935,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td>{formatFullDate(pay.receivedOn)}</td>
                               <td className="r strong">{inr(pay.amount)}</td>
                               <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
-                              <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note ?? '—'}</td>
-                              <td className="wide-only">{pay.byName ?? '—'}</td>
+                              <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note}</td>
+                              <td className="wide-only">{pay.byName}</td>
                               <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setEditingPayment(pay)} />}</td>
                             </tr>
                           ))}
@@ -933,7 +946,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                               <td className="r strong">{`− ${inr(f.amount)}`}</td>
                               <td>{[t.modes[f.mode] ?? f.mode, f.reference].filter(Boolean).join(' ')}</td>
                               <td className="wide-only">{`${pv.refunded} ${f.number}`}</td>
-                              <td className="wide-only">{f.byName ?? '—'}</td>
+                              <td className="wide-only">{f.byName}</td>
                               <td className="r">{can('invoices.edit') && <button type="button" className="lk" onClick={() => void removeRefund(f)}>{labels.invoices.removePayment}</button>}</td>
                             </tr>
                           ))}
@@ -1075,7 +1088,7 @@ function ProjectInvoices({ projectId }: { projectId: string }) {
   const rows = list.data?.invoices ?? [];
   return (
     <>
-      <h2 className="card-title">{pm.invoices}</h2>
+      <h2 className="card-title card-title-next">{pm.invoices}</h2>
       {rows.length === 0 ? (
         <p className="muted">{pm.noInvoices}</p>
       ) : (

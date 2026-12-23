@@ -113,7 +113,10 @@ export function WardrobePlanner({
           </div>
           <div className="kitchen-plan stack">
             {!ready ? (
-              <p className="muted">{t.needSize}</p>
+              <>
+                <FrontView units={autoUnits(width >= 600 ? width : 1829, v.doors)} height={height >= 1200 ? height : 2134} loft={loft} />
+                <p className="muted">{t.example}</p>
+              </>
             ) : (
               <>
                 <FrontView units={units} height={height} loft={loft} />

@@ -154,6 +154,7 @@ function CardBody({ lead: x, stage }: { lead: PathRow; stage?: Stage }) {
       <span className="hstack">
         <span className="dcard-name fill">{x.name}</span>
         {x.priority === 'hot' && <span className="pill pill-late pill-sm">{labelOf(options?.priorities, 'hot')}</span>}
+        {on('owner') && several && x.ownerName && <Initials name={x.ownerName} small />}
       </span>
       {(line || (on('value') && x.value != null)) && (
         <span className="dcard-line">
@@ -167,7 +168,6 @@ function CardBody({ lead: x, stage }: { lead: PathRow; stage?: Stage }) {
         <NextStep lead={x} short />
         <span className="spacer" />
         {rot > 0 && <span className="pill pill-late pill-sm">{t.idleFor(rot)}</span>}
-        {on('owner') && several && x.ownerName && <Initials name={x.ownerName} small />}
       </span>
     </>
   );

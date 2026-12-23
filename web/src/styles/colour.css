@@ -388,6 +388,19 @@
   grid-template-columns: 11rem minmax(0, 1fr);
 }
 
+/* A long email or web address wraps inside its card instead of being cut at the edge. */
+.firm-lines dd {
+  overflow-wrap: anywhere;
+}
+
+.msg-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
 @media (width < 48rem) {
   .firm-lines,
   .role-lines {
@@ -884,7 +897,8 @@
 }
 
 /* Inside a record's middle column the space is narrow: tiles wrap instead of scrolling out of view. */
-.hs-main :is(div, section, ul, dl):is(.kpi-grid, .stat-grid, .kpi-strip) {
+.hs-main :is(div, section, ul, dl):is(.kpi-grid, .stat-grid, .kpi-strip),
+:is(div, section, ul, dl).kpi-grid.is-wrap {
   grid-auto-flow: row;
   grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   overflow-x: visible;

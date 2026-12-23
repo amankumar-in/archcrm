@@ -704,6 +704,20 @@ export async function projectRoutes(app: FastifyInstance) {
     return { project: row, place: moved };
   });
 
+  /** Puts a running job on hold, or takes it up again where it was: In progress once a stage has started, else Planning. */
+  app.post<{ Params: { id: string } }>('/api/projects/:id/hold', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'projects.edit');
+    const p = await loadProject(ctx, request.params.id);
+    const { hold } = z.object({ hold: z.boolean() }).parse(request.body);
+    if (p.status === 'completed' || p.status === 'cancelled') throw badRequest('This project is closed.');
+    if (hold === (p.status === 'on_hold')) return { status: p.status };
+    const [begun] = await db.select({ id: projectStage.id }).from(projectStage).where(and(eq(projectStage.projectId, p.id), sql`${projectStage.status} <> 'not_started'`)).limit(1);
+    const status = hold ? 'on_hold' : begun ? 'in_progress' : 'planning';
+    await db.update(project).set({ status }).where(eq(project.id, p.id));
+    return { status };
+  });
+
   app.delete<{ Params: { id: string } }>('/api/projects/:id', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'projects.delete');
@@ -930,7 +944,7 @@ export async function projectRoutes(app: FastifyInstance) {
       if (s.status === 'not_started') await db.update(projectStage).set({ status: 'in_progress', actualStart: body.reportDate }).where(eq(projectStage.id, s.id));
     }
     const [existing] = await db.select().from(projectReport).where(and(eq(projectReport.projectId, p.id), eq(projectReport.reportDate, body.reportDate)));
-    if (existing?.completedAt) throw badRequest('This day is marked complete. Reopen it to make changes.');
+    if (existing?.completedAt) throw badRequest('This report is locked. Unlock it to make changes.');
     const [row] = existing
       ? await db.update(projectReport).set(body).where(eq(projectReport.id, existing.id)).returning()
       : await db.insert(projectReport).values({ ...body, projectId: p.id, createdBy: ctx.user.id }).returning();

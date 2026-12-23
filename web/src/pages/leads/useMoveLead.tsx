@@ -11,6 +11,7 @@ import { formatDate, labelOf, useLeadOptions } from '../../lib/leads';
 import { labels } from '../../labels';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
+import { DayPick } from '../../components/DayPick';
 import { Picks } from '../../ui/Picks';
 import { BookingDialog } from '../deals/BookingDialog';
 import { StageFieldsDialog, missingFields } from '../deals/StageFieldsDialog';
@@ -224,8 +225,13 @@ function NotNowWindow({ lead, onClose, onSaved }: { lead: PathLead; onClose: () 
       <ModalBody>
         <div className="form">
           <ErrorNotice error={error} />
-          <TextField id="reengage" label={labels.lost.reengageOn} type="date" required value={date} onChange={setDate} hint={t.notNowHint} />
-          <Picks label={labels.lost.quick} value={date} onChange={setDate} options={labels.lost.quickDates.map(([days, label]) => ({ key: plusDays(days), label }))} />
+          <div className="field" role="group" aria-labelledby="reengage-label">
+            <span className="field-label" id="reengage-label">{labels.lost.reengageOn}<span className="required-mark" aria-hidden="true">{' *'}</span></span>
+            <span className="line-picks">
+              {!date && labels.lost.quickDates.map(([days, label]) => <button key={days} type="button" className="pick" onClick={() => setDate(plusDays(days))}>{label}</button>)}
+              <DayPick id="reengage" label={labels.lost.reengageOn} value={date} empty={labels.when.pick} onChange={setDate} />
+            </span>
+          </div>
           <div className="field">
             <span className="field-label" id="nn-why">{labels.lost.why}</span>
             <Picks labelledBy="nn-why" value={why} onChange={(r) => setWhy(why === r ? null : r)} options={labels.lost.notNowReasons.map((r) => ({ key: r as string, label: r }))} />

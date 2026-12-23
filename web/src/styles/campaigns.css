@@ -39,11 +39,10 @@
   display: flex;
   align-items: flex-end;
   gap: var(--ds-space-100);
-  inline-size: min(100%, 26rem);
+  max-inline-size: min(100%, 26rem);
 }
 
 .cmp-filter > :first-child {
-  flex: 1;
   min-inline-size: 0;
 }
 

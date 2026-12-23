@@ -60,6 +60,7 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
   const prefs = { sinkWall: v.sinkWall < n ? v.sinkWall : -1, hobWall: v.hobWall < n ? v.hobWall : -1, tall: v.tall };
   const plans = ready ? (v.plans && v.plans.length === n ? v.plans : autoPlan(v.shape, walls, prefs)) : [];
   const runs = ready ? baseRuns(v.shape, walls) : [];
+  const example = walls.map((w) => (w.length >= 600 ? w : { ...w, length: 3048 }));
   const totals = planTotals(plans);
   const save = (next: KitchenPlan) => setV(next);
   /** Changing the layout or a wall fills the plan again; changing a unit keeps the hand edits. */
@@ -127,7 +128,11 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
           </div>
           <div className="kitchen-plan stack">
             {!ready ? (
-              <p className="muted">{t.needLength}</p>
+              // The chosen shape is shown before anything is typed, with stand-in lengths that say so.
+              <>
+                <PlanDrawing shape={v.shape} walls={example} plans={autoPlan(v.shape, example, prefs)} />
+                <p className="muted">{t.example}</p>
+              </>
             ) : (
               <>
                 <PlanDrawing shape={v.shape} walls={walls} plans={plans} />

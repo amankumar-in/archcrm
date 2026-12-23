@@ -72,7 +72,8 @@ export function StageBar({ sets, onSet, visited, lead, pipeline, history, create
           )}
           <span className="fill" />
           {which}
-          <span className="t-detail">{at >= 0 && under(open[at]!, true)}</span>
+          {/* How long it has been there needs the step it sits under; alone on this line, "Today" says nothing. */}
+          {at >= 0 && visitOn && /site visit/i.test(open[at]!.name) && <span className="t-detail">{t.visitBooked(formatDate(visitOn))}</span>}
         </span>
       </section>
     );

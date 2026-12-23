@@ -91,9 +91,17 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
     const m = new RegExp(`^${prefix}[\\s-]*0*(\\d+)$`, 'i').exec(text.trim());
     return m ? Number(m[1]) : null;
   };
-  // A record number ("Q-0004") is not part of a phone number: it must not bring up everyone whose number has those digits.
-  const reference = /^[a-z]{1,4}[\s-]*\d+$/i.test(text.trim());
-  const phone = (col: AnyColumn) => (digits.length >= 4 && !reference ? sql`regexp_replace(coalesce(${col}, ''), '\\D', '', 'g') like ${`%${digits}%`}` : undefined);
+  // The number as it is printed, typed only part of the way: "Q-00" lists Q-0001 to Q-0099 instead of nothing.
+  const numbered = (col: AnyColumn, prefix: string): SQL | undefined => {
+    const n = num(prefix);
+    if (n === null) return undefined;
+    const typed = new RegExp(`^${prefix}[\\s-]*(0\\d{0,2})$`, 'i').exec(text.trim())?.[1];
+    return typed ? or(eq(col, n), sql`lpad(${col}::text, 4, '0') like ${`${typed}%`}`) : eq(col, n);
+  };
+  // Only something typed as a phone number is looked for in phone numbers: "Q-0004" or "Anita 50001" must not bring up
+  // everyone whose number has those digits.
+  const dialled = /^[\d\s()+.-]+$/.test(text.trim());
+  const phone = (col: AnyColumn) => (digits.length >= 4 && dialled ? sql`regexp_replace(coalesce(${col}, ''), '\\D', '', 'g') like ${`%${digits}%`}` : undefined);
   const from = since(o.updated);
   const recent = (col: AnyColumn) => (from ? gte(col, from) : undefined);
   const mine = (col: AnyColumn) => (o.mine ? eq(col, ctx.user.id) : undefined);
@@ -104,7 +112,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       // The whole path as one group: leads before the pipeline and in it, and those in it that have no lead of their own.
       const seeLeads = ctx.permissions.has('leads.view');
       const seeDeals = ctx.permissions.has('deals.view');
-      const [n, d] = [num('L'), num('D')];
+      const d = num('D');
       const leadOk = and(sql`${seeLeads}`, sql`${lead.id} is not null`, isNull(lead.archivedAt), own(ctx, lead.ownerId, lead.createdBy));
       const dealOk = and(sql`${seeDeals}`, sql`${deal.id} is not null`, own(ctx, deal.ownerId, deal.createdBy));
       const owner = sql<string | null>`case when ${lead.status} = 'converted' or ${lead.id} is null then ${deal.ownerId} else ${lead.ownerId} end`;
@@ -117,7 +125,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
         or(leadOk, dealOk),
         o.mine ? sql`${owner} = ${ctx.user.id}` : undefined,
         from ? sql`${updated} >= ${from.toISOString()}::timestamptz` : undefined,
-        or(ilike(lead.name, like), ilike(lead.email, like), ilike(lead.locality, like), ilike(lead.city, like), ilike(deal.name, like), phone(lead.phone), phone(lead.altPhone), n !== null ? eq(lead.number, n) : undefined, d !== null && /^d/i.test(text.trim()) ? eq(deal.number, d) : undefined),
+        or(ilike(lead.name, like), ilike(lead.email, like), ilike(lead.locality, like), ilike(lead.city, like), ilike(deal.name, like), phone(lead.phone), phone(lead.altPhone), numbered(lead.number, 'L'), d !== null ? numbered(deal.number, 'D') : undefined),
       );
       const [rows, [c]] = await Promise.all([
         db.select({ id: lead.id, number: lead.number, name: lead.name, phone: lead.phone, email: lead.email, locality: lead.locality, city: lead.city, status: lead.status, dealId: deal.id, dealNumber: deal.number, dealName: deal.name, value: deal.value, live: sql<boolean>`${live}`, leadSeen: sql<boolean>`coalesce(${leadOk}, false)`, stage: sql<string | null>`(select s.name from pipeline_stage s where s.id = ${deal.stageId})`, updatedAt: updated, owner: sql<string | null>`(select u.name from "user" u where u.id = ${owner})` }).from(lead).fullJoin(deal, eq(deal.leadId, lead.id)).where(where).orderBy(sql`${updated} desc nulls last`).limit(o.limit),
@@ -126,8 +134,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.leadSeen ? r.id! : r.dealId!, title: r.name ?? r.dealName ?? '', sub: [r.live ? r.stage : labelOf(leadOptions.statuses, r.status ?? 'new'), r.number !== null ? `L-${pad(r.number)}` : `D-${pad(r.dealNumber)}`, r.locality ?? r.city, seeDeals && r.live && r.value ? `₹${Number(r.value).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: r.leadSeen ? `/app/leads/${r.id}` : `/app/pipeline/${r.dealId}`, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null, owner: r.owner, phone: r.phone, email: r.email })) };
     }
     case 'contacts': {
-      const n = num('C');
-      const where = and(eq(contact.workspaceId, ws), isNull(contact.archivedAt), own(ctx, contact.ownerId, contact.createdBy), mine(contact.ownerId), recent(contact.updatedAt), or(ilike(contact.name, like), ilike(contact.company, like), ilike(contact.email, like), ilike(contact.city, like), ilike(contact.gstin, like), phone(contact.phone), phone(contact.altPhone), n !== null ? or(eq(contact.number, n), sql`${n} = any(${contact.mergedNumbers})`) : undefined));
+      const where = and(eq(contact.workspaceId, ws), isNull(contact.archivedAt), own(ctx, contact.ownerId, contact.createdBy), mine(contact.ownerId), recent(contact.updatedAt), or(ilike(contact.name, like), ilike(contact.company, like), ilike(contact.email, like), ilike(contact.city, like), ilike(contact.gstin, like), phone(contact.phone), phone(contact.altPhone), numbered(contact.number, 'C'), num('C') !== null ? sql`${num('C')} = any(${contact.mergedNumbers})` : undefined));
       const [rows, [c]] = await Promise.all([
         db.select({ id: contact.id, number: contact.number, name: contact.name, company: contact.company, phone: contact.phone, email: contact.email, city: contact.city, work: sql<string | null>`(select case p.status when 'completed' then 'Past client' else 'Project running' end from project p left join deal d on d.id = p.deal_id left join lead l on l.id = coalesce(p.lead_id, d.lead_id) where coalesce(p.contact_id, d.contact_id, l.contact_id) = contact.id and p.archived_at is null and p.status <> 'cancelled' order by (p.status = 'completed') limit 1)`, updatedAt: contact.updatedAt, owner: ownerName(contact.ownerId) }).from(contact).where(where).orderBy(desc(contact.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(contact).where(where),
@@ -135,8 +142,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [r.work, `C-${pad(r.number)}`, r.company, r.city].filter(Boolean).join(' · '), to: `/app/contacts/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone, email: r.email })) };
     }
     case 'projects': {
-      const n = num('P');
-      const where = and(eq(project.workspaceId, ws), isNull(project.archivedAt), projectScope(ctx), mine(project.managerId), recent(project.updatedAt), or(ilike(project.name, like), ilike(project.clientName, like), ilike(project.siteAddress, like), phone(project.clientPhone), n !== null ? eq(project.number, n) : undefined));
+      const where = and(eq(project.workspaceId, ws), isNull(project.archivedAt), projectScope(ctx), mine(project.managerId), recent(project.updatedAt), or(ilike(project.name, like), ilike(project.clientName, like), ilike(project.siteAddress, like), phone(project.clientPhone), numbered(project.number, 'P')));
       const [rows, [c]] = await Promise.all([
         db.select({ id: project.id, number: project.number, name: project.name, client: project.clientName, phone: project.clientPhone, status: project.status, updatedAt: project.updatedAt, owner: ownerName(project.managerId) }).from(project).where(where).orderBy(desc(project.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(project).where(where),
@@ -144,8 +150,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [projectStatus[r.status], `P-${pad(r.number)}`, r.client].filter(Boolean).join(' · '), to: `/app/projects/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone })) };
     }
     case 'quotations': {
-      const n = num('Q');
-      const where = and(eq(quotation.workspaceId, ws), own(ctx, quotation.createdBy, quotation.salespersonId), mine(quotation.salespersonId), recent(quotation.updatedAt), or(ilike(quotation.title, like), ilike(quotation.clientName, like), ilike(quotation.referenceNumber, like), n !== null ? eq(quotation.number, n) : undefined));
+      const where = and(eq(quotation.workspaceId, ws), own(ctx, quotation.createdBy, quotation.salespersonId), mine(quotation.salespersonId), recent(quotation.updatedAt), or(ilike(quotation.title, like), ilike(quotation.clientName, like), ilike(quotation.referenceNumber, like), numbered(quotation.number, 'Q')));
       const [rows, [c]] = await Promise.all([
         db.select({ id: quotation.id, number: quotation.number, version: quotation.version, title: quotation.title, client: quotation.clientName, total: quotation.total, updatedAt: quotation.updatedAt, owner: ownerName(quotation.salespersonId) }).from(quotation).where(where).orderBy(desc(quotation.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(quotation).where(where),
@@ -161,8 +166,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.number ?? 'Draft invoice', sub: [r.client, `₹${Number(r.total).toLocaleString('en-IN')}`].filter(Boolean).join(' · '), to: `/app/invoices/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'orders': {
-      const n = num('PO');
-      const where = and(eq(purchaseOrder.workspaceId, ws), own(ctx, purchaseOrder.createdBy), mine(purchaseOrder.createdBy), recent(purchaseOrder.updatedAt), or(ilike(purchaseOrder.vendorName, like), ilike(purchaseOrder.referenceNumber, like), phone(purchaseOrder.vendorPhone), n !== null ? eq(purchaseOrder.number, n) : undefined));
+      const where = and(eq(purchaseOrder.workspaceId, ws), own(ctx, purchaseOrder.createdBy), mine(purchaseOrder.createdBy), recent(purchaseOrder.updatedAt), or(ilike(purchaseOrder.vendorName, like), ilike(purchaseOrder.referenceNumber, like), phone(purchaseOrder.vendorPhone), numbered(purchaseOrder.number, 'PO')));
       const [rows, [c]] = await Promise.all([
         db.select({ id: purchaseOrder.id, number: purchaseOrder.number, vendor: purchaseOrder.vendorName, total: purchaseOrder.total, updatedAt: purchaseOrder.updatedAt, owner: ownerName(purchaseOrder.createdBy) }).from(purchaseOrder).where(where).orderBy(desc(purchaseOrder.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(purchaseOrder).where(where),
@@ -170,10 +174,9 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `PO-${pad(r.number)}`, sub: [r.vendor, r.total ? `₹${Number(r.total).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/purchase/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'expenses': {
-      const n = num('EXP');
       // People without "See prices" find only what they spent themselves, as in the Expenses list.
       const own1 = ctx.permissions.has('costs.view') ? undefined : or(eq(expense.createdBy, ctx.user.id), eq(expense.paidBy, ctx.user.id), eq(expense.holderId, ctx.user.id));
-      const where = and(eq(expense.workspaceId, ws), own1, mine(expense.createdBy), recent(expense.createdAt), or(ilike(expense.description, like), ilike(expense.vendorName, like), ilike(expense.reference, like), n !== null ? eq(expense.number, n) : undefined));
+      const where = and(eq(expense.workspaceId, ws), own1, mine(expense.createdBy), recent(expense.createdAt), or(ilike(expense.description, like), ilike(expense.vendorName, like), ilike(expense.reference, like), numbered(expense.number, 'EXP')));
       const [rows, [c]] = await Promise.all([
         db.select({ id: expense.id, number: expense.number, description: expense.description, vendor: expense.vendorName, head: expense.costCode, amount: expense.amount, updatedAt: expense.createdAt, owner: ownerName(expense.createdBy) }).from(expense).where(where).orderBy(desc(expense.createdAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(expense).where(where),
@@ -224,8 +227,7 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       };
     }
     case 'visits': {
-      const n = num('SV');
-      const where = and(eq(siteVisit.workspaceId, ws), own(ctx, siteVisit.assignedTo, siteVisit.createdBy), mine(siteVisit.assignedTo), recent(siteVisit.updatedAt), or(ilike(siteVisit.contactName, like), ilike(siteVisit.address, like), phone(siteVisit.contactPhone), n !== null ? eq(siteVisit.number, n) : undefined));
+      const where = and(eq(siteVisit.workspaceId, ws), own(ctx, siteVisit.assignedTo, siteVisit.createdBy), mine(siteVisit.assignedTo), recent(siteVisit.updatedAt), or(ilike(siteVisit.contactName, like), ilike(siteVisit.address, like), phone(siteVisit.contactPhone), numbered(siteVisit.number, 'SV')));
       const [rows, [c]] = await Promise.all([
         db.select({ id: siteVisit.id, number: siteVisit.number, name: siteVisit.contactName, address: siteVisit.address, phone: siteVisit.contactPhone, updatedAt: siteVisit.updatedAt, owner: ownerName(siteVisit.assignedTo) }).from(siteVisit).where(where).orderBy(desc(siteVisit.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(siteVisit).where(where),

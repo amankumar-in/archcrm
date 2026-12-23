@@ -67,6 +67,7 @@
 .doc-action {
   display: inline-flex;
   align-items: center;
+  gap: var(--ds-space-075);
   min-block-size: var(--ds-space-400);
   padding: 0 var(--ds-space-050);
   border-radius: var(--ds-radius-medium);
@@ -292,12 +293,10 @@
 }
 
 .folder-tile-name {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--ds-text);
   font: var(--ds-font-body);
   font-weight: var(--ds-font-weight-semibold);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .folder-tile-count {
@@ -399,6 +398,9 @@
   gap: var(--ds-space-075);
   width: 260px;
   margin-top: var(--ds-space-050);
+
+  /* Slides left as the point moves right, so the box stays on the drawing at both edges of a phone. */
+  translate: calc(var(--mx) * -100%);
   padding: var(--ds-space-100);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-overlay);
@@ -597,22 +599,9 @@
   gap: var(--ds-space-100);
 }
 
-.contract-text {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 52vh;
-  padding: var(--ds-space-150);
-  border: var(--ds-border-width) solid var(--ds-border-input);
-  border-radius: var(--ds-radius-small);
-  background-color: var(--ds-background-input);
-  color: var(--ds-text);
-  font: var(--ds-font-body);
-  line-height: 1.6;
-  resize: vertical;
-}
-
 .contract-paper {
-  max-height: 60vh;
+  min-height: 40vh;
+  max-height: 56vh;
   padding: var(--ds-space-300);
   overflow-y: auto;
   border: var(--ds-border-width) solid var(--ds-border);
@@ -632,12 +621,21 @@
   font: var(--ds-font-heading-xsmall);
 }
 
-.contract-bullet {
-  margin: 0 0 var(--ds-space-050) var(--ds-space-200);
+.contract-paper p,
+.contract-paper ul {
+  margin: 0 0 var(--ds-space-100);
 }
 
-.contract-bullet::before {
-  content: '• ';
+.contract-paper > :first-child {
+  margin-block-start: 0;
+}
+
+/* A field not yet filled: its name, in a tint, never the braces it is stored with. */
+.contract-field {
+  padding-inline: var(--ds-space-050);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-information);
+  color: var(--ds-text-information);
 }
 
 .storage-meter {

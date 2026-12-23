@@ -218,10 +218,12 @@
 
 .gc-head-person {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--ds-space-075);
+  gap: var(--ds-space-050);
   color: var(--ds-text);
   font-weight: var(--ds-font-weight-medium);
+  text-align: center;
 }
 
 .gc-allday-row {
@@ -253,10 +255,42 @@
   background-color: transparent;
 }
 
+/* Team view with more people than fit: one scroll both ways, names staying at the top and hours at the side. */
+.gc-grid.gc-wide {
+  max-block-size: max(32rem, calc(100dvh - 13rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.gc-wide .gc-heads,
+.gc-wide .gc-scroll {
+  inline-size: max(100%, calc(var(--gc-gutter) + var(--gc-n) * 7rem));
+}
+
+.gc-wide .gc-heads {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  background-color: var(--ds-surface);
+}
+
+.gc-wide .gc-gutter-head,
+.gc-wide .gc-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 4;
+  background-color: var(--ds-surface);
+}
+
 .gc-scroll {
   max-block-size: max(28rem, calc(100dvh - 17rem));
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.gc-wide .gc-scroll {
+  max-block-size: none;
+  overflow: visible;
 }
 
 .gc-gutter {
@@ -921,6 +955,34 @@
 .gc-cols-10 { --gc-n: 10; }
 .gc-cols-11 { --gc-n: 11; }
 .gc-cols-12 { --gc-n: 12; }
+.gc-cols-13 { --gc-n: 13; }
+.gc-cols-14 { --gc-n: 14; }
+.gc-cols-15 { --gc-n: 15; }
+.gc-cols-16 { --gc-n: 16; }
+.gc-cols-17 { --gc-n: 17; }
+.gc-cols-18 { --gc-n: 18; }
+.gc-cols-19 { --gc-n: 19; }
+.gc-cols-20 { --gc-n: 20; }
+.gc-cols-21 { --gc-n: 21; }
+.gc-cols-22 { --gc-n: 22; }
+.gc-cols-23 { --gc-n: 23; }
+.gc-cols-24 { --gc-n: 24; }
+.gc-cols-25 { --gc-n: 25; }
+.gc-cols-26 { --gc-n: 26; }
+.gc-cols-27 { --gc-n: 27; }
+.gc-cols-28 { --gc-n: 28; }
+.gc-cols-29 { --gc-n: 29; }
+.gc-cols-30 { --gc-n: 30; }
+.gc-cols-31 { --gc-n: 31; }
+.gc-cols-32 { --gc-n: 32; }
+.gc-cols-33 { --gc-n: 33; }
+.gc-cols-34 { --gc-n: 34; }
+.gc-cols-35 { --gc-n: 35; }
+.gc-cols-36 { --gc-n: 36; }
+.gc-cols-37 { --gc-n: 37; }
+.gc-cols-38 { --gc-n: 38; }
+.gc-cols-39 { --gc-n: 39; }
+.gc-cols-40 { --gc-n: 40; }
 
 .gc-at-1 { grid-row-start: 1; }
 .gc-at-2 { grid-row-start: 2; }
@@ -1214,6 +1276,34 @@
 .gc-ac-10 { grid-column-start: 11; }
 .gc-ac-11 { grid-column-start: 12; }
 .gc-ac-12 { grid-column-start: 13; }
+.gc-ac-13 { grid-column-start: 14; }
+.gc-ac-14 { grid-column-start: 15; }
+.gc-ac-15 { grid-column-start: 16; }
+.gc-ac-16 { grid-column-start: 17; }
+.gc-ac-17 { grid-column-start: 18; }
+.gc-ac-18 { grid-column-start: 19; }
+.gc-ac-19 { grid-column-start: 20; }
+.gc-ac-20 { grid-column-start: 21; }
+.gc-ac-21 { grid-column-start: 22; }
+.gc-ac-22 { grid-column-start: 23; }
+.gc-ac-23 { grid-column-start: 24; }
+.gc-ac-24 { grid-column-start: 25; }
+.gc-ac-25 { grid-column-start: 26; }
+.gc-ac-26 { grid-column-start: 27; }
+.gc-ac-27 { grid-column-start: 28; }
+.gc-ac-28 { grid-column-start: 29; }
+.gc-ac-29 { grid-column-start: 30; }
+.gc-ac-30 { grid-column-start: 31; }
+.gc-ac-31 { grid-column-start: 32; }
+.gc-ac-32 { grid-column-start: 33; }
+.gc-ac-33 { grid-column-start: 34; }
+.gc-ac-34 { grid-column-start: 35; }
+.gc-ac-35 { grid-column-start: 36; }
+.gc-ac-36 { grid-column-start: 37; }
+.gc-ac-37 { grid-column-start: 38; }
+.gc-ac-38 { grid-column-start: 39; }
+.gc-ac-39 { grid-column-start: 40; }
+.gc-ac-40 { grid-column-start: 41; }
 .gc-as-1 { grid-column-end: span 1; }
 .gc-as-2 { grid-column-end: span 2; }
 .gc-as-3 { grid-column-end: span 3; }
@@ -1226,6 +1316,34 @@
 .gc-as-10 { grid-column-end: span 10; }
 .gc-as-11 { grid-column-end: span 11; }
 .gc-as-12 { grid-column-end: span 12; }
+.gc-as-13 { grid-column-end: span 13; }
+.gc-as-14 { grid-column-end: span 14; }
+.gc-as-15 { grid-column-end: span 15; }
+.gc-as-16 { grid-column-end: span 16; }
+.gc-as-17 { grid-column-end: span 17; }
+.gc-as-18 { grid-column-end: span 18; }
+.gc-as-19 { grid-column-end: span 19; }
+.gc-as-20 { grid-column-end: span 20; }
+.gc-as-21 { grid-column-end: span 21; }
+.gc-as-22 { grid-column-end: span 22; }
+.gc-as-23 { grid-column-end: span 23; }
+.gc-as-24 { grid-column-end: span 24; }
+.gc-as-25 { grid-column-end: span 25; }
+.gc-as-26 { grid-column-end: span 26; }
+.gc-as-27 { grid-column-end: span 27; }
+.gc-as-28 { grid-column-end: span 28; }
+.gc-as-29 { grid-column-end: span 29; }
+.gc-as-30 { grid-column-end: span 30; }
+.gc-as-31 { grid-column-end: span 31; }
+.gc-as-32 { grid-column-end: span 32; }
+.gc-as-33 { grid-column-end: span 33; }
+.gc-as-34 { grid-column-end: span 34; }
+.gc-as-35 { grid-column-end: span 35; }
+.gc-as-36 { grid-column-end: span 36; }
+.gc-as-37 { grid-column-end: span 37; }
+.gc-as-38 { grid-column-end: span 38; }
+.gc-as-39 { grid-column-end: span 39; }
+.gc-as-40 { grid-column-end: span 40; }
 .gc-ar-1 { grid-row-start: 1; }
 .gc-ar-2 { grid-row-start: 2; }
 .gc-ar-3 { grid-row-start: 3; }
@@ -1314,8 +1432,8 @@
 /* ---------- Year view ---------- */
 .gc-year {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--ds-space-300) var(--ds-space-400);
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--ds-space-300) var(--ds-space-200);
   padding: var(--ds-space-200);
   border: var(--ds-border-width, 1px) solid var(--ds-border);
   border-radius: var(--ds-radius-medium);
@@ -1396,7 +1514,8 @@
 }
 
 .gc-pending-pop {
-  inline-size: 22rem;
+  inline-size: 26rem;
+  max-inline-size: 90vw;
 }
 
 .gc-pending-list {
@@ -1418,14 +1537,12 @@
 .gc-pending-title {
   flex: 1 1 0;
   min-inline-size: 0;
-  overflow: hidden;
+  padding: 0;
   border: none;
   background: none;
   color: var(--ds-text);
   font: var(--ds-font-body);
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2274,4 +2391,9 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ds-space-150) var(--ds-space-300);
+}
+
+/* A card with nothing to press leaves no strip for buttons. */
+.gc-pop-actions:empty {
+  display: none;
 }

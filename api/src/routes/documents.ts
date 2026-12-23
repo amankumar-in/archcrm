@@ -3,7 +3,7 @@ import { notify } from '../lib/notify.js';
 import { ownerIds } from '../lib/purchase-log.js';
 import { dwgAsDxf } from '../lib/dwg.js';
 import { resolveLinks } from '../lib/spine.js';
-import { completeTasks } from './tasks.js';
+import { completeTasks, addTaskFor } from './tasks.js';
 // Documents: files for a client (drawings, 3D views, agreements…), each with revisions R0, R1, …
 // and an optional client approval through a view-only link.
 import { clientIp } from '../lib/ip.js';
@@ -641,8 +641,8 @@ export async function documentRoutes(app: FastifyInstance) {
     const [l] = doc.leadId ? await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, doc.leadId)) : [];
     await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” R${revision}` : `${client} asked for changes to “${doc.title}” R${revision}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
     if (doc.createdBy) {
-      await db.insert(task).values({
-        workspaceId: doc.workspaceId,
+      // Numbered and placed on the board like any other task.
+      await addTaskFor(doc.workspaceId, doc.createdBy, {
         documentId: doc.id,
         title: (body.decision === 'approved' ? `Client approved ${doc.title}` : `Revise ${doc.title} for the client`).slice(0, 200),
         notes: body.note,
@@ -652,7 +652,6 @@ export async function documentRoutes(app: FastifyInstance) {
         assignedTo: doc.createdBy,
         leadId: doc.leadId,
         dealId: doc.dealId,
-        createdBy: doc.createdBy,
       });
     }
     return { ok: true };

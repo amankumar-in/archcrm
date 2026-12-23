@@ -36,10 +36,10 @@ const t = h.t;
 export type WidgetKey = 'meetings' | 'tasks' | 'attention' | 'metrics' | 'charts' | 'pipeline' | 'team';
 type Layout = Array<{ key: WidgetKey; on: boolean }>;
 /** The cards of Home in their three places. A card can be hidden or moved within its place. */
-export const HOME_GROUPS: Array<{ title: string; note?: string; keys: WidgetKey[] }> = [
+export const HOME_GROUPS: Array<{ title: string; keys: WidgetKey[] }> = [
   { title: h.groups.today, keys: ['attention', 'meetings', 'tasks'] },
   { title: h.groups.side, keys: ['metrics', 'pipeline'] },
-  { title: h.biz, note: h.groups.owners, keys: ['charts', 'team'] },
+  { title: h.biz, keys: ['charts', 'team'] },
 ];
 export const DEFAULT_LAYOUT: Layout = HOME_GROUPS.flatMap((g) => g.keys.map((key) => ({ key, on: true })));
 const LAYOUT_KEY = 'archcrm.home.layout';
@@ -462,12 +462,11 @@ export function CustomiseHome({ layout, onSave, onClose }: { layout: Layout; onS
           <section key={g.title} className="home-layout-group">
             <h3 className="today-group">
               {g.title}
-              {g.note && <span className="t-detail"> {g.note}</span>}
             </h3>
             <ol className="home-layout">
               {inGroup(g.keys).map((w, i, all) => (
                 <li key={w.key} className="item item-sm">
-                  <Checkbox label={<span><span className="t-title">{h.w[w.key]}</span> <span className="t-detail">{h.wAbout[w.key]}</span></span>} isChecked={w.on} onChange={(e) => setList((l) => l.map((x) => (x.key === w.key ? { ...x, on: e.currentTarget.checked } : x)))} />
+                  <Checkbox label={h.w[w.key]} isChecked={w.on} onChange={(e) => setList((l) => l.map((x) => (x.key === w.key ? { ...x, on: e.currentTarget.checked } : x)))} />
                   <span className="fill" />
                   <IconButton appearance="subtle" spacing="compact" icon={ArrowUpIcon} label={h.moveUp(h.w[w.key])} isDisabled={i === 0} onClick={() => move(w.key, g.keys, -1)} />
                   <IconButton appearance="subtle" spacing="compact" icon={ArrowDownIcon} label={h.moveDown(h.w[w.key])} isDisabled={i === all.length - 1} onClick={() => move(w.key, g.keys, 1)} />

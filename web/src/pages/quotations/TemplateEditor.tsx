@@ -91,17 +91,24 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
   });
   const totals = quoteTotals(priced, null, null);
 
+  const named = (l: Line) => Boolean(l.description.trim() || l.material);
   const save = async () => {
     setBusy(true);
     setErrors({});
     setError(null);
+    // A line with a rate but no name would be dropped by the save: ask for the name instead.
+    if (lines.some((l) => !named(l) && num(l.rate) > 0)) {
+      setError(new Error(t.lineNeedsName));
+      setBusy(false);
+      return;
+    }
     try {
       const json = {
         ...h,
         workTypeId: h.workTypeId || null,
         validDays: Math.round(num(h.validDays)) || 15,
         lines: lines
-          .filter((l) => l.description.trim() || l.material)
+          .filter(named)
           .map((l) => {
             const m = l.material ? items.find((i) => i.material === l.material) : undefined;
             return {
@@ -126,6 +133,8 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
         await queryClient.invalidateQueries({ queryKey: ['quote-catalogue'] });
         await queryClient.invalidateQueries({ queryKey: ['quote-template', id] });
       }
+      // Lines left wholly empty are not kept, so they leave the screen too.
+      setLines((ls) => ls.filter(named));
       toast(labels.quotes.saved);
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((f) => [f.path, f.message])));
@@ -140,7 +149,7 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
     <>
       <div className="rec-back"><BackLink to="/app/quotations/catalogue?tab=templates">{t.title}</BackLink></div>
       <PageHeader
-        title={h.name || t.newTemplate}
+        title={h.name || template?.name || t.newTemplate}
         actions={editable && <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>}
       />
       <ErrorNotice error={error} />

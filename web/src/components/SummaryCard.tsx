@@ -43,7 +43,8 @@ export function SummaryCard({ record, version, start = true }: { /** False where
   const data = query.data;
   if (!data || (!data.enabled && !data.summary)) return null;
   const s = data.summary;
-  if (!s && !start) return null;
+  // With nothing written and too little to write from there is no card: no empty box with a sentence in it.
+  if (!s && (!start || !data.enough)) return null;
 
   const run = async (what: string, send: () => Promise<Answer>) => {
     setBusy(what);
@@ -76,20 +77,15 @@ export function SummaryCard({ record, version, start = true }: { /** False where
           <Button spacing="compact" appearance={behind ? 'primary' : 'subtle'} isLoading={busy === 'write'} onClick={() => void write()}>
             {behind ? t.update : t.again}
           </Button>
+        ) : !s ? (
+          <Button spacing="compact" isLoading={busy === 'write'} onClick={() => void write()}>
+            {t.write}
+          </Button>
         ) : undefined
       }
     >
       <ErrorNotice error={error} />
-      {!s ? (
-        <div className="summary-start">
-          <p className="muted">{data.enough ? t.intro : t.tooLittle}</p>
-          {data.enough && (
-            <Button isLoading={busy === 'write'} onClick={() => void write()}>
-              {t.write}
-            </Button>
-          )}
-        </div>
-      ) : (
+      {s && (
         <>
           {behind && <p className="summary-behind">{s.newNotes > 0 ? t.newNotes(s.newNotes) : t.notesChanged}</p>}
           <p className="summary-text">{s.summary}</p>

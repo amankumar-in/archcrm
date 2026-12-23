@@ -48,7 +48,7 @@ const sel = {
 const colorNames = ['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray'];
 
 /** Card detail, Jira-style: the work on the left, the fields on the right. taskId null creates a new task. */
-export function TaskPanel({ taskId, board, defaults, onClose, onCreated }: { taskId: string | null; board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null; statusId?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+export function TaskPanel({ taskId, board, defaults, onClose, onCreated }: { taskId: string | null; board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null; statusId?: string | null; dueAt?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
   const query = useQuery({
     queryKey: ['task', taskId],
     queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`),
@@ -93,6 +93,7 @@ function NewTaskForm({
     leadId?: string | null;
     dealId?: string | null;
     statusId?: string | null;
+    dueAt?: string | null;
   };
   onClose: () => void;
   onCreated: (id: string) => void;
@@ -105,7 +106,7 @@ function NewTaskForm({
     notes: '',
     statusId: first,
     assignedTo: defaults.assignedTo,
-    dueAt: null as string | null,
+    dueAt: defaults.dueAt ?? null,
     priority: 'normal',
     labels: [] as string[],
     location: '',
@@ -345,7 +346,8 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         )}
         <dt>{b.labels}</dt>
         <dd>
-          <CreatableSelect className="is-search"
+          <CreatableSelect
+            appearance="subtle"
             isMulti
             spacing="compact"
             aria-label={b.labels}

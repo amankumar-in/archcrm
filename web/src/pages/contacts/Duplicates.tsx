@@ -3,11 +3,8 @@ import { PeopleMenu } from '../../components/People';
 import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
-import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { Radio } from '@atlaskit/radio';
-import SectionMessage from '@atlaskit/section-message';
 import Textfield from '@atlaskit/textfield';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -52,13 +49,12 @@ interface HistoryRow {
 }
 type Field = 'name' | 'type' | 'phone' | 'altPhone' | 'email' | 'company' | 'city' | 'address' | 'state' | 'gstin' | 'ownerId';
 const FIELDS: Field[] = ['name', 'type', 'phone', 'altPhone', 'email', 'company', 'city', 'address', 'state', 'gstin', 'ownerId'];
-const DEFAULT_REVIEW: Field[] = ['name', 'phone', 'email', 'company', 'city', 'ownerId'];
 type Criteria = 'recent_activity' | 'oldest_activity' | 'created_first' | 'created_last' | 'recently_updated';
 
 /**
- * HubSpot's "Merge duplicate records": both records side by side with a radio for which one survives, a row per property
- * with the two values as tiles to pick from, and a live preview of the merged record. Used by the duplicates manager
- * (with Merge and review next / Reject and review next / Review next) and by a record's Actions > Merge (with a search).
+ * HubSpot's "Merge duplicate records": both records side by side with a radio for which one survives, and a row for each
+ * detail where they differ, to pick from. Used by the duplicates manager (Skip / Not a duplicate / Merge) and by a
+ * record's Actions > Merge (with a search).
  */
 export function MergeReview({
   firstId,
@@ -84,7 +80,6 @@ export function MergeReview({
   const [term, setTerm] = useState('');
   const [keepId, setKeepId] = useState(firstId);
   const [choice, setChoice] = useState<Partial<Record<Field, 'a' | 'b'>>>({});
-  const [review, setReview] = useState<Field[]>(DEFAULT_REVIEW);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const load = (id: string | null) => ({ queryKey: ['contact', id], enabled: Boolean(id), queryFn: () => api<{ contact: Contact }>(`/api/contacts/${id}`) });
@@ -106,8 +101,8 @@ export function MergeReview({
   };
   // Default per field: the surviving record's value, or the other's when the survivor has none.
   const sideFor = (f: Field): 'a' | 'b' => choice[f] ?? (keepId === firstId ? (a?.[f] ? 'a' : 'b') : b?.[f] ? 'b' : 'a');
-  const merged = (f: Field) => show(f, sideFor(f) === 'a' ? a : b);
-  const reviewFields = FIELDS.filter((f) => review.includes(f) && (show(f, a) || show(f, b)));
+  // Only what differs is a choice; a detail the two share needs no question.
+  const differing = FIELDS.filter((f) => show(f, a) !== show(f, b));
 
   const merge = async () => {
     if (!a || !b) return;
@@ -136,11 +131,11 @@ export function MergeReview({
           <Initials name={x.name} small title={false} />
           <span>
             <strong>{x.name}</strong>
-            <span className="dup-sub">{[contactNumber(x.number), x.email ?? (x.phone ? formatPhone(x.phone) : '')].filter(Boolean).join(' · ')}</span>
+            <span className="dup-sub">{[contactNumber(x.number), x.phone ? formatPhone(x.phone) : x.email].filter(Boolean).join(' · ')}</span>
           </span>
         </span>
         <span className="dup-sub">{t.created(formatDate(x.createdAt))}</span>
-        <Link to={`/app/contacts/${x.id}`} target="_blank" className="dup-sub">{t.viewRecord}</Link>
+        <Link to={`/app/contacts/${x.id}`} target="_blank" className="lk">{t.viewRecord}</Link>
         <span className="visually-hidden">{side}</span>
       </label>
     ) : null;
@@ -180,96 +175,46 @@ export function MergeReview({
                 {card(a, 'a')}
                 {b ? card(b, 'b') : <div className="dup-card is-empty">{t.pickSecond}</div>}
               </div>
-              {b && (
-                <div className="dup-body">
-                  <div className="dup-props">
-                    <div className="dup-props-head">
-                      <h3>{t.customise}</h3>
-                      <DropdownMenu<HTMLButtonElement>
-                        shouldRenderToParent
-                        trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
-                          <Button {...props} ref={triggerRef} spacing="compact">
-                            {t.setProperties}
-                          </Button>
-                        )}
-                      >
-                        <DropdownItemCheckboxGroup id="dup-props" title={t.setProperties}>
-                          {FIELDS.map((f) => (
-                            <DropdownItemCheckbox key={f} id={`dup-p-${f}`} isSelected={review.includes(f)} onClick={() => setReview((r) => (r.includes(f) ? r.filter((x) => x !== f) : [...r, f]))}>
-                              {t.fields[f]}
-                            </DropdownItemCheckbox>
-                          ))}
-                        </DropdownItemCheckboxGroup>
-                      </DropdownMenu>
-                    </div>
-                    {reviewFields.map((f) => (
-                      <fieldset key={f} className="dup-row">
-                        <legend>{t.fields[f]}</legend>
-                        {(['a', 'b'] as const).map((side) => {
-                          const v = show(f, side === 'a' ? a : b);
-                          const on = sideFor(f) === side;
-                          return (
-                            <label key={side} className={on ? 'dup-tile is-on' : 'dup-tile'}>
-                              <Radio name={`dup-${f}`} value={side} isChecked={on} isDisabled={!v} onChange={() => setChoice((c) => ({ ...c, [f]: side }))} label={v || t.empty} />
-                            </label>
-                          );
-                        })}
-                      </fieldset>
-                    ))}
-                  </div>
-                  <aside className="dup-preview" aria-label={t.preview}>
-                    <h3>{t.preview}</h3>
-                    <dl className="details hs-props">
-                      {FIELDS.filter((f) => merged(f)).map((f) => (
-                        <div key={f}>
-                          <dt>{t.fields[f]}</dt>
-                          <dd>{merged(f)}</dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </aside>
+              {b && differing.length > 0 && (
+                <div>
+                  {differing.map((f) => (
+                    <fieldset key={f} className="dup-row">
+                      <legend>{t.fields[f]}</legend>
+                      {(['a', 'b'] as const).map((side) => {
+                        const v = show(f, side === 'a' ? a : b);
+                        const on = sideFor(f) === side;
+                        return (
+                          <label key={side} className={on ? 'dup-tile is-on' : 'dup-tile'}>
+                            <Radio name={`dup-${f}`} value={side} isChecked={on} isDisabled={!v} onChange={() => setChoice((c) => ({ ...c, [f]: side }))} label={v || t.empty} />
+                          </label>
+                        );
+                      })}
+                    </fieldset>
+                  ))}
                 </div>
               )}
-              <details className="dup-what">
-                <summary>{t.whatHappens}</summary>
-                <ul>
-                  {t.whatList.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </details>
-              <SectionMessage appearance="warning">
-                <p>{t.cannotUndo}</p>
-              </SectionMessage>
+              {b && <p className="t-detail">{t.cannotUndo}</p>}
             </>
           )}
         </div>
       </ModalBody>
       <ModalFooter>
-        {onNext ? (
-          <>
-            <Button onClick={onNext} isDisabled={busy}>
-              {t.reviewNext}
-            </Button>
-            {onReject && (
-              <Button onClick={onReject} isDisabled={busy}>
-                {t.rejectNext}
-              </Button>
-            )}
-            <Button appearance="primary" isDisabled={!b} isLoading={busy} onClick={() => void merge()}>
-              {t.mergeNext}
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button appearance="subtle" onClick={onClose}>
-              {labels.common.cancel}
-            </Button>
-            <Button appearance="primary" isDisabled={!b} isLoading={busy} onClick={() => void merge()}>
-              {t.merge}
-            </Button>
-          </>
+        <Button appearance="subtle" onClick={onClose}>
+          {labels.common.cancel}
+        </Button>
+        {onNext && (
+          <Button onClick={onNext} isDisabled={busy}>
+            {t.reviewNext}
+          </Button>
         )}
+        {onReject && (
+          <Button onClick={onReject} isDisabled={busy}>
+            {t.rejectNext}
+          </Button>
+        )}
+        <Button appearance="primary" isDisabled={!b} isLoading={busy} onClick={() => void merge()}>
+          {t.merge}
+        </Button>
       </ModalFooter>
     </ModalDialog>
   );
@@ -285,6 +230,7 @@ export function ContactDuplicates() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [reviewing, setReviewing] = useState<number | null>(null);
   const [bulk, setBulk] = useState(false);
+  const [bulkError, setBulkError] = useState<Error | null>(null);
   const [criteria, setCriteria] = useState<Criteria>('recent_activity');
   const [busy, setBusy] = useState(false);
   const q = useQuery({ queryKey: ['contacts', 'duplicates'], queryFn: () => api<{ pairs: Pair[]; checkedAt: string }>('/api/contacts/duplicates') });
@@ -307,13 +253,12 @@ export function ContactDuplicates() {
   if (q.isPending) return <Loading />;
   return (
     <>
-      <PageHeader crumbs={[{ label: labels.sections.sales }, { label: labels.contacts.title, to: '/app/contacts' }]} title={t.title} description={t.intro} />
+      <PageHeader crumbs={[{ label: labels.sections.sales }, { label: labels.contacts.title, to: '/app/contacts' }]} title={t.title} />
       <Tabs label={t.title} value={tab} onChange={setTab} tabs={[{ key: 'pairs', label: t.tabContacts, count: q.data?.pairs.length ?? 0 }, { key: 'history', label: t.tabHistory }]} />
 
       {tab === 'pairs' ? (
         <section className="rcard dup-manager">
           <div className="dup-toolbar">
-            <span className="dup-sub">{t.checkedAt(q.data ? new Date(q.data.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '')}</span>
             <span className="spacer" />
             <PeopleMenu byName multi={false} closeOnPick text={owner ?? t.anyOwner} value={owner ? [owner] : []} onToggle={(v) => setOwner(v === owner ? null : v)} onClear={() => setOwner(null)} />
             <TextSelect label={t.matchedOn} value={reason ?? ''} onChange={(v) => setReason(v || null)} options={[{ key: '', label: t.anyMatch }, ...(['phone', 'email', 'name'] as const).map((key) => ({ key: key as string, label: t.reasons[key] }))]} />
@@ -330,7 +275,7 @@ export function ContactDuplicates() {
             <p className="muted">{t.none}</p>
           ) : (
             <div className="table-wrap">
-              <table className="dtable">
+              <table className="dtable dup-table">
                 <thead>
                   <tr>
                     <th className="dt-check">
@@ -415,30 +360,25 @@ export function ContactDuplicates() {
           key={key(current)}
           firstId={current.aId}
           secondId={current.bId}
-          position={t.position(reviewing! + 1, queue.length)}
+          position={queue.length > 1 ? t.position(reviewing! + 1, queue.length) : undefined}
           onClose={() => setReviewing(null)}
-          onNext={next}
-          onReject={async () => { await reject([current]); await refresh(); next(); }}
-          onMerged={async () => { await refresh(); next(); }}
+          onNext={reviewing! + 1 < queue.length ? next : undefined}
+          // A merged or rejected pair leaves the list, so the one after it slides into this place.
+          onReject={async () => { await reject([current]); await refresh(); }}
+          onMerged={async () => { await refresh(); }}
         />
       )}
 
       {bulk && (
         <ModalDialog onClose={() => setBulk(false)} width="medium">
           <ModalHeader>
-            <ModalTitle>{t.bulkTitle}</ModalTitle>
+            <ModalTitle>{t.bulkTitle(picked.length)}</ModalTitle>
           </ModalHeader>
           <ModalBody>
             <div className="bulk-task">
-              <p>{t.bulkLead(picked.length)}</p>
+              <ErrorNotice error={bulkError} />
               <SelectField id="dup-criteria" label={t.criteria} value={criteria} options={(Object.keys(t.criteriaLabels) as Criteria[]).map((k) => ({ key: k, label: t.criteriaLabels[k] }))} onChange={(v) => setCriteria((v as Criteria) ?? 'recent_activity')} />
-              <SectionMessage appearance="warning" title={t.cannotUndoTitle}>
-                <ul>
-                  {t.whatList.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </SectionMessage>
+              <p className="t-detail">{t.cannotUndo}</p>
             </div>
           </ModalBody>
           <ModalFooter>
@@ -448,15 +388,21 @@ export function ContactDuplicates() {
               isLoading={busy}
               onClick={async () => {
                 setBusy(true);
-                const res = await api<{ merged: number; skipped: number }>('/api/contacts/duplicates/merge-all', { method: 'POST', quiet: true, json: { pairs: picked.map((p) => ({ aId: p.aId, bId: p.bId })), criteria } });
-                toast(t.bulkDone(res.merged, res.skipped), { kind: 'success' });
-                setBulk(false);
-                setSelected(new Set());
-                setBusy(false);
-                await refresh();
+                setBulkError(null);
+                try {
+                  const res = await api<{ merged: number; skipped: number }>('/api/contacts/duplicates/merge-all', { method: 'POST', quiet: true, json: { pairs: picked.map((p) => ({ aId: p.aId, bId: p.bId })), criteria } });
+                  toast(t.bulkDone(res.merged, res.skipped), { kind: 'success' });
+                  setBulk(false);
+                  setSelected(new Set());
+                  await refresh();
+                } catch (e) {
+                  setBulkError(e as Error);
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
-              {t.mergeAll}
+              {t.merge}
             </Button>
           </ModalFooter>
         </ModalDialog>

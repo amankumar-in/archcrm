@@ -1,12 +1,4 @@
 /* The Summary card on leads, deals and projects. */
-.summary-start {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ds-space-100) var(--ds-space-200);
-}
-
 .summary-card {
   display: grid;
   gap: var(--ds-space-150);

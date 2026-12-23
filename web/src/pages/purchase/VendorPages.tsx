@@ -712,6 +712,7 @@ export function CreditsList() {
   const queryClient = useQueryClient();
   const { can } = useSession();
   const [modal, setModal] = useState<'advance' | 'credit_note' | null>(null);
+  const isMobile = useIsMobile();
   const q = useQuery({ queryKey: ['vendor-credits'], queryFn: () => api<{ credits: CreditRow[] }>('/api/vendor-credits') });
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['vendor-credits'] });
   return (
@@ -719,10 +720,11 @@ export function CreditsList() {
       <PurchaseHead
         area="payments"
         view="credits"
+        extra={isMobile && can('purchase.edit') ? [{ label: t.recordCredit, onClick: () => setModal('credit_note') }] : []}
         actions={
           can('purchase.edit') && (
             <>
-              <Button onClick={() => setModal('credit_note')}>{t.recordCredit}</Button>
+              {!isMobile && <Button onClick={() => setModal('credit_note')}>{t.recordCredit}</Button>}
               <Button appearance="primary" onClick={() => setModal('advance')}>{t.recordAdvance}</Button>
             </>
           )

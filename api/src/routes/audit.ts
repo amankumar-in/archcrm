@@ -92,7 +92,11 @@ function readable<T extends { action: string; target: string | null; detail: Rec
   const area = row.action.startsWith('record.') && typeof row.detail.path === 'string' ? row.detail.path.split('/')[2] : null;
   // An import's line also holds what it made, to undo it: thousands of ids nobody reads here.
   const detail = row.action === 'import.post' ? (row.detail.support ? { support: row.detail.support } : {}) : row.detail;
-  return { ...row, detail, action: area ? `${area}.${row.action.split('.')[1]}` : row.action, target: row.target?.startsWith('/api/') ? null : row.target };
+  // A press inside a record or a setting (a call noted on a lead, a list put in order) changes it; only a press on the list itself adds one.
+  const path = typeof row.detail.path === 'string' ? row.detail.path : null;
+  const named = area ? `${area}.${row.action.split('.')[1]}` : row.action;
+  const inside = path !== null && path.split('/').length > 3 && named.endsWith('.post') && !/^(restore|billing|invitations|privacy)\./.test(named);
+  return { ...row, detail, action: inside ? named.replace(/post$/, 'patch') : named, target: row.target?.startsWith('/api/') ? null : row.target };
 }
 
 /** Writes each audited change to the firm's log after it succeeds (root hook, sees every route). */

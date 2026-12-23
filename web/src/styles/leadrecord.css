@@ -632,13 +632,6 @@
   font: var(--ds-font-heading-medium);
 }
 
-.dup-row {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
-
 /* Notification settings: kinds by channel (HubSpot's matrix). */
 .nset-table {
   inline-size: 100%;

@@ -5,6 +5,7 @@ import { TextField } from '../../components/fields';
 import { SendMark } from '../../components/WaitingList';
 import { walkOnEnter } from '../../lib/walk-on-enter';
 import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
+import { roomSize } from '../../lib/room-size';
 import { RefusedError } from '../../lib/outbox';
 import { removeAtVisit, roomFields, saveAtVisit, seen, type Mark, type VisitRef } from '../../lib/visit-changes';
 import type { Room } from '../../lib/visits';
@@ -37,7 +38,7 @@ export function Rooms({ visit, rooms, canEdit, onSite }: { visit: VisitRef; room
               ) : (
                 <div className="room-row">
                   <strong>{r.name}<SendMark mark={r.mark} /></strong>
-                  <span className="room-size">{[r.lengthFt, r.widthFt, r.heightFt].some((x) => x != null) ? [r.lengthFt, r.widthFt, r.heightFt].map((x) => (x != null ? formatFeetInches(x) : '?')).join(' × ') : v.notMeasured}</span>
+                  <span className="room-size">{roomSize(r)}</span>
                   <span className="room-area">{area(r) ? sqft(area(r)!) : ''}</span>
                   {canEdit && <IconButton spacing="compact" icon={EditIcon} label={v.editRoom(r.name)} isTooltipDisabled onClick={() => setEditing(r.id)} />}
                 </div>

@@ -287,6 +287,37 @@ describe('WhatsApp campaigns', () => {
     expect(await db.select().from(campaignRecipient)).toHaveLength(0);
   });
 
+  it('keeps a chosen time on a draft and never sends the draft by itself', async () => {
+    await lead('Draft Time', '9876500091');
+    const at = new Date(Date.now() + 3_600_000).toISOString();
+    const res = await call(app, owner, 'POST', '/api/campaigns', { name: 'Later', audience: { who: 'leads' }, template, at });
+    expect(res.statusCode, res.body).toBe(201);
+    const id = res.json().campaign.id as string;
+    expect((await get(id)).campaign).toMatchObject({ status: 'draft', scheduledAt: at });
+    // A change that says nothing about the time leaves it alone.
+    await call(app, owner, 'PATCH', `/api/campaigns/${id}`, { name: 'Later on' });
+    expect((await get(id)).campaign.scheduledAt).toBe(at);
+    // The time passes and the job runs: a draft is still a draft.
+    setClockOffset(2 * 3_600_000);
+    await runCampaigns();
+    expect((await get(id)).campaign).toMatchObject({ status: 'draft', startedAt: null, scheduledAt: at });
+    expect(sent).toHaveLength(0);
+    expect((await call(app, owner, 'PATCH', `/api/campaigns/${id}`, { at: null })).json().campaign.scheduledAt).toBeNull();
+  });
+
+  it('takes a scheduled campaign back to a clean draft', async () => {
+    await lead('Cancel Me', '9876500092');
+    const id = await make();
+    const at = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await send(id, { at })).statusCode).toBe(200);
+    const back = (await call(app, owner, 'POST', `/api/campaigns/${id}/cancel`)).json().campaign;
+    expect(back).toMatchObject({ status: 'draft', scheduledAt: null, startedAt: null });
+    setClockOffset(2 * 3_600_000);
+    await runCampaigns();
+    expect((await get(id)).campaign.status).toBe('draft');
+    expect(sent).toHaveLength(0);
+  });
+
   it('keeps to what each person may see and do', async () => {
     await lead('Owner Lead', '9876500081');
     const mine = await lead('Member Lead', '9876500082', {}, member);

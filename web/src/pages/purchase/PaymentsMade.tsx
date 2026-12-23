@@ -178,13 +178,13 @@ export function PaymentMadePage() {
           </div>
         }
         right={
-          <Panel title={t.paymentsMade}>
+          <Panel title={t.onePayment}>
             <dl className="details">
               <dt>{t.paymentNo}</dt>
               <dd className="strong">{label}</dd>
               <dt>{t.colVendor}</dt>
               <dd>{b.vendorId ? <Link to={`/app/purchase/vendors/${b.vendorId}`}>{b.vendorName}</Link> : b.vendorName}</dd>
-              <dt>{t.amountPaid}</dt>
+              <dt>{t.amountPaidLabel}</dt>
               <dd>{inr2(p.amount)}</dd>
               {p.tds > 0 && (
                 <>
@@ -192,10 +192,18 @@ export function PaymentMadePage() {
                   <dd>{inr2(p.tds)}</dd>
                 </>
               )}
-              <dt>{t.colPaidThrough}</dt>
-              <dd>{p.creditId ? t.paidFromCredit : (p.paidThrough ?? '—')}</dd>
-              <dt>{t.reference}</dt>
-              <dd>{p.reference ?? '—'}</dd>
+              {(p.creditId || p.paidThrough) && (
+                <>
+                  <dt>{t.colPaidThrough}</dt>
+                  <dd>{p.creditId ? t.paidFromCredit : p.paidThrough}</dd>
+                </>
+              )}
+              {p.reference && (
+                <>
+                  <dt>{t.reference}</dt>
+                  <dd>{p.reference}</dd>
+                </>
+              )}
               {p.byName && (
                 <>
                   <dt>{labels.invoices.recordedBy}</dt>

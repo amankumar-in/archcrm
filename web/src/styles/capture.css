@@ -362,9 +362,8 @@
 
 .booking-days {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ds-space-100);
-  overflow-x: auto;
-  padding-block-end: var(--ds-space-050);
 }
 
 .booking-day {
@@ -388,6 +387,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
   gap: var(--ds-space-100);
+}
+
+/* Every time is the same size, and the space between them is the grid's (not the gap buttons keep from each other). */
+.booking-slots.booking-slots > .btn.btn {
+  justify-self: stretch;
+  margin: 0;
 }
 
 /* The ad a lead came from, as the client saw it. */

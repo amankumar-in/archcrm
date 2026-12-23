@@ -1,11 +1,11 @@
 import { createPortal } from 'react-dom';
 import { Tabs } from '../../ui/Tabs';
-import { ListSearch } from '../../components/ListSearch';
+import { useIsMobile } from '../../shell/use-is-mobile';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 // Quotation catalogue (Zoho Books Items + Price Lists, tailored for builders): materials with a brand
 // and rate per tier, package rates per sq ft, base templates, and the firm's kinds of work and tiers.
 import Button, { IconButton, LinkButton } from '../../ui/Button';
 import { Checkbox } from '@atlaskit/checkbox';
-import EmptyState from '@atlaskit/empty-state';
 import { StarStarredIcon as StarIcon, AddIcon } from '../../ui/icons';
 import { StarUnstarredIcon as StarUnIcon } from '../../ui/icons';
 import { ArrowUpIcon, ChevronDownIcon } from '../../ui/icons';
@@ -36,6 +36,7 @@ type Tab = (typeof tabKeys)[number];
 const num = (s: string) => Number(s.replace(/,/g, '').replace('−', '-')) || 0;
 
 export function Catalogue() {
+  const isMobile = useIsMobile();
   const query = useQuoteCatalogue();
   const [params, setParams] = useSearchParams();
   const tab: Tab = (tabKeys as readonly string[]).includes(params.get('tab') ?? '') ? (params.get('tab') as Tab) : 'items';
@@ -46,7 +47,7 @@ export function Catalogue() {
     <>
       <div className="rec-back"><BackLink to="/app/quotations">{tq.title}</BackLink></div>
       <PageHeader title={t.title} actions={<span ref={setCorner} className="quick-actions" />} />
-      <Tabs label={t.title} value={tab} onChange={(k) => setParams(k === 'items' ? {} : { tab: k })} tabs={tabKeys.map((k) => ({ key: k, label: t.tabs[k] }))} />
+      <Tabs label={t.title} value={tab} onChange={(k) => setParams(k === 'items' ? {} : { tab: k })} tabs={tabKeys.map((k) => ({ key: k, label: (isMobile ? t.tabsPhone : t.tabs)[k]! }))} />
       <ErrorNotice error={query.error} />
       {!cat ? <Loading /> : tab === 'items' ? <ItemsTab cat={cat} corner={corner} /> : tab === 'rates' ? <RatesTab cat={cat} /> : tab === 'templates' ? <TemplatesTab cat={cat} corner={corner} /> : <SetupTab cat={cat} />}
     </>
@@ -128,7 +129,7 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
           )}</>, corner)}
       </div>
       {groups.length === 0 ? (
-        <EmptyState header={t.emptySearch} />
+        <NoSearchMatch q={search.trim()} onClear={() => setSearch('')} />
       ) : (
         <Panel className="cat-panel">
           <div className="cat-table" role="table" aria-label={t.title}>
@@ -239,6 +240,8 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
   const isNew = !('id' in item) || !item.id;
   // An item saved without a brand list has only its description: that is its name.
   const plain = !isNew && !item.material;
+  // "Add brand" opens this window on an item that already has a name: it says so and starts at the brand.
+  const forBrand = isNew && Boolean(item.material);
   const [added, setAdded] = useState(0);
   const [v, setV] = useState({
     material: item.material ?? '',
@@ -304,7 +307,7 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
   return (
     <ModalDialog onClose={onClose} width="large">
       <ModalHeader>
-        <ModalTitle>{isNew ? t.addItem : t.editItem}</ModalTitle>
+        <ModalTitle>{forBrand ? t.addBrand : isNew ? t.addItem : t.editItem}</ModalTitle>
       </ModalHeader>
       <ModalBody>
         <form
@@ -318,8 +321,8 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
         >
           <ErrorNotice error={error} />
           <div className="form-grid" key={added}>
-            <TextField id="ci-mat" label={t.itemName} required autoFocus={isNew} value={plain ? v.description : v.material} onChange={(name) => setV(plain ? { ...v, description: name } : { ...v, material: name })} error={errors.name} />
-            {!plain && <TextField id="ci-brand" label={t.brand} value={v.brand} onChange={(brand) => setV({ ...v, brand })} />}
+            <TextField id="ci-mat" label={t.itemName} required autoFocus={isNew && !forBrand} value={plain ? v.description : v.material} onChange={(name) => setV(plain ? { ...v, description: name } : { ...v, material: name })} error={errors.name} />
+            {!plain && <TextField id="ci-brand" label={t.brand} autoFocus={forBrand} value={v.brand} onChange={(brand) => setV({ ...v, brand })} />}
             <MoneyField id="ci-rate" label={t.rate} value={v.rate} onChange={(rate) => setV({ ...v, rate })} error={errors.rate} />
             <SelectField id="ci-unit" label={tq.unit} options={options?.units ?? []} value={v.unit} onChange={(unit) => setV({ ...v, unit: unit ?? 'nos' })} />
             <SelectField id="ci-gst" label={tq.gst} options={rateOptions} value={v.gstRate} onChange={(gstRate) => setV({ ...v, gstRate: gstRate ?? '18' })} />

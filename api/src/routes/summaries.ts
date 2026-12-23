@@ -112,7 +112,7 @@ async function gather(ctx: WorkspaceContext, t: Target) {
 
 type Gathered = Awaited<ReturnType<typeof gather>>;
 /** Lines the app writes on timelines by itself. The AI may read them, but they alone are nothing to summarise. */
-const byApp = /^(Site visit SV-\d+ |Project P-\d+ |Quotation \S+ |Sequence “|Added to the sequence|Updated from an import|Asked for approval|Archived$|Restored )/;
+const byApp = /^(Site visit SV-\d+ |Project P-\d+ |Quotation \S+ |Sequence “|Added to the sequence|Follow-up plan “|Started follow-up plan|Updated from an import|Asked for approval|Archived$|Restored )/;
 const enough = (g: Gathered) => g.notes.filter((x) => !byApp.test(x.text)).reduce((n, x) => n + x.text.trim().length, 0) >= 30;
 
 async function answer(t: Target, g: Gathered) {

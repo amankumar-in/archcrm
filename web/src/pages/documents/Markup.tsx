@@ -17,6 +17,8 @@ const t = labels.documents.markup;
 interface Reply { id: string; body: string; authorName: string | null; createdAt: string; createdBy: string | null }
 export interface Pin extends Reply { revision: number; page: number; x: number; y: number; number: number; resolvedAt: string | null; replies: Reply[] }
 
+/** Every revision's pins, to notice comments left open on an earlier one. */
+export const useAllMarkups = (docId: string) => useQuery({ queryKey: ['markups', docId, 'all'], queryFn: () => api<{ pins: Pin[] }>(`/api/documents/${docId}/markups`) });
 export const useMarkups = (docId: string, revision: number) =>
   useQuery({ queryKey: ['markups', docId, revision], queryFn: () => api<{ pins: Pin[]; open: number }>(`/api/documents/${docId}/markups?revision=${revision}`) });
 

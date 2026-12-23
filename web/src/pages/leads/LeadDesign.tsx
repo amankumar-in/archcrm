@@ -137,7 +137,6 @@ function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, label
   return (
     <Panel title={b.title}>
       <fieldset className="fieldset form" disabled={!editable}>
-        <p className="muted">{b.hint}</p>
         <ErrorNotice error={error} />
         <div className="field">
           <span className="field-label">{b.rooms}</span>

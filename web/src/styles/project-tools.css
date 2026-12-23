@@ -241,6 +241,20 @@
   margin-inline-start: auto;
 }
 
+/* On a phone the number keeps the title beside it, and the money takes a line of its own under both. */
+@media (width < 48rem) {
+  .tool-key + .tool-main {
+    flex-basis: 12rem;
+  }
+
+  .tool-row > .tool-amount {
+    flex-flow: row wrap;
+    flex-basis: 100%;
+    gap: var(--ds-space-100);
+    align-items: baseline;
+  }
+}
+
 .priority-tag {
   padding: 0 var(--ds-space-075);
   border-radius: var(--ds-radius-xsmall);

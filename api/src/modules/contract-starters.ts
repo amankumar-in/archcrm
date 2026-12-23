@@ -7,10 +7,10 @@ export const contractStarters = [
     category: 'agreement',
     body: `# Agreement for interior work
 
-This agreement is made on {{today}} between **{{firm_name}}**, {{firm_address}} (the "Organization") and **{{client_name}}**, {{client_address}} (the "Client").
+This agreement is made on {{today}} between **{{firm_name}}**, {{firm_address}} (the "Designer") and **{{client_name}}**, {{client_address}} (the "Client").
 
 ## 1. Work
-The Organization will carry out the interior work for {{project_name}} at {{site_address}}, as listed in quotation {{quotation_number}} dated {{quotation_date}}. That quotation is part of this agreement.
+The Designer will carry out the interior work for {{project_name}} at {{site_address}}, as listed in quotation {{quotation_number}} dated {{quotation_date}}. That quotation is part of this agreement.
 
 {{scope}}
 
@@ -34,13 +34,13 @@ Work starts on {{start_date}} and is planned to finish by {{finish_date}}, once 
 A change to the approved design or materials is recorded as a change order with its cost and extra days, and starts after the Client approves it.
 
 ## 7. Handover and warranty
-At handover both sides walk the site and list what is left to correct. The Organization corrects it before final handover. The warranty for each item is given in the warranty list and does not cover misuse, water leakage from the building, or changes made by others.
+At handover both sides walk the site and list what is left to correct. The Designer corrects it before final handover. The warranty for each item is given in the warranty list and does not cover misuse, water leakage from the building, or changes made by others.
 
 ## 8. Ending the agreement
 Either side may end this agreement with 15 days' written notice. The Client pays for work done and materials ordered up to that date.
 
 ## 9. Design rights
-Drawings and designs belong to the Organization until paid for in full, and are for use at this site only.
+Drawings and designs belong to the Designer until paid for in full, and are for use at this site only.
 
 ## 10. Disputes
 Both sides will first try to settle a dispute by talking. If that fails, it goes to arbitration under the Arbitration and Conciliation Act, 1996.`,

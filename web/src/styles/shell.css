@@ -509,6 +509,13 @@ form,
   border-block-end: var(--ds-border-width, 1px) solid var(--ds-border);
 }
 
+/* With room, every kind is on show; a phone keeps them in one line to swipe. */
+@media (width >= 768px) {
+  .find-chips {
+    flex-wrap: wrap;
+  }
+}
+
 .find-chips.is-wrap {
   flex-wrap: wrap;
   padding: 0 0 var(--ds-space-150);

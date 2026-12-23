@@ -453,6 +453,9 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
   });
 
   // ---------- Recurring invoices ----------
+  /** What each invoice of a profile comes to, shown in the list and on its own page. */
+  const eachInvoice = (items: (typeof recurringInvoice.$inferSelect)['items']) => Math.round(items.reduce((s, i) => s + i.quantity * i.rate * (1 - i.discountPercent / 100) * (1 + i.gstRate / 100), 0));
+
   app.get('/api/recurring-invoices', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'invoices.view');
@@ -464,8 +467,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     return {
       profiles: rows.map(({ r, made }) => {
         const taxable = r.items.reduce((s, i) => s + i.quantity * i.rate * (1 - i.discountPercent / 100), 0);
-        const total = r.items.reduce((s, i) => s + i.quantity * i.rate * (1 - i.discountPercent / 100) * (1 + i.gstRate / 100), 0);
-        return { ...r, made, taxable: r2(taxable), amount: Math.round(total) };
+        return { ...r, made, taxable: r2(taxable), amount: eachInvoice(r.items) };
       }),
     };
   });
@@ -476,7 +478,7 @@ export async function invoiceMoreRoutes(app: FastifyInstance) {
     const r = await loadProfile(ctx, request.params.id);
     const children = await db.select({ id: invoice.id, number: invoice.number, status: invoice.status, invoiceDate: invoice.invoiceDate, dueDate: invoice.dueDate, total: invoice.total }).from(invoice).where(eq(invoice.recurringId, r.id)).orderBy(desc(invoice.invoiceDate));
     const paid = await paidByInvoice(children.map((c) => c.id));
-    return { profile: r, invoices: children.map((c) => ({ ...c, total: Number(c.total), balance: c.status === 'issued' || c.status === 'partly_paid' ? r2(Number(c.total) - (paid.get(c.id) ?? 0)) : 0 })) };
+    return { profile: { ...r, amount: eachInvoice(r.items) }, invoices: children.map((c) => ({ ...c, total: Number(c.total), balance: c.status === 'issued' || c.status === 'partly_paid' ? r2(Number(c.total) - (paid.get(c.id) ?? 0)) : 0 })) };
   });
 
   app.post('/api/recurring-invoices', async (request, reply) => {

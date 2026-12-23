@@ -195,7 +195,7 @@ function IndiaMartSetup({ source, refresh }: { source: LeadSource; refresh: () =
           'Open the menu (three dots), choose Import/Export Leads, then Push API.',
           'For the CRM, choose Other, type ArchCRM as the name, and paste the listener URL above.',
           'Choose Test. IndiaMART checks the URL. Then confirm with the OTP sent to your registered mobile.',
-          'New enquiries, buy leads and PNS calls now arrive in Leads within seconds.',
+          'New leads, buy leads and PNS calls now arrive in Leads within seconds.',
         ]}
       />
       <ErrorNotice error={error} />

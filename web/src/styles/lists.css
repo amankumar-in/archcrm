@@ -374,7 +374,9 @@
 .dt-card .dtable td {
   max-inline-size: 17rem;
   white-space: normal;
-  overflow-wrap: anywhere;
+
+  /* A word is broken only when it is longer than its column can ever be, never to save room. */
+  overflow-wrap: break-word;
 }
 
 .dt-card .dtable td:has(> .pill),
@@ -656,4 +658,9 @@ li:first-child > .ph-row {
   .lead-card2 > .lead-card2-follow {
     grid-column: 1 / -1;
   }
+}
+
+/* One heading over one column says nothing: the rows speak for themselves. */
+.dt-card .dtable > thead:has(th:only-child) {
+  display: none;
 }

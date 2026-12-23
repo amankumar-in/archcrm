@@ -340,6 +340,8 @@ const coAppearance: Record<string, 'default' | 'inprogress' | 'success' | 'remov
 
 export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   const { can } = useSession();
+  // A cancelled job takes no more changes.
+  const edit = can('projects.edit') && data.project.status !== 'cancelled';
   const newQuote = useNewQuote();
   const refresh = useRefresh(data.project.id);
   const [editing, setEditing] = useState<ChangeOrder | 'new' | null>(null);
@@ -358,7 +360,7 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
   return (
     <div className="stack">
       <ErrorNotice error={error} />
-      <Panel title={t.tabs.changes} actions={can('projects.edit') && money && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newChange}</Button>}>
+      <Panel title={t.tabs.changes} actions={edit && money && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newChange}</Button>}>
         {money && s && (s.approved !== 0 || s.pending !== 0) && s.revisedContract !== null && data.project.contractValue !== null && (
           <p className="co-sum">
             {t.sum(inr0(data.project.contractValue), inrSigned(s.approved), inr0(s.revisedContract))}
@@ -388,7 +390,7 @@ export function ChangeOrders({ data, tools }: { data: ProjectDetail; tools: Tool
                     <span className="muted">{t.withGst(inrSigned(Math.round(co.amount * (1 + co.gstRate / 100))))}</span>
                   </span>
                 )}
-                {can('projects.edit') && money && (
+                {edit && money && (
                   <span className="tool-actions">
                     {co.status === 'draft' && <Button spacing="compact" onClick={() => void setStatus(co, 'sent')}>{t.send}</Button>}
                     {can('quotations.create') && co.amount !== null && co.amount > 0 && (
@@ -899,6 +901,8 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
   const [busy, setBusy] = useState(false);
   const rows = tools.budget;
   const sum = (k: 'budget' | 'committed' | 'spent' | 'remaining') => rows.reduce((s, r) => s + r[k], 0);
+  const quoted = rows.some((r) => r.quoted);
+  const planned = rows.some((r) => r.budget);
   const start = () => setEdit((rows.length ? rows.filter((r) => r.id || r.budget) : tools.costCodes.slice(0, 8).map((c) => ({ costCode: c, budget: 0 }))).map((r) => ({ key: r.costCode, costCode: r.costCode, budget: r.budget ? String(r.budget) : '' })));
   return (
     <Panel
@@ -963,17 +967,17 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
         <p className="muted">{t.emptyBudget}</p>
       ) : (
         <div className="rate-matrix-wrap">
-          <table className="budget-table">
+          <table className="budget-table is-narrow">
             <thead>
               <tr>
                 <th scope="col">{t.costCode}</th>
-                <th scope="col" className="num wide-only">{t.quotedCol}</th>
-                <th scope="col" className="num">{t.budgetCol}</th>
-                <th scope="col" className="num wide-only">{t.marginCol}</th>
+                {quoted && <th scope="col" className="num wide-only">{t.quotedCol}</th>}
+                {planned && <th scope="col" className="num">{t.budgetCol}</th>}
+                {quoted && planned && <th scope="col" className="num wide-only">{t.marginCol}</th>}
                 <th scope="col" className="num">{t.committed}</th>
                 <th scope="col" className="num wide-only">{t.spent}</th>
-                <th scope="col" className="num">{t.remaining}</th>
-                <th scope="col" className="budget-bar-col" aria-label={t.committed} />
+                {planned && <th scope="col" className="num">{t.remaining}</th>}
+                {planned && <th scope="col" className="budget-bar-col" aria-label={t.committed} />}
               </tr>
             </thead>
             <tbody>
@@ -988,18 +992,18 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
                       {r.costCode}
                       {r.description && <span className="cell-sub">{r.description}</span>}
                     </th>
-                    <td className="num wide-only">{r.quoted ? inr0(r.quoted) : '—'}</td>
-                    <td className="num">{unset ? <span className="muted">{t.notSet}</span> : r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>
-                    <td className="num wide-only">{r.margin === null ? '—' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>
+                    {quoted && <td className="num wide-only">{r.quoted ? inr0(r.quoted) : ''}</td>}
+                    {planned && <td className="num">{unset ? <span className="muted">{t.notSet}</span> : r.estimated ? <span className="text-warning">{`${inr0(r.budget)} · ${t.estimateTag}`}</span> : inr0(r.budget)}</td>}
+                    {quoted && planned && <td className="num wide-only">{r.margin === null ? '' : `${inr0(r.margin)} (${r.quoted ? Math.round((r.margin / r.quoted) * 100) : 0}%)`}</td>}
                     <td className="num">{inr0(r.committed)}</td>
                     <td className="num wide-only">{inr0(r.spent)}</td>
-                    <td className="num strong">{unset ? <span className="muted">{t.notSet}</span> : over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>
-                    <td className="budget-bar-col">
+                    {planned && <td className="num strong">{unset ? <span className="muted">{t.notSet}</span> : over ? <span className="budget-over">{`${t.overBudget} ${inr0(-r.remaining)}`}</span> : inr0(r.remaining)}</td>}
+                    {planned && <td className="budget-bar-col">
                       <svg className="budget-bar" viewBox="0 0 100 8" preserveAspectRatio="none" role="img" aria-label={`${pct}%`}>
                         <rect className="budget-bar-bg" x={0} y={0} width={100} height={8} rx={2} />
                         <rect className={over ? 'budget-bar-fill is-over' : 'budget-bar-fill'} x={0} y={0} width={pct} height={8} rx={2} />
                       </svg>
-                    </td>
+                    </td>}
                   </tr>
                 );
               })}
@@ -1007,13 +1011,13 @@ export function Budget({ data, tools }: { data: ProjectDetail; tools: Tools }) {
             <tfoot>
               <tr>
                 <th scope="row">{t.budgetTotal}</th>
-                <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>
-                <td className="num strong">{sum('budget') ? inr0(sum('budget')) : <span className="muted">{t.notSet}</span>}</td>
-                <td className="num strong wide-only">{rows.some((r) => r.margin !== null) ? inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0)) : '—'}</td>
+                {quoted && <td className="num strong wide-only">{inr0(rows.reduce((x, r) => x + r.quoted, 0))}</td>}
+                {planned && <td className="num strong">{inr0(sum('budget'))}</td>}
+                {quoted && planned && <td className="num strong wide-only">{rows.some((r) => r.margin !== null) ? inr0(rows.reduce((x, r) => x + (r.margin ?? 0), 0)) : ''}</td>}
                 <td className="num strong">{inr0(sum('committed'))}</td>
                 <td className="num strong wide-only">{inr0(sum('spent'))}</td>
-                <td className="num strong">{sum('budget') ? inr0(sum('remaining')) : '—'}</td>
-                <td />
+                {planned && <td className="num strong">{inr0(sum('remaining'))}</td>}
+                {planned && <td />}
               </tr>
             </tfoot>
           </table>

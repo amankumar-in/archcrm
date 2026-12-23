@@ -236,11 +236,11 @@
 }
 
 .bar-meter.is-weighted::-webkit-meter-optimum-value {
-  background: var(--ds-background-success-bold);
+  background: var(--ds-background-accent-gray-bolder);
 }
 
 .bar-meter.is-weighted::-moz-meter-bar {
-  background: var(--ds-background-success-bold);
+  background: var(--ds-background-accent-gray-bolder);
 }
 
 .dtable tfoot td {
@@ -394,7 +394,7 @@
 
 .legend-swatch.is-secondary {
   margin-inline-start: var(--ds-space-150);
-  background-color: var(--ds-background-success-bold);
+  background-color: var(--ds-background-accent-gray-bolder);
 }
 
 @media (width < 64rem) {
@@ -446,7 +446,7 @@
 
 .pd-fc-cols {
   display: grid;
-  grid-template-columns: repeat(var(--fc-n, 4), minmax(13rem, 1fr));
+  grid-template-columns: repeat(var(--fc-n, 4), minmax(11rem, 1fr));
   gap: var(--ds-space-150);
   overflow-x: auto;
 }
@@ -751,8 +751,8 @@
 }
 
 .lead-board > .dcol {
-  flex: 1 0 11.5rem;
-  min-inline-size: 11.5rem;
+  flex: 1 0 12.75rem;
+  min-inline-size: 12.75rem;
   max-inline-size: 16rem;
 }
 
@@ -845,4 +845,8 @@
   gap: var(--ds-space-150);
   min-block-size: 2.75rem;
   cursor: pointer;
+}
+
+.schedule-note {
+  margin-block-end: var(--ds-space-200);
 }

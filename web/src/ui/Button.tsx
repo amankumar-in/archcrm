@@ -113,7 +113,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
 export default Button;
 
 function withTip(label: string, off: boolean | undefined, position: 'top' | 'bottom' | 'left' | 'right' | undefined, node: JSX.Element) {
-  return off ? node : (
+  // A finger cannot hover: the tip would only stay open over what the press opened.
+  return off || window.matchMedia?.('(hover: none)').matches ? node : (
     <Tooltip content={label} position={position ?? 'bottom'} hideTooltipOnClick>
       {node}
     </Tooltip>

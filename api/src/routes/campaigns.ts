@@ -50,6 +50,8 @@ const campaignBody = z.object({
   channel: z.literal('whatsapp', 'This channel is not ready yet.').default('whatsapp'),
   audience: audienceBody,
   template: templateBody.nullish(),
+  // The time chosen under "Send later", kept with a draft. Only /send schedules anything: the job takes scheduled campaigns, never drafts.
+  at: z.iso.datetime({ offset: true }).nullish(),
 });
 
 const IMAGE_MAX = 5 * 1024 * 1024; // WhatsApp's own limit for pictures.
@@ -179,7 +181,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     await assertFollowUp(ctx, b.audience);
     const [row] = await db
       .insert(campaign)
-      .values({ workspaceId: ctx.workspace.id, name: b.name, channel: b.channel, audience: audienceOf(b.audience), content: await contentFor(ctx, b.template), createdBy: ctx.user.id })
+      .values({ workspaceId: ctx.workspace.id, name: b.name, channel: b.channel, audience: audienceOf(b.audience), content: await contentFor(ctx, b.template), scheduledAt: b.at ? new Date(b.at) : null, createdBy: ctx.user.id })
       .returning();
     return reply.code(201).send({ campaign: row });
   });
@@ -201,7 +203,7 @@ export async function campaignRoutes(app: FastifyInstance) {
     }
     const [row] = await db
       .update(campaign)
-      .set({ ...(b.name ? { name: b.name } : {}), ...(b.audience ? { audience: audienceOf(b.audience) } : {}), ...(content ? { content } : {}), ...(open ? { note: null } : {}) })
+      .set({ ...(c.status === 'draft' && b.at !== undefined ? { scheduledAt: b.at ? new Date(b.at) : null } : {}), ...(b.name ? { name: b.name } : {}), ...(b.audience ? { audience: audienceOf(b.audience) } : {}), ...(content ? { content } : {}), ...(open ? { note: null } : {}) })
       .where(and(eq(campaign.id, c.id), eq(campaign.status, c.status)))
       .returning();
     if (!row) throw conflict('This campaign has just started sending.');

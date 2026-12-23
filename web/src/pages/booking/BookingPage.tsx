@@ -9,12 +9,13 @@ import { TextAreaField, TextField } from '../../components/fields';
 import { consentAnswers } from '../../lib/consent';
 import { API_URL } from '../../config';
 import { ApiError } from '../../lib/api';
+import { formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.booking;
 
 interface Data {
-  page: { name: string; kind: 'meeting' | 'site_visit'; durationMinutes: number; location: string | null; intro: string | null; host: string; firm: string; consent: string | null; offers: string | null };
+  page: { name: string; kind: 'meeting' | 'site_visit'; durationMinutes: number; location: string | null; intro: string | null; host: string; firm: string; consent: string | null; offers: string | null; phone: string | null };
   days: Array<{ date: string; slots: string[] }>;
 }
 
@@ -61,8 +62,14 @@ export function BookingPage() {
         </SectionMessage>
       ) : !slot ? (
         <section className="stack" aria-label={t.publicPick}>
-          <h2 className="booking-sub">{t.publicPick}</h2>
+          {/* With nothing free there is nothing to pick, so it is not asked. */}
+          {days.length > 0 && <h2 className="booking-sub">{t.publicPick}</h2>}
           {!days.length && <p className="muted">{t.publicNone}</p>}
+          {!days.length && page.phone && (
+            <a className="lk" href={`tel:${page.phone}`}>
+              {t.callUs(formatPhone(page.phone))}
+            </a>
+          )}
           <div className="booking-days" role="tablist">
             {days.map((d) => (
               <button key={d.date} type="button" role="tab" aria-selected={d.date === chosenDay?.date} className={d.date === chosenDay?.date ? 'booking-day is-on' : 'booking-day'} onClick={() => setDay(d.date)}>

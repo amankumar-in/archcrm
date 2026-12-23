@@ -16,8 +16,16 @@
 }
 
 .help-top > a:first-child {
+  flex-shrink: 0;
   color: inherit;
   text-decoration: none;
+}
+
+.help-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ds-space-100) var(--ds-space-300);
 }
 
 .help-page a {

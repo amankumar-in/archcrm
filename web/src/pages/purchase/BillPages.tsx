@@ -1,3 +1,4 @@
+import { BackLink } from '../../ui/BackLink';
 import { emptyPayment, PaymentWindow, SettleTable, type PaymentValues } from '../../components/PaymentWindow';
 import { RecordBranch } from '../../components/Branch';
 // Vendor bills and payments made, after Zoho Books Bills (current UI): list with views, ageing and MSME limits, bulk
@@ -388,7 +389,7 @@ interface BillDetail {
   vendorEmail: string | null;
 }
 
-type Profile = { paymentTermsDays: number | null; tdsSection: string | null; tdsRate: number | null } | null;
+type Profile = { paymentTermsDays: number | null; tdsSection: string | null; tdsRate: number | null; gstTreatment?: string | null } | null;
 
 let lineSeq = 0;
 const blankLine = (costCode = ''): Line => ({ key: `n${++lineSeq}`, orderItemId: null, description: '', hsnSac: '', costCode, quantity: '1', unit: 'nos', rate: '', gstRate: '0', itcEligible: true });
@@ -421,7 +422,7 @@ function vendorTerms(p: Profile) {
   if (!p) return {};
   const terms = p.paymentTermsDays !== null && t.termOptions.some((o) => o.key === String(p.paymentTermsDays)) ? String(p.paymentTermsDays) : undefined;
   const tds = tdsKey(p.tdsSection, p.tdsRate);
-  return { ...(terms ? { terms } : {}), ...(tds && t.tdsOptions.some((o) => o.key === tds) ? { tds } : {}) };
+  return { gstRegistered: p.gstTreatment === 'registered', ...(terms ? { terms } : {}), ...(tds && t.tdsOptions.some((o) => o.key === tds) ? { tds } : {}) };
 }
 
 /** On a new bill, the vendor's orders still to bill (Zoho offers open POs on a new bill): one click bills an order. */
@@ -484,6 +485,7 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
     terms: t.termOptions.some((o) => o.key === terms) ? terms : 'custom',
     dueDate: b?.dueDate ?? '',
     project: b?.projectId && data?.project ? { id: data.project.id, label: data.project.name } : po?.project ? { id: po.project.id, label: po.project.name } : (carried?.project ?? null),
+    gstRegistered: data?.vendor?.gstTreatment === 'registered',
     reverseCharge: b?.reverseCharge ?? false,
     tds: b ? tdsKey(b.tdsSection, b.tdsRate) : '',
     tdsOverride: '',
@@ -572,6 +574,7 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
       await queryClient.invalidateQueries({ queryKey: ['purchase-bills'] });
       await queryClient.invalidateQueries({ queryKey: ['purchase-bill'] });
       await queryClient.invalidateQueries({ queryKey: ['purchase'] });
+      toast(b ? labels.common.saved : t.billSaved(json.vendorName));
       navigate(`/app/purchase/bills/${billId}`, { replace: true });
     } catch (e) {
       setError(e as Error);
@@ -580,6 +583,8 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
     }
   };
 
+  /** The same test the saved bill uses: GST is claimed from a registered vendor, or paid by us under reverse charge. */
+  const canClaim = Boolean(h.vendorGstin) || h.reverseCharge || h.gstRegistered || !h.vendorName;
   return (
     <>
       <PageHeader crumbs={[{ label: t.tabs.bills, to: '/app/purchase/bills' }]} title={b ? `${t.editBill} ${billNumber(b.number)}` : orderNo ? t.newBillFor(orderNo) : t.newBill} />
@@ -605,7 +610,7 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
               onName={(name) => setH({ ...h, vendor: null, vendorName: name })}
               onChange={(v) => {
                 if (!v) return setH({ ...h, vendor: null, vendorName: '' });
-                setH({ ...h, vendor: { id: v.id, label: v.label }, vendorName: v.company ?? v.name, vendorGstin: v.gstin ?? '', vendorState: v.state ?? h.vendorState });
+                setH({ ...h, vendor: { id: v.id, label: v.label }, vendorName: v.company ?? v.name, vendorGstin: v.gstin ?? '', vendorState: v.state ?? h.vendorState, gstRegistered: false });
                 void api<{ profile: Profile }>(`/api/vendors/${v.id}`).then((r) => setH((cur) => ({ ...cur, ...vendorTerms(r.profile) })));
               }}
             />
@@ -627,7 +632,7 @@ function BillForm({ data, from }: { data: BillDetail | null; from: { po: PoDetai
             note={against}
             extra={[
               { key: 'head', label: t.colHead, cell: (l, i, set) => <SelectField id={`bf-head-${l.key}`} label={`${t.colHead} ${i + 1}`} placeholder={t.colHead} options={costHeads.map((c) => ({ key: c, label: c }))} value={l.costCode || null} clearable onChange={(v) => set({ costCode: v ?? '' })} /> },
-              { key: 'itc', label: t.colItc, cell: (l, i, set) => (num(l.gstRate) > 0 ? <ItcCell index={i} checked={l.itcEligible} onChange={(itcEligible) => set({ itcEligible })} /> : null) },
+              { key: 'itc', label: t.colItc, cell: (l, i, set) => (num(l.gstRate) <= 0 ? null : !canClaim ? <span className="muted">{t.itcNoGstin}</span> : <ItcCell index={i} checked={l.itcEligible} onChange={(itcEligible) => set({ itcEligible })} />) },
             ]}
           />
           <dl className="qdoc-totals">
@@ -715,7 +720,7 @@ export function BillPage() {
   const [error, setError] = useState<Error | null>(null);
   const q = useQuery({ queryKey: ['purchase-bill', id], queryFn: () => api<BillDetail>(`/api/purchase-bills/${id}`) });
   if (q.isPending) return <Loading />;
-  if (!q.data) return <ErrorNotice error={q.error} />;
+  if (!q.data) return <><BackLink to="/app/purchase/bills">{t.tabs.bills}</BackLink><ErrorNotice error={q.error} /></>;
   const d = q.data;
   const { bill: b, items, payments } = d;
   const shown = shownStatus({ status: b.status, overdueDays: d.overdueDays });

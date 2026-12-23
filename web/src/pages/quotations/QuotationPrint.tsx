@@ -50,7 +50,7 @@ export function QuotationPrint() {
     <QuoteSheet
       data={query.data}
       logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`}
-      toolbar={<LinkButton href={`/app/quotations/${query.data.quotation.id}`}>{labels.common.close}</LinkButton>}
+      toolbar={<LinkButton href={`/app/quotations/${query.data.quotation.id}`}>{labels.common.back}</LinkButton>}
     />
   );
 }

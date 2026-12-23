@@ -27,12 +27,12 @@ export interface Finish {
   result: string;
   /** Who does the next step; it becomes their task. */
   nextFor: string | null;
-  /** A datetime-local value, when the result is "Rescheduled". */
-  rescheduleAt: string;
 }
-export const emptyFinish: Finish = { outcome: '', nextStep: '', nextFor: null, result: 'measured', rescheduleAt: '' };
+export const emptyFinish: Finish = { outcome: '', nextStep: '', nextFor: null, result: 'measured' };
+/** A visit moved or called off was not completed: those have their own actions. Older visits still show them as results. */
+const NOT_A_FINISH = new Set(['rescheduled', 'cancelled']);
 /** A measured visit speaks for itself; anything else needs its reason. */
-export const canFinish = (f: Finish) => (f.result === 'measured' || Boolean(f.outcome.trim())) && (f.result !== 'rescheduled' || Boolean(f.rescheduleAt));
+export const canFinish = (f: Finish) => f.result === 'measured' || Boolean(f.outcome.trim());
 
 /** What completing a visit asks, the same on the visit's page and in the window opened from the list. */
 export function CompleteFields({ value, onChange }: { value: Finish; onChange: (f: Finish) => void }) {
@@ -41,9 +41,8 @@ export function CompleteFields({ value, onChange }: { value: Finish; onChange: (
     <>
       <div className="field">
         <span className="field-label" id="c-result">{v.result}</span>
-        <Picks labelledBy="c-result" options={Object.entries(v.results).map(([key, label]) => ({ key, label }))} value={value.result} onChange={(result) => onChange({ ...value, result })} />
+        <Picks labelledBy="c-result" options={Object.entries(v.results).filter(([key]) => !NOT_A_FINISH.has(key)).map(([key, label]) => ({ key, label }))} value={value.result} onChange={(result) => onChange({ ...value, result })} />
       </div>
-      {value.result === 'rescheduled' && <WhenField id="c-new" label={v.newTime} value={value.rescheduleAt} onChange={(rescheduleAt) => onChange({ ...value, rescheduleAt })} />}
       <TextAreaField id="c-outcome" label={value.result === 'measured' ? v.outcomeNote : v.outcome} required={value.result !== 'measured'} rows={1} value={value.outcome} onChange={(outcome) => onChange({ ...value, outcome })} />
       <TextField id="c-next" label={v.nextStep} value={value.nextStep} onChange={(nextStep) => onChange({ ...value, nextStep })} />
       {value.nextStep.trim() && (
@@ -70,7 +69,7 @@ function CompleteForm({ visit, onDone }: { visit: VisitSummary; onDone: (saved: 
         setSaving(true);
         setError(null);
         try {
-          await api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', quiet: true, json: { result: f.result, outcome: f.outcome || null, nextStep: f.nextStep || null, nextFor: f.nextFor, rescheduleAt: f.result === 'rescheduled' ? fromLocalInput(f.rescheduleAt) : null } });
+          await api(`/api/site-visits/${visit.id}/complete`, { method: 'POST', quiet: true, json: { result: f.result, outcome: f.outcome || null, nextStep: f.nextStep || null, nextFor: f.nextFor } });
           toast(v.completed);
           onDone(true);
         } catch (err) {
@@ -90,7 +89,7 @@ function CompleteForm({ visit, onDone }: { visit: VisitSummary; onDone: (saved: 
   );
 }
 
-function RescheduleForm({ visit, onDone }: { visit: VisitSummary; onDone: (saved: boolean) => void }) {
+export function RescheduleForm({ visit, onDone }: { visit: { id: string }; onDone: (saved: boolean) => void }) {
   const markDirty = useMarkDirty();
   const [when, setWhen] = useState('');
   const [saving, setSaving] = useState(false);

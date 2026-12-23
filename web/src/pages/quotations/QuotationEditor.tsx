@@ -127,7 +127,7 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
     const win = window.open('', '_blank');
     try {
       const { url, phone } = await shareLink();
-      const text = `${message.trim()} ${url}`.trim();
+      const text = `${message.trim()}\n${url}`.trim();
       const target = `https://wa.me/${phone ? phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
       if (win) win.location.href = target;
       else window.open(target, '_blank', 'noopener');

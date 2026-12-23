@@ -146,10 +146,14 @@ async function endOfColumn(workspaceId: string, statusId: string) {
   return Number(row?.max ?? 0) + 1;
 }
 
+/** A project's tasks: its own, and those still on the lead or deal it came from (a drawing's, a client's call). */
+const onProject = (id: string) =>
+  or(eq(task.projectId, id), and(isNull(task.projectId), sql`exists (select 1 from ${project} where ${project.id} = ${id} and (${project.leadId} = ${task.leadId} or ${project.dealId} = ${task.dealId}))`));
+
 /**
  * A task the app adds for someone (a follow-up carried from a lead to its deal): numbered and placed like any other.
  */
-export async function addTaskFor(workspaceId: string, by: string, input: { title: string; dueAt: Date | null; assignedTo: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null; projectId?: string | null }) {
+export async function addTaskFor(workspaceId: string, by: string, input: { title: string; dueAt: Date | null; assignedTo: string | null; dealId?: string | null; leadId?: string | null; contactId?: string | null; projectId?: string | null; notes?: string | null; priority?: 'high' | 'normal'; documentId?: string | null }) {
   const statuses = await boardStatuses(workspaceId);
   const column = statuses.find((st) => st.category === 'todo') ?? statuses[0]!;
   const position = await endOfColumn(workspaceId, column.id);
@@ -158,7 +162,7 @@ export async function addTaskFor(workspaceId: string, by: string, input: { title
     const [max] = await tx.select({ n: sql<number>`coalesce(max(${task.number}), 0)::int` }).from(task).where(eq(task.workspaceId, workspaceId));
     const [row] = await tx
       .insert(task)
-      .values({ title: input.title, priority: 'normal', labels: [], assignedTo: input.assignedTo, dealId: input.dealId ?? null, leadId: input.leadId ?? null, contactId: input.contactId ?? null, projectId: input.projectId ?? null, statusId: column.id, status: 'open', position, number: (max?.n ?? 0) + 1, dueAt: input.dueAt, workspaceId, createdBy: by })
+      .values({ title: input.title, notes: input.notes ?? null, documentId: input.documentId ?? null, priority: input.priority ?? 'normal', labels: [], assignedTo: input.assignedTo, dealId: input.dealId ?? null, leadId: input.leadId ?? null, contactId: input.contactId ?? null, projectId: input.projectId ?? null, statusId: column.id, status: 'open', position, number: (max?.n ?? 0) + 1, dueAt: input.dueAt, workspaceId, createdBy: by })
       .returning();
     return row!;
   });
@@ -298,7 +302,7 @@ export async function taskRoutes(app: FastifyInstance) {
       .parse(request.query);
     const filters: (SQL | undefined)[] = [eq(task.workspaceId, ctx.workspace.id), scope(ctx)];
     // A project's tasks (the project page's My tasks), combined with the assigned/view filters below.
-    if (q.projectId) filters.push(eq(task.projectId, q.projectId));
+    if (q.projectId) filters.push(onProject(q.projectId));
     // Search (the top bar): by title, notes or number, across everyone's open and done tasks the person can see.
     if (q.q) {
       const n = recordNumber(q.q, 'T');
@@ -579,7 +583,7 @@ export async function taskRoutes(app: FastifyInstance) {
     if (q.scope === 'watching') filters.push(sql`${ctx.user.id} = any(${task.watchers})`);
     if (q.scope === 'project') {
       if (!q.projectId) throw badRequest('Choose a project.');
-      filters.push(eq(task.projectId, q.projectId));
+      filters.push(onProject(q.projectId));
     }
     if (q.assignee === 'none') filters.push(isNull(task.assignedTo));
     else if (q.assignee) filters.push(inArray(task.assignedTo, peopleFor(ctx, q.assignee)!));

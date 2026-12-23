@@ -1,7 +1,7 @@
 // Zoho's list view picker ("All Bills ▾"), shared by every money list: one button naming the current view, opening the
 // views with their counts. It replaces rows of chips, so lists look the same and fit a phone.
 import Button from '../ui/Button';
-import { DropdownItemCheckbox, DropdownItemCheckboxGroup } from '@atlaskit/dropdown-menu';
+import { DropdownItemRadio, DropdownItemRadioGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { ChevronDownIcon } from '../ui/icons';
 
@@ -26,16 +26,16 @@ export function ViewPicker({ label, views, active, onChange }: { label: string; 
         </Button>
       )}
     >
-      <DropdownItemCheckboxGroup id="views" title={label}>
+      <DropdownItemRadioGroup id="views" title={label}>
         {views.map((v) => (
-          <DropdownItemCheckbox key={v.key} id={v.key} isSelected={v.key === active} onClick={() => onChange(v.key)}>
+          <DropdownItemRadio key={v.key} id={v.key} isSelected={v.key === active} onClick={() => onChange(v.key)}>
             <span className="view-picker-item">
               <span>{v.label}</span>
               {v.count !== undefined && <span className="muted">{v.count}</span>}
             </span>
-          </DropdownItemCheckbox>
+          </DropdownItemRadio>
         ))}
-      </DropdownItemCheckboxGroup>
+      </DropdownItemRadioGroup>
     </DropdownMenu>
   );
 }

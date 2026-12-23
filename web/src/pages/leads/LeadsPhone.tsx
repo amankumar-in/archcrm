@@ -18,7 +18,6 @@ import { usePeople } from '../../lib/people';
 import { useSession } from '../../session/SessionProvider';
 import Button, { LinkIconButton } from '../../ui/Button';
 import { EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
-import { Tabs } from '../../ui/Tabs';
 import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
 import { phoneFilters } from './phoneFilters';
@@ -118,7 +117,10 @@ export function LeadsPhone() {
       {params.get('import') === '1' && can('leads.create') && can('data.import') && <ImportWizard object="leads" options={{ sources: options?.sources ?? [] }} onClose={() => { set({ import: null }); void path.refetch(); }} />}
       <div className="hstack">
         <h1 className="page-title fill">{l.title}</h1>
-        <Tabs label={p.view} value={board ? 'board' : 'list'} onChange={(v) => set({ view: v === 'board' ? 'board' : null })} tabs={[{ key: 'list', label: p.views.list }, { key: 'board', label: p.views.board }]} />
+        <div className="seg" role="group" aria-label={p.view}>
+          <button type="button" className="seg-option" aria-pressed={!board} onClick={() => set({ view: null })}>{p.views.list}</button>
+          <button type="button" className="seg-option" aria-pressed={board} onClick={() => set({ view: 'board' })}>{p.views.board}</button>
+        </div>
         {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
       </div>
       <PhoneSearch value={search} onChange={setSearch} placeholder={t.search} filterCount={chips.length} onFilter={() => setSheet(true)}>
@@ -154,7 +156,9 @@ export function LeadsPhone() {
         <ul className="card-list">
           {cards.map((x) => <LeadCard key={x.id} lead={x} stage={!board} />)}
         </ul>
-      ) : rows.length || q || chips.length ? (
+      ) : q ? (
+        <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => setSearch('')}>{t.clearSearch}</Button>} />
+      ) : rows.length || chips.length ? (
         <p className="t-detail ph-none">{labels.table.noneIn('leads', board ? at.name : names[list])}</p>
       ) : (
         <EmptyState header={l.empty} description={l.emptyBody} />

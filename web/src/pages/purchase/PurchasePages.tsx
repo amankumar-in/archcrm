@@ -1,5 +1,5 @@
 import { AddIcon, EditIcon } from '../../ui/icons';
-import { ListSearch } from '../../components/ListSearch';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 import { DayPick } from '../../components/DayPick';
 import { Picks } from '../../ui/Picks';
 import { FilePick } from '../../components/FilePick';
@@ -89,7 +89,7 @@ export function PurchaseList() {
   const searchBox = (
     <ListSearch aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} onBlur={() => set('q', search.trim())} onKeyDown={(e) => e.key === 'Enter' && set('q', search.trim())} />
   );
-  const empty = <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
+  const empty = params.get('q') ? <NoSearchMatch q={params.get('q')!} onClear={() => { setSearch(''); set('q', ''); }} /> : <EmptyState header={t.empty} description={can('costs.view') ? t.emptyBody : t.emptyBodyNoProject} />;
   return (
     <>
       <PurchaseHead
@@ -478,7 +478,7 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
       const res = await api<{ token: string; phone: string | null }>(`/api/purchase-orders/${o.id}/share`, { method: 'POST' });
       const url = `${window.location.origin}/po/${res.token}`;
       if (how === 'whatsapp') {
-        const text = `${message.trim()} ${url}`.trim();
+        const text = `${message.trim()}\n${url}`.trim();
         const target = `https://wa.me/${res.phone ? res.phone.replace(/\D/g, '') : ''}?text=${encodeURIComponent(text)}`;
         if (win) win.location.href = target;
         else window.open(target, '_blank', 'noopener');
@@ -653,10 +653,9 @@ function PurchaseEditor({ data }: { data: PoDetail }) {
               label={labels.invoices.more}
               items={[
                 // On a phone the secondary buttons move in here so the actions fit one row.
-                (o.status === 'received' || (isMobile && awaited(o.status))) && data.seeCosts && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
+                (awaited(o.status) ? isMobile : !isDraft && o.status !== 'cancelled' && o.status !== 'pending_approval') && data.seeCosts && can('purchase.edit') && { label: pv.sendVendor, onClick: () => setSending(true) },
                 isMobile && canEditSent && !editSent && { label: labels.common.edit, onClick: () => setEditSent(true) },
                 isMobile && data.seeCosts && !isNew && { label: t.print, onClick: () => navigate(`/app/purchase/${o.id}/print`) },
-                data.seeCosts && o.status !== 'cancelled' && o.status !== 'draft' && o.status !== 'pending_approval' && can('purchase.edit') && { label: labels.pay.emailOrder, onClick: () => setEmailing(true) },
                 canBill && o.status === 'sent' && { label: labels.pay.newBill, onClick: convertToBill },
                 awaited(o.status) && can('purchase.edit') && data.seeCosts && { label: labels.pay.recordAdvance, onClick: () => setExtra('advance') },
                 (o.status === 'sent' || o.status === 'partly_received') && can('purchase.edit') && { label: labels.pay.expectedDelivery, onClick: () => setExtra('expected') },
@@ -1149,7 +1148,7 @@ export function PurchasePrint() {
   return (
     <div className="print-page">
       <div className="print-toolbar">
-        <LinkButton href={`/app/purchase/${query.data.order.id}`}>{labels.common.close}</LinkButton>
+        <LinkButton href={`/app/purchase/${query.data.order.id}`}>{labels.common.back}</LinkButton>
         <Button appearance="primary" onClick={() => window.print()}>{t.print}</Button>
       </div>
       <PoSheet data={query.data} />

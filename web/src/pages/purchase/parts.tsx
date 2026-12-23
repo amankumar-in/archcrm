@@ -25,7 +25,7 @@ export function PaymentsViews({ active }: { active: 'payments' | 'credits' }) {
 }
 
 /** The header of every purchase list: the title, this screen's buttons and the tabs. */
-export function PurchaseHead({ area, view, actions }: { area: PurchaseArea; /** A view reached from another tab's list (by vendor, advances) or from More (commission). */ view?: keyof typeof subPath; actions?: ReactNode }) {
+export function PurchaseHead({ area, view, actions, extra = [] }: { area: PurchaseArea; /** A view reached from another tab's list (by vendor, advances) or from More (commission). */ view?: keyof typeof subPath; actions?: ReactNode; /** More of this screen's buttons, kept in the menu where a phone has no room. */ extra?: Array<{ label: string; onClick: () => void }> }) {
   const { can } = useSession();
   const navigate = useNavigate();
   // What is used every day has a tab. Rates, warehouse and commission are under More, and show as a tab while open.
@@ -33,14 +33,17 @@ export function PurchaseHead({ area, view, actions }: { area: PurchaseArea; /** 
   const office = can('costs.view');
   const keys: PurchaseArea[] = office ? ['orders', 'bills', 'payments', 'expenses', 'vendors'] : ['orders', 'expenses', 'stock'];
   if (!keys.includes(area)) keys.push(area);
-  const current = view === 'commissions' ? 'bills' : area;
+  // Commission is its own place, so it is the tab that is underlined, not Bills.
+  const current = view === 'commissions' ? 'commissions' : area;
+  const tabs: Array<{ key: string; label: string }> = keys.map((key) => ({ key, label: t.tabs[key] }));
+  if (view === 'commissions') tabs.push({ key: 'commissions', label: t.sub.commissions });
   const more = office
     ? (['rates', 'stock', 'commissions'] as const).map((key) => ({ label: key === 'commissions' ? t.sub.commissions : t.tabs[key], onClick: () => navigate(key === 'commissions' ? subPath.commissions : areaPath[key]) }))
     : [];
   return (
     <>
-      <PageHeader title={view === 'commissions' ? t.sub.commissions : labels.purchase.module} actions={<>{actions}{more.length > 0 && <MoreActions label={t.moreAreas} items={more} />}</>} />
-      <Tabs label={labels.purchase.module} value={current} onChange={(k) => navigate(areaPath[k])} tabs={keys.map((key) => ({ key, label: t.tabs[key] }))} />
+      <PageHeader title={labels.purchase.module} actions={<>{actions}{more.length + extra.length > 0 && <MoreActions label={t.moreAreas} items={[...extra, ...more]} />}</>} />
+      <Tabs label={labels.purchase.module} value={current} onChange={(k) => navigate(k === 'commissions' ? subPath.commissions : areaPath[k as PurchaseArea])} tabs={tabs} />
     </>
   );
 }
@@ -58,7 +61,7 @@ export interface PhoneRow {
 /** A list on a phone: a name, a quiet line under it, the amount and the state at the end. The whole row opens. */
 export function PhoneRows({ rows }: { rows: PhoneRow[] }) {
   return (
-    <ul className="doc-list">
+    <ul className="doc-list phone-rows">
       {rows.map((r) => {
         const inner = (
           <>

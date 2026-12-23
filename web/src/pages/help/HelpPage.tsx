@@ -99,7 +99,10 @@ export function HelpPage() {
     <div className="help-page">
       <header className="help-top">
         <Link to={status === 'ready' ? '/app' : '/'} aria-label={labels.appName}><Logo /></Link>
-        <Link className="help-contact" to="/contact">{t.contact}</Link>
+        <span className="help-links">
+          {status === 'ready' && <Link className="help-contact" to="/app">{t.backToApp}</Link>}
+          <Link className="help-contact" to="/contact">{t.contact}</Link>
+        </span>
       </header>
       <main className={a ? 'help-body has-article' : 'help-body'}>
         {isMobile && a ? (

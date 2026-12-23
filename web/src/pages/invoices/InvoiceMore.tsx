@@ -1,6 +1,7 @@
+import { PhoneRows } from '../purchase/parts';
 import { EditIcon } from '../../ui/icons';
 import { Tabs } from '../../ui/Tabs';
-import { ListSearch } from '../../components/ListSearch';
+import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
 import { MoneyFiles } from '../../components/MoneyFiles';
 // The rest of the sales money screens (Zoho Books Sales): section tabs; Payments Received with customer advances,
 // refunds and a printable receipt; recurring invoices (list, profile, editor); the approval and advances banners and
@@ -22,7 +23,7 @@ import { DataTable } from '../../components/DataTable';
 import { toast } from '../../components/Toast';
 import { ViewPicker } from '../../components/ViewPicker';
 import { ItemTable } from '../../components/ItemTable';
-import { ErrorNotice, Loading, PageHeader, Panel } from '../../components/common';
+import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
 import { BackLink } from '../../ui/BackLink';
 import { SelectField, TextAreaField, TextField } from '../../components/fields';
 import {MoreActions } from '../../components/Record';
@@ -90,7 +91,7 @@ export function PaymentsReceived() {
                 <ListSearch aria-label={t.searchPayments} placeholder={t.searchPayments} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
     </>
   );
-  const empty = <EmptyState header={needle || view !== 'all' ? t.nonePayments : t.noPaymentsYet} />;
+  const empty = needle ? <NoSearchMatch q={search.trim()} onClear={() => setSearch('')} /> : <EmptyState header={view !== 'all' ? t.nonePayments : t.noPaymentsYet} />;
   return (
     <>
       <PageHeader crumbs={[]} title={t.title} actions={can('invoices.edit') && <Button appearance="primary" onClick={() => setReceiving(true)}>{t.receivePayment}</Button>} />
@@ -760,6 +761,7 @@ const statusLook: Record<string, 'success' | 'default' | 'removed'> = { active: 
 export function RecurringList() {
   const { can } = useSession();
   const q = useQuery({ queryKey: ['recurring-invoices'], queryFn: () => api<{ profiles: Profile[] }>('/api/recurring-invoices') });
+  const isMobile = useIsMobile();
   return (
     <>
       <PageHeader crumbs={[]} title={t.title} actions={can('invoices.create') && <LinkButton appearance="primary" href="/app/invoices/recurring/new">{t.newRecurring}</LinkButton>} />
@@ -768,6 +770,12 @@ export function RecurringList() {
       <div className="list-panel">
         {q.isPending ? (
           <Loading />
+        ) : isMobile ? (
+          (q.data?.profiles.length ?? 0) === 0 ? (
+            <EmptyState header={t.noProfiles} />
+          ) : (
+            <PhoneRows rows={q.data!.profiles.map((p) => ({ key: p.id, to: `/app/invoices/recurring/${p.id}`, title: p.profileName, meta: [p.clientName, t.frequency(p.every, p.unit), p.status === 'active' ? p.nextOn && `${t.nextOn} ${formatDate(p.nextOn)}` : t.profileStatus[p.status]], amount: inr2(p.amount ?? 0) }))} />
+          )
         ) : (
           <DataTable
             id="recurring-invoices"
@@ -799,6 +807,7 @@ export function RecurringPage() {
   const queryClient = useQueryClient();
   const [error, setError] = useState<Error | null>(null);
   const q = useQuery({ queryKey: ['recurring-invoice', id], queryFn: () => api<{ profile: Profile; invoices: Array<{ id: string; number: string | null; status: string; invoiceDate: string; dueDate: string | null; total: number; balance: number }> }>(`/api/recurring-invoices/${id}`) });
+  const [askConfirm, confirmUi] = useConfirm();
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
   const { profile: p, invoices } = q.data;
@@ -809,6 +818,16 @@ export function RecurringPage() {
       await queryClient.invalidateQueries({ queryKey: ['recurring-invoice'] });
       await queryClient.invalidateQueries({ queryKey: ['recurring-invoices'] });
       if (res.invoice) navigate(`/app/invoices/${res.invoice.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  };
+  const remove = async () => {
+    if (!(await askConfirm({ title: `${labels.common.delete} ${p.profileName}?`, body: t.deleteRecurringBody, action: labels.common.delete, danger: true }))) return;
+    try {
+      await api(`/api/recurring-invoices/${p.id}`, { method: 'DELETE' });
+      await queryClient.invalidateQueries({ queryKey: ['recurring-invoices'] });
+      navigate('/app/invoices/recurring', { replace: true });
     } catch (e) {
       setError(e as Error);
     }
@@ -834,7 +853,10 @@ export function RecurringPage() {
             <span className="quick-actions">
               <LinkButton iconBefore={EditIcon} href={`/app/invoices/recurring/${p.id}/edit`}>{labels.common.edit}</LinkButton>
               <Button appearance="primary" onClick={() => void act('create')}>{t.createNow}</Button>
-              <MoreActions label={t.more} items={[p.status === 'active' ? { label: t.stop, onClick: () => void act('stop') } : { label: t.resume, onClick: () => void act('resume') }]} />
+              <MoreActions label={t.more} items={[
+                p.status === 'active' ? { label: t.stop, onClick: () => void act('stop') } : { label: t.resume, onClick: () => void act('resume') },
+                can('invoices.delete') && { label: labels.common.delete, onClick: () => void remove() },
+              ]} />
             </span>
           )}
         about={null}
@@ -892,6 +914,8 @@ export function RecurringPage() {
               ))}
             </ul>
             <dl className="details">
+              <dt>{t.eachInvoice}</dt>
+              <dd className="strong">{inr2(p.amount ?? 0)}</dd>
               <dt>{t.startOn}</dt>
               <dd>{formatDate(p.startOn)}</dd>
               {p.endsOn && (
@@ -908,6 +932,7 @@ export function RecurringPage() {
           </Panel>
         }
       />
+      {confirmUi}
     </>
   );
 }
@@ -957,8 +982,9 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
           <div className="form-grid">
             <TextField id="rp-name" label={t.recurringName} placeholder={t.recurringHint} required value={h.profileName} onChange={(profileName) => setH({ ...h, profileName })} />
             <div className="field">
-              <label htmlFor="rp-client" className="field-legend">{t.client}</label>
+              <label htmlFor="rp-client" className="field-legend">{t.savedContact}</label>
               <AsyncSelect className="is-search"
+                placeholder={t.savedContactHint}
                 inputId="rp-client"
                 cacheOptions
                 defaultOptions
@@ -977,7 +1003,7 @@ function RecurringEditor({ profile }: { profile: Profile | null }) {
             <TextField id="rp-cname" label={labels.invoices.col.client} required value={h.clientName} onChange={(clientName) => setH({ ...h, clientName })} />
             <SelectField id="rp-pos" label={t.placeOfSupply} options={states} value={h.placeOfSupply || null} onChange={(v) => setH({ ...h, placeOfSupply: v ?? '' })} />
             <TextField id="rp-every" label={t.repeatEvery} inputMode="numeric" value={h.every} onChange={(every) => setH({ ...h, every })} />
-            <SelectField id="rp-unit" label=" " options={Object.entries(t.repeatUnits).map(([key, label]) => ({ key, label }))} value={h.unit} onChange={(v) => setH({ ...h, unit: (v as Profile['unit']) ?? 'month' })} />
+            <SelectField id="rp-unit" label={t.repeatUnit} options={Object.entries(t.repeatUnits).map(([key, label]) => ({ key, label }))} value={h.unit} onChange={(v) => setH({ ...h, unit: (v as Profile['unit']) ?? 'month' })} />
             <TextField id="rp-start" label={t.startOn} type="date" value={h.startOn} onChange={(startOn) => setH({ ...h, startOn })} />
             <TextField id="rp-end" label={t.endsOn} type="date" value={h.endsOn} onChange={(endsOn) => setH({ ...h, endsOn })} />
             <TextField id="rp-terms" label={t.termsDays} inputMode="numeric" value={h.paymentTermsDays} onChange={(paymentTermsDays) => setH({ ...h, paymentTermsDays })} />
@@ -1148,7 +1174,7 @@ export function PayuSettingsPanel() {
           </>
         )}
         <span className="quick-actions">
-          <Button appearance="primary" isLoading={busy} isDisabled={!cur.key.trim()} onClick={() => void save(cur.key.trim())}>
+          <Button isLoading={busy} isDisabled={!cur.key.trim()} onClick={() => void save(cur.key.trim())}>
             {labels.common.save}
           </Button>
           {q.data.key && (

@@ -110,7 +110,7 @@ function ChecklistCard({ visit, list, saved, canEdit }: { visit: VisitRef; list:
       {error && <ErrorMessage>{error}</ErrorMessage>}
       {canEdit && !done && (
         <div className="form-actions">
-          <Button appearance="primary" isLoading={saving} onClick={() => void save(answers, true)}>{t.markDone}</Button>
+          <Button isLoading={saving} onClick={() => void save(answers, true)}>{t.markDone}</Button>
         </div>
       )}
     </Panel>

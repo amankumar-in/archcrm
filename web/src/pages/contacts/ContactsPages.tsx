@@ -75,6 +75,15 @@ export function ContactsList() {
     return labels.table.bulkArchived(list.length === 1 ? '1 contact' : `${list.length} contacts`);
   };
 
+  // A search or a type that finds nobody says so, with the way back.
+  const nothing = q ? (
+    <EmptyState header={c.noSearch(q)} primaryAction={<Button onClick={() => { setSearch(''); setQ(''); }}>{c.clearSearch}</Button>} />
+  ) : type ? (
+    <EmptyState header={c.noMatch} primaryAction={<Button onClick={() => setParams((p) => { p.delete('type'); return p; }, { replace: true })}>{c.showAll}</Button>} />
+  ) : (
+    <EmptyState header={c.empty} description={c.emptyBody} primaryAction={can('contacts.create') ? <Button appearance="primary" onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button> : undefined} />
+  );
+
   return (
     <>
       {isMobile ? (
@@ -85,6 +94,7 @@ export function ContactsList() {
           <span className="fill" />
           {icons}
           {can('contacts.create') && <Button appearance="primary" onClick={() => setParams((p) => { p.set('create', '1'); return p; })}>{c.add}</Button>}
+          <MoreActions label={labels.invoices.more} items={[{ label: labels.duplicates.title, onClick: () => navigate('/app/contacts/duplicates') }]} />
         </div>
         )}
         </PhoneSearch>
@@ -120,7 +130,7 @@ export function ContactsList() {
       {list.isPending && !list.data ? (
         <Loading />
       ) : isMobile && rows.length === 0 ? (
-        <EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />
+        nothing
       ) : (
         isMobile ? (
           <ul className="card-list">
@@ -157,7 +167,7 @@ export function ContactsList() {
           <DataTable
             id="contacts"
             noun={c.count}
-            empty={<EmptyState header={q || type ? c.noMatch : c.empty} description={q || type ? labels.leads.noMatchBody : c.emptyBody} />}
+            empty={nothing}
             rows={rows}
             rowKey={(x) => x.id}
             rowHref={(x) => `/app/contacts/${x.id}`}
@@ -382,7 +392,7 @@ function ContactForm({ existing, focus = 'name', type, onCreated, onClose, onAno
       {!existing && <CustomFieldInputs object="contact" value={custom} onChange={(v) => { markDirty(true); setCustom(v); }} error={customError} />}
       <div className="folds">
         <details className="fold" open={billing || undefined}>
-          <summary><span className="fold-title">{c.foldBilling}</span><span className="t-detail fill">{[c.address, c.state, c.gstin].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
+          <summary><span className="fold-title">{c.foldBilling}</span><span className="fill" /><ChevronDownIcon label="" size="small" /></summary>
           <div className="vstack">
             <TextAreaField id="c-address" label={c.address} rows={2} value={d.address} onChange={set('address')} error={errors.address} autoFocus={focus === 'address'} />
             <div className="g2 create-row">
@@ -392,7 +402,7 @@ function ContactForm({ existing, focus = 'name', type, onCreated, onClose, onAno
           </div>
         </details>
         <details className="fold" open={more || undefined}>
-          <summary><span className="fold-title">{c.foldMore}</span><span className="t-detail fill">{[c.altPhone, c.owner, c.notes].join(' · ')}</span><ChevronDownIcon label="" size="small" /></summary>
+          <summary><span className="fold-title">{c.foldMore}</span><span className="fill" /><ChevronDownIcon label="" size="small" /></summary>
           <div className="vstack">
             <div className="g2 create-row">
               <TextField id="c-alt" label={c.altPhone} type="tel" inputMode="tel" value={d.altPhone} onChange={set('altPhone')} error={errors.altPhone} autoFocus={focus === 'altPhone'} />
@@ -405,7 +415,7 @@ function ContactForm({ existing, focus = 'name', type, onCreated, onClose, onAno
       <div className="create-foot">
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         {onAnother && <Button onClick={() => void save(false, true)} isDisabled={saving}>{labels.leads.createAnother}</Button>}
-        <Button type="submit" appearance="primary" isLoading={saving}>{existing ? labels.common.save : c.createBtn}</Button>
+        <Button type="submit" appearance="primary" isLoading={saving}>{existing ? labels.common.save : d.type === 'vendor' ? c.createVendorBtn : c.createBtn}</Button>
       </div>
     </form>
   );

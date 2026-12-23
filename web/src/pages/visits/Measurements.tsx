@@ -4,17 +4,16 @@ import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
-import { formatFeetInches } from '../../lib/measure';
+import { roomSize } from '../../lib/room-size';
 import { visitNumber, type Room } from '../../lib/visits';
 import Button from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { featureLine } from './RoomFeatures';
 
 const v = labels.visits;
-const size = (r: Room) => ([r.lengthFt, r.widthFt, r.heightFt].some((x) => x != null) ? [r.lengthFt, r.widthFt, r.heightFt].map((x) => (x != null ? formatFeetInches(x) : '?')).join(' × ') : v.notMeasured);
 
 /** The sizes as a message: one room a line, its openings under it. */
-export const roomsText = (name: string, rooms: Room[]) => [name, ...rooms.flatMap((r) => [`${r.name}: ${size(r)}`, ...(r.features ?? []).map((x) => `  - ${featureLine(x)}`), ...(r.notes ? [`  ${r.notes}`] : [])])].join('\n');
+export const roomsText = (name: string, rooms: Room[]) => [name, ...rooms.flatMap((r) => [`${r.name}: ${roomSize(r)}`, ...(r.features ?? []).map((x) => `  - ${featureLine(x)}`), ...(r.notes ? [`  ${r.notes}`] : [])])].join('\n');
 
 /** What was measured for this client's job, by visit, newest first: the designer reads it here, not on each visit. */
 export function Measurements({ name, leadId, dealId, projectId, contactId }: { name: string; leadId?: string; dealId?: string; projectId?: string; contactId?: string }) {
@@ -37,7 +36,7 @@ export function Measurements({ name, leadId, dealId, projectId, contactId }: { n
             <li key={r.id}>
               <div className="room-row">
                 <strong>{r.name}</strong>
-                <span className="room-size">{size(r)}</span>
+                <span className="room-size">{roomSize(r)}</span>
                 <span className="room-area">{r.lengthFt && r.widthFt ? v.sqft(Math.round(r.lengthFt * r.widthFt * 10) / 10) : ''}</span>
               </div>
               {r.notes && <p className="t-detail">{r.notes}</p>}

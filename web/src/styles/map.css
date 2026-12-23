@@ -190,6 +190,7 @@
   display: flex;
   align-items: center;
   gap: var(--ds-space-100);
+  box-sizing: border-box; /* A list item is not border-box by itself: its padding pushed "Set location" off the edge. */
   inline-size: 100%;
   min-block-size: 44px;
   padding: var(--ds-space-075) var(--ds-space-100);

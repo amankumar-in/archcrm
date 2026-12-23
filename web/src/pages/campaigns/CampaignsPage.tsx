@@ -13,7 +13,8 @@ import { useSession } from '../../session/SessionProvider';
 import { CampaignStatusTag } from './CampaignParts';
 
 const t = labels.campaigns;
-const when = (c: CampaignRow) => c.startedAt ?? c.scheduledAt;
+// A draft may hold a chosen time, but it is not going out, so the list gives it no date.
+const when = (c: CampaignRow) => c.startedAt ?? (c.status === 'scheduled' ? c.scheduledAt : null);
 
 /** Campaigns: every message sent to many people, and what came of it. */
 export function CampaignsPage() {

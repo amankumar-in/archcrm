@@ -24,7 +24,6 @@ import { useSession } from '../../session/SessionProvider';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { IconButton, LinkIconButton } from '../../ui/Button';
 import { EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
-import { Tabs } from '../../ui/Tabs';
 import { CardFieldsPanel } from '../deals/CardFields';
 import { InlineEdit } from '../deals/InlineEdit';
 import { Forecast } from '../deals/Forecast';
@@ -110,8 +109,8 @@ function LeadsTable() {
   if (path.isPending && !path.data) return <Loading />;
   if (!path.data) return <ErrorNotice error={path.error} />;
   const pipeline = pipelineOf(pipelines, params.get('pipeline'))!;
-  // The board is of one pipeline, so every count on it is too.
-  const rows = view === 'board' ? path.data.leads.filter((x) => x.stagesId === pipeline.id) : path.data.leads;
+  // The board and the forecast are of one pipeline, so every figure above them is too.
+  const rows = view !== 'list' && pipelines.length > 1 ? path.data.leads.filter((x) => x.stagesId === pipeline.id) : path.data.leads;
   const opts = (list?: Array<{ key: string; label: string }>) => (list ?? []).map((o) => ({ value: o.label, label: o.label }));
   // Every stage once by name, in the order of the path: two pipelines may both have a "Site visit".
   const stageNames = [...new Set([...path.data.early.map((e) => e.name), ...pipelines.flatMap((x) => x.stages.filter((s) => s.kind !== 'lost').map((s) => s.name)), p.notNow, p.lost])];
@@ -154,7 +153,11 @@ function LeadsTable() {
         description={openWorth > 0 ? p.openWorth(inrShort(openWorth)) : undefined}
         actions={
           <span className="quick-actions">
-            <Tabs label={p.view} value={view} onChange={(v) => set('view', v === 'list' ? null : v)} tabs={[{ key: 'list' as View, label: p.views.list }, { key: 'board' as View, label: p.views.board }, ...(seesMoney ? [{ key: 'forecast' as View, label: p.views.forecast }] : [])]} />
+            <div className="seg" role="group" aria-label={p.view}>
+              {(['list', 'board', ...(seesMoney ? ['forecast'] : [])] as View[]).map((v) => (
+                <button key={v} type="button" className="seg-option" aria-pressed={view === v} onClick={() => set('view', v === 'list' ? null : v)}>{p.views[v]}</button>
+              ))}
+            </div>
             {canAdd && <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button>}
             <DropdownMenu<HTMLButtonElement>
               placement="bottom-end"
@@ -200,7 +203,7 @@ function LeadsTable() {
                 </>
               ) : null
             }
-            empty={q ? <p className="muted">{l.noMatch}</p> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
+            empty={q ? <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => { setSearch(''); setQ(''); }}>{t.clearSearch}</Button>} /> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             defaultView="open"
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
@@ -211,7 +214,7 @@ function LeadsTable() {
               ...(path.data.early.length ? [{ key: 'not_now', label: p.notNow, state: { filters: [state('not_now')] } }] : []),
               { key: 'lost', label: p.lost, state: { filters: [state('lost')] } },
             ]}
-            quick={['owner', 'status', 'followState', 'source', 'created', 'priority', ...(pipelines.length > 1 ? ['pipeline'] : [])]}
+            quick={['owner', 'status', 'followState', 'source', 'created', 'priority', ...(pipelines.length > 1 && view !== 'board' ? ['pipeline'] : [])]}
             defaultSort={{ key: 'followUp', dir: 1 }}
             columns={[
               { key: 'name', label: t.col.name!, fixed: true, value: (x) => x.name, render: (x) => <NameCell lead={x} /> },

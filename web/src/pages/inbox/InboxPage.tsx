@@ -34,7 +34,10 @@ export function InboxPage() {
   const channel = chatChannels.find((x) => x === params.get('app')) ?? null;
   const asked = params.get('c');
   /** On a computer the newest conversation opens by itself; it stays open while newer ones arrive, so nobody's typing is lost. */
-  const [newest, setNewest] = useState<string | null>(null);
+  // Kept for the tab and app it was opened under: under another, it may not be in the list at all.
+  const [newest, setNewest] = useState<{ under: string; key: string } | null>(null);
+  const under = `${view}|${channel ?? ''}`;
+  const opened = newest?.under === under ? newest.key : null;
   const [writing, setWriting] = useState(false);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -50,8 +53,8 @@ export function InboxPage() {
   });
   const first = list.data?.conversations[0];
   // Not in Unread: opening one marks it read, so they would all be ticked off one after another.
-  if (first && !newest && !asked && !isMobile && view !== 'unread') setNewest(`${first.kind}:${first.id}`);
-  const picked = asked ?? (isMobile ? null : newest);
+  if (first && !opened && !asked && !isMobile && view !== 'unread') setNewest({ under, key: `${first.kind}:${first.id}` });
+  const picked = asked ?? (isMobile ? null : opened);
   const none = list.data?.conversations.length === 0;
   const set = (patch: Record<string, string | null>) =>
     setParams((p) => {
@@ -71,10 +74,10 @@ export function InboxPage() {
       <div className={`inbox${picked ? ' has-thread' : ''}`}>
         {showList && (
           <aside className="inbox-list" aria-label={t.title}>
-            <Tabs label={t.title} value={view} onChange={(v) => set({ view: v === 'all' ? null : v })} tabs={views.map((key) => ({ key, label: t.views[key] }))} />
+            <Tabs label={t.title} value={view} onChange={(v) => set({ view: v === 'all' ? null : v, c: null })} tabs={views.map((key) => ({ key, label: t.views[key] }))} />
             <div className="inbox-search">
               <Textfield isCompact aria-label={t.search} placeholder={t.search} value={search} onChange={(e) => setSearch(e.currentTarget.value)} />
-              <TextSelect label={t.channelFilter} value={channel ?? ''} onChange={(v) => set({ app: v || null })} options={[{ key: '', label: t.allChannels }, ...chatChannels.map((key) => ({ key: key as string, label: t.channels[key]! }))]} />
+              <TextSelect label={t.channelFilter} value={channel ?? ''} onChange={(v) => set({ app: v || null, c: null })} options={[{ key: '', label: t.allChannels }, ...chatChannels.map((key) => ({ key: key as string, label: t.channels[key]! }))]} />
             </div>
             <ErrorNotice error={list.error} />
             {list.isPending ? (
@@ -254,8 +257,8 @@ function ThreadView({ target, connected, onBack, onOpen }: { target: string; con
         ) : byHand ? (
           <div className="inbox-open-chat">
             <LinkButton appearance="primary" iconBefore={WhatsappIcon} href={whatsappUrl(record.phone!)} target="_blank">{t.openChat}</LinkButton>
-            {/* The other way: not a second button, but what makes this one unnecessary. */}
-            <span className="muted"><Link className="lk" to="/app/settings/whatsapp">{t.connect}</Link> {t.connectFor}</span>
+            {/* The other way: not a second button, but what makes this one unnecessary. On a computer the foot of the list says it. */}
+            {isMobile && <span className="muted"><Link className="lk" to="/app/settings/whatsapp">{t.connect}</Link> {t.connectFor}</span>}
           </div>
         ) : mode === 'reply' && !chat && !connected ? (
           <p className="inbox-window">{t.noPhone}</p>

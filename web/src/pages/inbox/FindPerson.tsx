@@ -19,7 +19,9 @@ export function FindPerson({ onSearch, without, row }: { onSearch?: () => void; 
     const id = setTimeout(() => setQ(search.trim()), 300);
     return () => clearTimeout(id);
   }, [search]);
-  const people = useQuery({ queryKey: ['inbox-people', q], queryFn: () => api<{ people: Person[] }>(`/api/inbox/people?q=${encodeURIComponent(q)}`), enabled: q.length >= 2 });
+  // One letter narrows nothing: until there are two, the people worked on last.
+  const asked = q.length >= 2 ? q : '';
+  const people = useQuery({ queryKey: ['inbox-people', asked], queryFn: () => api<{ people: Person[] }>(`/api/inbox/people?q=${encodeURIComponent(asked)}`) });
   const rows = (people.data?.people ?? []).filter((p) => `${p.kind}:${p.id}` !== without);
   return (
     <>

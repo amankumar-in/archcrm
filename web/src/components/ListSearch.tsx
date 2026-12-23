@@ -1,9 +1,15 @@
+import EmptyState from '@atlaskit/empty-state';
 import Textfield from '@atlaskit/textfield';
 import { useState, type ComponentProps } from 'react';
 import { labels } from '../labels';
 import { useIsMobile } from '../shell/use-is-mobile';
-import { IconButton } from '../ui/Button';
+import Button, { IconButton } from '../ui/Button';
 import { CrossIcon, SearchIcon } from '../ui/icons';
+
+/** A list the search found nothing in: what was searched for, and the way back. */
+export function NoSearchMatch({ q, onClear }: { q: string; onClear: () => void }) {
+  return <EmptyState header={labels.common.noSearch(q)} primaryAction={<Button onClick={onClear}>{labels.common.clearSearch}</Button>} />;
+}
 
 /** The search of a list. A box on a computer; on a phone an icon in the list's own row, and a line of its own while in use. */
 export function ListSearch(props: ComponentProps<typeof Textfield>) {

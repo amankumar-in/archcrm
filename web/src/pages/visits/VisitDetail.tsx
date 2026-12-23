@@ -30,7 +30,8 @@ import { Rooms } from './Rooms';
 import { SendMark } from '../../components/WaitingList';
 import { roomsText } from './Measurements';
 import { VisitNotes } from './VisitNotes';
-import { canFinish, CompleteFields, emptyFinish, isOverdue } from './VisitActions';
+import { canFinish, CompleteFields, emptyFinish, isOverdue, RescheduleForm } from './VisitActions';
+import { CreatePanel } from '../../components/CreatePanel';
 import { useOnline } from '../../lib/offline';
 import { useVisitChanges } from '../../lib/outbox';
 import { saveAtVisit, visitRef, withPhoneChanges, type VisitResponse } from '../../lib/visit-changes';
@@ -63,6 +64,7 @@ export function VisitDetail() {
   const [finish, setFinish] = useState(emptyFinish);
   const [askConfirm, confirmDialog] = useConfirm();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   const place = usePlace('visit', id);
   // Once this job has a quotation, the way on is that one, not a second.
@@ -145,7 +147,6 @@ export function VisitDetail() {
     }
   };
   const completeVisit = async () => {
-    let next: { id: string } | null = null;
     const ok = await run(async () => {
       const at = Date.now();
       // Check-out records where it happened too (optional, like check-in).
@@ -153,14 +154,13 @@ export function VisitDetail() {
         if (!navigator.geolocation) return resolve(null);
         navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), { enableHighAccuracy: true, timeout: 8000 });
       });
-      const res = await saveAtVisit<{ next: { id: string } | null }>(ref, {
+      await saveAtVisit(ref, {
         kind: 'complete',
         method: 'POST',
         path: '/complete',
         key: `visit:${visit.id}`,
-        json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: finish.result, outcome: finish.outcome || null, nextStep: finish.nextStep || null, nextFor: finish.nextFor, rescheduleAt: finish.result === 'rescheduled' ? fromLocalInput(finish.rescheduleAt) : null },
+        json: { ...(pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : {}), result: finish.result, outcome: finish.outcome || null, nextStep: finish.nextStep || null, nextFor: finish.nextFor },
       }, at);
-      next = res.result?.next ?? null;
     });
     if (ok) {
       await queryClient.invalidateQueries({ queryKey: ['journey'] });
@@ -168,7 +168,6 @@ export function VisitDetail() {
       window.scrollTo({ top: 0 });
       document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    if (next) navigate(`/app/site-visits/${(next as { id: string }).id}`);
   };
 
   return (
@@ -220,6 +219,7 @@ export function VisitDetail() {
                   label: v.sendInvite,
                   onClick: () => window.open(`${whatsappUrl(visit.contactPhone!)}?text=${encodeURIComponent(v.inviteText(visit.contactName, formatDateTime(visit.scheduledAt), oneLineAddress(visit.address) ?? '', visit.landmark, dir, workspace?.name ?? ''))}`, '_blank', 'noopener'),
                 },
+                canEdit && open && { label: v.reschedule, onClick: () => setMoving(true) },
                 canEdit && open && { label: v.noShow, onClick: () => void callOff('no_show') },
                 canEdit && open && { label: v.cancelVisit, onClick: () => void callOff('cancelled') },
                 can('site_visits.delete') && { label: v.deleteVisit, onClick: () => setConfirmDelete(true) },
@@ -410,6 +410,20 @@ export function VisitDetail() {
         }
         right={null}
       />
+
+      {moving && (
+        <CreatePanel title={v.reschedule} intro={`${visit.contactName} · ${visitNumber(visit.number)} · ${formatDateTime(visit.scheduledAt)}`} onClose={() => setMoving(false)}>
+          {() => (
+            <RescheduleForm
+              visit={visit}
+              onDone={(saved) => {
+                setMoving(false);
+                if (saved) void refresh().then(() => queryClient.invalidateQueries({ queryKey: ['calendar'] }));
+              }}
+            />
+          )}
+        </CreatePanel>
+      )}
 
       <ModalTransition>
         {pinning && <SetPlace kind="visit" id={visit.id} name={visit.contactName} address={visit.address} position={position} onClose={() => setPinning(false)} />}

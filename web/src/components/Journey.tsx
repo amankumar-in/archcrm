@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { labels } from '../labels';
 import { api } from '../lib/api';
 
@@ -20,6 +20,7 @@ export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'v
   const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[] }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
   const steps = q.data?.steps ?? (['enquiry', 'visit', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
   const t = labels.journey;
+  const { pathname } = useLocation();
   // A record on its own (an invoice or a quotation for a walk-in) has no job to show.
   if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;
   // A step that was skipped (a quotation with no site visit) is left out, not shown as a gap between two done ones.
@@ -38,7 +39,8 @@ export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'v
           );
           return (
             <li key={s.key} className="journey-step">
-              {s.to && s.key !== here ? (
+              {/* The step of the page you are on is not a link, unless it points at another record: an earlier quotation of the same job. */}
+              {s.to && s.to !== pathname ? (
                 <Link to={s.to} className={cls}>{body}</Link>
               ) : (
                 <span className={cls} aria-current={s.key === here ? 'step' : undefined}>{body}</span>

@@ -37,7 +37,7 @@ export function AddressField({ id, label, hideLabel, value, mapsUrl, onChange, e
   };
   return (
     <div className="address-field">
-      <TextAreaField id={id} label={label} hideLabel={hideLabel} rows={1} autoFocus={autoFocus} value={value} onChange={(text) => void change(text)} error={error} hint={mapsUrl ? undefined : t.pasteHint} />
+      <TextAreaField id={id} label={label} hideLabel={hideLabel} rows={2} autoFocus={autoFocus} value={value} onChange={(text) => void change(text)} error={error} hint={mapsUrl ? undefined : t.pasteHint} />
       {mapsUrl && (
         <span className="address-link" role="status">
           <LocationIcon label="" size="small" color="currentColor" />
