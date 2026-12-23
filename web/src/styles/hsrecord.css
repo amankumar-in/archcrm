@@ -441,13 +441,6 @@
   flex-wrap: wrap;
 }
 
-.dt-sentence {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--ds-text-subtle);
-  font: var(--ds-font-body-small);
-}
-
 /* ---------- Bulk Create tasks dialog ---------- */
 .bulk-task {
   display: flex;

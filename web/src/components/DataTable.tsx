@@ -23,6 +23,7 @@ import { ChevronLeftIcon } from '../ui/icons';
 import { ChevronRightIcon } from '../ui/icons';
 import { CrossIcon } from '../ui/icons';
 import { CopyIcon } from '../ui/icons';
+import { DayPick } from './DayPick';
 import { DeleteIcon } from '../ui/icons';
 import { createPortal } from 'react-dom';
 import { EyeOpenStrikethroughIcon as EyeOffIcon } from '../ui/icons';
@@ -81,7 +82,7 @@ export interface BulkAction<R> {
   dialog?: (rows: R[], done: (saved: boolean) => void) => ReactNode;
 }
 
-type Op = 'contains' | 'is' | 'not' | 'empty' | 'filled' | 'gt' | 'lt' | 'before' | 'after' | 'lastDays' | 'in';
+type Op = 'contains' | 'is' | 'not' | 'empty' | 'filled' | 'gt' | 'lt' | 'before' | 'after' | 'lastDays' | 'nextDays' | 'in';
 export interface Condition {
   col: string;
   op: Op;
@@ -112,7 +113,9 @@ export interface SavedView {
 /** Whoever is looking, so one shared view shows each person their own records. */
 const ME = [{ value: 'me', label: labels.leads.me }];
 const EMPTY: ViewState = { filters: [], match: 'all', sort: null, cols: null };
-const opsFor = (k: FilterKind): Op[] => (Array.isArray(k) || k === 'people' ? ['is', 'not', 'empty', 'filled'] : k === 'number' ? ['gt', 'lt', 'is', 'empty', 'filled'] : k === 'date' ? ['lastDays', 'after', 'before', 'empty', 'filled'] : ['contains', 'is', 'empty', 'filled']);
+const opsFor = (k: FilterKind): Op[] => (Array.isArray(k) || k === 'people' ? ['is', 'not', 'empty', 'filled'] : k === 'number' ? ['gt', 'lt', 'is', 'empty', 'filled'] : k === 'date' ? ['lastDays', 'nextDays', 'after', 'before', 'empty', 'filled'] : ['contains', 'is', 'empty', 'filled']);
+/** A filter set from the row of filters, not from the panel of rules. */
+const fromRow = (f: Condition, keys: Set<string>) => Boolean(f.quick) || ((f.op === 'in' || f.op === 'lastDays' || f.op === 'nextDays') && f.group === undefined && keys.has(f.col));
 const needsValue = (op: Op) => op !== 'empty' && op !== 'filled';
 /** Page numbers as HubSpot shows them: the first, the last and up to two either side of the current one. */
 function pageList(current: number, pages: number): Array<number | '…'> {
@@ -142,7 +145,16 @@ function test(raw: string | number | null | undefined, c: Condition, kind: Filte
   }
   if (kind === 'date') {
     const d = new Date(String(raw)).getTime();
-    if (c.op === 'lastDays') return d >= Date.now() - Number(c.value || 0) * 86_400_000;
+    if (c.op === 'lastDays' || c.op === 'nextDays') {
+      // Whole days, today among them: "Last 7 days" ends today and "Next 7 days" starts today.
+      const today = new Date().setHours(0, 0, 0, 0);
+      const n = Math.max(1, Number(c.value || 0));
+      const from = new Date(today);
+      const to = new Date(today);
+      if (c.op === 'lastDays') from.setDate(from.getDate() - n + 1);
+      else to.setDate(to.getDate() + n - 1);
+      return d >= from.getTime() && d <= to.getTime() + 86_399_999;
+    }
     // A day alone means that day where the person is, not from midnight UTC.
     const v = new Date(c.value.length === 10 ? `${c.value}T00:00:00` : c.value).getTime();
     return c.op === 'after' ? d >= v : d <= v + 86_399_999;
@@ -246,7 +258,10 @@ export function DataTable<R>({
   const columns: Array<Column<R>> = byBranch
     ? [...ownColumns, { key: 'branch', label: labels.branches.one, value: branchOf, filter: branches.map((b) => ({ value: b.name, label: b.name })), render: (r) => branchOf(r) ?? '—' }]
     : ownColumns;
-  const quick = byBranch ? [...ownQuick, 'branch'] : ownQuick;
+  // Every list offers its own columns to filter by, so Filter never opens on nothing. A list may name the ones that matter most.
+  const choices = columns.filter((c) => c.value && c.filter && c.filter !== 'text' && c.filter !== 'number' && !(Array.isArray(c.filter) && c.filter.length < 2)).map((c) => c.key);
+  const quick = ownQuick.length ? (byBranch ? [...ownQuick, 'branch'] : ownQuick) : choices.slice(0, 7);
+  const canFilter = columns.some((c) => c.value && c.filter);
   const [askConfirm, confirmDialog] = useConfirm();
   const storeKey = `archcrm.table.${storeId ?? id}`;
   const [state, setState] = useState<ViewState>(() => {
@@ -287,7 +302,7 @@ export function DataTable<R>({
   const [showFilters, setShowFilters] = useState(false);
   // The row of quick filters under the Filter button.
   const [showQuick, setShowQuick] = useState(false);
-  // Esc closes the All filters panel, as every side panel should.
+  // Esc closes the panel, as every side panel should.
   useEffect(() => {
     if (!showFilters) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setShowFilters(false);
@@ -349,7 +364,7 @@ export function DataTable<R>({
       const kind = byKey.get(f.col)!.filter ?? 'text';
       return c.op === 'not' && c.value.includes('|') ? !test(byKey.get(f.col)!.value!(r), { ...c, op: 'in' }, kind) : test(byKey.get(f.col)!.value!(r), c, kind);
     };
-    const isQuick = (f: Condition) => f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col));
+    const isQuick = (f: Condition) => fromRow(f, QUICK_KEYS);
     const required = active.filter(isQuick);
     const advanced = active.filter((f) => !isQuick(f));
     // Groups: AND inside a group, OR between groups. Older views with "match any" treat each condition as a group.
@@ -400,8 +415,6 @@ export function DataTable<R>({
   const shown = groupedRows.slice((current - 1) * pageSize, current * pageSize);
   const pickedRows = allMatching ? filtered : filtered.filter((r) => selected.has(rowKey(r)));
   const allOnPage = shown.length > 0 && shown.every((r) => selected.has(rowKey(r)));
-  const activeFilters = state.filters.filter((f) => !needsValue(f.op) || f.value !== '').length;
-  const advancedCount = state.filters.filter((f) => (!needsValue(f.op) || f.value !== '') && !(f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col)))).length;
 
   const sortBy = (key: string) => {
     const s = state.sort;
@@ -473,7 +486,10 @@ export function DataTable<R>({
     if (usual) openBuiltIn(usual.key, usual.state);
     else openView(null);
   });
-  const shownFilters = state.filters.filter((f) => !(activeBuiltIn?.state.filters ?? []).some((b) => b.col === f.col && b.op === f.op && b.value === f.value)).filter((f) => !needsValue(f.op) || f.value !== '');
+  /** What the open tab filters by is the tab's doing: it is not counted, listed or cleared as the person's own. */
+  const ofTab = (f: Condition) => (activeBuiltIn?.state.filters ?? []).some((b) => b.col === f.col && b.op === f.op && b.value === f.value);
+  const shownFilters = state.filters.filter((f) => !ofTab(f) && (!needsValue(f.op) || f.value !== ''));
+  const advancedCount = shownFilters.filter((f) => !fromRow(f, QUICK_KEYS)).length;
   const reset = () => {
     if (activeView) openView(activeView);
     else if (activeBuiltIn) openBuiltIn(activeBuiltIn.key, activeBuiltIn.state);
@@ -483,8 +499,28 @@ export function DataTable<R>({
   // A list that can be read at a glance keeps quiet: no All tab, Filter, Columns, count or pages until there is
   // something to narrow. Anything the person has already set on it brings the tools back.
   const short = rows.length <= 12 && !search && !saved.length && !state.filters.length && !state.cols;
-  const quickCond = (key: string) => state.filters.find((f) => f.col === key && (f.op === 'in' || f.op === 'lastDays'));
-  const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && (f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined)))), ...(cond ? [{ ...cond, quick: true }] : [])] });
+  const quickCond = (key: string) => state.filters.find((f) => f.col === key && fromRow(f, QUICK_KEYS));
+  /** Days back for what has happened, days ahead for what is due: whichever this column has. */
+  const dayChoices = (col: Column<R>) => {
+    const at = rows.map((r) => new Date(String(col.value!(r) ?? '')).getTime()).filter((x) => !Number.isNaN(x));
+    const tomorrow = new Date().setHours(24, 0, 0, 0);
+    const ahead = at.some((x) => x >= tomorrow);
+    const back = !ahead || at.some((x) => x < tomorrow);
+    return [...(back ? QUICK_DAYS.map((n) => ({ op: 'lastDays' as const, n })) : [{ op: 'lastDays' as const, n: 1 }]), ...(ahead ? [7, 30].map((n) => ({ op: 'nextDays' as const, n })) : [])];
+  };
+  /** The panel opens with a first rule ready to fill in, and leaves nothing half-filled behind. */
+  const openRules = () => {
+    if (!state.filters.some((f) => !fromRow(f, QUICK_KEYS) && !ofTab(f))) {
+      const first = columns.find((c) => c.value && c.filter === 'number') ?? columns.find((c) => c.value)!;
+      update({ filters: [...state.filters, { col: first.key, op: opsFor(first.filter ?? 'text')[0]!, value: '', group: 0 }] });
+    }
+    setShowFilters(true);
+  };
+  const closeRules = () => {
+    if (state.filters.some((f) => needsValue(f.op) && f.value === '')) update({ filters: state.filters.filter((f) => !needsValue(f.op) || f.value !== '') });
+    setShowFilters(false);
+  };
+  const setQuick = (key: string, cond: Condition | null) => update({ filters: [...state.filters.filter((f) => !(f.col === key && fromRow(f, QUICK_KEYS))), ...(cond ? [{ ...cond, quick: true }] : [])] });
   const sortable = columns.filter((c) => c.value);
 
   const columnsMenu = (trigger: 'icon' | 'add') => (
@@ -564,6 +600,27 @@ export function DataTable<R>({
     </>
   );
 
+  /** Keeps what is filtered and sorted now as a tab of its own, or in the one that is open. */
+  const SAVE_VIEW = (
+    <>
+      {activeView?.canEdit && <Button spacing="compact" onClick={() => setViewDialog('new')}>{t.saveAsNew}</Button>}
+      <Button
+        spacing="compact"
+        onClick={async () => {
+          if (!activeView?.canEdit) return setViewDialog('new');
+          try {
+            await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
+            await queryClient.invalidateQueries({ queryKey: ['views', id] });
+            toast(t.viewSaved(activeView.name), { kind: 'success' });
+          } catch (err) {
+            toast((err as Error).message, { kind: 'error' });
+          }
+        }}
+      >
+        {activeView?.canEdit ? t.updateView : t.saveView}
+      </Button>
+    </>
+  );
   return (
     <div className="dt">
       <div className="dt-toolbar-wrap">
@@ -685,7 +742,7 @@ export function DataTable<R>({
             />
           </span>
         )}
-        {!short && (
+        {!short && canFilter && (
           <Button spacing="compact" iconBefore={FilterIcon} isSelected={showQuick} aria-expanded={showQuick} onClick={() => setShowQuick((x) => !x)}>
             {t.filter}
           </Button>
@@ -696,7 +753,7 @@ export function DataTable<R>({
         {!short && !other && columnsMenu('icon')}
       </div>
       </div>
-      {(changed || shownFilters.length > 0) && (
+      {!showQuick && (changed || shownFilters.length > 0) && (
       <div className="dt-active">
         {/* Each filter that is on, in words, with a way to take it off. The open tab's own filters are what the tab says. */}
         {shownFilters.map((f, i) => {
@@ -704,7 +761,7 @@ export function DataTable<R>({
           if (!col) return null;
           const kind = col.filter ?? 'text';
           const vals = f.value.split('|').map((v) => (kind === 'people' ? peopleText(v) : v));
-          const text = f.op === 'in' || f.op === 'is' ? `${col.label}: ${vals.join(', ')}` : f.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(f.value))}` : `${col.label} ${(t.ops[f.op] ?? '')}${needsValue(f.op) ? ` ${vals.join(', ')}` : ''}`;
+          const text = f.op === 'in' || f.op === 'is' ? `${col.label}: ${vals.join(', ')}` : f.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(f.value))}` : f.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(f.value))}` : `${col.label} ${(t.ops[f.op] ?? '')}${needsValue(f.op) ? ` ${vals.join(', ')}` : ''}`;
           return (
             <span key={`${f.col}-${f.op}-${i}`} className="chip chip-sm dt-chip">
               <span className="dt-chip-text">{text}</span>
@@ -720,22 +777,7 @@ export function DataTable<R>({
             <Button spacing="compact" appearance="subtle" onClick={reset}>
               {t.reset}
             </Button>
-            {activeView?.canEdit && <Button spacing="compact" onClick={() => setViewDialog('new')}>{t.saveAsNew}</Button>}
-            <Button
-              spacing="compact"
-              onClick={async () => {
-                if (!activeView?.canEdit) return setViewDialog('new');
-                try {
-                  await api(`/api/views/${activeView.id}`, { method: 'PATCH', json: { query: encode(state) } });
-                  await queryClient.invalidateQueries({ queryKey: ['views', id] });
-                  toast(t.viewSaved(activeView.name), { kind: 'success' });
-                } catch (err) {
-                  toast((err as Error).message, { kind: 'error' });
-                }
-              }}
-            >
-              {activeView?.canEdit ? t.updateView : t.saveView}
-            </Button>
+            {SAVE_VIEW}
           </>
         )}
       </div>
@@ -748,7 +790,7 @@ export function DataTable<R>({
           const cond = quickCond(key);
           const kind = col.filter ?? 'text';
           const picked = cond?.op === 'in' ? cond.value.split('|') : [];
-          const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? (kind === 'people' ? peopleText(picked[0]!) : picked[0]) : t.nSelected(picked.length)}`;
+          const text = !cond ? col.label : cond.op === 'lastDays' ? `${col.label}: ${t.lastNDays(Number(cond.value))}` : cond.op === 'nextDays' ? `${col.label}: ${t.nextNDays(Number(cond.value))}` : `${col.label}: ${picked.length === 1 ? (kind === 'people' ? peopleText(picked[0]!) : picked[0]) : t.nSelected(picked.length)}`;
           if (kind === 'people')
             return (
               <PeopleMenu
@@ -794,9 +836,9 @@ export function DataTable<R>({
                 </DropdownItemCheckboxGroup>
               ) : (
                 <DropdownItemRadioGroup id={`${id}-q-${key}`}>
-                  {QUICK_DAYS.map((n) => (
-                    <DropdownItemRadio key={n} id={String(n)} isSelected={cond?.value === String(n)} onClick={() => setQuick(key, { col: key, op: 'lastDays', value: String(n) })}>
-                      {t.lastNDays(n)}
+                  {dayChoices(col).map(({ op, n }) => (
+                    <DropdownItemRadio key={`${op}${n}`} id={`${op}${n}`} isSelected={cond?.op === op && cond.value === String(n)} onClick={() => setQuick(key, { col: key, op, value: String(n) })}>
+                      {op === 'lastDays' ? t.lastNDays(n) : t.nextNDays(n)}
                     </DropdownItemRadio>
                   ))}
                 </DropdownItemRadioGroup>
@@ -809,30 +851,31 @@ export function DataTable<R>({
             </DropdownMenu>
           );
         })}
-        <Button spacing="compact" isSelected={showFilters || advancedCount > 0} onClick={() => setShowFilters((x) => !x)}>
+        <Button spacing="compact" isSelected={showFilters || advancedCount > 0} onClick={openRules}>
           {advancedCount ? t.allFiltersN(advancedCount) : t.allFilters}
         </Button>
-        {activeFilters > 0 && (
-          <Button appearance="subtle" spacing="compact" onClick={() => update({ filters: [] })}>
+        {shownFilters.length > 0 && (
+          <Button appearance="subtle" spacing="compact" onClick={() => update({ filters: state.filters.filter(ofTab) })}>
             {t.clearAll}
           </Button>
         )}
+        {changed && SAVE_VIEW}
       </div>
       )}
       </div>
 
       {showFilters &&
         createPortal(
-          <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && setShowFilters(false)}>
+          <div className="side-panel-wrap" role="presentation" onClick={(e) => e.target === e.currentTarget && closeRules()}>
             <section className="side-panel dt-allfilters" role="dialog" aria-modal="true" aria-label={t.allFilters}>
               <header className="side-panel-head">
                 <h2>{t.allFilters}</h2>
-                <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={() => setShowFilters(false)} />
+                <IconButton appearance="subtle" icon={CrossIcon} label={labels.common.close} onClick={closeRules} />
               </header>
               <div className="side-panel-body">
                 {/* HubSpot's All filters: group cards (AND inside), "or" between them, a sentence per filter. */}
                 {(() => {
-                  const adv = state.filters.map((f, i) => ({ f, i })).filter(({ f }) => !(f.quick || ((f.op === 'in' || f.op === 'lastDays') && f.group === undefined && QUICK_KEYS.has(f.col))));
+                  const adv = state.filters.map((f, i) => ({ f, i })).filter(({ f }) => !fromRow(f, QUICK_KEYS) && !ofTab(f));
                   const groupIds = [...new Set(adv.map(({ f }) => f.group ?? 0))].sort((x, y) => x - y);
                   if (!groupIds.length) groupIds.push(0);
                   const first = columns.find((c) => c.value);
@@ -843,7 +886,7 @@ export function DataTable<R>({
                         <div key={g}>
                           {gi > 0 && <p className="dt-or">{t.or}</p>}
                           <section className="dt-group">
-                            <header className="dt-group-head">
+                            {groupIds.length > 1 && <header className="dt-group-head">
                               <strong>{t.groupN(gi + 1)}</strong>
                               <span className="spacer" />
                               <IconButton
@@ -857,7 +900,7 @@ export function DataTable<R>({
                                 }}
                               />
                               <IconButton appearance="subtle" spacing="compact" icon={DeleteIcon} label={t.deleteGroup} onClick={() => update({ filters: state.filters.filter((_f, i) => !adv.some((x) => x.i === i && (x.f.group ?? 0) === g)) })} />
-                            </header>
+                            </header>}
                             {adv
                               .filter(({ f }) => (f.group ?? 0) === g)
                               .map(({ f, i }, k) => {
@@ -881,12 +924,14 @@ export function DataTable<R>({
                                           <PersonSelect label={t.value} teams byName value={f.value} onChange={(v) => set({ value: v ?? '' })} />
                                         ) : Array.isArray(kind) ? (
                                           <Select aria-label={t.value} options={kind} value={kind.find((o) => o.value === f.value) ?? null} onChange={(o) => set({ value: o?.value ?? '' })} {...sel} />
+                                        ) : kind === 'date' && f.op !== 'lastDays' && f.op !== 'nextDays' ? (
+                                          <DayPick label={t.value} value={f.value} empty={labels.when.pick} onChange={(value) => set({ value })} />
                                         ) : (
                                           <Textfield
                                             isCompact
                                             aria-label={t.value}
-                                            type={kind === 'date' && f.op !== 'lastDays' ? 'date' : kind === 'number' || f.op === 'lastDays' ? 'number' : 'text'}
-                                            placeholder={f.op === 'lastDays' ? t.days : ''}
+                                            type={kind === 'text' ? 'text' : 'number'}
+                                            placeholder={kind === 'date' ? t.days : ''}
                                             value={f.value}
                                             onChange={(e) => set({ value: e.currentTarget.value })}
                                           />
@@ -894,19 +939,22 @@ export function DataTable<R>({
                                       </div>
                                     )}
                                     <IconButton appearance="subtle" spacing="compact" icon={CrossIcon} label={t.removeFilter} onClick={() => update({ filters: state.filters.filter((_, j) => j !== i) })} />
-                                    {f.value !== '' || !needsValue(f.op) ? <p className="dt-sentence">{`${col?.label ?? f.col} ${(t.ops[f.op] ?? f.op).toLowerCase()} ${Array.isArray(kind) ? (kind.find((o) => o.value === f.value)?.label ?? f.value.split('|').join(', ')) : f.value}`}</p> : null}
                                   </div>
                                 );
                               })}
                             <div>
-                              <Button spacing="compact" onClick={() => addTo(g)}>{`+ ${t.addFilter}`}</Button>
+                              <Button spacing="compact" iconBefore={AddIcon} onClick={() => addTo(g)}>{t.addFilter}</Button>
                             </div>
                           </section>
                         </div>
                       ))}
-                      <div className="dt-addgroup">
-                        <span className="dt-or">{t.or}</span>
-                        <Button spacing="compact" onClick={() => addTo(Math.max(...groupIds) + 1)}>{`+ ${t.addGroup}`}</Button>
+                      {adv.some(({ f }) => f.value !== '' || !needsValue(f.op)) && (
+                        <div>
+                          <Button spacing="compact" iconBefore={AddIcon} onClick={() => addTo(Math.max(...groupIds) + 1)}>{t.addGroup}</Button>
+                        </div>
+                      )}
+                      <div className="hstack">
+                        <Button appearance="primary" onClick={closeRules}>{t.showN(noun(filtered.length))}</Button>
                       </div>
                     </>
                   );

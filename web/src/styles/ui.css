@@ -215,6 +215,16 @@
   color: var(--ds-text-selected);
 }
 
+/* Switched on: words beside an icon turn blue and need no box; words alone keep the box, with room in it. */
+.btn-default.is-selected:not(.btn-icon):has(> .btn-ic) {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.btn-default.is-selected:not(.btn-icon, :has(> .btn-ic)) {
+  padding-inline: var(--ds-space-125, 0.625rem);
+}
+
 .btn:disabled,
 .btn.is-disabled {
   border-color: transparent;
@@ -222,6 +232,17 @@
   color: var(--ds-text-disabled);
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* Greyed out, a button still looks like the button it was. */
+.btn-default:disabled:not(.btn-icon, :has(> .btn-ic)) {
+  border-color: var(--ds-border);
+}
+
+/* While it works it keeps its colour, so the turning circle can be seen on it. */
+.btn-danger.is-loading:disabled {
+  border-color: var(--ds-background-danger-bold);
+  background-color: var(--ds-background-danger-bold);
 }
 
 .btn-default:disabled,
