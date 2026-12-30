@@ -13,7 +13,7 @@ import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measur
 import { units } from '../../lib/quote-math';
 import { useSession } from '../../session/SessionProvider';
 import Button, { IconButton } from '../../ui/Button';
-import { AddIcon, CopyIcon, CrossIcon, SearchIcon } from '../../ui/icons';
+import { AddIcon, CopyIcon, CrossIcon, EditIcon, SearchIcon } from '../../ui/icons';
 import { Modal } from './MaterialModal';
 
 const t = labels.materialList;
@@ -312,7 +312,7 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
             {g.rows.map(({ row, index }) => (
               <div key={row.id} className={opened.includes(row.id) || !row.item ? 'ml-row is-open' : 'ml-row'}>
                 <button type="button" className="ml-summary" aria-expanded={opened.includes(row.id)} onClick={() => setOpened((x) => (x.includes(row.id) ? x.filter((y) => y !== row.id) : [...x, row.id]))}>
-                  <span className="strong">{row.item || t.line(index + 1)}</span>
+                  <span className="ml-summary-name strong">{row.item || t.line(index + 1)}<EditIcon label="" size="small" color="currentColor" /></span>
                   <span className="cell-sub">{summary(row)}</span>
                   {lacks(row).length > 0 && <span className="text-warning">{lacks(row).map((w) => t.lacks[w]).join(', ')}</span>}
                 </button>

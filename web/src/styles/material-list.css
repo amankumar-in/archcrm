@@ -215,3 +215,9 @@
     display: none;
   }
 }
+
+.ml-summary-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-075);
+}
