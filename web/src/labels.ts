@@ -3284,7 +3284,7 @@ const en = {
     open: 'Open',
     fill: 'Fill in',
     designer: 'Designer',
-    wants: 'What they want',
+    wants: 'Client requirements',
     wantsHome: 'Home',
     wantsRooms: 'Rooms',
     wantsBudget: 'Budget',

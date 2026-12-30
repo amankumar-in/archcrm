@@ -1016,6 +1016,7 @@ button.jstep {
   grid-template-columns: 7rem minmax(0, 1fr);
   gap: var(--ds-space-075) var(--ds-space-150);
   margin: 0;
+  padding: 0;
   font: var(--app-font-detail);
 }
 
