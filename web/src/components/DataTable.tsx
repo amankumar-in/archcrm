@@ -367,7 +367,9 @@ export function DataTable<R>({
 
 
   const ordered = state.cols ? [...columns.filter((c) => c.fixed), ...state.cols.map((k) => columns.find((c) => c.key === k && !c.fixed)).filter((c): c is Column<R> => Boolean(c))] : columns;
-  const visible = ordered.filter((c) => c.fixed || (state.cols ? state.cols.includes(c.key) : !c.hidden));
+  // A column nothing on the list has a value for is left out, unless this person chose their columns themselves.
+  const filled = (c: (typeof ordered)[number]) => !c.value || rows.some((r) => { const v = c.value!(r); return v !== null && v !== undefined && v !== ''; });
+  const visible = ordered.filter((c) => c.fixed || (state.cols ? state.cols.includes(c.key) : !c.hidden && (!rows.length || filled(c))));
   const moveCol = (key: string, by: -1 | 1) => {
     const keys = visible.filter((c) => !c.fixed).map((c) => c.key);
     const i = keys.indexOf(key);
@@ -1125,7 +1127,7 @@ export function DataTable<R>({
       {other ?? (filtered.length === 0 ? (
         none
       ) : (
-        <div className="table-wrap card dt-card">
+        <div className="table-wrap dt-card">
           <table className="dtable">
             <thead>
               <tr>

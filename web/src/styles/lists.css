@@ -143,14 +143,14 @@
   color: var(--ds-text);
 }
 
-/* ---------- The table, on a card: rules only between rows ---------- */
+/* ---------- The table, on the page: a filled heading row, rules between rows, no box round it ---------- */
 .dt-card.table-wrap {
   flex: 1;
-  padding: var(--ds-space-050) var(--ds-space-200);
   overflow-x: auto;
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-large);
-  background-color: var(--ds-surface);
+}
+
+.dt-card .dtable thead th {
+  background-color: var(--ds-surface-sunken);
 }
 
 .dtable {
@@ -394,15 +394,6 @@
   overflow-wrap: normal;
 }
 
-.dt-card .dtable th:first-child,
-.dt-card .dtable td:first-child {
-  padding-inline-start: 0;
-}
-
-.dt-card .dtable th:last-child,
-.dt-card .dtable td:last-child {
-  padding-inline-end: 0;
-}
 
 @media (width >= 64rem) {
   .dt-toolbar.toolbar {
@@ -626,8 +617,6 @@ li:first-child > .ph-row {
   /* One list with a line between rows, not a stack of boxes. */
   ul.card-list {
     gap: 0;
-    overflow: hidden;
-    border-radius: var(--ds-radius-large);
   }
 
   ul.card-list > li {
@@ -646,19 +635,13 @@ li:first-child > .ph-row {
   }
 
   .card-list > .card {
+    padding-inline: 0;
     border-width: 0 0 var(--ds-border-width);
     border-radius: 0;
   }
 
-  .card-list > .card:first-child {
-    border-start-start-radius: var(--ds-radius-large);
-    border-start-end-radius: var(--ds-radius-large);
-  }
-
   .card-list > .card:last-child {
     border-block-end: 0;
-    border-end-start-radius: var(--ds-radius-large);
-    border-end-end-radius: var(--ds-radius-large);
   }
 
   .lead-card2 > .lead-card2-follow {

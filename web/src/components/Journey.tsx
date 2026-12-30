@@ -25,7 +25,7 @@ export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'v
   if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;
   // A step that was skipped (a quotation with no site visit) is left out, not shown as a gap between two done ones.
   const reached = steps.reduce((last, s, i) => (s.state === 'todo' ? last : i), -1);
-  const shown = steps.filter((s, i) => s.state !== 'todo' || i > reached);
+  const shown = steps.filter((s, i) => s.state !== 'todo' || i > reached || (s.key === here && s.ref));
   return (
     <nav className="journey" aria-label={t.label}>
       <ol className="jsteps">

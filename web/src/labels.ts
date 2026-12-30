@@ -3068,7 +3068,7 @@ const en = {
       leads: (n: number) => (n === 1 ? 'new lead' : 'new leads'),
       visits: (n: number) => (n === 1 ? 'site visit' : 'site visits'),
       quotes: (n: number) => `${n} ${n === 1 ? 'quotation' : 'quotations'} sent`,
-      booked: (n: number) => `booked in ${n} ${n === 1 ? 'lead' : 'leads'}`,
+      booked: (n: number) => `won from ${n} ${n === 1 ? 'lead' : 'leads'}`,
       last: { week: 'last week', month: 'last month', quarter: 'last quarter' } as Record<string, string>,
       allUp: (p: string) => `All up on ${p}`,
       allSame: (p: string) => `Same as ${p}`,

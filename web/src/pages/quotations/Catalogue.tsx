@@ -110,6 +110,11 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
       return next;
     });
 
+  // A column nothing shown would fill is left out.
+  const listed = groups.flatMap(([, mats]) => [...mats.values()]);
+  const hasMargin = listed.some((b) => b.some((i) => i.purchaseRate && i.rate));
+  const hasChoice = listed.some((b) => b.some((i) => i.material && b.filter((x) => x.tierId === i.tierId).length > 1));
+
   return (
     <div className="stack">
       <ErrorNotice error={error} />
@@ -129,17 +134,17 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
       {groups.length === 0 ? (
         <NoSearchMatch q={search.trim()} onClear={() => setSearch('')} />
       ) : (
-        <Panel className="cat-panel">
-          <div className="cat-table" role="table" aria-label={t.title}>
+        <div className="cat-panel">
+          <div className={`cat-table${hasMargin ? '' : ' no-margin'}${hasChoice ? '' : ' no-star'}`} role="table" aria-label={t.title}>
             <div className="cat-row cat-head" role="row">
               <span role="columnheader" className="cat-check" />
               <span role="columnheader">{t.item}</span>
               <span role="columnheader" className="cat-hide-sm">{t.tier}</span>
               <span role="columnheader" className="num">{t.rate}</span>
-              <span role="columnheader" className="num cat-hide-sm">{t.margin}</span>
+              {hasMargin && <span role="columnheader" className="num cat-hide-sm">{t.margin}</span>}
               <span role="columnheader" className="cat-hide-sm">{tq.gst}</span>
               <span role="columnheader" className="cat-hide-sm">{tq.hsn}</span>
-              <span role="columnheader" className="cat-star cat-hide-sm">{t.preferred}</span>
+              {hasChoice && <span role="columnheader" className="cat-star cat-hide-sm">{t.preferred}</span>}
             </div>
             {groups.map(([category, mats]) => (
               <div key={category} role="rowgroup" aria-label={category}>
@@ -185,10 +190,10 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
                             </span>
                             <span role="cell" className="cat-tier">{i.tierId ? tierName(i.tierId) : ''}</span>
                             <span role="cell" className="num strong">{`${inrFull(Number(i.rate))} / ${unitLabel(i.unit)}`}</span>
-                            <span role="cell" className="num cat-hide-sm">{margin === null ? '' : `${margin}%`}</span>
+                            {hasMargin && <span role="cell" className="num cat-hide-sm">{margin === null ? '' : `${margin}%`}</span>}
                             <span role="cell" className="cat-hide-sm">{`${Number(i.gstRate)}%`}</span>
                             <span role="cell" className="cat-hide-sm">{i.hsnSac ?? ''}</span>
-                            <span role="cell" className="cat-star cat-hide-sm">
+                            {hasChoice && <span role="cell" className="cat-star cat-hide-sm">
                               {/* A choice only where the tier has more than one brand. */}
                               {i.material && brands.filter((b) => b.tierId === i.tierId).length > 1 && (
                                 <IconButton
@@ -201,7 +206,7 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
                                   isDisabled={!can('quotations.edit')}
                                 />
                               )}
-                            </span>
+                            </span>}
                           </div>
                         );
                       })}
@@ -212,7 +217,7 @@ function ItemsTab({ cat, corner }: { cat: Cat; corner: HTMLElement | null }) {
             ))}
           </div>
           <p className="t-detail">{t.starterNote}</p>
-        </Panel>
+        </div>
       )}
       {editing && <ItemModal cat={cat} item={editing} onClose={() => setEditing(null)} />}
       {bulkOpen && (

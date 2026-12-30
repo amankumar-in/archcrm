@@ -259,3 +259,82 @@
     border-inline-start: 0;
   }
 }
+
+/* ---------- Figures: one joined strip of filled parts, as the list counts are; never a row of cards ---------- */
+:is(div, section, ul, dl):is(.kpi-grid, .stat-grid, .kpi-strip) {
+  gap: var(--ds-space-025);
+  border-radius: var(--ds-radius-medium);
+}
+
+:is(.kpi-grid, .stat-grid, .kpi-strip) > .kpi {
+  border: 0;
+  border-radius: 0;
+  background-color: var(--ds-background-neutral);
+}
+
+:is(.kpi-grid, .stat-grid, .kpi-strip) > button.kpi:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+:is(.kpi-grid, .stat-grid, .kpi-strip) > .kpi[aria-pressed="true"] {
+  background-color: var(--ds-background-selected);
+  box-shadow: none;
+}
+
+/* ---------- Home: work to do sits on the page; figures sit on filled panels beside it ---------- */
+.home-main > .card {
+  border: 0;
+  border-block-start: var(--ds-border-width-selected) solid var(--ds-border-bold);
+  border-radius: 0;
+  background: none;
+  padding-inline: 0;
+}
+
+.home-side-slot > .card {
+  border: 0;
+  background-color: var(--ds-surface-sunken);
+}
+
+/* On a phone a button goes under what it is about, so the words are not squeezed into a column. */
+@media (width < 48rem) {
+  .home-list > li {
+    flex-wrap: wrap;
+  }
+
+  .home-list > li > :is(a, span, div):not(.ic, .item-acts) {
+    flex: 1 1 12rem;
+  }
+
+  .home-list > li > .item-acts {
+    flex: 0 0 auto;
+    margin-inline-start: auto;
+  }
+
+  /* A visit's buttons belong to the visit above them: the line goes under the buttons. */
+  .card-list > .visit-card {
+    border-block-end: var(--ds-border-width) solid var(--ds-border);
+    padding-block-end: var(--ds-space-100);
+  }
+
+  .card-list .visit-card > .lead-card {
+    border: 0;
+  }
+}
+
+/* ---------- Reports: the list of reports and the figures are on the page ---------- */
+.reports .report-nav,
+.report-main .surface {
+  border: 0;
+  padding-inline: 0;
+  background: none;
+}
+
+.reports .report-nav {
+  border-inline-end: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
+  padding-inline-end: var(--ds-space-200);
+}
+
+.report-main .report-table thead th {
+  background-color: var(--ds-surface-sunken);
+}

@@ -241,7 +241,7 @@
 
 .inbox-msg.is-note {
   align-self: center;
-  border: var(--ds-border-width) dashed var(--ds-border-warning);
+  border: var(--ds-border-width) solid var(--ds-border-warning);
   background-color: var(--ds-background-warning);
 }
 

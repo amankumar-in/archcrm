@@ -367,7 +367,23 @@
 
 @media (width >= 48rem) {
   .cat-row {
-    grid-template-columns: var(--ds-space-400) minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(5.5rem, 0.8fr);
+    grid-template-columns: var(--ds-space-400) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(5.5rem, 0.8fr);
+  }
+
+  .no-margin .cat-row {
+    grid-template-columns: var(--ds-space-400) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 0.8fr) minmax(5.5rem, 0.8fr);
+  }
+
+  .no-star .cat-row {
+    grid-template-columns: var(--ds-space-400) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) minmax(0, 0.6fr) minmax(0, 0.8fr);
+  }
+
+  .no-margin.no-star .cat-row {
+    grid-template-columns: var(--ds-space-400) minmax(0, 4fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 0.8fr);
+  }
+
+  .cat-toolbar > :first-child {
+    min-inline-size: 18rem;
   }
 
   .cat-hide-sm {
@@ -390,6 +406,7 @@
 }
 
 .cat-head {
+  background-color: var(--ds-surface-sunken);
   min-block-size: var(--ds-space-400);
   color: var(--ds-text-subtle);
   font: var(--ds-font-body-small);
