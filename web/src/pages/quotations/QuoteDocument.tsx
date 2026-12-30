@@ -51,6 +51,9 @@ import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { SendQuote } from './SendQuote';
 import { settleAmount } from '../../lib/money';
+import { QuoteDesignList } from './QuoteDesignList';
+import { lineQuantity, type DesignLine, type DesignList } from '../../lib/design-list';
+import Lozenge from '../../components/Lozenge';
 
 const t = labels.quotes;
 const e = labels.quoteEdit;
@@ -65,6 +68,9 @@ interface Item {
   material: string;
   brand: string;
   finish: string;
+  product: string;
+  /** The line of the design's material list this came from. */
+  designLineId: string;
   libraryItemId: string;
   details: string;
   showDetails: boolean;
@@ -269,9 +275,11 @@ function fromData(data: QuoteDetail): Line[] {
       material: i.material ?? '',
       brand: i.brand ?? '',
       finish: i.finish ?? '',
+      product: i.product ?? '',
+      designLineId: i.designLineId ?? '',
       libraryItemId: i.libraryItemId ?? '',
       details: i.details ?? '',
-      showDetails: Boolean(i.details || i.brand || i.finish),
+      showDetails: Boolean(i.details || i.brand || i.finish || i.product || i.designLineId),
       ...roomState(i),
       lengthFt: i.lengthFt ? String(i.lengthFt) : '',
       widthFt: i.widthFt ? String(i.widthFt) : '',
@@ -304,7 +312,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const states = useMemo(() => firmTypes?.states ?? [], [firmTypes]);
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
-  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', finish: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
+  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', finish: '', product: '', designLineId: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
 
   const [h, setH] = useState({
     title: q.title === t.printTitle ? '' : q.title,
@@ -341,6 +349,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     return l.length ? l : [blankItem()];
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [snapshot, setSnapshot] = useState(q.designSnapshot ?? null);
   const [error, setError] = useState<Error | null>(null);
   const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
   const [billingOpen, setBillingOpen] = useState(false);
@@ -424,7 +433,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [sizing, setSizing] = useState<string[]>([]);
   const folded = (l: Item) => onlyRoom(l) && !sizing.includes(l.key);
   const setLine = (k: string, patch: Partial<Item> | Partial<Heading>) => {
-    setLines((ls) => ls.map((l) => (l.key === k ? ({ ...l, ...patch } as Line) : l)));
+    setLines((ls) => ls.map((l) => (l.key === k ? ({ ...l, ...(l.kind === 'item' && l.designLineId ? rateOnly(patch as Partial<Item>) : patch) } as Line) : l)));
     touch();
   };
   const insertAfter = (k: string | null, line: Line) => {
@@ -558,6 +567,50 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     });
     touch();
   };
+  /** The catalogue prices a line the designer wrote; it never changes what they wrote. */
+  const rateOnly = (patch: Partial<Item>): Partial<Item> => {
+    if (!patch.libraryItemId) return patch;
+    const { libraryItemId, rate, hsnSac, gstRate } = patch;
+    return { libraryItemId, rate, hsnSac, gstRate };
+  };
+  /** Brings the design's material list in, or takes the designer's later changes. Rates typed here stay. */
+  const takeDesign = (list: DesignList) => {
+    const was = new Map((snapshot ?? []).map((l) => [l.id, l]));
+    const now = new Set(list.lines.map((l) => l.id));
+    const words = (d: DesignLine): Partial<Item> => {
+      const sized = d.heightFt && d.widthFt && d.count === 1;
+      return { designLineId: d.id, description: d.item, material: d.material, brand: d.brand, product: d.product, finish: d.finish, unit: d.unit, quantity: String(lineQuantity(d)), lengthFt: sized ? String(d.heightFt) : '', widthFt: sized ? String(d.widthFt) : '', showSize: Boolean(sized), showDetails: true, details: d.heightFt && d.widthFt && d.count > 1 ? `${feetInches(d.heightFt)} × ${feetInches(d.widthFt)} × ${d.count}` : '' };
+    };
+    const made = (d: DesignLine) => {
+      const r = list.rates?.[d.id];
+      return blankItem({ ...words(d), libraryItemId: d.catalogItemId ?? '', ...(r ? { rate: r.rate ? String(r.rate) : '', hsnSac: r.hsnSac ?? '', gstRate: data.firm.gstRates.includes(r.gstRate) ? String(r.gstRate) : defaultRate } : {}) });
+    };
+    setLines((ls) => {
+      let kept = ls
+        .filter((l) => !(l.kind === 'item' && ((l.designLineId && !now.has(l.designLineId) && was.has(l.designLineId)) || (!l.designLineId && !isFilled(l)))))
+        .map((l) => {
+          if (l.kind !== 'item' || !l.designLineId) return l;
+          const d = list.lines.find((x) => x.id === l.designLineId);
+          // Only a line the designer has changed since is rewritten.
+          return d && JSON.stringify(was.get(d.id)) !== JSON.stringify(d) ? { ...l, ...words(d), details: words(d).details || l.details } : l;
+        });
+      // A line already taken off this quotation is not brought back.
+      for (const d of list.lines.filter((x) => !was.has(x.id) && !kept.some((l) => l.kind === 'item' && l.designLineId === x.id))) {
+        const at = kept.findIndex((l) => l.kind === 'heading' && l.name.trim().toLowerCase() === d.room.toLowerCase());
+        if (at < 0) {
+          kept = [...kept, { kind: 'heading', key: key(), name: d.room || labels.materialList.other }, made(d)];
+          continue;
+        }
+        let end = at + 1;
+        while (end < kept.length && kept[end]!.kind === 'item') end++;
+        kept = [...kept.slice(0, end), made(d), ...kept.slice(end)];
+      }
+      return kept.length ? kept : [blankItem()];
+    });
+    setSnapshot(list.lines);
+    touch();
+    toast(labels.materialList.brought(list.lines.length));
+  };
   /** The items written down on the latest site visit, room by room, with their sizes and materials. Nothing is typed twice. */
   const addFromVisit = async () => {
     const on = q.projectId ? `projectId=${q.projectId}` : q.dealId ? `dealId=${q.dealId}` : q.leadId ? `leadId=${q.leadId}` : `contactId=${q.contactId}`;
@@ -616,10 +669,11 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     workTypeId: h.workTypeId || null,
     tierId: h.tierId || null,
     area: num(h.area) || null,
+    ...(snapshot ? { designSnapshot: snapshot } : {}),
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, finish: r.finish.trim() || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, finish: r.finish.trim() || null, libraryItemId: r.libraryItemId || null, product: r.product.trim() || null, designLineId: r.designLineId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
   });
 
   const save = async (strict: boolean, quiet = !strict) => {
@@ -767,7 +821,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const switchTier = (tierId: string) => {
     let changed = 0;
     const next = lines.map((l) => {
-      if (l.kind !== 'item' || !l.material) return l;
+      if (l.kind !== 'item' || !l.material || l.designLineId) return l;
       const pick = pickForTier(library, l.material, tierId || null);
       if (!pick || pick.id === l.libraryItemId) return l;
       changed += 1;
@@ -876,6 +930,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </SectionMessage>
         )}
         <ErrorNotice error={error} />
+        {q.status === 'draft' && can('quotations.edit') && <QuoteDesignList leadId={q.leadId} dealId={q.dealId} snapshot={snapshot} onTake={takeDesign} />}
         <AiDraftNote quotationId={q.id} />
 
         {/* Who it is for and its dates, kept low: the items are what this page is for. */}
@@ -1047,7 +1102,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     )}
                     {l.showDetails && (
                       <div className="qt-spec">
+                        {l.designLineId && <TextField id={`qt-material-${l.key}`} label={labels.materialList.col.material} value={l.material} onChange={(material) => setLine(l.key, { material })} />}
                         <TextField id={`qt-brand-${l.key}`} label={t.brand} value={l.brand} onChange={(brand) => setLine(l.key, { brand })} />
+                        {l.designLineId && <TextField id={`qt-product-${l.key}`} label={labels.materialList.col.product} value={l.product} onChange={(product) => setLine(l.key, { product })} />}
                         <TextField id={`qt-finish-${l.key}`} label={t.finishCode} value={l.finish} onChange={(finish) => setLine(l.key, { finish })} />
                       </div>
                     )}
@@ -1077,6 +1134,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                     )}
                     <div className="qt-sub">
                       {l.optional && <span className="tier-tag tier-tag-2">{t.optional}</span>}
+                      {l.designLineId && !num(l.rate) && <Lozenge appearance="moved">{labels.materialList.needsRate}</Lozenge>}
                       {l.material && catalogue && <BrandPicker id={`qd-b-${l.key}`} items={library} tiers={catalogue.tiers} material={l.material} tierId={h.tierId} value={l.libraryItemId} onPick={(item) => setLine(l.key, { ...fromCatalogue(item), quantity: l.quantity })} />}
                       {l.hsnSac && <span className="muted">{`${t.hsn} ${l.hsnSac}`}</span>}
                       {!l.showDetails && !untyped(l) && (

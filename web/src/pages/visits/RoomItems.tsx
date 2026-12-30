@@ -10,7 +10,6 @@ import type { Room } from '../../lib/visits';
 import { units } from '../../lib/quote-math';
 import { useFirmKind } from '../../lib/firm-kind';
 import { useQuoteCatalogue } from '../../lib/quotations';
-import { useSession } from '../../session/SessionProvider';
 import { KitchenPlanner, type PlannedLine } from '../quotations/KitchenPlanner';
 import { WardrobePlanner } from '../quotations/WardrobePlanner';
 import { walkOnEnter } from '../../lib/walk-on-enter';
@@ -37,7 +36,6 @@ export function itemLine(x: SiteItem) {
 
 /** What is to be made in a room, each with its material and size, as the site visit sheet lists it. */
 export function RoomItems({ visit, room, canEdit }: { visit: VisitRef; room: Room; canEdit: boolean }) {
-  const { can } = useSession();
   const list: Array<SiteItem & { mark?: Mark }> = room.items ?? [];
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -49,8 +47,8 @@ export function RoomItems({ visit, room, canEdit }: { visit: VisitRef; room: Roo
       setError(e as Error);
     }
   };
-  // The planners price with the catalogue, which not everyone on site may see.
-  const catalogue = useQuoteCatalogue(canEdit && can('quotations.view')).data;
+  // The planners work from the catalogue; without quotations it comes with no rates.
+  const catalogue = useQuoteCatalogue(canEdit).data;
   const kind = useFirmKind();
   const [planner, setPlanner] = useState<'kitchen' | 'wardrobe' | null>(null);
   /** A planner's lines become the room's items, so the quotation can take them without anything typed again. */

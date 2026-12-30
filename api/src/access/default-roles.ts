@@ -54,14 +54,13 @@ export const defaultRoles: RoleTemplate[] = [
   {
     key: 'designer',
     name: 'Designer',
-    description: 'Prepares designs, selections and quotations for leads and projects.',
+    description: 'Prepares designs and their material lists, and measures on site. No prices.',
     recordAccess: 'own',
     permissions: [
       ...viewOnly('leads'),
       ...viewOnly('contacts'),
       ...viewOnly('deals'),
       ...noDelete('site_visits'),
-      ...noDelete('quotations'),
       ...noDelete('projects'),
       ...all('tasks'),
       ...all('calendar'),

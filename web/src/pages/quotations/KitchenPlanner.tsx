@@ -171,11 +171,13 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
                   <h3 className="panel-subtitle">{t.totals}</h3>
                   <p>{[t.baseRft(totals.baseRft), t.wallRft(totals.wallRft), t.counter(totals.counterSqft)].join(' · ')}</p>
                   <p className="muted">{t.counts(totals.drawers, totals.shutters, totals.corners, totals.tall)}</p>
+                  {catalogue.priced !== false && (
                   <p>
                     <span className="muted">{`${t.estimate}: `}</span>
                     <span className="strong">{inr0(lineTotal)}</span>
                     {[baseItem, wallItem, counterItem].some((x) => !x?.rate) && <span className="muted">{` (${[!baseItem?.rate && t.base, !wallItem?.rate && t.wallRow, !counterItem?.rate && labels.kitchen.counter(0).split(' ')[0]].filter(Boolean).join(', ')} ${t.noRate})`}</span>}
                   </p>
+                  )}
                   <span>
                     <Button onClick={() => save({ ...v, plans: null })}>{t.autoFill}</Button>
                   </span>

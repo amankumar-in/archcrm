@@ -634,8 +634,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             ? ['overview', 'schedule', 'design', 'documents', data.canSeeMoney ? 'money' : 'visits', 'visits']
             : data.canSeeMoney
             ? ['overview', 'schedule', 'reports', 'punch', 'money']
-            : can('quotations.view')
-              ? ['overview', 'visits', 'documents', 'photos', 'schedule']
+            : can('quotations.view') || !can('purchase.view')
+              ? ['overview', 'design', 'visits', 'documents', 'photos', 'schedule']
               : ['overview', 'reports', 'punch', 'materials', 'schedule'];
           const shown = <T,>(list: Array<T | false>) => list.filter((x): x is T => Boolean(x));
           const items = shown(all);

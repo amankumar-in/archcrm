@@ -13,6 +13,8 @@ import { AddIcon } from '../../ui/icons';
 import { Measurements } from '../visits/Measurements';
 import { UploadModal } from '../documents/DocumentsPages';
 import { LeadQuestionnaire } from './LeadQuestionnaire';
+import { MaterialList } from './MaterialList';
+import { designTarget } from '../../lib/design-list';
 
 const d = labels.deals;
 
@@ -50,6 +52,7 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
       <LeadQuestionnaire leadId={leadId} dealId={dealId} phone={phone} name={name} />
       {/* What was measured and planned on site, read from the visit: the designer may only ever open this tab. */}
       {can('site_visits.view') && <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />}
+      <MaterialList on={designTarget(leadId, dealId)} />
       <div className="lkpis">
         {(
           [

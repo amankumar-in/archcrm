@@ -31,6 +31,7 @@ import './styles/charts.css';
 import './styles/gcal.css';
 import './styles/capture.css';
 import './styles/quotes.css';
+import './styles/material-list.css';
 import './styles/project-tools.css';
 import './styles/purchase.css';
 import './styles/client-quote.css';

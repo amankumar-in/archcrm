@@ -1,6 +1,7 @@
 // The design brief for a deal (Houzz Pro / Programa client questionnaire): who lives there, the style they like,
 // rooms in scope, must-haves, budget and timeline. One per deal; the designer fills it with the client.
-import { date, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import type { DesignLine } from '../../modules/design-list.js';
+import { date, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { lead } from './leads.js';
 import { now } from '../../lib/clock.js';
 import { user } from './auth.js';
@@ -68,4 +69,25 @@ export const questionnaire = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()).$onUpdate(() => now()),
   },
   (t) => [uniqueIndex('questionnaire_lead_idx').on(t.leadId), uniqueIndex('questionnaire_deal_idx').on(t.dealId)],
+);
+
+/** The material list of a design: one per lead (or per pipeline row that never had a lead), written by the designer. */
+export const designList = pgTable(
+  'design_list',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'cascade' }),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'cascade' }),
+    lines: jsonb('lines').$type<DesignLine[]>().notNull().default([]),
+    /** Counts saves, so two people writing at once do not overwrite each other. */
+    version: integer('version').notNull().default(0),
+    handedOverAt: timestamp('handed_over_at', { withTimezone: true }),
+    handedOverBy: text('handed_over_by').references(() => user.id, { onDelete: 'set null' }),
+    updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()).$onUpdate(() => now()),
+  },
+  (t) => [uniqueIndex('design_list_lead_idx').on(t.leadId), uniqueIndex('design_list_deal_idx').on(t.dealId)],
 );

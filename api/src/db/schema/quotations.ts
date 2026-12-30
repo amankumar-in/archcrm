@@ -1,3 +1,4 @@
+import type { DesignLine } from '../../modules/design-list.js';
 import { idFromScreen } from '../trial.js';
 import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
@@ -53,6 +54,8 @@ export const quotation = pgTable(
     /** Adjustment after GST, plus or minus (Zoho's Adjustment line). */
     adjustment: money('adjustment').notNull().default(0),
     /** The client's typed name and drawn signature when accepting on the link. */
+    /** The design's material list as it was last brought in, to show what the designer changed since. */
+    designSnapshot: jsonb('design_snapshot').$type<DesignLine[]>(),
     /** The words confirmed when it was accepted; empty on those accepted before there were any. */
     confirmationText: text('confirmation_text'),
     signedName: text('signed_name'),
@@ -132,6 +135,10 @@ export const quotationItem = pgTable(
     brand: text('brand'),
     /** Finish or product code the client approves, for example "Merino 1234 SF". */
     finish: text('finish'),
+    /** Product name or model, as the designer wrote it. */
+    product: text('product'),
+    /** The line of the design's material list this came from; empty on lines written here. */
+    designLineId: text('design_line_id'),
     /** Second line under the item name (Zoho's item description). */
     details: text('details'),
     /** Length × breadth in feet; when both are set, quantity is their product. */

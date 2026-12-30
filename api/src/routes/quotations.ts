@@ -1,3 +1,4 @@
+import { designLine } from '../modules/design-list.js';
 import { confirmations } from '../modules/confirmations.js';
 import { nextQuoteNumber, quoteNumber } from '../lib/quote-number.js';
 import { feetInches } from '../lib/feet.js';
@@ -62,6 +63,8 @@ const itemBody = z.object({
   material: z.string().trim().max(120).nullish().transform((v) => v || null),
   brand: z.string().trim().max(120).nullish().transform((v) => v || null),
   finish: z.string().trim().max(120).nullish().transform((v) => v || null),
+  product: z.string().trim().max(200).nullish().transform((v) => v || null),
+  designLineId: z.string().max(40).nullish().transform((v) => v || null),
   libraryItemId: z.uuid().nullish().transform((v) => v || null),
   details: z.string().trim().max(2000).nullish().transform((v) => v || null),
   lengthFt: z.number().positive().max(100_000).nullish().transform((v) => v || null),
@@ -102,6 +105,7 @@ const headerBody = z.object({
   referenceNumber: text(60),
   salespersonId: text(64),
   contactId: z.uuid().nullable().optional(),
+  designSnapshot: z.array(designLine).max(500).nullish().transform((v) => v ?? undefined),
   clientEmail: z.email('Enter a valid email.').nullish().or(z.literal('')).transform((v) => v || null),
   siteAddress: text(500),
   scope: text(8000),
@@ -312,6 +316,8 @@ interface RoomLine {
   material: string | null;
   brand: string | null;
   finish?: string | null;
+  product?: string | null;
+  designLineId?: string | null;
   libraryItemId: string | null;
   hsnSac: string | null;
   unit: string;
@@ -619,7 +625,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (body.changeOrderId) {
       const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
-      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, finish: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
+      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, finish: null, product: null, designLineId: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
       // A change is paid on its own terms, not the original booking plan.
       await db.update(quotation).set({ changeOrderId: co.id, title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }

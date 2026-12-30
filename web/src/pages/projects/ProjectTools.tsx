@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { AddIcon } from '../../ui/icons';
 // Project tools tabs (Procore, Buildertrend): timeline (Gantt), change orders, selections, snag list,
 // RFIs and budget. Data comes from /api/projects/:id/tools.
@@ -512,8 +513,16 @@ export function Selections({ data, tools }: { data: ProjectDetail; tools: Tools 
       setError(e as Error);
     }
   };
+  const designed = Boolean(data.project.dealId || data.project.leadId) && can('documents.view');
   return (
-    <Panel title={t.tabs.selections} actions={can('projects.edit') && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newSelection}</Button>}>
+    <Panel title={t.tabs.selections} actions={can('projects.edit') && !designed && <Button iconBefore={AddIcon} onClick={() => setEditing('new')}>{t.newSelection}</Button>}>
+      {/* One place for choosing materials: the design's list. Choices already made here stay. */}
+      {designed && (
+        <p>
+          {`${labels.materialList.chosenHere} `}
+          <Link to={`/app/projects/${data.project.id}/design`}>{labels.materialList.open}</Link>
+        </p>
+      )}
       <ErrorNotice error={error} />
       {tools.selections.length === 0 ? (
         <p className="muted">{t.emptySelections}</p>

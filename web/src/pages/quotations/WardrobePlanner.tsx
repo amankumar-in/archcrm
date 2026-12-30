@@ -143,11 +143,13 @@ export function WardrobePlanner({
                   <h3 className="panel-subtitle">{t.totals}</h3>
                   <p>{t.front(totals.frontSqft)}</p>
                   <p className="muted">{[totals.shutters ? t.shutters(totals.shutters) : '', totals.loftShutters ? t.loftShutters(totals.loftShutters) : '', totals.drawers ? t.drawers(totals.drawers) : ''].filter(Boolean).join(' · ')}</p>
+                  {catalogue.priced !== false && (
                   <p>
                     <span className="muted">{`${k.estimate}: `}</span>
                     <span className="strong">{inr0((item?.rate ? Number(item.rate) : 0) * totals.frontSqft)}</span>
                     {!item?.rate && <span className="muted">{` (${t.line} ${k.noRate})`}</span>}
                   </p>
+                  )}
                   <span>
                     <Button onClick={() => setV((s) => ({ ...s, units: null }))}>{k.autoFill}</Button>
                   </span>

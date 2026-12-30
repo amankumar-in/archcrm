@@ -168,9 +168,13 @@ const uuidOr404 = (id: string, what: string) => {
 export async function quoteCatalogueRoutes(app: FastifyInstance) {
   app.get('/api/quote-catalogue', async (request) => {
     const ctx = await requireMember(request);
-    assertCan(ctx, 'quotations.view');
+    // The planners at a site visit work from the catalogue too; without quotations it comes with no rates at all.
+    const priced = ctx.permissions.has('quotations.view');
+    if (!priced) assertCan(ctx, 'site_visits.edit');
     await ensureCatalogue(ctx.workspace, ctx.user.id);
-    return loadCatalogue(ctx.workspace.id, ctx.permissions.has('costs.view'));
+    const all = await loadCatalogue(ctx.workspace.id, priced && ctx.permissions.has('costs.view'));
+    if (priced) return { ...all, priced };
+    return { ...all, priced, rates: [], templates: [], items: all.items.map((i) => ({ ...i, rate: 0, purchaseRate: null })) };
   });
 
   // ----- Work types -----

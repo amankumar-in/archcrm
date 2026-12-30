@@ -1,0 +1,112 @@
+/* The design's material list: a sheet on a wide screen, a card for each line on a phone. */
+.ml-room + .ml-room {
+  margin-block-start: var(--ds-space-200);
+}
+
+.ml-room-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-050);
+}
+
+.ml-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--app-control-height);
+  padding-inline: var(--ds-space-075);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-background-input);
+  color: var(--ds-text);
+  font: inherit;
+}
+
+.ml-input[aria-invalid] {
+  border-color: var(--ds-border-danger);
+}
+
+.ml-input:read-only,
+.ml-input:disabled {
+  background: var(--ds-background-disabled);
+}
+
+.ml-room-name {
+  max-inline-size: 16rem;
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.ml-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+  padding-block: var(--ds-space-100);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.ml-cell {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.ml-cell-label {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.ml-item,
+.ml-material,
+.ml-acts {
+  grid-column: 1 / -1;
+}
+
+.ml-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--ds-space-050);
+}
+
+.ml-missing {
+  color: var(--ds-text-danger);
+}
+
+.ml-browse {
+  max-block-size: 50dvh;
+  overflow-y: auto;
+}
+
+@media (width >= 64rem) {
+  .ml-scroll {
+    overflow-x: auto;
+    padding-block-end: var(--ds-space-050);
+  }
+
+  .ml-row {
+    grid-template-columns:
+      minmax(10rem, 2fr) minmax(12rem, 3fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(7rem, 1fr)
+      4.5rem 4.5rem 3.5rem 5.5rem 6rem auto;
+    inline-size: max-content;
+    min-inline-size: 100%;
+    gap: var(--ds-space-050);
+    padding-block: var(--ds-space-050);
+    border: 0;
+  }
+
+  .ml-item,
+  .ml-material,
+  .ml-acts {
+    grid-column: auto;
+  }
+
+  /* The column names head the first line of a room only. */
+  .ml-row:not(:first-child) .ml-cell-label {
+    display: none;
+  }
+
+  .ml-row .ml-acts {
+    align-self: end;
+    flex-wrap: nowrap;
+  }
+}
