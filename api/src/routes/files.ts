@@ -30,7 +30,7 @@ async function allFiles(workspaceId: string, seeMoney: boolean) {
         from document d join document_revision r on r.document_id = d.id and r.revision = d.current_revision
         where d.workspace_id = ${workspaceId} and d.deleted_at is null
         union all
-        select a.id, 'quote', a.file_name, a.mime_type, a.size_bytes, a.created_at, q.id, 'Q-' || lpad(q.number::text, 4, '0') || ' ' || q.title, null
+        select a.id, 'quote', a.file_name, a.mime_type, a.size_bytes, a.created_at, q.id, case when q.number < 110000000 then 'Q-' || lpad(q.number::text, 4, '0') || ' ' else '' end || q.title, null
         from quotation_attachment a join quotation q on q.id = a.quotation_id where q.workspace_id = ${workspaceId}
         union all
         select v.id, 'visit', m.file_name, m.mime_type, m.size_bytes, m.created_at, v.id, 'SV-' || lpad(v.number::text, 4, '0') || ' ' || v.contact_name, m.id::text

@@ -81,7 +81,7 @@ describe('a new quotation left untouched', () => {
     expect(b.number).toBe(a.number);
     await call(app, owner, 'PUT', `/api/quotations/${b.id}`, { title: 'Study', quoteDate: today, clientName: 'Meera', items: [{ section: '', description: 'Desk', unit: 'nos', quantity: 1, rate: 100, gstRate: 18 }] });
     expect((await call(app, owner, 'DELETE', `/api/quotations/${b.id}?untouched=1`)).json()).toEqual({ removed: false });
-    expect((await make()).number).toBe(b.number + 1);
+    expect((await make()).number).not.toBe(b.number);
   });
 });
 

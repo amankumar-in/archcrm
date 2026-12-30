@@ -73,6 +73,8 @@ export const workspace = pgTable('workspace', {
   /** Quote preferences (Zoho's Settings > Quotes): numbering, validity, what clients may do, conversion, layout. */
   quotePrefix: text('quote_prefix').notNull().default('Q'),
   quoteNextNumber: integer('quote_next_number'),
+  /** Where this organization's invoice count begins (INV/2627/41083). Chosen when its first invoice is numbered. */
+  invoiceStart: integer('invoice_start'),
   quoteValidityDays: integer('quote_validity_days').notNull().default(30),
   quoteClientAccept: boolean('quote_client_accept').notNull().default(true),
   quoteEditAccepted: boolean('quote_edit_accepted').notNull().default(false),

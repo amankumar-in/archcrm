@@ -1,3 +1,4 @@
+import { quoteNumber, typedQuoteNumber } from '../lib/quote-number.js';
 import { and, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL, type AnyColumn } from 'drizzle-orm';
 import { visiblePeople, projectScope } from '../lib/record-access.js';
 import type { FastifyInstance } from 'fastify';
@@ -157,12 +158,12 @@ async function searchOne(ctx: WorkspaceContext, type: SearchType, text: string, 
       return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: r.name, sub: [projectStatus[r.status], `P-${pad(r.number)}`, r.client].filter(Boolean).join(' · '), to: `/app/projects/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner, phone: r.phone })) };
     }
     case 'quotations': {
-      const where = and(eq(quotation.workspaceId, ws), own(ctx, quotation.createdBy, quotation.salespersonId), mine(quotation.salespersonId), recent(quotation.updatedAt), or(ilike(quotation.title, like), ilike(quotation.clientName, like), ilike(quotation.referenceNumber, like), numbered(quotation.number, 'Q')));
+      const where = and(eq(quotation.workspaceId, ws), own(ctx, quotation.createdBy, quotation.salespersonId), mine(quotation.salespersonId), recent(quotation.updatedAt), or(ilike(quotation.title, like), ilike(quotation.clientName, like), ilike(quotation.referenceNumber, like), numbered(quotation.number, 'Q'), typedQuoteNumber(text) !== null ? eq(quotation.number, typedQuoteNumber(text)!) : undefined));
       const [rows, [c]] = await Promise.all([
         db.select({ id: quotation.id, number: quotation.number, version: quotation.version, title: quotation.title, client: quotation.clientName, total: quotation.total, updatedAt: quotation.updatedAt, owner: ownerName(quotation.salespersonId) }).from(quotation).where(where).orderBy(desc(quotation.updatedAt)).limit(o.limit),
         db.select({ n: sql<number>`count(*)::int` }).from(quotation).where(where),
       ]);
-      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `Q-${pad(r.number)}${r.version > 1 ? ` v${r.version}` : ''} · ${r.title}`, sub: [r.client, r.total ? `₹${Number(r.total).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/quotations/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
+      return { total: c?.n ?? 0, hits: rows.map((r): SearchHit => ({ id: r.id, title: `${quoteNumber(r.number, r.version, ctx.workspace.quotePrefix ?? 'Q')} · ${r.title}`, sub: [r.client, r.total ? `₹${Number(r.total).toLocaleString('en-IN')}` : null].filter(Boolean).join(' · '), to: `/app/quotations/${r.id}`, updatedAt: r.updatedAt?.toISOString() ?? null, owner: r.owner })) };
     }
     case 'invoices': {
       const where = and(eq(invoice.workspaceId, ws), own(ctx, invoice.createdBy), recent(invoice.updatedAt), mine(invoice.createdBy), or(ilike(invoice.number, like), ilike(invoice.clientName, like), ilike(invoice.clientGstin, like)));

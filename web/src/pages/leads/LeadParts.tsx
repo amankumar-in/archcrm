@@ -1,3 +1,4 @@
+import { quoteNumber } from '../../lib/quotations';
 import { Picks } from '../../ui/Picks';
 import { Tabs } from '../../ui/Tabs';
 import Button from '../../ui/Button';
@@ -48,7 +49,6 @@ export interface LeadQuote {
 
 export const mediaUrl = (id: string) => `${API_URL}/api/media/${id}?ws=${activeWorkspace.get() ?? ''}`;
 const visitNumber = (n: number) => `SV-${String(n).padStart(4, '0')}`;
-const quoteNumber = (n: number, v: number) => `Q-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
 
 /** What can be written down after the fact. Messages and e-mails sent from the page log themselves; tasks and meetings to come are planned under Upcoming. */
 export type LogKind = 'note' | 'call';

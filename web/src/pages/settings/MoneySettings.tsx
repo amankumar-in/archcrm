@@ -180,12 +180,10 @@ export function MoneySettings() {
           t.numbering,
           [
             [q.prefix, saved.quotePrefix],
-            [q.nextNumber, saved.quoteNextNumber || t.follows],
             [t.validFor, t.days(Number(saved.quoteValidityDays))],
           ],
           <div className="form-grid form-grid-pair">
             <TextField id="qs-prefix" label={q.prefix} value={draft.quotePrefix} onChange={set('quotePrefix')} hint={q.prefixHint} />
-            <TextField id="qs-next" label={q.nextNumber} inputMode="numeric" value={draft.quoteNextNumber} onChange={set('quoteNextNumber')} hint={q.nextNumberHint} />
             <TextField id="qs-valid" label={q.validityDays} inputMode="numeric" value={draft.quoteValidityDays} onChange={set('quoteValidityDays')} />
           </div>,
         )}

@@ -1,3 +1,4 @@
+import { nextQuoteNumber, quoteNumber } from '../lib/quote-number.js';
 import { feetInches } from '../lib/feet.js';
 import { firmAt, type FirmAt } from '../lib/branches.js';
 import { among, approvesFor, sees } from '../lib/record-access.js';
@@ -31,7 +32,7 @@ import { allGstRates, lineAmount, quoteTotals, units, type QuoteOptions } from '
 type Workspace = typeof workspace.$inferSelect;
 export const firmGstRates = (w: Workspace) => (w.gstRates?.length ? w.gstRates.map(Number) : [0, 5, 18, 40]).sort((a, b) => a - b);
 
-export const quoteNumber = (n: number, v: number, prefix = 'Q') => `${prefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
+export { quoteNumber };
 /** Today in India: before 5:30 in the morning the UTC date is still yesterday's. */
 const today = () => new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
@@ -437,7 +438,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       .leftJoin(quoteTier, eq(quoteTier.id, quotation.tierId))
       .leftJoin(user, eq(user.id, quotation.salespersonId))
       .where(and(...filters))
-      .orderBy(desc(quotation.number), desc(quotation.version))
+      .orderBy(desc(quotation.createdAt), desc(quotation.version))
       .limit(500);
     return { quotations };
   });
@@ -571,13 +572,12 @@ export async function quotationRoutes(app: FastifyInstance) {
     const placeOfSupply = fromProject ? await jobPlace(fromProject) : await stateOfQuote({ siteAddress, clientAddress, leadId: leadId ?? null, dealId, contactId });
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
       const date = today();
       const [row] = await tx
         .insert(quotation)
         .values({
           workspaceId: ctx.workspace.id,
-          number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1),
+          number: await nextQuoteNumber(tx, ctx.workspace.id, leadId ?? null),
           dealId,
           leadId,
           projectId: body.projectId ?? null,
@@ -871,10 +871,9 @@ export async function quotationRoutes(app: FastifyInstance) {
     const { id: _id, createdAt: _c, updatedAt: _u, sentAt: _s, decidedAt: _d, shareToken: _t, viewedAt: _v, number: _n, version: _ver, ...rest } = q;
     const created = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
-      const [max] = await tx.select({ value: sql<number>`coalesce(max(${quotation.number}), 0)::int` }).from(quotation).where(eq(quotation.workspaceId, ctx.workspace.id));
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, number: Math.max((max?.value ?? 0) + 1, ctx.workspace.quoteNextNumber ?? 1), version: 1, status: 'draft', changeOrderId: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
+        .values({ ...rest, number: await nextQuoteNumber(tx, ctx.workspace.id, rest.leadId), version: 1, status: 'draft', changeOrderId: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       return row!;

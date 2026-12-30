@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { firmAt, firmFor, seriesOf } from '../lib/branches.js';
 import { approvesFor, askedFor, visiblePeople } from '../lib/record-access.js';
 import { invoiceLines } from '../lib/quote-lines.js';
@@ -57,8 +58,16 @@ const numberStart: Record<Kind, [string, string]> = { tax: ['INV', 'IN'], profor
  */
 export const invoiceNumber = (kind: Kind, fy: string, seq: number, series = '') => {
   const n = String(seq).padStart(4, '0');
-  return series ? `${series}-${numberStart[kind][1]}/${fy.slice(2, 4)}${fy.slice(5)}/${n}` : `${numberStart[kind][0]}/${fy}/${n}`;
+  const short = `${fy.slice(2, 4)}${fy.slice(5)}`;
+  return series ? `${series}-${numberStart[kind][1]}/${short}/${n}` : `${numberStart[kind][0]}/${short}/${n}`;
 };
+
+/** Where an organization's count begins: chosen once, five digits (four in a branch series, to stay within GST's 16). */
+async function startNumber(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], workspaceId: string, series: string) {
+  const chosen = 10_000 + randomInt(50_000);
+  const [w] = await tx.update(workspace).set({ invoiceStart: sql`coalesce(${workspace.invoiceStart}, ${chosen})` }).where(eq(workspace.id, workspaceId)).returning({ start: workspace.invoiceStart });
+  return series ? 1000 + (w!.start! % 8000) : w!.start!;
+}
 
 export const defaultInvoiceTerms = ['Payment is due by the date shown above.', 'Please quote the invoice number when you pay.'].join('\n');
 
@@ -295,7 +304,8 @@ export async function numberAndIssue(workspaceId: string, inv: Invoice) {
       .select({ v: sql<number>`coalesce(max(${invoice.seq}), 0)::int` })
       .from(invoice)
       .where(and(eq(invoice.workspaceId, workspaceId), eq(invoice.kind, inv.kind), eq(invoice.series, series), eq(invoice.fy, fy)));
-    const seq = (max?.v ?? 0) + 1;
+    // Consecutive within the year, as GST asks, but each organization starts high, so the number doesn't say how many there have been.
+    const seq = max?.v ? max.v + 1 : await startNumber(tx, workspaceId, series);
     const [r] = await tx.update(invoice).set({ status: 'issued', series, fy, seq, number: invoiceNumber(inv.kind, fy, seq, series), issuedAt: now() }).where(eq(invoice.id, inv.id)).returning();
     return r!;
   });

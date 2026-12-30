@@ -149,7 +149,17 @@ let quotePrefix = 'Q';
 export const setQuotePrefix = (p: string | null | undefined) => {
   quotePrefix = p || 'Q';
 };
-export const quoteNumber = (n: number, v: number) => `${quotePrefix}-${String(n).padStart(4, '0')}${v > 1 ? ` v${v}` : ''}`;
+// Numbers above this carry the year, the lead's code and the count within the lead (see the API's quote-number).
+const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const BLOCK = 110_000_000;
+export const quoteNumber = (n: number, v: number) => {
+  const rev = v > 1 ? ` v${v}` : '';
+  if (n < BLOCK) return `${quotePrefix}-${String(n).padStart(4, '0')}${rev}`;
+  const year = 2024 + Math.floor(n / BLOCK);
+  const c = Math.floor((n % BLOCK) / 100);
+  const code = [3, 2, 1, 0].map((i) => LETTERS[Math.floor(c / LETTERS.length ** i) % LETTERS.length]).join('');
+  return `${quotePrefix}/${String(year % 100).padStart(2, '0')}${String((year + 1) % 100).padStart(2, '0')}/${code}-${String(n % 100).padStart(2, '0')}${rev}`;
+};
 
 export const inr2 = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** Signed money, "− ₹0.25" with a real minus sign, as on the discount line. */

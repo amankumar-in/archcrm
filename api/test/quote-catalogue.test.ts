@@ -94,7 +94,7 @@ describe('quotation catalogue', () => {
     const q = (await call(app, owner, 'POST', '/api/quotations', { templateId: tpl.json().template.id, tierId: standard.id })).json().quotation;
     const clone = await call(app, owner, 'POST', `/api/quotations/${q.id}/clone`);
     expect(clone.statusCode).toBe(201);
-    expect(clone.json().quotation.number).toBe(q.number + 1);
+    expect(clone.json().quotation.number).not.toBe(q.number);
     const lines = (await call(app, owner, 'GET', `/api/quotations/${clone.json().quotation.id}`)).json().items;
     expect(lines[0]).toMatchObject({ brand: 'Laminate finish, soft-close', quantity: 12, rate: 13000 });
     const saved = await call(app, owner, 'POST', `/api/quotations/${q.id}/save-as-template`, { name: 'From quote' });

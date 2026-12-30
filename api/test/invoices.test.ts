@@ -15,6 +15,8 @@ afterAll(async () => {
 
 const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 
+const short = financialYear(new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)).slice(2).replace('-', '');
+
 describe('invoices', () => {
   let owner: Client;
   let designer: Client;
@@ -45,15 +47,16 @@ describe('invoices', () => {
     expect(save.statusCode).toBe(200);
     expect(save.json().totals).toMatchObject({ taxable: 102500, cgst: 9062.5, sgst: 9062.5, igst: 0, total: 120625 });
     const issued = await call(app, owner, 'POST', `/api/invoices/${invId}/issue`, {});
-    expect(issued.json().invoice.number).toBe(`INV/${financialYear(today)}/0001`);
+    const first = /^INV\/\d{4}\/(\d{5})$/.exec(issued.json().invoice.number);
+    expect(first, issued.json().invoice.number).toBeTruthy();
     expect((await call(app, owner, 'PUT', `/api/invoices/${invId}`, { clientName: 'x', invoiceDate: today, items: [] })).statusCode).toBe(400);
-    // The next one gets 0002; proformas have their own series.
+    // The next one is one more; proformas have their own series.
     const second = (await call(app, owner, 'POST', '/api/invoices', {})).json().invoice;
     await call(app, owner, 'PUT', `/api/invoices/${second.id}`, { clientName: 'B', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Fee', quantity: 1, rate: 1000, gstRate: 18 }] });
-    expect((await call(app, owner, 'POST', `/api/invoices/${second.id}/issue`, {})).json().invoice.number).toBe(`INV/${financialYear(today)}/0002`);
+    expect((await call(app, owner, 'POST', `/api/invoices/${second.id}/issue`, {})).json().invoice.number).toBe(`INV/${short}/${Number(first![1]) + 1}`);
     const pi = (await call(app, owner, 'POST', '/api/invoices', { kind: 'proforma' })).json().invoice;
     await call(app, owner, 'PUT', `/api/invoices/${pi.id}`, { clientName: 'C', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Advance', quantity: 1, rate: 5000, gstRate: 18 }] });
-    expect((await call(app, owner, 'POST', `/api/invoices/${pi.id}/issue`, {})).json().invoice.number).toBe(`PI/${financialYear(today)}/0001`);
+    expect((await call(app, owner, 'POST', `/api/invoices/${pi.id}/issue`, {})).json().invoice.number).toMatch(/^PI\/\d{4}\/\d{5}$/);
     const tax = await call(app, owner, 'POST', `/api/invoices/${pi.id}/convert`, {});
     expect(tax.statusCode).toBe(201);
     expect(tax.json().invoice).toMatchObject({ kind: 'tax', number: null, proformaId: pi.id });
@@ -109,7 +112,7 @@ describe('invoices', () => {
     expect((await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().message).toMatch(/more than the ₹2,000 still open/);
     await call(app, owner, 'PUT', `/api/invoices/${cn.id}`, { clientName: 'Acme Builders', placeOfSupply: 'MH', invoiceDate: today, items: [{ description: 'Discount agreed', quantity: 1, rate: 1694.92, gstRate: 18 }], creditReason: 'discount' });
     const issued = (await call(app, owner, 'POST', `/api/invoices/${cn.id}/issue`, {})).json().invoice;
-    expect(issued.number).toBe(`CN/${financialYear(today)}/0001`);
+    expect(issued.number).toMatch(/^CN\/\d{4}\/\d{5}$/);
     d = (await call(app, owner, 'GET', `/api/invoices/${inv.id}`)).json();
     expect(d.invoice.status).toBe('paid');
     expect(d).toMatchObject({ paid: 116000, credited: 2000, balance: 0 });
@@ -130,7 +133,7 @@ describe('invoices', () => {
     expect((await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().message).toMatch(/reason for the debit note/);
     await call(app, owner, 'PUT', `/api/invoices/${dn.id}`, { clientName: 'Kaya Homes', placeOfSupply: 'MH', clientGstin: '27AAPFU0939F1ZV', invoiceDate: today, items: [{ description: 'Extra loft shutters', quantity: 2, rate: 5000, gstRate: 18 }], creditReason: 'extra_work' });
     const issued = (await call(app, owner, 'POST', `/api/invoices/${dn.id}/issue`, {})).json().invoice;
-    expect(issued.number).toBe(`DN/${financialYear(today)}/0001`);
+    expect(issued.number).toMatch(/^DN\/\d{4}\/\d{5}$/);
     // It is owed like an invoice: unpaid tab, payment, paid.
     const unpaid = (await call(app, owner, 'GET', '/api/invoices?tab=unpaid')).json().invoices.map((x: { id: string }) => x.id);
     expect(unpaid).toContain(dn.id);

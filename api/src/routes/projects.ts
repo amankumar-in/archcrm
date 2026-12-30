@@ -1,3 +1,4 @@
+import { quoteNumber } from '../lib/quote-number.js';
 import { among, sees, projectScope, seesProject } from '../lib/record-access.js';
 import { carryToProject } from '../lib/spine.js';
 import { notify } from '../lib/notify.js';
@@ -648,9 +649,9 @@ export async function projectRoutes(app: FastifyInstance) {
           .select({ id: quotation.id, number: quotation.number, version: quotation.version })
           .from(quotation)
           .where(and(eq(quotation.workspaceId, ctx.workspace.id), eq(quotation.status, 'accepted'), p.dealId ? or(eq(quotation.projectId, p.id), eq(quotation.dealId, p.dealId)) : eq(quotation.projectId, p.id)))
-          .orderBy(asc(quotation.number), desc(quotation.version))
+          .orderBy(asc(quotation.createdAt), desc(quotation.version))
           .limit(1);
-        return row ? { id: row.id, label: `${ctx.workspace.quotePrefix ?? 'Q'}-${String(row.number).padStart(4, '0')}${row.version > 1 ? ` v${row.version}` : ''}` } : null;
+        return row ? { id: row.id, label: quoteNumber(row.number, row.version, ctx.workspace.quotePrefix ?? 'Q') } : null;
       })(),
       stages,
       reports: reports.map(({ r, byName }) => ({ ...r, byName, photos: photos.filter((ph) => ph.reportId === r.id).map((ph) => ph.id) })),

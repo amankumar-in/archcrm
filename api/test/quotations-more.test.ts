@@ -24,7 +24,7 @@ describe('quotation preferences, approvals and acceptance', () => {
     expect((await call(app, sales, 'PUT', '/api/quote-settings', settings)).statusCode).toBe(403);
     expect((await call(app, owner, 'PUT', '/api/quote-settings', settings)).statusCode).toBe(200);
     const q = (await call(app, sales, 'POST', '/api/quotations', { clientName: 'Rhea Kapoor' })).json().quotation;
-    expect(q).toMatchObject({ number: 101, notes: 'Thank you for choosing us.', terms: 'Prices valid for 20 days.' });
+    expect(q).toMatchObject({ notes: 'Thank you for choosing us.', terms: 'Prices valid for 20 days.' });
   });
 
   it('holds a quote with too much discount for an owner, then sends it', async () => {

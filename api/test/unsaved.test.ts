@@ -17,16 +17,19 @@ describe('looking creates nothing', () => {
     await call(app, owner, 'PATCH', '/api/workspace', { state: 'MH' });
     const lead = (await call(app, owner, 'POST', '/api/leads', { name: 'Asha Rao', phone: '9876500099', source: 'referral' })).json().lead;
     const quotes = async () => (await call(app, owner, 'GET', '/api/quotations')).json().quotations.length;
+    let shown: number | undefined;
     for (let i = 0; i < 3; i += 1) {
       const id = crypto.randomUUID();
       const seen = await call(app, owner, 'POST', '/api/unsaved', { id, url: '/api/quotations', json: { leadId: lead.id }, get: `/api/quotations/${id}` });
       expect(seen.statusCode).toBe(200);
-      expect(seen.json().quotation).toMatchObject({ id, number: 1, clientName: 'Asha Rao', status: 'draft' });
+      expect(seen.json().quotation).toMatchObject({ id, clientName: 'Asha Rao', status: 'draft' });
+      shown ??= seen.json().quotation.number as number;
+      expect(seen.json().quotation.number).toBe(shown);
       expect((await call(app, owner, 'GET', `/api/quotations/${id}`)).statusCode).toBe(404);
     }
     expect(await quotes()).toBe(0);
     const id = crypto.randomUUID();
-    expect((await call(app, owner, 'POST', `/api/quotations?newId=${id}`, { leadId: lead.id })).json().quotation).toMatchObject({ id, number: 1 });
+    expect((await call(app, owner, 'POST', `/api/quotations?newId=${id}`, { leadId: lead.id })).json().quotation).toMatchObject({ id, number: shown });
     expect(await quotes()).toBe(1);
   });
 

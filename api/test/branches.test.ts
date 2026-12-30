@@ -77,7 +77,7 @@ describe('branches', () => {
     expect(saved.statusCode, saved.body).toBe(200);
     const issued = await call(app, owner, 'POST', `/api/invoices/${a}/issue`, {});
     expect(issued.statusCode, issued.body).toBe(200);
-    expect(issued.json().invoice.number).toMatch(/^BLR-IN\/\d{4}\/0001$/);
+    expect(issued.json().invoice.number).toMatch(/^BLR-IN\/\d{4}\/\d{4}$/);
     expect(issued.json().invoice.number.length).toBeLessThanOrEqual(16);
 
     const b = await draft();
@@ -87,7 +87,7 @@ describe('branches', () => {
     expect((await call(app, owner, 'PUT', `/api/branches/of/invoice/${b}`, { branchId: blr })).statusCode).toBe(200);
     expect(Number((await view(b)).invoice.cgst)).toBe(90);
     expect((await call(app, owner, 'PUT', `/api/branches/of/invoice/${b}`, { branchId: main })).statusCode).toBe(200);
-    expect((await call(app, owner, 'POST', `/api/invoices/${b}/issue`, {})).json().invoice.number).toMatch(/^INV\/\d{4}-\d{2}\/0001$/);
+    expect((await call(app, owner, 'POST', `/api/invoices/${b}/issue`, {})).json().invoice.number).toMatch(/^INV\/\d{4}\/\d{5}$/);
     expect((await call(app, owner, 'PUT', `/api/branches/of/invoice/${a}`, { branchId: main })).statusCode).toBe(400);
 
     // The sales register can be cut to one branch, for its own GST return.

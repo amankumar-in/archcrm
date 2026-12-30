@@ -46,7 +46,7 @@ export async function clientQuotes(w: Workspace, contactId: string) {
         or(isNull(quotation.shareExpiresOn), sql`${quotation.shareExpiresOn} >= ${today()}`),
       ),
     )
-    .orderBy(desc(quotation.quoteDate), desc(quotation.number), desc(quotation.version));
+    .orderBy(desc(quotation.quoteDate), desc(quotation.createdAt), desc(quotation.version));
   const seen = new Set<number>();
   return rows.filter((r) => !seen.has(r.number) && seen.add(r.number)).map((r) => ({ ...r, number: quoteNumber(r.number, r.version, w.quotePrefix), total: Number(r.total) }));
 }

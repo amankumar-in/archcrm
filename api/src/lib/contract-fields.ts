@@ -1,3 +1,4 @@
+import { quoteNumber } from './quote-number.js';
 import { contractFromLead } from './lead-value.js';
 import { firmAt, firmFor } from './branches.js';
 // The merge fields a contract can use, filled from the project, deal or lead it is made for (PandaDoc's variables).
@@ -93,7 +94,7 @@ export async function contractValues(ctx: WorkspaceContext, input: { projectId?:
     contract_value_words: total ? `Rupees ${indianWords(Math.round(total))} Only` : '',
     value_before_gst: !money ? '' : q ? inr(Number(q.taxable)) : total ? inr(Math.round(total / 1.18)) : '',
     gst_amount: !money ? '' : q ? inr(Number(q.cgst) + Number(q.sgst) + Number(q.igst)) : total ? inr(total - Math.round(total / 1.18)) : '',
-    quotation_number: q ? `${ws.quotePrefix || 'Q'}-${String(q.number).padStart(4, '0')}` : '',
+    quotation_number: q ? quoteNumber(q.number, 1, ws.quotePrefix || 'Q') : '',
     quotation_date: day(q?.quoteDate),
     scope: q?.scope ?? '',
     payment_schedule: schedule,

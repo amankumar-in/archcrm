@@ -34,7 +34,7 @@ export async function jobPlace(p: Pick<Project, 'id' | 'workspaceId' | 'placeOfS
   if (p.placeOfSupply) return p.placeOfSupply;
   const site = await stateOfSite({ address: p.siteAddress, leadId: p.leadId, dealId: p.dealId, contactId: p.contactId });
   if (site) return site;
-  const [q] = await db.select().from(quotation).where(and(eq(quotation.workspaceId, p.workspaceId), eq(quotation.status, 'accepted'), or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined))).orderBy(asc(quotation.number), desc(quotation.version)).limit(1);
+  const [q] = await db.select().from(quotation).where(and(eq(quotation.workspaceId, p.workspaceId), eq(quotation.status, 'accepted'), or(eq(quotation.projectId, p.id), p.dealId ? eq(quotation.dealId, p.dealId) : undefined))).orderBy(asc(quotation.createdAt), desc(quotation.version)).limit(1);
   // A quotation whose own address was clear was for another address.
   return q && !(await stateOfQuote(q)) ? q.placeOfSupply : null;
 }
@@ -50,7 +50,7 @@ export async function quotePlace(q: Quote): Promise<string | null> {
 export async function placeConflicts(inv: { workspaceId: string; placeOfSupply: string | null; projectId: string | null; quotationId: string | null; siteAddress: string | null; clientAddress: string | null }): Promise<{ billing: string | null; site: string | null; quotation: { id: string; number: number; version: number; place: string } | null }> {
   if (!inv.placeOfSupply) return { billing: null, site: null, quotation: null };
   const [p] = inv.projectId ? await db.select().from(project).where(eq(project.id, inv.projectId)) : [];
-  const [q] = inv.quotationId || p ? await db.select().from(quotation).where(and(eq(quotation.workspaceId, inv.workspaceId), inv.quotationId ? eq(quotation.id, inv.quotationId) : or(eq(quotation.projectId, p!.id), p!.dealId ? eq(quotation.dealId, p!.dealId) : undefined), eq(quotation.status, 'accepted'))).orderBy(asc(quotation.number)).limit(1) : [];
+  const [q] = inv.quotationId || p ? await db.select().from(quotation).where(and(eq(quotation.workspaceId, inv.workspaceId), inv.quotationId ? eq(quotation.id, inv.quotationId) : or(eq(quotation.projectId, p!.id), p!.dealId ? eq(quotation.dealId, p!.dealId) : undefined), eq(quotation.status, 'accepted'))).orderBy(asc(quotation.createdAt)).limit(1) : [];
   const site = p ? await jobPlace(p) : q ? await stateOfQuote(q) : null;
   // With no site to explain it, a bill to another state is worth a look.
   const billing = site || inv.siteAddress ? null : stateFromAddress(inv.clientAddress);

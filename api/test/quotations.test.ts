@@ -59,7 +59,7 @@ describe('quotations', () => {
     const created = await call(app, owner, 'POST', '/api/quotations', { dealId: d.id });
     expect(created.statusCode).toBe(201);
     const q = created.json().quotation;
-    expect(q).toMatchObject({ number: 1, version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', clientPhone: '+919876500000', placeOfSupply: null, status: 'draft' });
+    expect(q).toMatchObject({ version: 1, title: 'Mehta 3 BHK', clientName: 'Rohan Mehta', clientPhone: '+919876500000', placeOfSupply: null, status: 'draft' });
     expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' })).statusCode).toBe(400);
 
     const save = await call(app, owner, 'PUT', `/api/quotations/${q.id}`, {
@@ -81,14 +81,14 @@ describe('quotations', () => {
     expect((await call(app, owner, 'POST', `/api/quotations/${q.id}/status`, { status: 'sent' })).statusCode).toBe(200);
     expect((await call(app, owner, 'PUT', `/api/quotations/${q.id}`, { title: 'x', quoteDate: q.quoteDate, clientName: 'R', items: [] })).statusCode).toBe(400);
     const v2 = (await call(app, owner, 'POST', `/api/quotations/${q.id}/revise`, {})).json().quotation;
-    expect(v2).toMatchObject({ number: 1, version: 2, status: 'draft' });
+    expect(v2).toMatchObject({ number: q.number, version: 2, status: 'draft' });
     const detail = (await call(app, owner, 'GET', `/api/quotations/${v2.id}`)).json();
     expect(detail.items).toHaveLength(2);
     expect(detail.versions.map((v: { status: string }) => v.status)).toEqual(['superseded', 'draft']);
     const list = (await call(app, owner, 'GET', '/api/quotations')).json().quotations;
     expect(list).toHaveLength(1);
     const dealDetail = (await call(app, owner, 'GET', `/api/deals/${d.id}`)).json();
-    expect(dealDetail.activities.map((a: { body: string }) => a.body).join(' | ')).toMatch(/Q-0001 sent to the client/);
+    expect(dealDetail.activities.map((a: { body: string }) => a.body).join(' | ')).toMatch(/Q\/\d{4}\/[2-9A-HJ-NP-Z]{4}-01 sent to the client/);
     // Sending moved the deal forward to "Quotation sent".
     const stageName = stages.find((s: { id: string }) => s.id === dealDetail.deal.stageId)?.name;
     expect(stageName).toBe('Quotation sent');
