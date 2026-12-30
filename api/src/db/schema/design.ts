@@ -1,6 +1,7 @@
 // The design brief for a deal (Houzz Pro / Programa client questionnaire): who lives there, the style they like,
 // rooms in scope, must-haves, budget and timeline. One per deal; the designer fills it with the client.
-import { date, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { date, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { lead } from './leads.js';
 import { now } from '../../lib/clock.js';
 import { user } from './auth.js';
 import { workspace } from './core.js';
@@ -39,4 +40,32 @@ export const designBrief = pgTable(
       .$onUpdate(() => now()),
   },
   (t) => [uniqueIndex('design_brief_deal_idx').on(t.dealId)],
+);
+
+/**
+ * The client questionnaire before design work: one per lead (or per pipeline row that never had a lead). The client
+ * fills it in on a link and the team fills it in too; answers are merged question by question.
+ */
+export const questionnaire = pgTable(
+  'questionnaire',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspace.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id').references(() => lead.id, { onDelete: 'cascade' }),
+    dealId: uuid('deal_id').references(() => deal.id, { onDelete: 'cascade' }),
+    answers: jsonb('answers').$type<Record<string, unknown>>().notNull().default({}),
+    /** Never shown to the client. */
+    internalNotes: text('internal_notes'),
+    designerName: text('designer_name'),
+    shareToken: text('share_token').unique(),
+    /** The client's confirmation: their typed name and when they gave it. */
+    signedName: text('signed_name'),
+    signedAt: timestamp('signed_at', { withTimezone: true }),
+    updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()).$onUpdate(() => now()),
+  },
+  (t) => [uniqueIndex('questionnaire_lead_idx').on(t.leadId), uniqueIndex('questionnaire_deal_idx').on(t.dealId)],
 );

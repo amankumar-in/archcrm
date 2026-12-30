@@ -1,18 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ErrorNotice, Loading, Panel } from '../../components/common';
-import { TextAreaField, TextField } from '../../components/fields';
+import { Panel } from '../../components/common';
 import Lozenge from '../../components/Lozenge';
-import { toast } from '../../components/Toast';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
-import { Picks } from '../../ui/Picks';
+import { Measurements } from '../visits/Measurements';
 import { UploadModal } from '../documents/DocumentsPages';
+import { LeadQuestionnaire } from './LeadQuestionnaire';
 
 const d = labels.deals;
 
@@ -27,11 +26,13 @@ const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
  * The Design section of a lead in the pipeline: the brief, concepts and moodboards, drawings, and 3D views and renders,
  * each with its revision, whether the client has seen it and their approval, and an upload in every section.
  */
-export function LeadDesign({ dealId }: { dealId: string }) {
+export function LeadDesign({ leadId, dealId, phone, name }: { leadId?: string; dealId?: string; phone?: string | null; name: string }) {
+  const { can } = useSession();
   const [uploading, setUploading] = useState<string | null>(null);
+  const on = dealId ? `dealId=${dealId}` : `leadId=${leadId}`;
   const q = useQuery({
-    queryKey: ['documents', `dealId=${dealId}`, 'design'],
-    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string }> }>(`/api/documents?dealId=${dealId}`),
+    queryKey: ['documents', on, 'design'],
+    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string }> }>(`/api/documents?${on}`),
   });
   const all = q.data?.documents ?? [];
   const design = all.filter((x) => DESIGN_SECTIONS.some((s) => s.cats.includes(x.category)));
@@ -40,7 +41,9 @@ export function LeadDesign({ dealId }: { dealId: string }) {
   const changes = design.filter((x) => x.status === 'changes_requested').length;
   return (
     <div className="stack-sm">
-      <DesignBriefForm dealId={dealId} />
+      <LeadQuestionnaire leadId={leadId} dealId={dealId} phone={phone} name={name} />
+      {/* What was measured and planned on site, read from the visit: the designer may only ever open this tab. */}
+      {can('site_visits.view') && <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />}
       <div className="lkpis">
         {(
           [
@@ -93,97 +96,8 @@ export function LeadDesign({ dealId }: { dealId: string }) {
           </Panel>
         );
       })}
-      {uploading && <UploadModal dealId={dealId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
+      {uploading && <UploadModal leadId={dealId ? undefined : leadId} dealId={dealId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
     </div>
   );
 }
 
-interface Brief {
-  rooms: string[];
-  styles: string[];
-  household: string | null;
-  lifestyle: string | null;
-  colours: string | null;
-  materialsLiked: string | null;
-  avoid: string | null;
-  mustHaves: string | null;
-  storage: string | null;
-  vastu: string | null;
-  budget: string | null;
-  moveIn: string | null;
-  references: string | null;
-  notes: string | null;
-}
-
-/** The design brief as a real form (Programa / Houzz Pro client questionnaire), saved on the lead. */
-function DesignBriefForm({ dealId }: { dealId: string }) {
-  const b = d.design.brief;
-  const { can } = useSession();
-  const q = useQuery({ queryKey: ['deal-brief', dealId], queryFn: () => api<{ brief: Brief | null; suggested: { budget: string | null } | null; styles: string[] }>(`/api/deals/${dealId}/brief`) });
-  if (q.isPending) return <Loading />;
-  if (!q.data) return <ErrorNotice error={q.error} />;
-  return <BriefEditor key={dealId} dealId={dealId} initial={q.data.brief} suggestedBudget={q.data.suggested?.budget ?? null} styles={q.data.styles} editable={can('deals.edit')} labelsFor={b} />;
-}
-
-function BriefEditor({ dealId, initial, suggestedBudget, styles, editable, labelsFor: b }: { dealId: string; initial: Brief | null; suggestedBudget: string | null; styles: string[]; editable: boolean; labelsFor: (typeof d.design)['brief'] }) {
-  const queryClient = useQueryClient();
-  const empty: Brief = { rooms: [], styles: [], household: null, lifestyle: null, colours: null, materialsLiked: null, avoid: null, mustHaves: null, storage: null, vastu: null, budget: suggestedBudget, moveIn: null, references: null, notes: null };
-  const [v, setV] = useState<Brief>(initial ?? empty);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const toggle = (key: 'rooms' | 'styles', value: string) => setV({ ...v, [key]: v[key].includes(value) ? v[key].filter((x) => x !== value) : [...v[key], value] });
-  const field = (key: keyof Brief) => (value: string) => setV({ ...v, [key]: value });
-  const str = (key: keyof Brief) => (v[key] as string | null) ?? '';
-  return (
-    <Panel title={b.title}>
-      <fieldset className="fieldset form" disabled={!editable}>
-        <ErrorNotice error={error} />
-        <div className="field">
-          <span className="field-label">{b.rooms}</span>
-          <Picks label={b.rooms} value={v.rooms} onChange={(x) => toggle('rooms', x)} options={labels.visits.roomSuggestions.map((x) => ({ key: x as string, label: x }))} />
-        </div>
-        <div className="field">
-          <span className="field-label">{b.styles}</span>
-          <Picks label={b.styles} value={v.styles} onChange={(x) => toggle('styles', x)} options={styles.map((x) => ({ key: x as string, label: x }))} />
-        </div>
-        <div className="form-grid form-grid-pair">
-          <TextAreaField id="br-house" label={b.household} hint={b.householdHint} value={str('household')} onChange={field('household')} />
-          <TextAreaField id="br-life" label={b.lifestyle} hint={b.lifestyleHint} value={str('lifestyle')} onChange={field('lifestyle')} />
-          <TextField id="br-col" label={b.colours} value={str('colours')} onChange={field('colours')} />
-          <TextField id="br-mat" label={b.materialsLiked} value={str('materialsLiked')} onChange={field('materialsLiked')} />
-          <TextAreaField id="br-must" label={b.mustHaves} value={str('mustHaves')} onChange={field('mustHaves')} />
-          <TextAreaField id="br-avoid" label={b.avoid} value={str('avoid')} onChange={field('avoid')} />
-          <TextAreaField id="br-store" label={b.storage} value={str('storage')} onChange={field('storage')} />
-          <TextField id="br-vastu" label={b.vastu} value={str('vastu')} onChange={field('vastu')} />
-          <TextField id="br-budget" label={b.budget} value={str('budget')} onChange={field('budget')} />
-          <TextField id="br-move" label={b.moveIn} type="date" value={str('moveIn')} onChange={field('moveIn')} />
-        </div>
-        <TextAreaField id="br-ref" label={b.references} value={str('references')} onChange={field('references')} />
-        <TextAreaField id="br-notes" label={b.notes} value={str('notes')} onChange={field('notes')} />
-        {editable && (
-          <span>
-            <Button
-              appearance="primary"
-              isLoading={busy}
-              onClick={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await api(`/api/deals/${dealId}/brief`, { method: 'PUT', json: { ...v, moveIn: v.moveIn || null } });
-                  await queryClient.invalidateQueries({ queryKey: ['deal-brief', dealId] });
-                  toast(b.saved);
-                } catch (e) {
-                  setError(e as Error);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              {b.save}
-            </Button>
-          </span>
-        )}
-      </fieldset>
-    </Panel>
-  );
-}

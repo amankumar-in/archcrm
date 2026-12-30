@@ -108,6 +108,8 @@ const PipelinesSettings = lazy(() => import('./pages/settings/PipelinesSettings'
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
 const TaskTagsSettings = lazy(() => import('./pages/settings/TaskTagsSettings').then((m) => ({ default: m.TaskTagsSettings })));
+const BriefPage = lazy(() => import('./pages/brief/BriefPage').then((m) => ({ default: m.BriefPage })));
+const QuestionnaireSettings = lazy(() => import('./pages/settings/QuestionnaireSettings').then((m) => ({ default: m.QuestionnaireSettings })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
@@ -242,6 +244,7 @@ const router = createBrowserRouter([
   { path: '/inv/:token', element: withSuspense(<SharedInvoice />) },
   { path: '/portal/:token', element: withSuspense(<ClientPortal />) },
   { path: '/d/:token', element: <SharedDocument /> },
+  { path: '/f/brief/:token', element: withSuspense(<BriefPage />) },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },
   { path: '/book/:token', element: withSuspense(<BookingPage />) },
   { path: '/rfi/:token', element: withSuspense(<RfiAnswerPage />) },
@@ -360,6 +363,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/roles/:id', element: <RoleEditor /> },
               { path: '/app/settings/profile', element: <ProfileSettings /> },
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
+              { path: '/app/settings/questionnaire', element: <QuestionnaireSettings /> },
               { path: '/app/settings/task-tags', element: <TaskTagsSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
               { path: '/app/settings/pipelines', element: <RequirePermission permission="settings.workspace"><PipelinesSettings /></RequirePermission> },

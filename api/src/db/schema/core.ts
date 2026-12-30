@@ -81,6 +81,8 @@ export const workspace = pgTable('workspace', {
   quoteTemplate: text('quote_template').$type<'standard' | 'compact' | 'detailed'>().notNull().default('standard'),
   /** The client and vendor pages: a welcome line, their colour (the quotation colour until chosen) and what is left off. */
   portal: jsonb('portal').$type<PortalSetting>().notNull().default({}),
+  /** The organization's own questions on the design questionnaire. */
+  questionnaireExtra: jsonb('questionnaire_extra').$type<Array<{ id: string; section: string; label: string; type: 'text' | 'long' | 'number' | 'date' | 'yesno' | 'one' | 'many'; options?: string[] }>>().notNull().default([]),
   quoteAccent: text('quote_accent').notNull().default('blue'),
   /** Quotes above this total, or with a discount above this percent, wait for an owner's approval before sending. */
   quoteApprovalLimit: integer('quote_approval_limit'),

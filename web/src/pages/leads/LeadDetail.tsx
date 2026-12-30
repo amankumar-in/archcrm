@@ -378,7 +378,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         tabs={[
           { key: 'overview', label: labels.contactRecord.overview },
           ...(can('site_visits.view') ? [{ key: 'site', label: labels.nav.siteVisits, count: visits.length }] : []),
-          ...(dealId && can('documents.view') ? [{ key: 'design', label: d.tabDesign }] : []),
+          ...(can('documents.view') ? [{ key: 'design', label: d.tabDesign }] : []),
           ...(can('quotations.view') ? [{ key: 'quotes', label: labels.quotes.title, count: quotes.length }] : []),
           ...(can('documents.view') ? [{ key: 'documents', label: labels.nav.documents, count: answer?.counts.documents }] : []),
         ]}
@@ -441,7 +441,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                 {Boolean(answer?.photoCount) && <SitePhotos photos={photos} total={answer!.photoCount} />}
               </>
             )}
-            {tab === 'design' && dealId && <LeadDesign dealId={dealId} />}
+            {tab === 'design' && <LeadDesign leadId={dealId ? undefined : leadId!} dealId={dealId ?? undefined} phone={person?.phone} name={name} />}
             {tab === 'quotes' && (
               <RowsCard
                 title={labels.quotes.title}
