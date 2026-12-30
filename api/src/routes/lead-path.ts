@@ -43,6 +43,7 @@ const nextTask = sql<string | null>`(select min(t.due_at) from task t where t.st
 /** The follow-up of a lead in the pipeline is a task, "Call Rohan Mehta". */
 const nextCall = sql<string | null>`(select min(t.due_at) from task t where t.status = 'open' and t.deal_id = ${deal.id} and (t.title ilike 'Follow up with %' or t.title = 'Call ' || coalesce(${lead.name}, ${deal.name})))`;
 const nextVisit = sql<string | null>`(select min(v.scheduled_at) from site_visit v where v.status = 'scheduled' and (v.deal_id = ${deal.id} or v.lead_id = ${lead.id}))`;
+const lastVisit = sql<string | null>`(select max(coalesce(v.check_out_at, v.scheduled_at)) from site_visit v where v.status = 'completed' and (v.deal_id = ${deal.id} or v.lead_id = ${lead.id}))`;
 const waitingFor = sql<string | null>`(select st.name from deal_approval a join pipeline_stage st on st.id = a.stage_id where a.deal_id = ${deal.id} and a.status = 'pending' limit 1)`;
 
 const fields = {
@@ -94,6 +95,7 @@ const fields = {
   nextTask,
   nextCall,
   nextVisit,
+  lastVisit,
   waitingFor,
   /** The client has said yes to a quotation here. The stage stays where it is until the job is booked. */
   quoteAccepted: sql<boolean>`exists (select 1 from quotation q where q.status = 'accepted' and (q.lead_id = ${lead.id} or q.deal_id = ${deal.id}))`,
@@ -182,6 +184,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
         nextAt: kind === 'open' ? (next?.at.toISOString() ?? null) : null,
         nextKind: kind === 'open' ? (next?.kind ?? null) : null,
         waitingFor: r.waitingFor,
+        lastVisitAt: r.lastVisit ? new Date(r.lastVisit).toISOString() : null,
         quoteAccepted: kind === 'open' && ctx.permissions.has('quotations.view') && Boolean(r.quoteAccepted),
         responseLate: Boolean(r.responseLate),
       };

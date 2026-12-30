@@ -26,12 +26,11 @@ import { SummariseButton, SummaryCard } from '../../components/SummaryCard';
 import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
 import { Upcoming } from '../../components/Upcoming';
-import { WhenField } from '../../components/WhenField';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { usePipelines, type Deal } from '../../lib/deals';
 import { refreshLeads, type PathLead } from '../../lib/leadPath';
-import { formatDate, formatDateTime, formatPhone, fromLocalInput, labelOf, leadNumber, toLocalInput, useLeadOptions, type Lead, type LeadActivity } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, leadNumber, useLeadOptions, type Lead, type LeadActivity } from '../../lib/leads';
 import { inr } from '../../lib/money';
 import { quoteNumber, useNewQuote } from '../../lib/quotations';
 import { leadValueBasis } from '../../lib/lead-value';
@@ -41,7 +40,7 @@ import { useVisitOptions, visitNumber } from '../../lib/visits';
 import { useIsMobile } from '../../shell/use-is-mobile';
 import { useSession } from '../../session/SessionProvider';
 import Button, { IconButton, LinkButton, LinkIconButton } from '../../ui/Button';
-import { AddIcon, ArrowRightIcon, ClockIcon, EditIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
+import { AddIcon, ArrowRightIcon, EditIcon, EmailIcon, PhoneIcon, ShowMoreHorizontalIcon, WhatsappIcon } from '../../ui/icons';
 import { useFirmTypes } from '../auth/fields';
 import { RelatedCustomRecords } from '../custom/CustomRecords';
 import { BookingDialog } from '../deals/BookingDialog';
@@ -55,6 +54,7 @@ import { LeadDesign } from './LeadDesign';
 import { MergeLeads, type Duplicate } from './MergeLeads';
 import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
 import { LeadSequenceCard } from './LeadSequence';
+import { FollowUp } from './FollowUp';
 import { StageBar, pipelineOf } from './StageBar';
 import { useMoveLead } from './useMoveLead';
 
@@ -298,6 +298,13 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                 <dd>{editLead && options ? <TextSelect label={l.priority} value={lead.priority} onChange={(priority) => void patchLead({ priority })} options={options.priorities} /> : labelOf(options?.priorities, lead.priority)}</dd>
               </>
             )}
+            {kind === 'open' && pipelines.length > 1 && (
+              <Row label={labels.deals.pipeline}>
+                {(stage ? editDeal : editLead && can('deals.create')) ? (
+                  <TextSelect label={labels.deals.pipeline} value={pipeline.id} options={pipelines.map((x) => ({ key: x.id, label: x.name }))} onChange={(id) => { const to = pipelines.find((x) => x.id === id)!; if (!stage) void patchLead({ pipelineId: id }); else void mover.move(subject, to.stages.find((x) => x.kind === 'open' && x.name === stage.name) ?? to.stages.find((x) => x.kind === 'open')!); }} />
+                ) : pipeline.name}
+              </Row>
+            )}
             {answer?.client && can('contacts.view') && <Row label={labels.leadRecord.contact}><Link className="lk" to={`/app/contacts/${answer.client.id}`}>{answer.client.name === name ? labels.quotes.linkContact : answer.client.name}</Link></Row>}
             {answer?.referredBy && <Row label={labels.contacts.referredBy}><Link className="lk" to={`/app/contacts/${answer.referredBy.id}`}>{answer.referredBy.name}</Link></Row>}
             {same.length > 0 && <Row label={p.otherLeads}>{same.map((x, i) => <span key={x.id}>{i > 0 && ', '}<Link className="lk" to={`/app/leads/${x.id}`}>{leadNumber(x.number)}</Link></span>)}</Row>}
@@ -375,7 +382,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             )}
           </DropdownMenu>
         }
-        strip={kind === 'open' && <StageBar sets={pipelines} onSet={(stage ? editDeal : editLead && can('deals.create')) ? (id) => { const to = pipelines.find((x) => x.id === id)!; if (!stage) void patchLead({ pipelineId: id }); else void mover.move(subject, to.stages.find((s) => s.kind === 'open' && s.name === stage.name) ?? to.stages.find((s) => s.kind === 'open')!); } : undefined} visited={visits.some((v) => v.status === 'completed')} lead={subject} pipeline={pipeline} history={withoutUndone(activities)} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={withoutUndone(activities)} createdAt={lead?.createdAt ?? deal!.createdAt} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
         hub
         bare
         about={about}
@@ -422,13 +429,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                   planned={kind === 'open' && (editAny || Boolean(followAt))}
                   first={
                     kind === 'open' && (followAt || editAny) && (
-                      <div className="follow-row">
-                        <span className={followLate ? 'ic ic-late' : followAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
-                        <span className={followLate ? 'item-title fill text-danger' : 'item-title fill'}>{followLate ? p.followLate : l.nextFollowUp}</span>
-                        {editAny ? <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(followAt)} onChange={(x) => void setFollowUp(x ? fromLocalInput(x) : null)} /> : <span>{formatDateTime(followAt!)}</span>}
-                        {/* What was promised is done by saying how the call went, and when to ring next. */}
-                        {followAt && editAny && <Button onClick={() => setComposer('call')}>{p.logFollowUp}</Button>}
-                      </div>
+                      <FollowUp at={followAt} late={followLate} canEdit={editAny} onSet={(x) => void setFollowUp(x)} onLog={() => setComposer('call')} />
                     )
                   }
                   without={inPipeline?.followUp?.id} {...(dealId ? { dealId } : { leadId: leadId! })} name={name} onVisit={next?.key === 'visit' ? undefined : () => setWindow('visit')} adding={addingTask} onAdding={setAddingTask} />

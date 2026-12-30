@@ -565,11 +565,6 @@
 }
 
 /* Whose stages these are, level with their names. */
-.stage-which {
-  flex: none;
-  margin-block-start: var(--ds-space-025);
-}
-
 .stage-steps {
   display: flex;
   flex: 1;

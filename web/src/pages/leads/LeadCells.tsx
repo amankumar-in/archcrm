@@ -1,7 +1,7 @@
 import Lozenge from '../../components/Lozenge';
 import type { Stage } from '../../lib/deals';
 import type { PathRow } from '../../lib/leadPath';
-import { formatDate, formatDateTime, labelOf, type LeadOptions } from '../../lib/leads';
+import { formatDate, formatDateTime, formatPhone, labelOf, type LeadOptions } from '../../lib/leads';
 import { labels } from '../../labels';
 
 const t = labels.leadPath;
@@ -12,6 +12,17 @@ export const wantOf = (x: Pick<PathRow, 'configuration' | 'service' | 'requireme
   const said = x.requirements?.split('\n')[0]?.trim() ?? '';
   return what || (said.length > 60 ? `${said.slice(0, 58).trimEnd()}…` : said);
 };
+
+/** What a card says of the lead: what they want and where, else where they came from, else the number to ring. */
+export const aboutOf = (x: PathRow, options?: LeadOptions) => [wantOf(x, options), x.locality || x.city].filter(Boolean).join(', ') || (x.source === 'other' ? '' : labelOf(options?.sources, x.source)) || formatPhone(x.phone);
+
+/** With nothing planned: how long it has waited, or when the site was seen. */
+export function sinceOf(x: PathRow, now = Date.now()) {
+  if (nextState(x, now) !== 'none' || x.quoteAccepted) return '';
+  if (x.lastVisitAt) return t.visitDone(formatDate(x.lastVisitAt));
+  const days = Math.max(0, Math.floor((now - new Date(x.stage === 'new' ? x.createdAt : (x.stageChangedAt ?? x.createdAt)).getTime()) / 86_400_000));
+  return x.stage === 'new' ? t.waited(days) : t.inStage(days);
+}
 
 export type NextState = 'none' | 'overdue' | 'today' | 'later' | 'closed';
 /** Where the next step of an open lead stands: a follow-up, a task or a site visit, whichever is first. */
@@ -37,8 +48,10 @@ export function NextStep({ lead: x, short = false }: { lead: PathRow; short?: bo
   const st = nextState(x);
   if (st === 'closed') return x.backOn ? <span className="t-detail">{t.callBackOn(formatDate(x.backOn))}</span> : null;
   if (x.quoteAccepted && st !== 'overdue') return <span className="t-due">{t.quoteAccepted}</span>;
-  // Nothing planned is the usual case: only a date, or a late one, is worth a line.
-  if (st === 'none') return null;
+  if (st === 'none') {
+    const since = sinceOf(x);
+    return since ? <span className="t-detail">{since}</span> : null;
+  }
   const what = x.nextKind ? t.nextKinds[x.nextKind] : '';
   const when = !short ? ` ${formatDateTime(x.nextAt!).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}` : st === 'today' ? ` ${labels.phone.today.toLowerCase()}` : ` ${formatDate(x.nextAt!)}`;
   return <span className={st === 'overdue' ? 't-late' : st === 'today' ? 't-due' : 't-detail'}>{`${what}${when}`}</span>;

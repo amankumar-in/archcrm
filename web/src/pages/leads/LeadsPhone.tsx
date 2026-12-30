@@ -19,7 +19,7 @@ import { usePeople } from '../../lib/people';
 import { useSession } from '../../session/SessionProvider';
 import Button, { LinkIconButton } from '../../ui/Button';
 import { EmailIcon, PhoneIcon, WhatsappIcon } from '../../ui/icons';
-import { NextStep, StageTag, nextState, wantOf } from './LeadCells';
+import { NextStep, StageTag, aboutOf, nextState } from './LeadCells';
 import { LeadCreatePanel } from './LeadForm';
 import { phoneFilters } from './phoneFilters';
 import { PipelineChoice } from '../deals/PipelineChoice';
@@ -168,18 +168,6 @@ export function LeadsPhone() {
         </div>
         {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
       </div>
-      <div className="view-boxes" role="tablist" aria-label={t.view}>
-        {(['all', 'open', 'overdue', 'won', 'lost'] as const).map((key) => {
-          const on = board ? key === 'open' : list === key;
-          // The board is of open leads, so any other box shows the list.
-          return (
-            <button key={key} type="button" role="tab" aria-selected={on} className={`view-box is-${key}`} onClick={() => set({ status: key === 'open' ? null : key, view: key === 'open' ? (board ? null : 'list') : 'list' })}>
-              <span className="view-box-n">{filtered.filter(inList[key]).length}</span>
-              <span className="view-box-name">{names[key]}</span>
-            </button>
-          );
-        })}
-      </div>
       <PhoneListBar
         search={{ value: search, onChange: setSearch, placeholder: t.search }}
         filterCount={chips.length}
@@ -187,6 +175,8 @@ export function LeadsPhone() {
         picker={
           board ? (
             <>
+              {/* The board is of open leads; any other list opens as a list. */}
+              <TextSelect label={t.view} value="open" onChange={(k) => { if (k !== 'open') set({ status: k, view: 'list' }); }} options={(['open', 'mine', 'overdue', 'won', 'not_now', 'lost', 'all'] as const).map((k) => ({ key: k, label: k === 'open' ? names.open : `${names[k]} (${filtered.filter(inList[k]).length})` }))} />
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
               <PipelineChoice path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
             </>
@@ -233,7 +223,7 @@ export function LeadsPhone() {
 function LeadCard({ lead: x, stage }: { lead: PathRow; stage: boolean }) {
   const navigate = useNavigate();
   const options = useLeadOptions().data;
-  const line = [wantOf(x, options), x.locality || x.city].filter(Boolean).join(', ');
+  const line = aboutOf(x, options);
   return (
     <li className="card lead-card2" onClick={() => navigate(x.to)}>
       <div className="hstack">

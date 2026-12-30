@@ -87,6 +87,16 @@ describe('Summary of a record’s notes', () => {
     expect((await read(`leadId=${l.id}`)).summary).toMatchObject({ newNotes: 1 });
   });
 
+  it('says a summary is out of date once a site visit it was written before has passed', async () => {
+    const l = await makeLead();
+    await note(l.id, 'Wants a white modular kitchen, budget 8 lakh, visit to be planned.', 'call');
+    await call(app, owner, 'POST', '/api/site-visits', { leadId: l.id, scheduledAt: new Date(Date.now() + 2000).toISOString() });
+    const made = await call(app, owner, 'POST', '/api/ai/summary', { leadId: l.id });
+    expect(made.json().summary).toMatchObject({ outdated: false });
+    await new Promise((done) => setTimeout(done, 2100));
+    expect((await read(`leadId=${l.id}`)).summary).toMatchObject({ outdated: true });
+  });
+
   it('makes one task for a step however often it is pressed, and nothing before that', async () => {
     const l = await makeLead();
     await note(l.id, 'Wants a white modular kitchen and a quotation by Friday.');

@@ -42,8 +42,8 @@ const names: Record<string, string> = {
   winloss: 'Won and lost', team: 'Team performance', visits: 'Site visits', collections: 'Collections and ageing', margin: 'Project margin',
 };
 const kpiNames: Record<string, string> = {
-  leads: 'Leads', visitRate: 'Got a site visit', bookRate: 'Booked', bookedValue: 'Booked value', sourcesUsed: 'Sources', calls: 'Calls logged',
-  visitsDone: 'Visits done', booked: 'Booked', medianResponse: 'Typical first response', withinHour: 'Answered within 1 hour',
+  leads: 'Leads', visitRate: 'Got a site visit', bookRate: 'Won', bookedValue: 'Won value', sourcesUsed: 'Sources', calls: 'Calls logged',
+  visitsDone: 'Visits done', booked: 'Won', medianResponse: 'Typical first response', withinHour: 'Answered within 1 hour',
   notContacted: 'Not contacted yet', winRate: 'Win rate', avgDeal: 'Average booking', daysToBook: 'Typical days to book', visitsScheduled: 'Visits planned',
   completionRate: 'Visits done (of past)', noShows: 'No-shows', received: 'Received', outstanding: 'Due by schedule', over60: 'Due by schedule, over 60 days',
   projectsOwing: 'Projects owing', creditDue: 'Credit or refund due to clients', contractValue: 'Contract value', contractBeforeGst: 'Contract value before GST',

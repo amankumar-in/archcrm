@@ -205,7 +205,6 @@ function LeadsTable() {
             }
             empty={q ? <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => { setSearch(''); setQ(''); }}>{t.clearSearch}</Button>} /> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             defaultView="open"
-            boxes={['', 'open', 'overdue', 'booked', 'lost']}
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
               { key: 'mine', label: p.lists.mine, state: { filters: [state('open'), { col: 'owner', op: 'in', value: user?.name ?? '' }] } },

@@ -1,65 +1,7 @@
 /*
- * What kind of thing each one is (docs/research/visual-direction.md). A summary of the pipeline is one row of arrows; a
+ * What kind of thing each one is (docs/research/visual-direction.md). Arrows are only for steps in order, and a
  * record on a board is a card; a column is a grey lane; a fact is a line with no box; only a place to type is a box.
  */
-
-/* ---------- The pipeline across the top: one connected row, never a row of cards ---------- */
-.view-boxes {
-  display: flex;
-  margin-block-end: var(--ds-space-200);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.view-box {
-  display: flex;
-  flex: 1 1 0;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--ds-space-100);
-  min-inline-size: 7.5rem;
-  min-block-size: 2.75rem;
-  margin-inline-start: -0.5rem;
-  padding: var(--ds-space-100) var(--ds-space-250);
-  border: 0;
-  background-color: var(--ds-background-neutral);
-  color: var(--ds-text);
-  cursor: pointer;
-  clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%, 0.875rem 50%);
-}
-
-.view-box:first-child {
-  margin-inline-start: 0;
-  border-start-start-radius: var(--ds-radius-medium);
-  border-end-start-radius: var(--ds-radius-medium);
-  clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%);
-}
-
-.view-box:hover {
-  background-color: var(--ds-background-neutral-hovered);
-}
-
-.view-box:focus-visible {
-  outline: none;
-  text-decoration: underline;
-}
-
-.view-box[aria-selected="true"] {
-  background-color: var(--ds-background-brand-bold);
-  color: var(--ds-text-inverse);
-}
-
-.view-box-n {
-  font: var(--ds-font-metric-medium);
-}
-
-.view-box-name {
-  font: var(--app-font-control);
-}
-
-.view-box.is-overdue:not([aria-selected="true"]) > .view-box-n {
-  color: var(--ds-text-danger);
-}
 
 /* ---------- The board: grey lanes, white cards ---------- */
 .lead-board {
@@ -236,9 +178,15 @@
 
 /* The next follow-up is the one thing to do on a lead: it stands out, and more when late. */
 .rec .follow-row {
+  flex-wrap: wrap;
   padding: var(--ds-space-150);
   border-radius: var(--ds-radius-medium);
   background-color: var(--ds-surface-sunken);
+}
+
+/* The sentence keeps a readable width: on a narrow screen the buttons go under it, never beside a column of words. */
+.rec .follow-row > .item-title {
+  flex: 1 1 14rem;
 }
 
 .rec .follow-row:has(.text-danger) {
@@ -246,20 +194,6 @@
 }
 
 @media (width < 48rem) {
-  /* All of them on one screen: the number over its name, none cut off. */
-  .view-box {
-    flex-direction: column;
-    align-items: center;
-    gap: 0;
-    min-inline-size: 0;
-    padding-inline: var(--ds-space-100);
-  }
-
-  .view-box-name {
-    font: var(--ds-font-body-small);
-    white-space: nowrap;
-  }
-
   .rec .rec-side {
     padding-inline-start: 0;
     border-inline-start: 0;

@@ -15,7 +15,7 @@ const inDays = (n: number) => {
  * each. Once set, the date and its time stand side by side; press either to change it. `value` is "YYYY-MM-DDTHH:MM", or ''. With
  * `timeOptional` a date can stand alone, as "YYYY-MM-DD".
  */
-export function WhenField({ id, label, value, onChange, timeOptional = false, hideLabel = false, disabled = false }: { id: string; label: string; value: string; onChange: (v: string) => void; timeOptional?: boolean; hideLabel?: boolean; disabled?: boolean }) {
+export function WhenField({ id, label, value, onChange, timeOptional = false, hideLabel = false, disabled = false, clearable = true }: { id: string; label: string; value: string; onChange: (v: string) => void; timeOptional?: boolean; hideLabel?: boolean; disabled?: boolean; /** False where removing the date has its own button, in words. */ clearable?: boolean }) {
   const [day = '', time = ''] = value.split('T');
   const set = (d: string, at: string) => onChange(d && (at || !timeOptional) ? `${d}T${at || '11:00'}` : d);
   const monday = inDays((8 - new Date().getDay()) % 7 || 7);
@@ -28,7 +28,7 @@ export function WhenField({ id, label, value, onChange, timeOptional = false, hi
       <span className="when-row">
         <DayPick id={id} label={label} value={day} empty={t.pick} disabled={disabled} onChange={(d) => set(d, time)} />
         {day && !disabled && <TimePick label={t.time} value={time.slice(0, 5)} none={timeOptional ? t.addTime : undefined} onChange={(at) => set(day, at)} />}
-        {day && !disabled && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={t.clear} onClick={() => onChange('')} />}
+        {day && !disabled && clearable && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={t.clear} onClick={() => onChange('')} />}
         {!day && !disabled && quick.map(([text, d, at]) => <button key={text} type="button" className="pick" onClick={() => set(d, at)}>{text}</button>)}
       </span>
     </div>

@@ -59,6 +59,8 @@ export interface PathRow extends PathLead {
   /** The day to get back in touch, on hold or lost. */
   backOn: string | null;
   nextAt: string | null;
+  /** The last site visit that was done. */
+  lastVisitAt: string | null;
   nextKind: 'followUp' | 'task' | 'visit' | null;
   responseLate: boolean;
 }

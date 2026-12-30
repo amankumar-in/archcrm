@@ -66,6 +66,8 @@ async function gather(ctx: WorkspaceContext, t: Target) {
   }
 
   const notes: Note[] = [];
+  /** Days that were still to come, or happened, around the writing: site visits. */
+  const dates: Date[] = [];
   const mirrored = new Set<string>();
   if (leadId) {
     kinds.push('lead');
@@ -97,6 +99,9 @@ async function gather(ctx: WorkspaceContext, t: Target) {
     const linked = [t.projectId && eq(siteVisit.projectId, t.projectId), dealId && eq(siteVisit.dealId, dealId), leadId && eq(siteVisit.leadId, leadId)].filter(Boolean) as SQL[];
     const visits = await db.select().from(siteVisit).where(and(eq(siteVisit.workspaceId, mine), or(...linked))).orderBy(desc(siteVisit.scheduledAt)).limit(20);
     for (const v of visits) {
+      dates.push(v.checkOutAt ?? v.scheduledAt);
+      // Where each visit stands, so one already done is not written up as still to come.
+      facts.push(`Site visit SV-${String(v.number).padStart(4, '0')}: ${v.status === 'completed' ? `done on ${istDay((v.checkOutAt ?? v.scheduledAt).getTime())}` : v.status === 'scheduled' ? `planned for ${istDay(v.scheduledAt.getTime())}` : v.status.replaceAll('_', ' ')}`);
       const text = [v.result && `Result: ${v.result.replaceAll('_', ' ')}`, v.outcome, v.nextStep && `Next step: ${v.nextStep}`].filter(Boolean).join('\n');
       if (v.outcome || v.nextStep) notes.push({ id: v.id, at: v.checkOutAt ?? v.scheduledAt, what: 'site visit result', text });
     }
@@ -107,7 +112,7 @@ async function gather(ctx: WorkspaceContext, t: Target) {
     }
   }
   notes.sort((a, b) => b.at.getTime() - a.at.getTime());
-  return { facts: facts.filter(Boolean) as string[], notes: notes.slice(0, MOST_NOTES), sources: kinds.sort().join(',') };
+  return { facts: facts.filter(Boolean) as string[], notes: notes.slice(0, MOST_NOTES), sources: kinds.sort().join(','), dates };
 }
 
 type Gathered = Awaited<ReturnType<typeof gather>>;
@@ -135,6 +140,8 @@ async function answer(t: Target, g: Gathered) {
       byName: row.byName,
       createdAt: s.createdAt,
       newNotes: added,
+      // A visit has passed, or a suggested step's day is over, since it was written: what it says of them is old.
+      outdated: g.dates.some((d) => d > s.createdAt && d.getTime() < nowMs()) || s.steps.some((x) => !x.skipped && !x.taskId && x.dueOn !== null && x.dueOn < istDay(nowMs())),
       changed: added === 0 && (now.length !== before.size || now.some((k) => !before.has(k))),
     },
   };

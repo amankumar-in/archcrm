@@ -8,7 +8,7 @@ import type { LeadPath, PathRow } from '../../lib/leadPath';
 import { formatDate, formatPhone, labelOf, useLeadOptions } from '../../lib/leads';
 import { labels } from '../../labels';
 import { CardFieldsContext, useCardFields, useCardFieldsInBoard, type CardField } from '../deals/CardFields';
-import { NextStep, rotDays, wantOf } from './LeadCells';
+import { NextStep, aboutOf, rotDays, wantOf } from './LeadCells';
 import type { MoveTo } from './useMoveLead';
 
 const t = labels.leadPath;
@@ -140,7 +140,8 @@ function CardBody({ lead: x, stage }: { lead: PathRow; stage?: Stage }) {
   const fields = useCardFieldsInBoard();
   const on = (f: CardField) => fields.includes(f);
   const rot = rotDays(x, stage);
-  const line = [on('home') ? wantOf(x, options) : null, on('place') ? x.locality || x.city : null].filter(Boolean).join(', ');
+  const chosen = [on('home') ? wantOf(x, options) : null, on('place') ? x.locality || x.city : null].filter(Boolean).join(', ');
+  const line = chosen || (on('home') || on('place') ? aboutOf(x, options) : '');
   const extra = (
     [
       ['client', x.job],

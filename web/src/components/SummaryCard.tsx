@@ -28,7 +28,7 @@ interface Answer {
   enabled: boolean;
   enough: boolean;
   notes: number;
-  summary: { id: string; summary: string; steps: Step[]; byName: string | null; createdAt: string; newNotes: number; changed: boolean } | null;
+  summary: { id: string; summary: string; steps: Step[]; byName: string | null; createdAt: string; newNotes: number; changed: boolean; outdated: boolean } | null;
 }
 
 /** `version` changes when the record's notes do, so the card can say the summary is behind them. */
@@ -40,6 +40,7 @@ export function SummaryCard({ record, version, start = true }: { /** False where
   const query = useQuery({ queryKey: [...key, version ?? 0], queryFn: () => api<Answer>(`/api/ai/summary?${kind}=${id}`), placeholderData: keepPreviousData });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [showOld, setShowOld] = useState(false);
   const data = query.data;
   if (!data || (!data.enabled && !data.summary)) return null;
   const s = data.summary;
@@ -66,7 +67,8 @@ export function SummaryCard({ record, version, start = true }: { /** False where
     toast(t.added);
     await Promise.all([['tasks'], ['dashboard'], [kind === 'leadId' ? 'lead' : kind === 'dealId' ? 'deal' : 'project', id]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
   };
-  const behind = s && (s.newNotes > 0 || s.changed);
+  const behind = s && (s.newNotes > 0 || s.changed || s.outdated);
+  const hidden = Boolean(s?.outdated) && !showOld;
 
   return (
     <Panel
@@ -74,7 +76,7 @@ export function SummaryCard({ record, version, start = true }: { /** False where
       className="summary-card"
       actions={
         s && data.enabled && data.enough ? (
-          <Button spacing="compact" appearance={behind ? 'primary' : 'subtle'} isLoading={busy === 'write'} onClick={() => void write()}>
+          <Button spacing="compact" appearance={behind ? 'default' : 'subtle'} isLoading={busy === 'write'} onClick={() => void write()}>
             {behind ? t.update : t.again}
           </Button>
         ) : !s ? (
@@ -85,9 +87,14 @@ export function SummaryCard({ record, version, start = true }: { /** False where
       }
     >
       <ErrorNotice error={error} />
-      {s && (
+      {s && hidden && (
+        <p className="summary-behind">
+          {t.outdated(formatDate(s.createdAt))} <Button appearance="subtle" spacing="compact" onClick={() => setShowOld(true)}>{t.showOld}</Button>
+        </p>
+      )}
+      {s && !hidden && (
         <>
-          {behind && <p className="summary-behind">{s.newNotes > 0 ? t.newNotes(s.newNotes) : t.notesChanged}</p>}
+          {behind && <p className="summary-behind">{s.outdated ? t.outdated(formatDate(s.createdAt)) : s.newNotes > 0 ? t.newNotes(s.newNotes) : t.notesChanged}</p>}
           <p className="summary-text">{s.summary}</p>
           {s.steps.length > 0 && (
             <div>
