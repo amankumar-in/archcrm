@@ -429,3 +429,14 @@
     display: inline;
   }
 }
+
+/* What a client is confirming, set apart from what the page says about it. */
+.confirm-words {
+  margin: 0;
+  color: var(--ds-text);
+  font-weight: var(--ds-font-weight-medium);
+}
+
+.print-confirm {
+  font-weight: var(--ds-font-weight-medium);
+}

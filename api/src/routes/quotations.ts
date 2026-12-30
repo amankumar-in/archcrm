@@ -1,3 +1,4 @@
+import { confirmations } from '../modules/confirmations.js';
 import { nextQuoteNumber, quoteNumber } from '../lib/quote-number.js';
 import { feetInches } from '../lib/feet.js';
 import { firmAt, type FirmAt } from '../lib/branches.js';
@@ -60,6 +61,7 @@ const itemBody = z.object({
   description: z.string().trim().min(1, 'Describe the item.').max(500),
   material: z.string().trim().max(120).nullish().transform((v) => v || null),
   brand: z.string().trim().max(120).nullish().transform((v) => v || null),
+  finish: z.string().trim().max(120).nullish().transform((v) => v || null),
   libraryItemId: z.uuid().nullish().transform((v) => v || null),
   details: z.string().trim().max(2000).nullish().transform((v) => v || null),
   lengthFt: z.number().positive().max(100_000).nullish().transform((v) => v || null),
@@ -309,6 +311,7 @@ interface RoomLine {
   widthFt: number | null;
   material: string | null;
   brand: string | null;
+  finish?: string | null;
   libraryItemId: string | null;
   hsnSac: string | null;
   unit: string;
@@ -616,7 +619,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (body.changeOrderId) {
       const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
-      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
+      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, finish: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
       // A change is paid on its own terms, not the original booking plan.
       await db.update(quotation).set({ changeOrderId: co.id, title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }
@@ -788,7 +791,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', viewedAt: null, signedName: null, signature: null, signedAt: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), approvedAt: null, approvedBy: null, submittedBy: null, invoicedAt: null, createdBy: ctx.user.id })
+        .values({ ...rest, version: (latest?.version ?? q.version) + 1, status: 'draft', viewedAt: null, signedName: null, signature: null, signedAt: null, confirmationText: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), approvedAt: null, approvedBy: null, submittedBy: null, invoicedAt: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       // Older drafts and sent versions are superseded; accepted or rejected stay as they were.
@@ -873,7 +876,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`quotes:${ctx.workspace.id}`}))`);
       const [row] = await tx
         .insert(quotation)
-        .values({ ...rest, number: await nextQuoteNumber(tx, ctx.workspace.id, rest.leadId), version: 1, status: 'draft', changeOrderId: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, createdBy: ctx.user.id })
+        .values({ ...rest, number: await nextQuoteNumber(tx, ctx.workspace.id, rest.leadId), version: 1, status: 'draft', changeOrderId: null, quoteDate: today(), validUntil: addDays(today(), ctx.workspace.quoteValidityDays), shareToken: null, viewedAt: null, invoicedAt: null, approvedAt: null, approvedBy: null, submittedBy: null, signedName: null, signature: null, signedAt: null, confirmationText: null, createdBy: ctx.user.id })
         .returning();
       if (items.length) await tx.insert(quotationItem).values(items.map(({ id: _i, quotationId: _q, ...i }) => ({ ...i, quotationId: row!.id })));
       return row!;
@@ -949,7 +952,7 @@ async function reviseContract(q: typeof quotation.$inferSelect, userId: string |
 export async function applyStatus(w: Workspace, actorId: string | null, q: typeof quotation.$inferSelect, status: 'sent' | 'accepted' | 'rejected' | 'draft', updateDealValue: boolean, by?: string, advanceReceived = false) {
     const [updated] = await db
       .update(quotation)
-      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }) })
+      .set({ status, ...(status === 'sent' ? { sentAt: now() } : {}), ...(status === 'accepted' || status === 'rejected' ? { decidedAt: now() } : { decidedAt: null }), confirmationText: status === 'accepted' ? confirmations.quotation : null })
       .where(eq(quotation.id, q.id))
       .returning();
     if (status === 'sent') await logPurchase(w.id, 'quotation', q.id, by ? 'Sent to the client' : 'Marked as sent', actorId);
@@ -1011,7 +1014,7 @@ export async function quoteView(org: Workspace, q: typeof quotation.$inferSelect
   ]);
   const { shareToken: _t, ...quote } = q;
   return {
-    quotation: { ...quote, shared: Boolean(q.shareToken), workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
+    quotation: { ...quote, confirmation: q.status === 'accepted' ? q.confirmationText : confirmations.quotation, shared: Boolean(q.shareToken), workTypeName: wt?.name ?? null, areaBasis: wt?.areaBasis ?? null, tierName: tier?.name ?? null },
     items,
     /** Once accepted: each payment step with what has come in, and what is left to pay now. */
     money: await quoteMoney(q),

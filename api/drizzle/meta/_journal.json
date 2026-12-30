@@ -1184,6 +1184,13 @@
       "when": 1798647831115,
       "tag": "0169_sponsor_stages",
       "breakpoints": true
+    },
+    {
+      "idx": 169,
+      "version": "7",
+      "when": 1798655766289,
+      "tag": "0170_confirmations_finish",
+      "breakpoints": true
     }
   ]
 }

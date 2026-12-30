@@ -455,7 +455,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                 {Boolean(answer?.photoCount) && <SitePhotos photos={photos} total={answer!.photoCount} />}
               </>
             )}
-            {tab === 'design' && <LeadDesign leadId={dealId ? undefined : leadId!} dealId={dealId ?? undefined} phone={person?.phone} name={name} />}
+            {tab === 'design' && <LeadDesign leadId={dealId ? undefined : leadId!} dealId={dealId ?? undefined} phone={person?.phone} name={name} asked={(want || person?.requirements) && <><p>{want}</p>{person?.requirements && person.requirements.trim() !== want && <p className="prewrap about-words">{person.requirements}</p>}</>} />}
             {tab === 'quotes' && (
               <RowsCard
                 title={labels.quotes.title}

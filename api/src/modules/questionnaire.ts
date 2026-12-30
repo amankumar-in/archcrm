@@ -1,6 +1,8 @@
 // The client questionnaire before design work starts, from the sponsor's "Interior Design Brief". The client fills it in
 // on a link, or the team fills it in with them; both write the same record. An organization adds its own questions.
 
+import { confirmations } from './confirmations.js';
+
 export type QType = 'text' | 'long' | 'number' | 'date' | 'yesno' | 'one' | 'many' | 'rows' | 'files';
 export interface Question {
   id: string;
@@ -230,8 +232,7 @@ export const sections: Section[] = [
   },
 ];
 
-export const confirmationText =
-  'I confirm that the information provided above represents my current requirements and preferences. I understand that the final design, material specifications, scope and quotation will be developed after site verification and design discussions.';
+export const confirmationText = confirmations.questionnaire;
 
 /** An organization's own questions, added under one of the sections. */
 export interface ExtraQuestion {

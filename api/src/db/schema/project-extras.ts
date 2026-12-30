@@ -48,6 +48,8 @@ export const changeOrder = pgTable(
     decidedAt: timestamp('decided_at', { withTimezone: true }),
     /** Name typed by the client when approving on their project page, or the team member who recorded it. */
     decidedBy: text('decided_by'),
+    /** The words the client confirmed (see modules/confirmations). */
+    confirmationText: text('confirmation_text'),
     decisionNote: text('decision_note'),
     selectionId: uuid('selection_id'),
     ...stamps(),
@@ -70,6 +72,8 @@ export const projectSelection = pgTable(
     status: text('status').$type<'open' | 'chosen' | 'approved'>().notNull().default('open'),
     chosenOptionId: uuid('chosen_option_id'),
     chosenAt: timestamp('chosen_at', { withTimezone: true }),
+    /** The words the client confirmed (see modules/confirmations). */
+    confirmationText: text('confirmation_text'),
     chosenBy: text('chosen_by'),
     notes: text('notes'),
     position: integer('position').notNull().default(0),

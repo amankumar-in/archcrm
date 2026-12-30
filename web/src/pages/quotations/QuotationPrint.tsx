@@ -8,7 +8,7 @@ import { API_URL } from '../../config';
 import { activeWorkspace, api } from '../../lib/api';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf, detailsOnce } from '../../lib/quotations';
+import { inr2, inrSigned, oneLineAddress, quoteNumber, type QuoteDetail, setQuotePrefix, sizeOf, detailsOnce, specOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { PAPER, usePaperTheme, usePrintOnOpen } from '../../components/paper';
 import { ClientQuote } from './ClientQuote';
@@ -293,6 +293,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
                         {sizeOf(i) && <span className="print-sub">{` (${sizeOf(i)})`}</span>}
                         {i.optional && <span className="print-sub">{` · ${i.selected === false ? t.optionalNotIncluded : t.optional}`}</span>}
                         {detailsOnce(inRoom, n) && <span className="print-details">{detailsOnce(inRoom, n)}</span>}
+                        {specOf(inRoom[n]!) && <span className="print-details">{specOf(inRoom[n]!)}</span>}
                       </td>
                       {coded && <td className="print-cell-meta" data-label={i.hsnSac ? t.hsn : undefined}>{i.hsnSac ?? ''}</td>}
                       <td className="num print-cell-meta">{`${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}`}</td>
@@ -462,6 +463,7 @@ export function QuoteSheet({ data, logoUrl, toolbar, notice, embedded }: { data:
             <p className="prewrap-inline">{q.notes}</p>
           </section>
         )}
+        {q.confirmation && <p className="print-confirm">{`${q.confirmation} ${t.clientTotal(inr2(q.total))}`}</p>}
         <footer className="print-signs">
           <div className="print-sign">
             <p>{t.clientAcceptance}</p>

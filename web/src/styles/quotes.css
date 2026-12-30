@@ -1128,6 +1128,13 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 }
 
 /* Painted walls of a measured room: height, doors and windows, ceiling. */
+.qt-spec {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 14rem));
+  gap: var(--ds-space-100);
+  margin-block: var(--ds-space-050);
+}
+
 .qt-walls {
   display: flex;
   flex-wrap: wrap;

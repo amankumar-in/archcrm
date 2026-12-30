@@ -19,6 +19,7 @@ import { DocumentsCard, PhotosCard, PortalHead, type Brand, type PortalDocument,
 const t = labels.ptools;
 
 interface Portal {
+  confirmations: { changeOrder: string; selection: string };
   brand: Brand;
   photos: PortalPhoto[];
   documents: PortalDocument[];
@@ -256,6 +257,7 @@ export function ClientProject() {
           <ModalBody>
             <div className="form">
               <ErrorNotice error={error} />
+              {pending.kind !== 'decline' && <p className="confirm-words">{pending.kind === 'choose' ? d.confirmations.selection : d.confirmations.changeOrder}</p>}
               <TextField id="pp-name" label={t.yourName} required value={name} onChange={setName} autoComplete="name" />
               {pending.kind !== 'choose' && <TextAreaField id="pp-note" label={t.note} value={note} onChange={setNote} />}
             </div>

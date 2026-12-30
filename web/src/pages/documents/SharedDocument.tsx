@@ -19,6 +19,7 @@ interface Shared {
   document: {
     title: string;
     category: string;
+    confirmation: string | null;
     status: string;
     revision: number;
     note: string | null;
@@ -169,6 +170,7 @@ export function SharedDocument() {
                 void respond();
               }}
             >
+              {mode === 'approved' && doc.confirmation && <p className="confirm-words">{doc.confirmation}</p>}
               <TextField id="sd-name" label={t.yourName} required value={name} onChange={setName} error={errors.name} autoComplete="name" />
               <TextField
                 id="sd-digits"

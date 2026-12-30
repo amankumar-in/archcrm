@@ -64,6 +64,7 @@ interface Item {
   description: string;
   material: string;
   brand: string;
+  finish: string;
   libraryItemId: string;
   details: string;
   showDetails: boolean;
@@ -267,9 +268,10 @@ function fromData(data: QuoteDetail): Line[] {
       description: i.description,
       material: i.material ?? '',
       brand: i.brand ?? '',
+      finish: i.finish ?? '',
       libraryItemId: i.libraryItemId ?? '',
       details: i.details ?? '',
-      showDetails: Boolean(i.details),
+      showDetails: Boolean(i.details || i.brand || i.finish),
       ...roomState(i),
       lengthFt: i.lengthFt ? String(i.lengthFt) : '',
       widthFt: i.widthFt ? String(i.widthFt) : '',
@@ -302,7 +304,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const states = useMemo(() => firmTypes?.states ?? [], [firmTypes]);
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
-  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
+  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', finish: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
 
   const [h, setH] = useState({
     title: q.title === t.printTitle ? '' : q.title,
@@ -617,7 +619,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, finish: r.finish.trim() || null, libraryItemId: r.libraryItemId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
   });
 
   const save = async (strict: boolean, quiet = !strict) => {
@@ -1042,6 +1044,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                       <>
                     {l.showDetails && (
                       <TextArea aria-label={t.itemDescription} placeholder={t.itemDescription} value={l.details} minimumRows={Math.min(10, Math.max(1, l.details.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)))} resize="smart" onChange={(e) => setLine(l.key, { details: e.currentTarget.value })} />
+                    )}
+                    {l.showDetails && (
+                      <div className="qt-spec">
+                        <TextField id={`qt-brand-${l.key}`} label={t.brand} value={l.brand} onChange={(brand) => setLine(l.key, { brand })} />
+                        <TextField id={`qt-finish-${l.key}`} label={t.finishCode} value={l.finish} onChange={(finish) => setLine(l.key, { finish })} />
+                      </div>
                     )}
                     {l.room && measureOf({ unit: l.unit, material: l.material, description: l.description }) === 'walls' && (
                       <div className="qt-walls">

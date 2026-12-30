@@ -1,3 +1,4 @@
+import { labels } from '../labels';
 import { formatFeetInches } from './measure';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
@@ -10,6 +11,7 @@ export interface QuoteItem {
   description: string;
   material?: string | null;
   brand?: string | null;
+  finish?: string | null;
   libraryItemId?: string | null;
   details?: string | null;
   lengthFt?: number | null;
@@ -28,6 +30,8 @@ export interface QuoteItem {
 }
 
 export interface Quotation {
+  /** The words the client confirms; empty on one accepted before there were any. */
+  confirmation?: string | null;
   branchId?: string | null;
   id: string;
   number: number;
@@ -334,6 +338,8 @@ export const detailsOnce = (lines: Array<{ details?: string | null }>, n: number
   const d = lines[n]?.details;
   return d && d.startsWith('Room ') && lines.slice(0, n).some((x) => x.details === d) ? null : d;
 };
+/** The make and finish the client is approving, said under the line. */
+export const specOf = (i: { brand?: string | null; finish?: string | null }) => [i.brand && `${labels.quotes.brand}: ${i.brand}`, i.finish && `${labels.quotes.finishCode}: ${i.finish}`].filter(Boolean).join(' · ');
 /** A line's size beside its quantity, only where the two agree: a room's walls or a wardrobe's front are worked out another way. */
 export const sizeOf = (i: { lengthFt?: number | string | null; widthFt?: number | string | null; quantity: number | string; details?: string | null }) =>
   i.lengthFt && i.widthFt && !/^Room /.test(i.details ?? '') && Math.abs(Number(i.lengthFt) * Number(i.widthFt) - Number(i.quantity)) < 0.5 ? `${formatFeetInches(Number(i.lengthFt))} × ${formatFeetInches(Number(i.widthFt))}` : null;

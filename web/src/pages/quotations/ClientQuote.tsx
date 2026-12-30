@@ -15,7 +15,7 @@ import { PAPER, usePaperTheme } from '../../components/paper';
 import { API_URL } from '../../config';
 import { formatFullDate, formatPhone } from '../../lib/leads';
 import { lineAmount, paymentSteps, quoteTotals, sectionTotals, units } from '../../lib/quote-math';
-import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type ClientMoney, type QuoteDetail, sizeOf, detailsOnce } from '../../lib/quotations';
+import { inr0, inr2, inrSigned, oneLineAddress, quoteNumber, type ClientMoney, type QuoteDetail, sizeOf, detailsOnce, specOf } from '../../lib/quotations';
 import { labels } from '../../labels';
 import { rupeesInWords, SignaturePad } from './QuotationPrint';
 
@@ -79,6 +79,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
           <div className="cq-banner cq-banner-ok" role="status">
             {q.signature && <img className="cq-signature" src={q.signature} alt="" />}
             <span>{c.acceptedBanner(q.signedName, q.signedAt ? formatFullDate(q.signedAt) : '')}</span>
+            {q.confirmation && <span className="confirm-words">{`${q.confirmation} ${t.clientTotal(inr2(q.total))}`}</span>}
           </div>
         )}
         {q.status === 'rejected' && <div className="cq-banner" role="status">{c.declinedBanner}</div>}
@@ -151,6 +152,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
                             {i.description}
                           </span>
                           {detailsOnce(lines, n) && <span className="cq-line-details">{detailsOnce(lines, n)}</span>}
+                          {specOf(lines[n]!) && <span className="cq-line-details">{specOf(lines[n]!)}</span>}
                           <span className="cq-line-meta">
                             {[
                               `${Number(i.quantity).toLocaleString('en-IN')} ${unitLabel(i.unit)}${sizeOf(i) ? ` (${sizeOf(i)})` : ''} × ${inr2(i.rate)}`,
@@ -309,7 +311,7 @@ export function ClientQuote({ data, token, logoUrl, onChanged }: { data: QuoteDe
       )}
 
       {asking && <QuestionModal token={token} onClose={() => setAsking(false)} />}
-      {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} picked={[...picked]} quantities={qty} onClose={() => setOpen(null)} onDone={onChanged} />}
+      {open && <DecisionModal token={token} kind={open} total={inr2(totals.total)} confirmation={q.confirmation ?? ''} picked={[...picked]} quantities={qty} onClose={() => setOpen(null)} onDone={onChanged} />}
     </div>
   );
 }
@@ -407,7 +409,7 @@ function QuestionModal({ token, onClose }: { token: string; onClose: () => void 
   );
 }
 
-function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone }: { token: string; kind: 'accepted' | 'rejected'; total: string; picked: string[]; quantities: Record<string, number>; onClose: () => void; onDone: () => void }) {
+function DecisionModal({ token, kind, total, confirmation, picked, quantities, onClose, onDone }: { token: string; kind: 'accepted' | 'rejected'; total: string; confirmation: string; picked: string[]; quantities: Record<string, number>; onClose: () => void; onDone: () => void }) {
   const [name, setName] = useState('');
   const [comment, setComment] = useState('');
   const [signature, setSignature] = useState<string | null>(null);
@@ -444,7 +446,14 @@ function DecisionModal({ token, kind, total, picked, quantities, onClose, onDone
       </ModalHeader>
       <ModalBody>
         <div className="form">
-          <p>{kind === 'accepted' ? t.clientAcceptBody(total) : t.clientDeclineBody}</p>
+          {kind === 'accepted' ? (
+            <>
+              <p className="confirm-words">{confirmation}</p>
+              <p>{t.clientAcceptBody(total)}</p>
+            </>
+          ) : (
+            <p>{t.clientDeclineBody}</p>
+          )}
           <ErrorNotice error={error} />
           <TextField id="cq-name" label={t.clientName} required value={name} onChange={setName} autoComplete="name" error={tried && !name.trim() ? t.nameMissing : undefined} />
           {kind === 'accepted' && <SignaturePad onChange={setSignature} error={tried && !signature ? t.signMissing : undefined} />}

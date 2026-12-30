@@ -556,6 +556,7 @@ export async function documentRoutes(app: FastifyInstance) {
       document: {
         title: doc.title,
         category: doc.category,
+        confirmation: documentConfirmation(doc.category),
         status: answered ? doc.status : 'for_approval',
         revision: doc.sharedRevision,
         note: rev.note,
@@ -624,6 +625,7 @@ export async function documentRoutes(app: FastifyInstance) {
         decision: body.decision,
         name: body.name,
         note: body.note,
+        confirmationText: body.decision === 'approved' ? documentConfirmation(doc.category) : null,
         verifiedBy: 'phone_digits',
         ip: clientIp(request),
         userAgent: String(request.headers['user-agent'] ?? '').slice(0, 300),
@@ -712,4 +714,5 @@ async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
   const [doc] = await db.select({ workspaceId: document.workspaceId }).from(document).where(eq(document.id, documentId));
   if (doc) await completeTasks(doc.workspaceId, null, and(eq(task.documentId, documentId), titled)!);
 }
+import { documentConfirmation } from '../modules/confirmations.js';
 import { documentTitle } from '../modules/document-title.js';

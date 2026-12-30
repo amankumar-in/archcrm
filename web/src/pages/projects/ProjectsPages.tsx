@@ -68,6 +68,7 @@ import { MapPlace } from '../../components/MapPlace';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
+import { LeadDesign } from '../leads/LeadDesign';
 import { PaymentRecorded, receiptNumber, receiptPath } from './PaymentRecorded';
 import type { InvoiceRow } from '../../lib/invoices';
 import { invoiceState } from '../../lib/invoices';
@@ -374,8 +375,8 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [bookingVisit, setBookingVisit] = useState(false);
   const pv = labels.projectView;
   // The project hub (Procore project tools, Buildertrend job): each tab has its own address, /app/projects/:id/:tab.
-  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'visits' | 'reports' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'materials' | 'money' | 'documents' | 'activity';
-  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'visits', 'reports', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'materials', 'money', 'documents', 'activity'];
+  type Tab = 'overview' | 'photos' | 'board' | 'schedule' | 'visits' | 'reports' | 'changes' | 'selections' | 'punch' | 'warranty' | 'rfis' | 'materials' | 'money' | 'design' | 'documents' | 'activity';
+  const tabKeys: Tab[] = ['overview', 'photos', 'board', 'schedule', 'visits', 'reports', 'changes', 'selections', 'punch', 'warranty', 'rfis', 'materials', 'money', 'design', 'documents', 'activity'];
   // Older and natural names for tabs still open the right one (/quotations, /payments, /snags…).
   const legacy: Record<string, Tab> = { stages: 'schedule', timeline: 'schedule', payments: 'money', budget: 'money', invoices: 'money', quotations: 'money', quotes: 'money', site: 'visits', measurements: 'visits', purchase: 'materials', labour: 'reports', team: 'overview', tasks: 'board', gallery: 'photos', media: 'photos', snags: 'punch', 'change-orders': 'changes', reports: 'reports' };
   const { tab: tabParam } = useParams();
@@ -619,6 +620,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             can('tasks.view') && { key: 'board', label: h.board },
             { key: 'photos', label: h.photos },
             { key: 'materials', label: h.materials },
+            can('documents.view') && Boolean(p.dealId || p.leadId) && { key: 'design', label: h.design },
             can('documents.view') && { key: 'documents', label: h.documents },
             can('site_visits.view') && { key: 'visits', label: h.measurements },
             data.canSeeMoney && { key: 'changes', label: h.changes, count: count(tools?.changeOrders.filter((c) => c.status !== 'approved' && c.status !== 'declined').length) },
@@ -629,7 +631,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
           ];
           // The owner watches time and money; a designer needs sizes and drawings; the site team reports, fixes and orders.
           const daily: Tab[] = drawingJob
-            ? ['overview', 'schedule', 'documents', data.canSeeMoney ? 'money' : 'visits', 'visits']
+            ? ['overview', 'schedule', 'design', 'documents', data.canSeeMoney ? 'money' : 'visits', 'visits']
             : data.canSeeMoney
             ? ['overview', 'schedule', 'reports', 'punch', 'money']
             : can('quotations.view')
@@ -966,6 +968,7 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                 {tools && <Budget data={data} tools={tools} />}
               </>
             )}
+            {tab === 'design' && <LeadDesign leadId={p.dealId ? undefined : (p.leadId ?? undefined)} dealId={p.dealId ?? undefined} projectId={p.id} name={p.clientName} />}
             {tab === 'documents' && (
               <>
                 {can('documents.view') && (

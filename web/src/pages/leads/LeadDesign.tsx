@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Panel } from '../../components/common';
 import Lozenge from '../../components/Lozenge';
@@ -27,13 +27,17 @@ const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
  * The Design section of a lead in the pipeline: the brief, concepts and moodboards, drawings, and 3D views and renders,
  * each with its revision, whether the client has seen it and their approval, and an upload in every section.
  */
-export function LeadDesign({ leadId, dealId, phone, name }: { leadId?: string; dealId?: string; phone?: string | null; name: string }) {
+export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { leadId?: string; dealId?: string; /** On a project's Design tab, so files added there and since it started are one list. */ projectId?: string; phone?: string | null; name: string; /** What the lead says they want, said here so it is not asked again. */ asked?: ReactNode }) {
   const { can } = useSession();
   const [uploading, setUploading] = useState<string | null>(null);
   const on = dealId ? `dealId=${dealId}` : `leadId=${leadId}`;
   const q = useQuery({
-    queryKey: ['documents', on, 'design'],
-    queryFn: () => api<{ documents: Array<{ id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string }> }>(`/api/documents?${on}`),
+    queryKey: ['documents', on, projectId, 'design'],
+    queryFn: async () => {
+      type Doc = { id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string };
+      const lists = await Promise.all([on, ...(projectId ? [`projectId=${projectId}`] : [])].map((x) => api<{ documents: Doc[] }>(`/api/documents?${x}`)));
+      return { documents: [...new Map(lists.flatMap((l) => l.documents).map((x) => [x.id, x])).values()] };
+    },
   });
   const all = q.data?.documents ?? [];
   const design = all.filter((x) => DESIGN_SECTIONS.some((s) => s.cats.includes(x.category)));
@@ -42,6 +46,7 @@ export function LeadDesign({ leadId, dealId, phone, name }: { leadId?: string; d
   const changes = design.filter((x) => x.status === 'changes_requested').length;
   return (
     <div className="stack-sm">
+      {asked && <Panel title={d.design.asked}>{asked}</Panel>}
       <LeadQuestionnaire leadId={leadId} dealId={dealId} phone={phone} name={name} />
       {/* What was measured and planned on site, read from the visit: the designer may only ever open this tab. */}
       {can('site_visits.view') && <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />}
@@ -101,7 +106,7 @@ export function LeadDesign({ leadId, dealId, phone, name }: { leadId?: string; d
           </Panel>
         );
       })}
-      {uploading && <UploadModal leadId={dealId ? undefined : leadId} dealId={dealId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
+      {uploading && <UploadModal leadId={dealId ? undefined : leadId} dealId={dealId} projectId={projectId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
     </div>
   );
 }

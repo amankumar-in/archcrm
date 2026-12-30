@@ -53,6 +53,8 @@ export const quotation = pgTable(
     /** Adjustment after GST, plus or minus (Zoho's Adjustment line). */
     adjustment: money('adjustment').notNull().default(0),
     /** The client's typed name and drawn signature when accepting on the link. */
+    /** The words confirmed when it was accepted; empty on those accepted before there were any. */
+    confirmationText: text('confirmation_text'),
     signedName: text('signed_name'),
     signature: text('signature'),
     signedAt: timestamp('signed_at', { withTimezone: true }),
@@ -128,6 +130,8 @@ export const quotationItem = pgTable(
     /** Catalogue material (Cement OPC 53) and brand (UltraTech); lines with a material change brand when the tier changes. */
     material: text('material'),
     brand: text('brand'),
+    /** Finish or product code the client approves, for example "Merino 1234 SF". */
+    finish: text('finish'),
     /** Second line under the item name (Zoho's item description). */
     details: text('details'),
     /** Length × breadth in feet; when both are set, quantity is their product. */

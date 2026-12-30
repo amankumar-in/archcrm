@@ -91,6 +91,8 @@ export const documentResponse = pgTable(
       .notNull()
       .references(() => document.id, { onDelete: 'cascade' }),
     revision: integer('revision').notNull(),
+    /** The words the client confirmed (see modules/confirmations). */
+    confirmationText: text('confirmation_text'),
     decision: text('decision').$type<'approved' | 'changes_requested'>().notNull(),
     name: text('name').notNull(),
     note: text('note'),

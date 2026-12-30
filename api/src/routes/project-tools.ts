@@ -1,5 +1,6 @@
 // Project tools (Procore, Buildertrend): change orders, selections with allowances, punch list, RFIs,
 // budget vs actual, Gantt links, and the client's project page where they approve and choose.
+import { confirmations } from '../modules/confirmations.js';
 import { rupees } from '../lib/purchase-log.js';
 import { unbilledOn } from '../lib/unbilled.js';
 import { extraMoney, projectMoney } from '../lib/client-money.js';
@@ -528,7 +529,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     }
     const [row] = await db
       .update(projectSelection)
-      .set(optionId ? { chosenOptionId: optionId, status: approve ? 'approved' : 'chosen', chosenAt: now(), chosenBy: ctx.user.name } : { chosenOptionId: null, status: 'open', chosenAt: null, chosenBy: null })
+      .set(optionId ? { chosenOptionId: optionId, status: approve ? 'approved' : 'chosen', chosenAt: now(), chosenBy: ctx.user.name, confirmationText: null } : { chosenOptionId: null, status: 'open', chosenAt: null, chosenBy: null })
       .where(eq(projectSelection.id, sel.id))
       .returning();
     return { selection: row };
@@ -1170,6 +1171,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
       },
       changeOrders: tools.changeOrders.filter((c) => c.status !== 'draft').map(({ createdBy: _c, workspaceId: _w, ...c }) => c),
       selections: tools.selections.map(({ createdBy: _c, workspaceId: _w, ...s }) => s),
+      confirmations: { changeOrder: confirmations.changeOrder, selection: confirmations.selection },
       // After handover: what is under warranty and the claims raised (Buildertrend's client portal).
       warranty: p.status === 'completed' ? await clientWarranty(p.id) : null,
       // Daily reports the team chose to share (Buildertrend's client-visible daily logs).
@@ -1188,7 +1190,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, uuidOr404(request.params.coId, 'Change order')), eq(changeOrder.projectId, p.id)));
     if (!co) throw notFound('Change order');
     if (co.status !== 'sent') throw badRequest('This change order is not waiting for your answer.');
-    await db.update(changeOrder).set({ status: body.decision, decidedAt: now(), decidedBy: `${body.name} (client)`, decisionNote: body.note }).where(eq(changeOrder.id, co.id));
+    await db.update(changeOrder).set({ status: body.decision, decidedAt: now(), decidedBy: `${body.name} (client)`, decisionNote: body.note, confirmationText: body.decision === 'approved' ? confirmations.changeOrder : null }).where(eq(changeOrder.id, co.id));
     await notify([p.managerId, co.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: `${p.clientName} ${body.decision} the extra work “${co.title}”, ₹${Number(co.amount).toLocaleString('en-IN')}`, recordType: 'project', recordLabel: `CO-${co.number} ${co.title}`, link: `/app/projects/${p.id}?tab=changes`, snippet: body.note });
     return { status: body.decision };
   });
@@ -1201,7 +1203,7 @@ export async function projectToolRoutes(app: FastifyInstance) {
     if (sel.status === 'approved') throw badRequest('This choice is already approved.');
     const [o] = await db.select().from(projectSelectionOption).where(and(eq(projectSelectionOption.id, body.optionId), eq(projectSelectionOption.selectionId, sel.id)));
     if (!o) throw badRequest('That option is not part of this choice.');
-    await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)` }).where(eq(projectSelection.id, sel.id));
+    await db.update(projectSelection).set({ chosenOptionId: o.id, status: 'chosen', chosenAt: now(), chosenBy: `${body.name} (client)`, confirmationText: confirmations.selection }).where(eq(projectSelection.id, sel.id));
     await notify([p.managerId, sel.createdBy], { workspaceId: p.workspaceId, actorId: null, kind: 'comment', action: `${p.clientName} chose ${o.name} for ${sel.title}`, recordType: 'project', recordLabel: `${sel.title}`, link: `/app/projects/${p.id}?tab=selections`, snippet: o.brand });
     return { status: 'chosen' };
   });
