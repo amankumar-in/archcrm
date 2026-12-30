@@ -12,6 +12,7 @@ import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { clientIp } from '../lib/ip.js';
+import { documentTitle } from '../modules/document-title.js';
 import { confirmationText, sectionsFor, type ExtraQuestion } from '../modules/questionnaire.js';
 import { loadDeal } from './deals.js';
 import { storeFile } from './documents.js';
@@ -64,7 +65,7 @@ async function attach(workspaceId: string, row: typeof questionnaire.$inferSelec
   if (!file) throw badRequest('Choose a file.');
   const stored = await storeFile({ workspace: { id: workspaceId } } as WorkspaceContext, file);
   const id = await db.transaction(async (tx) => {
-    const [doc] = await tx.insert(document).values({ workspaceId, title: stored.fileName.replace(/\.[^.]+$/, ''), category: 'design_brief', leadId: row.leadId, dealId: row.dealId, createdBy: by }).returning();
+    const [doc] = await tx.insert(document).values({ workspaceId, title: documentTitle(stored.fileName.replace(/\.[^.]+$/, ''), 'design_brief', new Date()), category: 'design_brief', leadId: row.leadId, dealId: row.dealId, createdBy: by }).returning();
     await tx.insert(documentRevision).values({ ...stored, documentId: doc!.id, revision: 0, label: 'R0', uploadedBy: by });
     const current = (row.answers[questionId] as string[] | undefined) ?? [];
     await tx.update(questionnaire).set({ answers: sql`${questionnaire.answers} || ${JSON.stringify({ [questionId]: [...current, doc!.id] })}::jsonb` }).where(eq(questionnaire.id, row.id));

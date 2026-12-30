@@ -268,7 +268,7 @@ export async function documentRoutes(app: FastifyInstance) {
     const created = await db.transaction(async (tx) => {
       const [doc] = await tx
         .insert(document)
-        .values({ ...parsed.data, ...links, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
+        .values({ ...parsed.data, title: documentTitle(parsed.data.title, parsed.data.category, now()), ...links, workspaceId: ctx.workspace.id, createdBy: ctx.user.id })
         .returning();
       await tx.insert(documentRevision).values({ ...stored, documentId: doc!.id, revision: 0, label: fieldValue(file.fields, 'label')?.slice(0, 60) ?? 'R0', uploadedBy: ctx.user.id });
       return doc!;
@@ -712,3 +712,4 @@ async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
   const [doc] = await db.select({ workspaceId: document.workspaceId }).from(document).where(eq(document.id, documentId));
   if (doc) await completeTasks(doc.workspaceId, null, and(eq(task.documentId, documentId), titled)!);
 }
+import { documentTitle } from '../modules/document-title.js';

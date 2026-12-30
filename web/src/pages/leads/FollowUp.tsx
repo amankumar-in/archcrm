@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { WhenField } from '../../components/WhenField';
 import { formatShortDay, formatTime } from '../../lib/calendar';
 import { fromLocalInput, toLocalInput } from '../../lib/leads';
@@ -16,6 +17,8 @@ export function FollowUp({ at, late, canEdit, onSet, onLog }: { at: string | nul
     <div className="follow-row">
       <span className={late ? 'ic ic-late' : at ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
       <span className={late ? 'item-title fill text-danger' : 'item-title fill'}>{!at ? labels.leads.nextFollowUp : late ? t.followWasDue(when) : t.followDue(when)}</span>
+      {/* A follow-up is also a task: said here, so nobody makes a second one. */}
+      {at && !changing && <Link to="/app/tasks" className="lk t-detail">{t.alsoInTasks}</Link>}
       {canEdit && (!at || changing) && <WhenField id="follow-at" label={labels.leads.nextFollowUp} hideLabel clearable={false} value={toLocalInput(at)} onChange={(x) => onSet(x ? fromLocalInput(x) : null)} />}
       {canEdit && at && (changing ? (
         <span className="quick-actions">

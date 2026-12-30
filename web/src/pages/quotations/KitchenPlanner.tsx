@@ -56,6 +56,8 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
   });
   const [tier, setTier] = useState(tierId || catalogue.tiers.find((x) => x.active)?.id || '');
   const [error, setError] = useState<string | null>(null);
+  /** The wall whose boxes are being typed in, picked out on the drawing. */
+  const [atWall, setAtWall] = useState<number | null>(null);
   const n = wallCount[v.shape];
   const walls: WallInput[] = v.walls.slice(0, n).map((w) => ({ length: ftToMm(parseLength(w.length) || 0), wallUnits: w.wallUnits, gap: ftToMm(parseLength(w.gap) || 0) }));
   const ready = walls.every((w) => w.length >= 600);
@@ -112,7 +114,7 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
               </div>
             </fieldset>
             {Array.from({ length: n }, (_, i) => (
-              <fieldset key={i} className="fieldset kitchen-wall">
+              <fieldset key={i} className="fieldset kitchen-wall" onFocus={() => setAtWall(i)}>
                 <legend className="field-legend">{t.wall(wallNames[i]!)}</legend>
                 <div className="form-grid form-grid-pair">
                   <TextField id={`kw-len-${i}`} label={t.wallLength} hint={t.wallLengthHint} value={v.walls[i]?.length ?? ''} onChange={(length) => setInputs({ walls: v.walls.map((w, k) => (k === i ? { ...w, length } : w)) })} />
@@ -132,12 +134,12 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
             {!ready ? (
               // The chosen shape is shown before anything is typed, with stand-in lengths that say so.
               <>
-                <PlanDrawing shape={v.shape} walls={example} plans={autoPlan(v.shape, example, prefs)} />
+                <PlanDrawing shape={v.shape} walls={example} plans={autoPlan(v.shape, example, prefs)} at={atWall} />
                 <p className="muted">{t.example}</p>
               </>
             ) : (
               <>
-                <PlanDrawing shape={v.shape} walls={walls} plans={plans} />
+                <PlanDrawing shape={v.shape} walls={walls} plans={plans} at={atWall} />
                 {plans.map((p, i) => {
                   const used = p.base.reduce((s, m) => s + m.width, 0);
                   return (
@@ -207,7 +209,7 @@ function ShapeIcon({ shape }: { shape: Shape }) {
 }
 
 /** Top view: each wall's base units as boxes with their width, wall units dashed over them. */
-function PlanDrawing({ shape, walls, plans }: { shape: Shape; walls: WallInput[]; plans: WallPlan[] }) {
+function PlanDrawing({ shape, walls, plans, at: atWall }: { shape: Shape; walls: WallInput[]; plans: WallPlan[]; at: number | null }) {
   const L = (i: number) => walls[i]?.length ?? 0;
   type Box = { x: number; y: number; w: number; h: number; m: Mod; wallUnit: boolean };
   const boxes: Box[] = [];
@@ -227,13 +229,13 @@ function PlanDrawing({ shape, walls, plans }: { shape: Shape; walls: WallInput[]
     lay(plans[0]?.base ?? [], 0, 0, 'right', DEPTH, false);
     lay(plans[0]?.wall ?? [], 0, 0, 'right', WU, true);
   } else if (shape === 'l') {
-    outline.push(`M0 0H${L(0)}V${L(1)}`);
+    outline.push(`M0 0H${L(0)}`, `M${L(0)} 0V${L(1)}`);
     lay(plans[0]?.base ?? [], 0, 0, 'right', DEPTH, false);
     lay(plans[0]?.wall ?? [], 0, 0, 'right', WU, true);
     lay(plans[1]?.base ?? [], L(0) - DEPTH, DEPTH, 'down', DEPTH, false);
     lay(plans[1]?.wall ?? [], L(0) - WU, DEPTH, 'down', WU, true);
   } else if (shape === 'u') {
-    outline.push(`M0 ${L(0)}V0H${L(1)}V${L(2)}`);
+    outline.push(`M0 ${L(0)}V0`, `M0 0H${L(1)}`, `M${L(1)} 0V${L(2)}`);
     lay(plans[0]?.base ?? [], 0, DEPTH, 'down', DEPTH, false);
     lay(plans[0]?.wall ?? [], 0, DEPTH, 'down', WU, true);
     lay(plans[1]?.base ?? [], 0, 0, 'right', DEPTH, false);
@@ -258,9 +260,9 @@ function PlanDrawing({ shape, walls, plans }: { shape: Shape; walls: WallInput[]
     <figure className="kitchen-drawing">
       <svg viewBox={`${-pad} ${-pad} ${maxX + pad * 2} ${maxY + pad * 2}`} role="img" aria-label={t.planAlt}>
         {outline.map((d, i) => (
-          <path key={i} d={d} className="kitchen-wall-line" />
+          <path key={i} d={d} className={i === atWall ? 'kitchen-wall-line is-at' : 'kitchen-wall-line'} />
         ))}
-        {names.map(([x, y], i) => <text key={`n${i}`} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize={220} className="kitchen-wall-name">{wallNames[i]}</text>)}
+        {names.map(([x, y], i) => <text key={`n${i}`} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize={i === atWall ? 300 : 220} className="kitchen-wall-name">{wallNames[i]}</text>)}
         {boxes.filter((b) => !b.wallUnit).map((b, i) => (
           <g key={`b${i}`} className={`kitchen-box kitchen-${b.m.kind}`}>
             <rect x={b.x} y={b.y} width={b.w} height={b.h} />

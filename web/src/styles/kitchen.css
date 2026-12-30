@@ -75,6 +75,11 @@
   stroke-linecap: square;
 }
 
+.kitchen-wall-line.is-at {
+  stroke: var(--ds-border-brand);
+  stroke-width: 120;
+}
+
 .kitchen-box rect {
   fill: var(--ds-background-neutral);
   stroke: var(--ds-border-bold);

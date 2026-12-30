@@ -57,7 +57,8 @@
   gap: var(--ds-space-150);
 }
 
-.lead-board > .dcol {
+.lead-board > .dcol,
+.tboard:not(.is-lane) > .tcol {
   gap: var(--ds-space-100);
   padding: var(--ds-space-100);
   border-radius: var(--ds-radius-large);
@@ -71,7 +72,8 @@
   padding: var(--ds-space-050) var(--ds-space-075);
 }
 
-.lead-board .dcol-name {
+.lead-board .dcol-name,
+.tboard .tcol-name {
   color: var(--ds-text-subtle);
   font: var(--ds-font-heading-xxsmall);
   letter-spacing: 0.02em;
@@ -88,7 +90,8 @@
   font-weight: var(--ds-font-weight-semibold);
 }
 
-.lead-board .dcard {
+.lead-board .dcard,
+.tboard .tcard:not(.is-flagged) {
   border: 0;
   box-shadow: var(--ds-shadow-raised), 0 1px 2px var(--ds-blanket);
 }

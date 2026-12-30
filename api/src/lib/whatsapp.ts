@@ -17,6 +17,9 @@ import { notify } from './notify.js';
 import { linkLeadContact } from './spine.js';
 import { env } from '../env.js';
 import { badRequest, HttpError } from './errors.js';
+import { readMessage } from '../modules/message-reading.js';
+import { documentTitle } from '../modules/document-title.js';
+import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { choiceIn, setMarketingChoice } from './marketing-choice.js';
 import { metaFetch } from './meta.js';
 import { normalizePhone } from './phone.js';
@@ -329,14 +332,18 @@ export async function newMessageLead(tx: Tx, input: { workspaceId: string; sourc
   const named = await labelled(tx, workspaceId, { adName: headline });
   const [firm] = await tx.select({ type: workspace.firmType }).from(workspace).where(eq(workspace.id, workspaceId));
   const service = named.service ?? matchService(firstMessage, firm?.type) ?? matchService(from?.headline, firm?.type);
-  const owner = await pickOwner(tx, workspaceId, { source: input.source, city: null, service });
+  const read = readMessage(firstMessage);
+  const owner = await pickOwner(tx, workspaceId, { source: input.source, city: read.city, service });
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
   const [max] = await tx.select({ value: sql<number>`coalesce(max(${lead.number}), 0)::int` }).from(lead).where(eq(lead.workspaceId, workspaceId));
   const [row] = await tx
     .insert(lead)
-    .values({ workspaceId, number: (max?.value ?? 0) + 1, name: input.name.trim().slice(0, 120), phone: input.phone, source: input.source, status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null, service, ad: input.ad ?? null, ...(from ? { adName: named.adName, clickId: from.clickId?.slice(0, 300) ?? null, utmMedium: from.organic ? 'organic' : 'paid_social', landingPage: from.url?.slice(0, 1000) ?? null } : {}) })
+    .values({ workspaceId, number: (max?.value ?? 0) + 1, name: input.name.trim().slice(0, 120), phone: input.phone, source: input.source, status: 'new', priority: 'warm', ownerId: owner?.userId ?? null, nextFollowUpAt: now(), requirements: firstMessage.slice(0, 2000) || null, service, ...read, ad: input.ad ?? null, ...(from ? { adName: named.adName, clickId: from.clickId?.slice(0, 300) ?? null, utmMedium: from.organic ? 'organic' : 'paid_social', landingPage: from.url?.slice(0, 1000) ?? null } : {}) })
     .returning({ id: lead.id, number: lead.number, name: lead.name });
   await tx.insert(leadActivity).values({ workspaceId, leadId: row!.id, type: 'created', body: `Wrote in on ${input.via}` });
+  const filled = [labelOf(leadOptions.configurations, read.configuration), labelOf(leadOptions.budgets, read.budget), read.city].filter(Boolean);
+  // Said on the lead, so whoever picks it up knows these were not typed by anyone and checks them.
+  if (filled.length) await tx.insert(leadActivity).values({ workspaceId, leadId: row!.id, type: 'note', body: `Filled from their message, please check: ${filled.join(', ')}` });
   await notify([owner?.userId], { workspaceId, actorId: null, kind: 'new_lead', action: `New lead on ${input.via}: ${row!.name}`, recordType: 'lead', recordLabel: `L-${String(row!.number).padStart(4, '0')} ${row!.name}`, link: `/app/leads/${row!.id}`, snippet: firstMessage.slice(0, 200) });
   return row!.id;
 }
@@ -371,7 +378,7 @@ export async function keepReceivedFile(f: { workspaceId: string; bytes: Buffer; 
   await mkdir(path.dirname(filePath(key)), { recursive: true });
   await writeFile(filePath(key), f.bytes);
   const day = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-  const title = f.fileName?.slice(0, 120) || `${mediaWord(f.type)} on ${f.via}, ${day}`;
+  const title = f.fileName ? documentTitle(f.fileName.slice(0, 120), f.type === 'image' ? 'site_photo' : 'other', now()) : `${mediaWord(f.type)} on ${f.via}, ${day}`;
   const [doc] = await db
     .insert(document)
     .values({ workspaceId: f.workspaceId, title, category: f.type === 'image' ? 'site_photo' : 'other', leadId: f.target.kind === 'lead' ? f.target.id : null, contactId: f.target.kind === 'contact' ? f.target.id : null, notes: f.caption?.slice(0, 500) ?? null })

@@ -666,6 +666,7 @@ const en = {
     followRemove: 'Remove follow-up',
     followDone: 'Done',
     followReschedule: 'Reschedule',
+    alsoInTasks: 'Also in Tasks',
     view: 'View',
     views: { list: 'List', board: 'Board', forecast: 'Forecast' },
     openWorth: (value: string) => `${value} in open leads`,
@@ -6850,7 +6851,7 @@ const en = {
     } as Record<string, string>,
     meta: {
       connect: 'Connect with Facebook',
-      reconnect: 'Connect again',
+      reconnect: 'Change account or Pages',
       connectedAs: (name: string) => `Connected as ${name}`,
       pages: 'Facebook Pages',
       pagesHint: 'Choose the Pages your lead ads run on. Instagram lead ads are delivered through the Facebook Page linked to the Instagram account.',

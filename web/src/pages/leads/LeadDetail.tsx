@@ -50,6 +50,7 @@ import { CommissionCard } from '../purchase/Commissions';
 import { BookVisit } from '../visits/BookVisit';
 import { Measurements } from '../visits/Measurements';
 import { wantOf } from './LeadCells';
+import { Journey } from '../../components/Journey';
 import { LeadDesign } from './LeadDesign';
 import { MergeLeads, type Duplicate } from './MergeLeads';
 import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
@@ -382,7 +383,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             )}
           </DropdownMenu>
         }
-        strip={kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={withoutUndone(activities)} createdAt={lead?.createdAt ?? deal!.createdAt} since={stage ? deal?.stageChangedAt : null} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
+        strip={kind === 'won' ? <Journey {...(leadId ? { from: 'lead' as const, id: leadId } : { from: 'deal' as const, id: dealId! })} here="enquiry" /> : kind === 'open' && <StageBar lead={subject} pipeline={pipeline} history={withoutUndone(activities)} createdAt={lead?.createdAt ?? deal!.createdAt} since={stage ? deal?.stageChangedAt : null} visitOn={visits.some((v) => v.status === 'completed') ? null : planned?.scheduledAt} may={(to) => mover.mayMove(subject, to)} onMove={(to) => void mover.move(subject, to)} />}
         hub
         bare
         about={about}

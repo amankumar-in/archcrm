@@ -526,7 +526,7 @@ function MetaSetup({ detail, refresh }: { detail: Detail; refresh: () => Promise
           </Button>
         </div>
       )}
-      {meta?.connected && meta.tokenExpiresAt && <p className="muted">{`${c.meta.expires} ${formatDateTime(meta.tokenExpiresAt)}. Your Pages keep sending leads after that; connect again only to change Pages.`}</p>}
+      {meta?.connected && meta.tokenExpiresAt && <p className="muted">{`${c.meta.expires} ${formatDateTime(meta.tokenExpiresAt)}. Your Pages keep sending leads after that.`}</p>}
       {meta?.connected && (
         <fieldset className="fieldset">
           <legend className="field-legend">{c.meta.pages}</legend>
