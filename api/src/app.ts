@@ -67,6 +67,7 @@ import { quoteMediaRoutes } from './routes/quote-media.js';
 import { fileRoutes } from './routes/files.js';
 import { designBriefRoutes } from './routes/design-brief.js';
 import { questionnaireRoutes } from './routes/questionnaire.js';
+import { leadMergeRoutes } from './routes/lead-merge.js';
 import { calendarRoutes } from './routes/calendar.js';
 import { documentRoutes } from './routes/documents.js';
 import { esignRoutes } from './routes/esign.js';
@@ -254,6 +255,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(purchasePayRoutes);
   await app.register(designBriefRoutes);
   await app.register(questionnaireRoutes);
+  await app.register(leadMergeRoutes);
   await app.register(calendarRoutes);
   await app.register(documentRoutes);
   await app.register(esignRoutes);

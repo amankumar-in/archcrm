@@ -52,6 +52,7 @@ import { BookVisit } from '../visits/BookVisit';
 import { Measurements } from '../visits/Measurements';
 import { wantOf } from './LeadCells';
 import { LeadDesign } from './LeadDesign';
+import { MergeLeads, type Duplicate } from './MergeLeads';
 import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
 import { LeadSequenceCard } from './LeadSequence';
 import { StageBar, pipelineOf } from './StageBar';
@@ -134,7 +135,9 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const [tab, setTab] = useState<Tab>('overview');
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
   const wa = useWhatsapp();
-  const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | 'plan' | null>(null);
+  const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | 'plan' | 'merge' | null>(null);
+  // Someone who came in twice: the same phone, email or name on another lead.
+  const twins = useQuery({ queryKey: ['lead', 'duplicates', leadId], enabled: Boolean(leadId && can('leads.edit')), queryFn: () => api<{ duplicates: Duplicate[] }>(`/api/leads/${leadId}/duplicates`) }).data?.duplicates ?? [];
   const [error, setError] = useState<Error | null>(null);
   const [sideOpen, setSideOpen] = useSideColumn();
   const [openedAt] = useState(() => Date.now());
@@ -314,6 +317,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
 
   return (
     <>
+      {window_ === 'merge' && leadId && <MergeLeads leadId={leadId} name={name} duplicates={twins} onClose={() => setWindow(null)} />}
       {message && <MessageComposer channel={message} to={{ name, phone: person?.phone, email: person?.email }} logUrl={log} person={leadId ? { kind: 'lead', id: leadId } : undefined} onClose={() => setMessage(null)} onSent={refresh} />}
       <HsRecord
         back={{ to: '/app/leads', label: l.title }}
@@ -348,6 +352,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               {/* A booked, lost or paused lead has no stage bar, so its way back is here when the button above is another. */}
               {kind === 'won' && editDeal && <DropdownItem onClick={() => void mover.reopen(subject, lastOpen(activities))}>{labels.lost.reopen}</DropdownItem>}
               {can('quotations.create') && !(next?.key === 'quote' && !quote) && <DropdownItem onClick={() => void createQuote()}>{labels.quotes.newQuote}</DropdownItem>}
+              {leadId && can('leads.edit') && <DropdownItem onClick={() => setWindow('merge')}>{labels.mergeLeads.menu}</DropdownItem>}
               {smsOn && person?.phone && <DropdownItem onClick={() => setMessage('sms')}>{labels.messages.sms}</DropdownItem>}
               {leadId && (
                 <DropdownItem
@@ -390,6 +395,12 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             {tab === 'overview' && (
               <>
                 {leadId && <StoppedNotice kind="lead" id={leadId} />}
+                {twins.length > 0 && (
+                  <section className="card whats-next">
+                    <span className="item-main"><span className="item-title">{labels.mergeLeads.found(twins.length)}</span></span>
+                    <span className="item-acts"><Button onClick={() => setWindow('merge')}>{labels.mergeLeads.review}</Button></span>
+                  </section>
+                )}
                 {inPipeline?.approval && <DealApproval dealId={dealId!} approval={inPipeline.approval} />}
                 {/* A parked lead is a state, not something to press: a plain card, not a blue banner. */}
                 {kind === 'not_now' && lead?.reengageOn && (

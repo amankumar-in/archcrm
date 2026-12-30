@@ -126,7 +126,7 @@ export function LogActivity({ followUpAt, url, options, onSaved, onCancel, initi
 }
 
 type Item = { key: string; at: string; kind: 'call' | 'note' | 'email' | 'whatsapp' | 'instagram' | 'messenger' | 'meeting' | 'visit' | 'quote' | 'system'; title: string; body?: string; chip?: string; photos?: LeadPhoto[]; extra?: number; link?: string; who?: string | null };
-const FILTERS = ['all', 'call', 'note', 'visit', 'email'] as const;
+const SPLIT = ['history', 'calls'] as const;
 
 /** A move taken back within a few minutes (Undo) left nothing to read about: both lines go. */
 export function withoutUndone(rows: LeadActivity[]) {
@@ -143,7 +143,8 @@ export function withoutUndone(rows: LeadActivity[]) {
 
 /** What happened on a lead: calls, notes, messages, visits with their photos, and quotations sent. What is still to come is under Upcoming. */
 export function ActivityTimeline({ activities, visits, photos, quotes, options }: { activities: LeadActivity[]; visits: LeadVisit[]; photos: LeadPhoto[]; quotes: LeadQuote[]; options?: LeadOptions }) {
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]>('all');
+  // Calls have their own log: a lead may take many calls before anyone talks, and they would bury everything else.
+  const [split, setSplit] = useState<(typeof SPLIT)[number]>('history');
   // Read the clock on every render: a clock frozen at first render hid anything logged after the page opened.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
@@ -176,16 +177,14 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
     }),
     ...quotes.filter((q) => q.sentAt).map((q): Item => ({ key: q.id, at: q.sentAt!, kind: 'quote', title: r.quoteSent(quoteNumber(q.number, q.version)), body: `${q.title} · ${inrShort(q.total)}`, link: `/app/quotations/${q.id}` })),
   ];
-  const matches = (x: Item) => filter === 'all' || x.kind === filter || (filter === 'email' && ['whatsapp', 'instagram', 'messenger'].includes(x.kind));
+  const calls = items.filter((x) => x.kind === 'call');
   const past = items
-    .filter((x) => matches(x) && !(x.kind === 'visit' && !visits.find((v) => v.id === x.key && v.status !== 'scheduled') && Date.parse(x.at) > now))
+    .filter((x) => (split === 'calls' ? x.kind === 'call' : x.kind !== 'call') && !(x.kind === 'visit' && !visits.find((v) => v.id === x.key && v.status !== 'scheduled') && Date.parse(x.at) > now))
     .sort((a, z) => Date.parse(z.at) - Date.parse(a.at));
   return (
     <>
-      {items.length > 8 && (
-        <Tabs label={r.timeline} value={filter} onChange={setFilter} tabs={FILTERS.map((key) => ({ key, label: r.filters[key] }))} />
-      )}
-      <History
+      <Tabs label={r.timeline} value={split} onChange={setSplit} tabs={SPLIT.map((key) => ({ key, label: key === 'calls' && calls.length ? r.callLogs(calls.length) : r.splits[key] }))} />
+      {split === 'calls' && !calls.length ? <p className="muted">{r.noCalls}</p> : <History
         items={past.map((x) => ({
           ...x,
           kind: x.kind === 'instagram' || x.kind === 'messenger' ? 'note' : x.kind,
@@ -198,7 +197,7 @@ export function ActivityTimeline({ activities, visits, photos, quotes, options }
             </span>
           ),
         }))}
-      />
+      />}
     </>
   );
 }
