@@ -53,6 +53,8 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
     { key: 'past', label: v.past },
   ];
   const rows = visits.data?.visits ?? [];
+  // "Overdue" on every row says nothing row by row: the date carries it, in red.
+  const allLate = rows.length > 1 && rows.every((x) => x.late);
   const isMobile = useIsMobile();
   const book = can('site_visits.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{v.schedule}</Button>;
   const empty = <EmptyState header={range === 'overdue' ? v.noneOverdue : v.empty} primaryAction={range === 'overdue' ? undefined : book || undefined} />;
@@ -107,9 +109,9 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
                     <Link to={`/app/site-visits/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
                         <span className="lead-card-name">{x.contactName}</span>
-                        {(x.late || x.status !== 'scheduled') && state(x)}
+                        {((x.late && !allLate) || (!x.late && x.status !== 'scheduled')) && state(x)}
                       </span>
-                      <span className="lead-card-sub">{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
+                      <span className={x.late ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
                       {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
                       {assigned !== 'me' && x.assignedName && <span className="lead-card-meta"><span>{x.assignedName}</span></span>}
                     </Link>
@@ -124,11 +126,11 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
             toolbar={views}
             columns={[
               // Four columns that fit a laptop; the rest is under Columns.
-              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className="nowrap">{formatDateTime(x.scheduledAt)}</span> },
+              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className={x.late ? 'nowrap text-danger' : 'nowrap'}>{formatDateTime(x.scheduledAt)}</span> },
               { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => (<><Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link><span className="cell-sub visit-sub">{[purposeOf(x), oneLineAddress(x.address)].filter(Boolean).join(' · ')}</span></>) },
               { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '') },
               // "Scheduled" on every row of the scheduled list says nothing; only the other states show.
-              { key: 'status', label: labels.leads.status, value: (x) => (x.late ? v.overdue : v.status[x.status]), filter: range === 'past' ? Object.values(v.status).map((x) => ({ value: x!, label: x! })) : undefined, render: (x) => (x.late || x.status !== 'scheduled' ? state(x) : '') },
+              { key: 'status', label: labels.leads.status, hidden: allLate && rows.every((x) => x.late), value: (x) => (x.late ? v.overdue : v.status[x.status]), filter: range === 'past' ? Object.values(v.status).map((x) => ({ value: x!, label: x! })) : undefined, render: (x) => ((x.late && !allLate) || (!x.late && x.status !== 'scheduled') ? state(x) : '') },
               { key: 'purpose', label: v.purpose, hidden: true, value: purposeOf, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: purposeOf },
               { key: 'linked', label: labels.linked.col, hidden: true, value: (x) => linkedName(x), filter: [...new Set(rows.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => (linkedOf(x) ? <LinkedTo record={x} /> : '') },
               { key: 'address', label: v.address, hidden: true, value: (x) => oneLineAddress(x.address), render: (x) => oneLineAddress(x.address) },

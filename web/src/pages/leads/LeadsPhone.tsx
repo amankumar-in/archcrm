@@ -113,6 +113,8 @@ export function LeadsPhone() {
   const order = (x: PathRow) => (nextState(x) === 'closed' ? -new Date(x.createdAt).getTime() : x.nextAt ? new Date(x.nextAt).getTime() : 0);
   const shown = filtered.filter(inList[list]).sort((a, b) => order(a) - order(b));
   const pipeline = pipelineOf(path.data.pipelines, params.get('pipeline'))!;
+  // On the board the counts are of its pipeline, as on the computer.
+  const counted = board && path.data.pipelines.length > 1 ? filtered.filter((x) => x.stagesId === pipeline.id) : filtered;
   const onBoard = filtered.filter((x) => x.kind === 'open' && x.stagesId === pipeline.id);
   const lanes = [...path.data.early.map((e) => ({ key: e.key as string, name: e.name })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name }))].map((x) => ({ ...x, rows: onBoard.filter((r) => r.stage === x.key).sort((a, b) => order(a) - order(b)) }));
   const at = lanes.find((x) => x.key === lane) ?? lanes.find((x) => x.rows.length) ?? lanes[0]!;
@@ -173,7 +175,7 @@ export function LeadsPhone() {
       <div className="view-boxes" role="tablist" aria-label={t.view}>
         {BOXES.map((key) => (
           <button key={key} type="button" role="tab" aria-selected={board ? key === 'open' : list === key && !kept} className={`view-box is-${key}`} onClick={() => set({ status: key === 'open' ? null : key, view: key === 'open' ? (board ? null : 'list') : 'list' })}>
-            <span className="view-box-n">{filtered.filter(inList[key]).length}</span>
+            <span className="view-box-n">{counted.filter(inList[key]).length}</span>
             <span className="view-box-name">{names[key]}</span>
           </button>
         ))}
@@ -186,7 +188,7 @@ export function LeadsPhone() {
           board ? (
             <>
               {/* The board is of open leads; any other list opens as a list. */}
-              <TextSelect label={t.view} value="box" onChange={(k) => { if (k !== 'box') set({ status: k, view: 'list' }); }} options={[{ key: 'box', label: p.everyone }, ...(['mine', 'not_now'] as const).map((k) => ({ key: k as string, label: `${names[k]} (${filtered.filter(inList[k]).length})` }))]} />
+              <TextSelect label={t.view} value="box" onChange={(k) => { if (k !== 'box') set({ status: k, view: 'list' }); }} options={[{ key: 'box', label: p.everyone }, ...(['mine', 'not_now'] as const).map((k) => ({ key: k as string, label: `${names[k]} (${counted.filter(inList[k]).length})` }))]} />
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
               <PipelineChoice path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
             </>

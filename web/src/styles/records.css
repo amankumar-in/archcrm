@@ -1,6 +1,7 @@
 /* Record screens (leads now, other modules later): filters, lists, tables, forms and timelines. */
 
-.text-danger {
+/* Said twice so a quiet line of detail can still be red. */
+.text-danger.text-danger {
   color: var(--ds-text-danger);
 }
 

@@ -8,8 +8,9 @@ Aman rejected the live look: one white rounded box for everything. This is what 
 - docs/research/pipeline-deals.md and leads-contacts.md (Pipedrive, HubSpot): won and lost as places to drop, shown while dragging; cards hold name, value, owner and the next activity only.
 
 ## Rules taken
-1. Each kind of thing has its own shape. A pipeline summary is one connected row of chevrons, never separate cards. A record on a board is a card. A column is a grey lane. A fact is a line of label and value with no box. A place to type is a bordered field. An action is a button.
-2. Two rows above the content at most: title with view switch and main button, then the pipeline.
+1. Each kind of thing has its own shape. The counts that filter a list are one joined strip of flat filled parts (the sponsor asked for boxes; the strip cannot be taken for cards). A record on a board is a card. A column is a grey lane. A fact is a line of label and value with no box. A place to type is a bordered field. An action is a button.
+2. Keep what sits above the content low: title with view switch and main button, the strip, one row of controls.
 3. Say it once: no side rail repeating Booked and Lost; no "No follow-up scheduled" on cards; only dates that exist and overdue ones show.
 4. One solid button per screen.
 5. The page is white; grey is only for lanes and for separating areas.
+6. A list is a table on the page with a filled heading row and rules between rows, no box round it. Figures use the same strip as the counts. A column empty on every row is left out. A status that is the same on every row is not repeated.
