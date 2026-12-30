@@ -53,5 +53,18 @@ describe('the designer’s material list', () => {
     const wardrobe = quoted.find((i: { visitItemId: string | null }) => i.visitItemId);
     expect(wardrobe.visitItemId).toBe(seeded.visitItemId);
     expect(wardrobe.visitSeed).toBeTruthy();
+
+    // A line from the design with no rate would be given away: it cannot be sent until priced.
+    const unpriced = { description: 'Sliding closet', unit: 'sqft', quantity: 42, rate: 0, gstRate: 18, designLineId: 'd1' };
+    const priced = { description: 'Painting', unit: 'sqft', quantity: 10, rate: 20, gstRate: 18 };
+    const put = await call(app, owner, 'PUT', `/api/quotations/${made.id}`, { title: 'Home', clientName: 'Rao', quoteDate: made.quoteDate, placeOfSupply: 'MH', items: [priced, unpriced] });
+    expect(put.statusCode).toBe(200);
+    for (const [path, body] of [['share', undefined], ['status', { status: 'sent' }]] as const) {
+      const refused = await call(app, owner, 'POST', `/api/quotations/${made.id}/${path}`, body);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json().message).toContain('Sliding closet');
+    }
+    await call(app, owner, 'PUT', `/api/quotations/${made.id}`, { title: 'Home', clientName: 'Rao', quoteDate: made.quoteDate, placeOfSupply: 'MH', items: [priced, { ...unpriced, rate: 1200 }] });
+    expect((await call(app, owner, 'POST', `/api/quotations/${made.id}/share`)).statusCode).toBe(200);
   });
 });

@@ -9,7 +9,7 @@ import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
@@ -49,6 +49,21 @@ export function approvalReason(w: Workspace, q: Quote) {
 
 /** A quotation goes out only once the state its GST depends on is known. */
 export const assertQuotePlace = async (w: Workspace, q: Quote) => assertPlace((await firmAt(w, q.branchId)).state, q.placeOfSupply, gstOf(q));
+
+/**
+ * A line from the designer's list that nobody has priced would be given away at ₹0: the quotation does not go to the
+ * client until each has a rate. To include one free, a rate with a 100% discount says so on purpose.
+ */
+export async function assertPriced(quotationId: string) {
+  const rows = await db
+    .select({ section: quotationItem.section, description: quotationItem.description })
+    .from(quotationItem)
+    .where(and(eq(quotationItem.quotationId, quotationId), isNotNull(quotationItem.designLineId), lte(quotationItem.rate, 0)));
+  if (!rows.length) return;
+  const names = rows.slice(0, 5).map((r) => (r.section ? `${r.description} (${r.section})` : r.description));
+  const more = rows.length > names.length ? ` and ${rows.length - names.length} more` : '';
+  throw badRequest(`Give a rate before this goes to the client: ${names.join(', ')}${more}.`);
+}
 
 /** Hold a quotation for approval when the firm's rules say so (owners send straight away). Returns the held quote. */
 export async function holdForApproval(ctx: WorkspaceContext, q: Quote) {
@@ -159,8 +174,10 @@ export async function quotationMoreRoutes(app: FastifyInstance) {
     if (q.status === 'draft') {
       if (q.total <= 0) throw badRequest('Add items with rates before sending the quotation.');
       await assertQuotePlace(ctx.workspace, q);
+      await assertPriced(q.id);
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
     }
+    if (q.status === 'approved') await assertPriced(q.id);
     if (q.status === 'draft' || q.status === 'approved') q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     let token = q.shareToken;
     if (!token) {

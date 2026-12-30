@@ -20,6 +20,8 @@ export interface QuoteLineSeen {
   finish: string;
   product: string;
   discount: number;
+  /** Height by width as read, for showing the line. */
+  size?: string;
   designLineId: string;
   /** The site-visit item the line was made from. */
   visitItemId: string;
@@ -35,9 +37,11 @@ export interface Incoming<L extends ImportLine> {
   replace: boolean;
 }
 
+/** Words a designer and a salesperson use for the same piece. */
+const sameAs: Record<string, string> = { closet: 'wardrobe', almirah: 'wardrobe', cupboard: 'wardrobe', television: 'tv' };
 const words = (text: string, room: string) => {
   const skip = new Set(['unit', 'units', 'with', 'and', 'of', 'the', 'for', 'a', 'in', 'on', 'modular', 'finish', 'laminate', 'shutters', 'hardware', 'work', 'room', ...room.toLowerCase().split(/\W+/)]);
-  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !skip.has(w)).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)));
+  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !skip.has(w)).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)).map((w) => sameAs[w] ?? w));
 };
 /** The same room, and at least half of the shorter name's own words in the longer one. */
 export function looksAlike(a: string, b: string, room: string) {

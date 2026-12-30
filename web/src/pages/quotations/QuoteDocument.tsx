@@ -579,13 +579,16 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     const { libraryItemId, rate, hsnSac, gstRate } = patch;
     return { libraryItemId, rate, hsnSac, gstRate };
   };
+  const sizeOf = (l: Item) => (num(l.lengthFt) && num(l.widthFt) ? `${feetInches(num(l.lengthFt)!)} × ${feetInches(num(l.widthFt)!)}` : '');
+  /** The designer's specification read in one line: only what is filled in. */
+  const specLine = (l: Item) => [l.material, l.brand, l.product, l.finish && `${labels.materialList.finishIs} ${l.finish}`, sizeOf(l), l.details].filter(Boolean).join(', ');
   /** The quotation's lines as the import needs them, each under the room of the heading above it. */
   const seen = () => {
     let room = '';
     return lines.flatMap((l): QuoteLineSeen[] => {
       if (l.kind === 'heading') return (room = l.name), [];
       if (!isFilled(l)) return [];
-      return [{ key: l.key, room, description: l.description, rate: num(l.rate) ?? 0, quantity: num(l.quantity) ?? 0, unit: l.unit, finish: l.finish, product: l.product, discount: num(l.discountPercent) ?? 0, designLineId: l.designLineId, visitItemId: l.visitItemId, visitSeed: l.visitSeed }];
+      return [{ key: l.key, room, description: l.description, rate: num(l.rate) ?? 0, quantity: num(l.quantity) ?? 0, unit: l.unit, finish: l.finish, product: l.product, discount: num(l.discountPercent) ?? 0, size: Math.abs((num(l.lengthFt) ?? 0) * (num(l.widthFt) ?? 0) - (num(l.quantity) ?? 0)) < 0.5 ? sizeOf(l) : '', designLineId: l.designLineId, visitItemId: l.visitItemId, visitSeed: l.visitSeed }];
     });
   };
   /** Brings the design's material list in, or takes the designer's later changes. Rates typed here stay. */
@@ -631,7 +634,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     });
     setSnapshot(list.lines);
     touch();
-    toast(labels.materialList.brought(plan.update.length + plan.incoming.filter((x) => x.replace || !x.match || choices[x.line.id] !== 'mine').length));
+    toast(labels.materialList.brought(plan.update.length + plan.incoming.filter((x) => x.replace || !x.match || choices[x.line.id] !== 'mine').length, plan.incoming.filter((x) => x.replace).length));
   };
   /** The items written down on the latest site visit, room by room, with their sizes and materials. Nothing is typed twice. */
   const addFromVisit = async () => {
@@ -733,8 +736,10 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   /** Lines that would show ₹0 to the client: say for each whether the rate or the quantity is missing, with a way to go to it. */
   const [zeroAsk, setZeroAsk] = useState<{ rows: Item[]; resolve: (ok: boolean) => void } | null>(null);
   const [flashKey, setFlashKey] = useState<string | null>(null);
+  /** The designer's line with no rate yet: this one stops the send. */
+  const unpriced = (r: Item) => Boolean(r.designLineId) && !num(r.rate);
   const zeroCheck = () => {
-    const zero = items.filter((r) => isFilled(r) && !r.optional && lineAmount(toNums(r)) === 0);
+    const zero = items.filter((r) => isFilled(r) && (unpriced(r) || (!r.optional && lineAmount(toNums(r)) === 0)));
     if (!zero.length) return Promise.resolve(true);
     return new Promise<boolean>((resolve) => setZeroAsk({ rows: zero, resolve }));
   };
@@ -1115,7 +1120,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                         onEnter={() => insertAfter(l.key, blankItem())}
                       />
                     </div>
-                    {folded(l) ? (
+                    {l.designLineId && !sizing.includes(l.key) ? (
+                      <button type="button" className="qt-room" aria-label={labels.materialList.editSpec(l.description)} onClick={() => setSizing((x) => [...x, l.key])}>{specLine(l) || labels.materialList.addSpec}<EditIcon label="" size="small" color="currentColor" /></button>
+                    ) : folded(l) ? (
                       <button type="button" className="qt-room" aria-label={t.editSize} onClick={() => setSizing((x) => [...x, l.key])}>{roomDetails(l.room!, null).replace(/^Room /, '')}<EditIcon label="" size="small" color="currentColor" /></button>
                     ) : (
                       <>
@@ -1561,7 +1568,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <ModalTitle appearance="warning">{t.zeroTitle(zeroAsk.rows.length)}</ModalTitle>
           </ModalHeader>
           <ModalBody>
-            <p>{t.zeroIntro}</p>
+            <p>{zeroAsk.rows.some(unpriced) ? t.zeroStop : t.zeroIntro}</p>
             <ul className="tool-list">
               {zeroAsk.rows.map((r) => {
                 const noQty = num(r.quantity) === 0;
@@ -1597,15 +1604,17 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             >
               {labels.common.cancel}
             </Button>
-            <Button
-              appearance="warning"
-              onClick={() => {
-                zeroAsk.resolve(true);
-                setZeroAsk(null);
-              }}
-            >
-              {t.zeroSendAnyway}
-            </Button>
+            {!zeroAsk.rows.some(unpriced) && (
+              <Button
+                appearance="warning"
+                onClick={() => {
+                  zeroAsk.resolve(true);
+                  setZeroAsk(null);
+                }}
+              >
+                {t.zeroSendAnyway}
+              </Button>
+            )}
           </ModalFooter>
         </ModalDialog>
       )}

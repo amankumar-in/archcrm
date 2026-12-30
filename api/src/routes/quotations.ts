@@ -22,7 +22,7 @@ import { normalizePhone } from '../lib/phone.js';
 import { clientContact } from './projects.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
-import { afterAccepted, assertQuotePlace, holdForApproval } from './quotations-more.js';
+import { afterAccepted, assertPriced, assertQuotePlace, holdForApproval } from './quotations-more.js';
 import { quoteMoney } from '../lib/client-money.js';
 import { isJobQuote } from '../lib/already-billed.js';
 import { jobPlace, stateOfQuote, stateOfSite } from '../lib/place-of-supply.js';
@@ -701,9 +701,11 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest('Add items with rates before sharing the quotation.');
       await assertQuotePlace(ctx.workspace, q);
+      await assertPriced(q.id);
       if (await holdForApproval(ctx, q)) throw new HttpError(409, 'pending_approval', 'This quotation needs an owner’s approval before it goes to the client. It has been sent for approval.');
       q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     } else if (q.status === 'approved') {
+      await assertPriced(q.id);
       q = await applyStatus(ctx.workspace, ctx.user.id, await sentToLead(ctx, q), 'sent', false);
     } else if (q.status === 'pending_approval') throw badRequest('This quotation is waiting for an owner’s approval.');
     let token = q.shareToken;
@@ -790,6 +792,7 @@ export async function quotationRoutes(app: FastifyInstance) {
       const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(quotationItem).where(eq(quotationItem.quotationId, q.id));
       if (q.total <= 0 || !count?.n) throw badRequest(status === 'sent' ? 'Add items with rates before sending the quotation.' : 'This quotation has no items with rates, so there is nothing to accept.');
       if (q.status === 'draft') await assertQuotePlace(ctx.workspace, q);
+      if (q.status === 'draft' || q.status === 'approved') await assertPriced(q.id);
       const held = status === 'sent' ? await holdForApproval(ctx, q) : null;
       if (held) return { quotation: held, pendingApproval: true };
     }

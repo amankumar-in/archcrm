@@ -9,7 +9,7 @@ import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { lineQuantity, useDesignCatalogue, useDesignList, type DesignCatalogueItem, type DesignLine, type DesignList } from '../../lib/design-list';
 import { formatDate } from '../../lib/leads';
-import { feetInchesInput, parseLength } from '../../lib/measure';
+import { feetInchesInput, formatFeetInches, parseLength } from '../../lib/measure';
 import { units } from '../../lib/quote-math';
 import { useSession } from '../../session/SessionProvider';
 import Button, { IconButton } from '../../ui/Button';
@@ -114,9 +114,13 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
   const [error, setError] = useState<Error | null>(null);
   /** The box to move to once the rows it belongs to are on the screen. */
   const focusNext = useRef<string | null>(null);
-  const setFocus = (id: string) => {
-    focusNext.current = id;
-    document.getElementById(id)?.focus();
+  /** On a narrow screen a line is one short entry, opened to change it. */
+  const [opened, setOpened] = useState<string[]>([]);
+  const openLine = (id: string) => setOpened((x) => (x.includes(id) ? x : [...x, id]));
+  const setFocus = (column: Column, row: string) => {
+    openLine(row);
+    focusNext.current = `ml-${column}-${row}`;
+    document.getElementById(focusNext.current)?.focus();
   };
   const [paste, setPaste] = useState<string | null>(null);
   const [browse, setBrowse] = useState<string | null>(null);
@@ -166,7 +170,7 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
     if (!focusNext.current) return;
     document.getElementById(focusNext.current)?.focus();
     focusNext.current = null;
-  }, [rows]);
+  }, [rows, opened]);
 
   const set = (id: string, patch: Partial<Row>) => write(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   /** Picking from the catalogue fills the line and ties it to the item; changing those words again unties it. */
@@ -175,14 +179,14 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
   const options = [...names.keys()];
   const addAfter = (index: number, row: Row, column: Column = 'item') => {
     write([...rows.slice(0, index + 1), row, ...rows.slice(index + 1)]);
-    setFocus(`ml-${column}-${row.id}`);
+    setFocus(column, row.id);
   };
   const onKey = (e: KeyboardEvent, index: number, column: Column) => {
     if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
     const down = e.key !== 'ArrowUp' && !(e.key === 'Enter' && e.shiftKey);
     const next = rows[index + (down ? 1 : -1)];
     e.preventDefault();
-    if (next && (e.key !== 'Enter' || next.room === rows[index]!.room)) setFocus(`ml-${column}-${next.id}`);
+    if (next && (e.key !== 'Enter' || next.room === rows[index]!.room)) setFocus(column, next.id);
     else if (e.key === 'Enter' && down) addAfter(index, blank(rows[index]!.room));
   };
   const onPaste = (e: ClipboardEvent, index: number, column: Column) => {
@@ -217,6 +221,12 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
   });
   const open = rows.map((r) => ({ r, what: lacks(r) })).filter((x) => x.what.length);
 
+  const summary = (r: Row) => {
+    const line = toLine(r);
+    const unit = r.height && r.width ? 'sqft' : r.unit;
+    const size = line.heightFt && line.widthFt ? `${formatFeetInches(line.heightFt)} × ${formatFeetInches(line.widthFt)}` : '';
+    return [r.material, r.brand, r.product, r.finish && `${t.finishIs} ${r.finish}`, size, size || r.quantity ? `${lineQuantity(line)} ${units.find((u) => u.key === unit)?.label ?? unit}` : ''].filter(Boolean).join(', ');
+  };
   const cell = (row: Row, index: number, column: Exclude<Column, 'unit'>) => {
     const bad = tried && lacks(row).includes(column === 'item' ? 'item' : column === 'material' ? 'material' : column === 'quantity' ? 'size' : ('' as 'item'));
     const input = (
@@ -230,6 +240,7 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
         placeholder={t.col[column]}
         inputMode={column === 'count' || column === 'quantity' ? 'decimal' : undefined}
         autoComplete="off"
+        onFocus={() => openLine(row.id)}
         onChange={(e) => {
           const v = e.currentTarget.value;
           const named = column === 'material' ? names.get(v) : undefined;
@@ -282,7 +293,7 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
           <ul>
             {open.map(({ r, what }) => (
               <li key={r.id}>
-                <button type="button" className="link-button" onClick={() => setFocus(`ml-${what[0] === 'size' ? 'quantity' : what[0]}-${r.id}`)}>
+                <button type="button" className="link-button" onClick={() => setFocus(what[0] === 'size' ? 'quantity' : what[0]!, r.id)}>
                   {`${[r.room, r.item || t.line(rows.indexOf(r) + 1)].filter(Boolean).join(', ')}: ${what.map((w) => t.lacks[w]).join(', ')}`}
                 </button>
               </li>
@@ -299,7 +310,12 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
           </header>
           <div className="ml-scroll">
             {g.rows.map(({ row, index }) => (
-              <div key={row.id} className="ml-row">
+              <div key={row.id} className={opened.includes(row.id) || !row.item ? 'ml-row is-open' : 'ml-row'}>
+                <button type="button" className="ml-summary" aria-expanded={opened.includes(row.id)} onClick={() => setOpened((x) => (x.includes(row.id) ? x.filter((y) => y !== row.id) : [...x, row.id]))}>
+                  <span className="strong">{row.item || t.line(index + 1)}</span>
+                  <span className="cell-sub">{summary(row)}</span>
+                  {lacks(row).length > 0 && <span className="text-warning">{lacks(row).map((w) => t.lacks[w]).join(', ')}</span>}
+                </button>
                 {cell(row, index, 'item')}
                 {cell(row, index, 'material')}
                 {cell(row, index, 'brand')}

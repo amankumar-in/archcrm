@@ -46,6 +46,11 @@ describe('bringing the material list into a quotation', () => {
     expect(p.asks[0]!.match).toEqual({ key: 'a', linked: false });
   });
 
+  it('knows a closet is a wardrobe, so a pre-filled one is not charged beside it', () => {
+    const p = planImport([quoted('a', 'Wardrobe with lofts, shutters and hardware', { rate: 1200 })], [design('d1', 'Sliding closet')], null, {});
+    expect(p.asks[0]!.match).toEqual({ key: 'a', linked: false });
+  });
+
   it('on a second import adds nothing twice, updates what changed and keeps removals off', () => {
     const first = [design('d1', 'Wardrobe', { visitItemId: 'v1' }), design('d2', 'Dresser'), design('d3', 'Desk')];
     // d1 is on the quotation, d2 was taken off by the salesperson, d3 is on it.

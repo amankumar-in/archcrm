@@ -33,9 +33,11 @@ export function missingFrom(lines: DesignLine[]) {
   });
 }
 
+/** Words a designer and a salesperson use for the same piece. */
+const sameAs: Record<string, string> = { closet: 'wardrobe', almirah: 'wardrobe', cupboard: 'wardrobe', television: 'tv' };
 const words = (text: string, room: string) => {
   const skip = new Set(['unit', 'units', 'with', 'and', 'of', 'the', 'for', 'a', 'in', 'on', 'modular', 'finish', 'laminate', 'shutters', 'hardware', 'work', 'room', ...room.toLowerCase().split(/\W+/)]);
-  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !skip.has(w)).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)));
+  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !skip.has(w)).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)).map((w) => sameAs[w] ?? w));
 };
 /** The same test the quotation editor uses (web/src/lib/design-import.ts): half of the shorter name's own words in the other. */
 export function looksAlike(a: string, b: string, room: string) {
