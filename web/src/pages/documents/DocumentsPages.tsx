@@ -1,4 +1,5 @@
 import { MoreActions } from '../../components/Record';
+import { AskCheck, ReviewNotice, heldBack } from './ReviewPanel';
 import { ListSearch } from '../../components/ListSearch';
 import { FilePick } from '../../components/FilePick';
 import { AddIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
@@ -635,6 +636,7 @@ function DocumentView({ data }: { data: Detail }) {
   const [editing, setEditing] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const [askSent, setAskSent] = useState(false);
+  const [askingCheck, setAskingCheck] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const rev = data.revisions.find((r) => r.revision === shown) ?? data.revisions[0];
   const kind = previewKind(rev?.mimeType ?? null, rev?.fileName);
@@ -705,7 +707,7 @@ function DocumentView({ data }: { data: Detail }) {
     }
   };
   const missing = Boolean(rev?.missing);
-  const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend ? (data.clientPhone ? 'send' : 'link') : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
+  const main = missing ? (can('documents.edit') ? 'upload' : null) : can('documents.edit') && awaitingSend && !heldBack(doc) ? (data.clientPhone ? 'send' : 'link') : can('documents.edit') && doc.status === 'for_approval' && data.clientPhone ? 'remind' : 'download';
   const remind = async () => {
     const win = window.open('', '_blank');
     try {
@@ -749,6 +751,7 @@ function DocumentView({ data }: { data: Detail }) {
                 {rev && !missing && <DropdownItem href={url} target="_blank">{t.openNew}</DropdownItem>}
                 {can('documents.edit') && doc.sourceText && <DropdownItem onClick={() => setWording(true)}>{labels.contracts.edit}</DropdownItem>}
                 {can('documents.edit') && (doc.shared || awaitingSend) && data.clientPhone && <DropdownItem onClick={() => void copyLink()}>{t.copyLink}</DropdownItem>}
+                {can('documents.edit') && !missing && awaitingSend && !heldBack(doc) && <DropdownItem onClick={() => setAskingCheck(true)}>{t.askCheck}</DropdownItem>}
                 {can('documents.edit') && <DropdownItem onClick={() => setEditing(true)}>{t.edit}</DropdownItem>}
                 {can('documents.delete') && <DropdownItem onClick={() => void remove()}>{labels.common.delete}</DropdownItem>}
               </DropdownItemGroup>
@@ -777,6 +780,8 @@ function DocumentView({ data }: { data: Detail }) {
           <p>{t.lockedBody(formatDateTime(doc.lockedUntil as string))}</p>
         </SectionMessage>
       )}
+      <ReviewNotice doc={doc} reviewer={(data as { reviewerName?: string | null }).reviewerName ?? null} onDone={() => void refresh()} />
+      {askingCheck && <AskCheck id={doc.id} onClose={(asked) => { setAskingCheck(false); if (asked) void refresh(); }} />}
       {shown !== doc.currentRevision && (
         <SectionMessage appearance="information">
           <p>{t.oldRevision(revLabel(shown), current)}</p>

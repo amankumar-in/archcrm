@@ -47,6 +47,10 @@ export interface DocumentDetail {
     sentAt: string | null;
     shareExpiresOn?: string | null;
     sourceText?: string | null;
+    reviewerId: string | null;
+    reviewStatus: 'waiting' | 'ok' | 'changes' | null;
+    reviewRevision: number | null;
+    reviewNote: string | null;
     lockedUntil: string | null;
     locked: boolean;
     createdAt: string;

@@ -13,6 +13,7 @@ import { AddIcon } from '../../ui/icons';
 import { Measurements } from '../visits/Measurements';
 import { UploadModal } from '../documents/DocumentsPages';
 import { LeadQuestionnaire } from './LeadQuestionnaire';
+import { SendDesigns } from './SendDesigns';
 import { MaterialList } from './MaterialList';
 import { designTarget } from '../../lib/design-list';
 
@@ -31,11 +32,12 @@ const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
 export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { leadId?: string; dealId?: string; /** On a project's Design tab, so files added there and since it started are one list. */ projectId?: string; phone?: string | null; name: string; /** What the lead says they want, said here so it is not asked again. */ asked?: ReactNode }) {
   const { can } = useSession();
   const [uploading, setUploading] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const on = dealId ? `dealId=${dealId}` : `leadId=${leadId}`;
   const q = useQuery({
     queryKey: ['documents', on, projectId, 'design'],
     queryFn: async () => {
-      type Doc = { id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string };
+      type Doc = { id: string; title: string; category: string; status: string; currentRevision: number; sharedRevision: number | null; updatedAt: string; reviewStatus: string | null; reviewRevision: number | null };
       const lists = await Promise.all([on, ...(projectId ? [`projectId=${projectId}`] : [])].map((x) => api<{ documents: Doc[] }>(`/api/documents?${x}`)));
       return { documents: [...new Map(lists.flatMap((l) => l.documents).map((x) => [x.id, x])).values()] };
     },
@@ -45,6 +47,8 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
   const approved = design.filter((x) => x.status === 'approved').length;
   const waiting = design.filter((x) => x.status === 'for_approval').length;
   const changes = design.filter((x) => x.status === 'changes_requested').length;
+  // Files with something new for the client: not yet sent, or changed since, and not held back by a colleague's check.
+  const sendable = design.filter((x) => x.category !== 'design_brief' && x.sharedRevision !== x.currentRevision && !(x.reviewRevision === x.currentRevision && x.reviewStatus !== 'ok'));
   return (
     <div className="stack-sm">
       {asked && <Panel title={d.design.asked}>{asked}</Panel>}
@@ -90,6 +94,12 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
           </div>
         ))}
       </div>}
+      {can('documents.edit') && sendable.length > 1 && (
+        <div className="quick-actions">
+          <Button appearance="primary" onClick={() => setSending(true)}>{labels.documents.setSend}</Button>
+        </div>
+      )}
+      {sending && <SendDesigns files={sendable} client={name} onClose={() => { setSending(false); void q.refetch(); }} />}
       {DESIGN_SECTIONS.map((sec) => {
         const docs = design.filter((x) => sec.cats.includes(x.category));
         return (
@@ -115,6 +125,7 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
                       <td>{`${revLabel(x.currentRevision)}${x.sharedRevision !== null && x.currentRevision > x.sharedRevision ? ` · ${d.design.notShared}` : ''}`}</td>
                       <td>
                         <span className="quick-actions">
+                        {x.reviewStatus === 'waiting' && x.reviewRevision === x.currentRevision && <Lozenge appearance="default">{d.design.checking}</Lozenge>}
                         <Lozenge appearance={x.status === 'approved' ? 'success' : x.status === 'changes_requested' ? 'removed' : x.status === 'for_approval' ? 'inprogress' : 'default'}>{labels.documents.status[x.status] ?? x.status}</Lozenge>
                         {/* Approval starts here: the drawing's page sends it to the client. */}
                         {x.status !== 'approved' && x.status !== 'for_approval' && <Link className="lk" to={`/app/documents/${x.id}`}>{d.design.sendForApproval}</Link>}

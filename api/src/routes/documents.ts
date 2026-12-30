@@ -14,11 +14,11 @@ import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import multipart from '@fastify/multipart';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z, ZodError } from 'zod';
 import { db } from '../db/client.js';
 import { env } from '../env.js';
-import { contact, deal, dealActivity, document, documentFolder, documentResponse, documentRevision, lead, leadActivity, project, task, user, workspace } from '../db/schema/index.js';
+import { contact, deal, dealActivity, document, documentFolder, documentResponse, documentRevision, lead, leadActivity, membership, project, task, user, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, HttpError, notFound } from '../lib/errors.js';
@@ -48,7 +48,8 @@ type Doc = typeof document.$inferSelect;
 
 /** Own-records roles see documents they added, or that belong to their leads and deals. */
 async function canSee(ctx: WorkspaceContext, d: Doc) {
-  if (sees(ctx, d.createdBy)) return true;
+  // Asked to check it, a colleague can open it.
+  if (sees(ctx, d.createdBy) || d.reviewerId === ctx.user.id) return true;
   if (d.leadId) {
     const [l] = await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, d.leadId));
     if (sees(ctx, l?.ownerId)) return true;
@@ -62,6 +63,87 @@ async function canSee(ctx: WorkspaceContext, d: Doc) {
     if (sees(ctx, c?.ownerId)) return true;
   }
   return false;
+}
+
+/** While a colleague has the current version, or has asked for changes to it, it does not go to the client. */
+export function assertChecked(doc: typeof document.$inferSelect) {
+  if (doc.reviewRevision !== doc.currentRevision) return;
+  if (doc.reviewStatus === 'waiting') throw badRequest(`"${doc.title}" is still being checked.`);
+  if (doc.reviewStatus === 'changes') throw badRequest(`"${doc.title}" needs changes first: upload the new version.`);
+}
+
+type Answer = { decision: 'approved' | 'changes_requested'; name: string; phoneLast4: string; note: string | null };
+
+export const answerBody = z
+  .object({
+    decision: z.enum(['approved', 'changes_requested']),
+    name: z.string().trim().min(2, 'Enter your name.').max(120),
+    phoneLast4: z.string().trim().regex(/^\d{4}$/, 'Enter the last 4 digits of your mobile number.'),
+    note: z.string().trim().max(2000).nullish().transform((v) => v || null),
+  })
+  .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' });
+
+/** The client's one answer for the files in front of them: who they are is checked once, then each file records it. */
+export async function answerDocuments(docs: Array<typeof document.$inferSelect>, body: Answer, request: FastifyRequest) {
+  const doc = docs[0]!;
+  // Only the revision that was sent, and only once per revision.
+  if (doc.status !== 'for_approval' || doc.sharedRevision === null) throw badRequest('This revision has already been answered. The designer will share a new one if needed.');
+  const phone = await clientPhoneFor(doc);
+  if (!phone || phone.replace(/\D/g, '').slice(-4) !== body.phoneLast4) {
+    // Five wrong tries lock the link for 30 minutes; the team sees each lock on the lead.
+    const failed = doc.failedChecks + 1;
+    const lock = failed >= MAX_CHECKS;
+    await db
+      .update(document)
+      .set({ failedChecks: lock ? 0 : failed, lockedUntil: lock ? new Date(now().getTime() + 30 * 60_000) : doc.lockedUntil })
+      .where(eq(document.id, doc.id));
+    if (lock) await logActivity(doc.workspaceId, doc, `Client link for "${doc.title}" locked for 30 minutes after ${MAX_CHECKS} wrong mobile-digit tries (last from ${clientIp(request)})`, null);
+    if (lock) throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
+    throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
+  }
+  for (const one of docs) await recordAnswer(one, body, request);
+}
+
+async function recordAnswer(doc: typeof document.$inferSelect, body: Answer, request: FastifyRequest) {
+  const revision = doc.sharedRevision!;
+  await db.transaction(async (tx) => {
+    await tx.insert(documentResponse).values({
+      documentId: doc.id,
+      revision,
+      decision: body.decision,
+      name: body.name,
+      note: body.note,
+      confirmationText: body.decision === 'approved' ? documentConfirmation(doc.category) : null,
+      verifiedBy: 'phone_digits',
+      ip: clientIp(request),
+      userAgent: String(request.headers['user-agent'] ?? '').slice(0, 300),
+    });
+    await tx
+      .update(document)
+      .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now(), clientResponseRevision: revision, failedChecks: 0, lockedUntil: null })
+      .where(eq(document.id, doc.id));
+  });
+  // Tell the team: an activity on the lead/deal and a task for whoever added the document.
+  const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
+  await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
+  if (body.decision === 'approved') await closeDocTasks(doc.id, 'changes');
+  const client = (await clientNameFor(doc)) ?? body.name;
+  const [l] = doc.leadId ? await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, doc.leadId)) : [];
+  await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” R${revision}` : `${client} asked for changes to “${doc.title}” R${revision}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
+  if (doc.createdBy) {
+    // Numbered and placed on the board like any other task.
+    await addTaskFor(doc.workspaceId, doc.createdBy, {
+      documentId: doc.id,
+      title: (body.decision === 'approved' ? `Client approved ${doc.title}` : `Revise ${doc.title} for the client`).slice(0, 200),
+      notes: body.note,
+      // A change request is due by tomorrow; an approval is for information, with no due time.
+      dueAt: body.decision === 'approved' ? null : new Date(now().getTime() + DAY_MS),
+      priority: body.decision === 'approved' ? 'normal' : 'high',
+      assignedTo: doc.createdBy,
+      leadId: doc.leadId,
+      dealId: doc.dealId,
+    });
+  }
 }
 
 export async function loadDoc(ctx: WorkspaceContext, id: string) {
@@ -315,6 +397,7 @@ export async function documentRoutes(app: FastifyInstance) {
       projectName: links?.projectName ?? null,
       clientPhone: await clientPhoneFor(doc),
       clientName: await clientNameFor(doc),
+      reviewerName: doc.reviewerId ? ((await db.select({ name: user.name }).from(user).where(eq(user.id, doc.reviewerId)))[0]?.name ?? null) : null,
     };
   });
 
@@ -467,11 +550,43 @@ export async function documentRoutes(app: FastifyInstance) {
     return { token, phone };
   });
 
+  /** A colleague checks the current revision before the client sees it. */
+  app.post<{ Params: { id: string } }>('/api/documents/:id/ask-review', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.edit');
+    const doc = await loadDoc(ctx, request.params.id);
+    const { reviewerId } = z.object({ reviewerId: z.string().min(1) }).parse(request.body);
+    const [member] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, reviewerId)));
+    if (!member) throw badRequest('Choose someone from your team.');
+    await db.update(document).set({ reviewerId, reviewStatus: 'waiting', reviewRevision: doc.currentRevision, reviewNote: null, reviewedAt: null }).where(eq(document.id, doc.id));
+    await completeTasks(ctx.workspace.id, ctx.user.id, and(eq(task.documentId, doc.id), sql`${task.title} like 'Check %'`)!);
+    await addTaskFor(ctx.workspace.id, ctx.user.id, { documentId: doc.id, title: `Check ${doc.title} before the client sees it`.slice(0, 200), dueAt: null, assignedTo: reviewerId, leadId: doc.leadId, dealId: doc.dealId, projectId: doc.projectId });
+    if (reviewerId !== ctx.user.id) await notify([reviewerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `asked you to check “${doc.title}”`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}` });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/documents/:id/review', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'documents.view');
+    const doc = await loadDoc(ctx, request.params.id);
+    const body = z.object({ decision: z.enum(['ok', 'changes']), note: z.string().trim().max(2000).nullish().transform((v) => v || null) })
+      .refine((v) => v.decision === 'ok' || v.note, { path: ['note'], message: 'Say what to change.' })
+      .parse(request.body);
+    if (doc.reviewStatus !== 'waiting' || doc.reviewerId !== ctx.user.id) throw badRequest('You have not been asked to check this.');
+    if (doc.reviewRevision !== doc.currentRevision) throw badRequest('A newer version has been uploaded. Ask for a check again.');
+    await db.update(document).set({ reviewStatus: body.decision, reviewNote: body.note, reviewedAt: now() }).where(eq(document.id, doc.id));
+    await completeTasks(ctx.workspace.id, ctx.user.id, and(eq(task.documentId, doc.id), sql`${task.title} like 'Check %'`)!);
+    await logActivity(ctx.workspace.id, doc, body.decision === 'ok' ? `${ctx.user.name} checked "${doc.title}": ready for the client` : `${ctx.user.name} asked for changes to "${doc.title}" before the client sees it: ${body.note}`, ctx.user.id);
+    if (doc.createdBy && doc.createdBy !== ctx.user.id) await notify([doc.createdBy], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: body.decision === 'ok' ? 'accepted' : 'rejected', action: body.decision === 'ok' ? `checked “${doc.title}”: ready to send` : `asked for changes to “${doc.title}”`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
+    return { ok: true };
+  });
+
   /** After the link is actually sent: the current revision becomes the one the client can approve. */
   app.post<{ Params: { id: string } }>('/api/documents/:id/mark-sent', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'documents.edit');
     const doc = await loadDoc(ctx, request.params.id);
+    assertChecked(doc);
     if (!doc.shareToken) throw badRequest('Share the link with the client first.');
     if (doc.status === 'approved' && doc.sharedRevision === doc.currentRevision) throw badRequest('This revision is already approved.');
     if (doc.status === 'changes_requested' && doc.sharedRevision === doc.currentRevision) throw badRequest('Upload a new revision with the changes before sending it again.');
@@ -593,83 +708,22 @@ export async function documentRoutes(app: FastifyInstance) {
     if (doc.lockedUntil && doc.lockedUntil > now()) {
       throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
     }
-    const body = z
-      .object({
-        decision: z.enum(['approved', 'changes_requested']),
-        name: z.string().trim().min(2, 'Enter your name.').max(120),
-        phoneLast4: z.string().trim().regex(/^\d{4}$/, 'Enter the last 4 digits of your mobile number.'),
-        note: z.string().trim().max(2000).nullish().transform((v) => v || null),
-      })
-      .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' })
-      .parse(request.body);
-    // Only the revision that was sent, and only once per revision.
-    if (doc.status !== 'for_approval' || doc.sharedRevision === null) throw badRequest('This revision has already been answered. The designer will share a new one if needed.');
-    const phone = await clientPhoneFor(doc);
-    if (!phone || phone.replace(/\D/g, '').slice(-4) !== body.phoneLast4) {
-      // Five wrong tries lock the link for 30 minutes; the team sees each lock on the lead.
-      const failed = doc.failedChecks + 1;
-      const lock = failed >= MAX_CHECKS;
-      await db
-        .update(document)
-        .set({ failedChecks: lock ? 0 : failed, lockedUntil: lock ? new Date(now().getTime() + 30 * 60_000) : doc.lockedUntil })
-        .where(eq(document.id, doc.id));
-      if (lock) await logActivity(doc.workspaceId, doc, `Client link for "${doc.title}" locked for 30 minutes after ${MAX_CHECKS} wrong mobile-digit tries (last from ${clientIp(request)})`, null);
-      if (lock) throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
-      throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
-    }
-    const revision = doc.sharedRevision;
-    await db.transaction(async (tx) => {
-      await tx.insert(documentResponse).values({
-        documentId: doc.id,
-        revision,
-        decision: body.decision,
-        name: body.name,
-        note: body.note,
-        confirmationText: body.decision === 'approved' ? documentConfirmation(doc.category) : null,
-        verifiedBy: 'phone_digits',
-        ip: clientIp(request),
-        userAgent: String(request.headers['user-agent'] ?? '').slice(0, 300),
-      });
-      await tx
-        .update(document)
-        .set({ status: body.decision, clientResponseBy: body.name, clientResponseNote: body.note, clientResponseAt: now(), clientResponseRevision: revision, failedChecks: 0, lockedUntil: null })
-        .where(eq(document.id, doc.id));
-    });
-    // Tell the team: an activity on the lead/deal and a task for whoever added the document.
-    const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
-    await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
-    if (body.decision === 'approved') await closeDocTasks(doc.id, 'changes');
-    const client = (await clientNameFor(doc)) ?? body.name;
-    const [l] = doc.leadId ? await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, doc.leadId)) : [];
-    await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” R${revision}` : `${client} asked for changes to “${doc.title}” R${revision}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
-    if (doc.createdBy) {
-      // Numbered and placed on the board like any other task.
-      await addTaskFor(doc.workspaceId, doc.createdBy, {
-        documentId: doc.id,
-        title: (body.decision === 'approved' ? `Client approved ${doc.title}` : `Revise ${doc.title} for the client`).slice(0, 200),
-        notes: body.note,
-        // A change request is due by tomorrow; an approval is for information, with no due time.
-        dueAt: body.decision === 'approved' ? null : new Date(now().getTime() + DAY_MS),
-        priority: body.decision === 'approved' ? 'normal' : 'high',
-        assignedTo: doc.createdBy,
-        leadId: doc.leadId,
-        dealId: doc.dealId,
-      });
-    }
+    const body = answerBody.parse(request.body);
+    await answerDocuments([doc], body, request);
     return { ok: true };
   });
 }
 
 
 /** Who the document goes to, to greet by name. */
-async function clientNameFor(doc: Doc): Promise<string | null> {
+export async function clientNameFor(doc: Doc): Promise<string | null> {
   const { rows } = await db.execute(sql`select coalesce((select name from lead where id = ${doc.leadId}), (select c.name from deal d join contact c on c.id = d.contact_id where d.id = ${doc.dealId}), (select l.name from deal d join lead l on l.id = d.lead_id where d.id = ${doc.dealId}),
     (select client_name from project where id = ${doc.projectId}), (select name from contact where id = ${doc.contactId})) as name`);
   return (rows[0] as { name: string | null } | undefined)?.name ?? null;
 }
 
 /** The client's mobile number: from the linked lead, or the deal's contact or lead. */
-async function clientPhoneFor(doc: Doc) {
+export async function clientPhoneFor(doc: Doc) {
   if (doc.leadId) {
     const [l] = await db.select({ phone: lead.phone }).from(lead).where(eq(lead.id, doc.leadId));
     if (l?.phone) return l.phone;
@@ -696,7 +750,7 @@ async function clientPhoneFor(doc: Doc) {
   return null;
 }
 
-async function logActivity(workspaceId: string, doc: Doc, body: string, userId: string | null) {
+export async function logActivity(workspaceId: string, doc: Doc, body: string, userId: string | null) {
   if (doc.leadId) await db.insert(leadActivity).values({ workspaceId, leadId: doc.leadId, type: 'note', body, createdBy: userId });
   // Documents added on a lead also show on the deal that lead became.
   let dealId = doc.dealId;
@@ -708,7 +762,7 @@ async function logActivity(workspaceId: string, doc: Doc, body: string, userId: 
 }
 
 /** Close the open "client asked for changes" tasks of a document once the designer or client has moved on. */
-async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
+export async function closeDocTasks(documentId: string, kind: 'changes' | 'approved') {
   // Change requests made before were titled "Client asked for changes: …".
   const titled = kind === 'changes' ? or(sql`${task.title} like 'Revise %'`, sql`${task.title} like 'Client asked for changes:%'`) : sql`${task.title} like 'Client approved %'`;
   const [doc] = await db.select({ workspaceId: document.workspaceId }).from(document).where(eq(document.id, documentId));

@@ -1212,6 +1212,13 @@
       "when": 1798659754313,
       "tag": "0173_designer_member",
       "breakpoints": true
+    },
+    {
+      "idx": 173,
+      "version": "7",
+      "when": 1798661201191,
+      "tag": "0174_design_approval",
+      "breakpoints": true
     }
   ]
 }

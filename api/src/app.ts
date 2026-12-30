@@ -70,6 +70,7 @@ import { questionnaireRoutes } from './routes/questionnaire.js';
 import { designListRoutes } from './routes/design-list.js';
 import { leadMergeRoutes } from './routes/lead-merge.js';
 import { calendarRoutes } from './routes/calendar.js';
+import { designSetRoutes } from './routes/design-sets.js';
 import { documentRoutes } from './routes/documents.js';
 import { esignRoutes } from './routes/esign.js';
 import { whatsappRoutes } from './routes/whatsapp.js';
@@ -260,6 +261,7 @@ export async function buildApp(options: FastifyServerOptions = {}) {
   await app.register(leadMergeRoutes);
   await app.register(calendarRoutes);
   await app.register(documentRoutes);
+  await app.register(designSetRoutes);
   await app.register(esignRoutes);
   await app.register(whatsappRoutes);
   await app.register(inboxRoutes);

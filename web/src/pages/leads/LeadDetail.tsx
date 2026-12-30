@@ -52,6 +52,7 @@ import { Measurements } from '../visits/Measurements';
 import { wantOf } from './LeadCells';
 import { Journey } from '../../components/Journey';
 import { LeadDesign } from './LeadDesign';
+import { BriefCard } from './BriefCard';
 import { MergeLeads, type Duplicate } from './MergeLeads';
 import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
 import { LeadSequenceCard } from './LeadSequence';
@@ -472,6 +473,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         right={tab === 'overview' && (
           <>
             {leadId && <LeadSequenceCard leadId={leadId} canEdit={editLead} starting={window_ === 'plan'} onStarted={() => setWindow(null)} />}
+            {can('documents.view') && <BriefCard {...(dealId ? { dealId } : { leadId: leadId! })} onOpen={() => setTab('design')} />}
             {deal && <DealFields deal={deal} canEdit={editDeal} />}
             {leadId && <ConsentCard kind="lead" id={leadId} canEdit={editLead} />}
             {dealId && <CommissionCard dealId={dealId} />}

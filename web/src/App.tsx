@@ -79,6 +79,7 @@ const Home = lazy(() => import('./pages/Home').then((m) => ({ default: m.Home })
 const CalendarPage = lazy(() => import('./pages/calendar/CalendarPage').then((m) => ({ default: m.CalendarPage })));
 const DocumentDetailPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentDetailPage })));
 const DocumentsPage = lazy(() => import('./pages/documents/DocumentsPages').then((m) => ({ default: m.DocumentsPage })));
+const SharedDesignSet = lazy(() => import('./pages/documents/SharedDesignSet').then((m) => ({ default: m.SharedDesignSet })));
 const SharedDocument = lazy(() => import('./pages/documents/SharedDocument').then((m) => ({ default: m.SharedDocument })));
 const QuoteCatalogue = lazy(() => import('./pages/quotations/Catalogue').then((m) => ({ default: m.Catalogue })));
 const QuoteTemplateEditor = lazy(() => import('./pages/quotations/TemplateEditor').then((m) => ({ default: m.TemplateEditor })));
@@ -244,6 +245,7 @@ const router = createBrowserRouter([
   { path: '/inv/:token', element: withSuspense(<SharedInvoice />) },
   { path: '/portal/:token', element: withSuspense(<ClientPortal />) },
   { path: '/d/:token', element: <SharedDocument /> },
+  { path: '/ds/:token', element: withSuspense(<SharedDesignSet />) },
   { path: '/f/brief/:token', element: withSuspense(<BriefPage />) },
   { path: '/f/:token', element: withSuspense(<HostedForm />) },
   { path: '/book/:token', element: withSuspense(<BookingPage />) },

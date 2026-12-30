@@ -2,7 +2,7 @@ import { now } from '../../lib/clock.js';
 import { project } from './projects.js';
 // Documents: drawings, 3D views, agreements and other files for a client, with revisions (R0, R1, …)
 // and an optional client approval through a view-only link.
-import { bigint, boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { bigint, boolean, date, doublePrecision, index, integer, pgTable, text, timestamp, uuid, type AnyPgColumn, jsonb } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 import { contact } from './contacts.js';
 import { workspace } from './core.js';
@@ -31,6 +31,12 @@ export const document = pgTable(
     /** The revision the client was asked to approve (marked as sent). The client link shows this one, never a draft. */
     sharedRevision: integer('shared_revision'),
     sentAt: timestamp('sent_at', { withTimezone: true }),
+    /** A colleague's check before the client sees it: who was asked, about which revision, and what they said. */
+    reviewerId: text('reviewer_id').references(() => user.id, { onDelete: 'set null' }),
+    reviewStatus: text('review_status').$type<'waiting' | 'ok' | 'changes'>(),
+    reviewRevision: integer('review_revision'),
+    reviewNote: text('review_note'),
+    reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
     notes: text('notes'),
     /** Starred for the firm (Drive's star), shown first and in the Starred view. */
     starred: boolean('starred').notNull().default(false),
@@ -198,3 +204,13 @@ export const contractTemplate = pgTable(
   },
   (t) => [index('contract_template_ws_idx').on(t.workspaceId)],
 );
+
+/** Several design files the client answers once, on one link. */
+export const designSet = pgTable('design_set', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspace.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  documentIds: jsonb('document_ids').$type<string[]>().notNull(),
+  createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+});
