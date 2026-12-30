@@ -653,3 +653,11 @@
 .doc-card-head .card-title {
   min-inline-size: max-content;
 }
+
+.doc-thumb {
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--ds-radius-small);
+  object-fit: cover;
+}

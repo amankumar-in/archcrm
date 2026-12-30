@@ -162,7 +162,10 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
     if (!el || !svg) return;
     const first = Number(svg.dataset.origin);
     const w = Number(svg.dataset.dayw);
-    el.scrollLeft = Math.max(0, (anchor - first - 5) * w);
+    // From the first of a month where one is near, so its name is not cut.
+    const at = Math.max(0, anchor - first - 5);
+    const month = new Date((first + at) * DAY).getUTCDate() - 1;
+    el.scrollLeft = Math.max(0, (at - (month < 14 ? month : 0)) * w);
   }, [anchor, zoom]);
   if (!stages.length) return <p className="muted">{t.noDates}</p>;
   const dayW = zoom === 'week' ? 28 : 9;
@@ -302,7 +305,8 @@ export function Timeline({ data, onStage }: { data: ProjectDetail; onStage: (s: 
               const { a, b } = bar(s);
               const y = HEAD + i * ROW;
               const w = (b - a + 1) * dayW;
-              const fill = s.status === 'done' ? 100 : s.progress;
+              // A running stage counts half, as the project's own percentage does.
+              const fill = s.status === 'done' ? 100 : s.progress || (s.status === 'in_progress' ? 50 : 0);
               return (
                 <g key={s.id} className={`gantt-bar gantt-${s.status}${isLate(s) ? ' is-late' : ''}${drag?.id === s.id ? ' is-dragging' : ''}`}>
                   {baseline && s.baselineStart && s.baselineEnd && (

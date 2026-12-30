@@ -192,7 +192,7 @@ export function ProjectsList() {
                 value: (p) => p.progress,
                 filter: 'number',
                 render: (p) => (
-                  <span className="cell-meter">
+                  <span className="cell-meter" title={t.progressHow}>
                     <meter className="bar-meter" min={0} max={100} value={p.progress} aria-label={t.progress(p.progress)} />
                     <span className="num">{`${p.progress}%`}</span>
                   </span>

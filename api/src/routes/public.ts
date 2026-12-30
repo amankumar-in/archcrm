@@ -1,3 +1,4 @@
+import { placeName } from '../lib/city.js';
 import { clientIp } from '../lib/ip.js';
 import { nowMs } from '../lib/clock.js';
 import type { FastifyInstance } from 'fastify';
@@ -35,7 +36,7 @@ const demoBody = z.object({
     }
     return n;
   }),
-  city: text(80),
+  city: text(80).transform(placeName),
   teamSize: z.enum(teamSizes).optional(),
   firmType: z.enum(firmTypeKeys).optional(),
   preferredTime: text(120),

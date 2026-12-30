@@ -35,6 +35,8 @@ interface Report {
   chart?: { type: 'bar' | 'funnel'; format: Format; items: Array<{ label: string; value: number; secondary?: number }> };
   columns: Array<{ key: string; format: Format }>;
   rows: Array<Record<string, string | number | null>>;
+  /** The records behind each bar of the chart, where a bar can be opened. */
+  drill?: Array<Array<{ id: string; name: string }>>;
 }
 
 const query = z.object({
@@ -61,14 +63,13 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
 };
 
-/** Leads created in the period, and how far each got. */
-async function leadCohort(q: Q) {
-  return rows<{ source: string; total: number; contacted: number; visited: number; quoted: number; booked: number; booked_value: number }>(sql`
+/** Every lead created in the period, with how far it got. */
+const cohort = (q: Q) => sql`
     with l as (
-      select id, source, status from lead
+      select id, name, source, status from lead
       where workspace_id = ${q.ws} and archived_at is null and ${inRange(sql`created_at`, q)} ${ownerIs(sql`owner_id`, q)}
     ), f as (
-      select l.id, l.source,
+      select l.id, l.name, l.source,
         (l.status <> 'new' or exists (select 1 from lead_activity a where a.lead_id = l.id and a.type in ('call', 'note'))) as contacted,
         exists (select 1 from site_visit v where v.lead_id = l.id and v.status <> 'cancelled') as visited,
         exists (select 1 from deal d where d.lead_id = l.id and d.archived_at is null) as dealt,
@@ -77,6 +78,11 @@ async function leadCohort(q: Q) {
         exists (select 1 from deal d join pipeline_stage s on s.id = d.stage_id where d.lead_id = l.id and s.kind = 'won') as booked
       from l
     )
+`;
+
+/** Leads created in the period, and how far each got. */
+async function leadCohort(q: Q) {
+  return rows<{ source: string; total: number; contacted: number; visited: number; quoted: number; booked: number; booked_value: number }>(sql`${cohort(q)}
     -- Each step counts leads that reached it or any later step, so the funnel only narrows.
     select source,
       count(*)::int as total,
@@ -93,6 +99,12 @@ function sumCohort(list: Awaited<ReturnType<typeof leadCohort>>) {
     (a, r) => ({ total: a.total + n(r.total), contacted: a.contacted + n(r.contacted), visited: a.visited + n(r.visited), quoted: a.quoted + n(r.quoted), booked: a.booked + n(r.booked), value: a.value + n(r.booked_value) }),
     { total: 0, contacted: 0, visited: 0, quoted: 0, booked: 0, value: 0 },
   );
+}
+
+/** The leads that reached a step of the funnel, so a count can be checked against the records. */
+const reached = [sql`true`, sql`contacted or visited or dealt or quoted or booked`, sql`visited or dealt or quoted or booked`, sql`quoted or booked`, sql`booked`];
+async function leadsAt(q: Q, step: number) {
+  return rows<{ id: string; name: string }>(sql`${cohort(q)} select id, name from f where ${reached[step]!} order by name limit 500`);
 }
 
 async function funnel(q: Q, p: Q): Promise<Report> {
@@ -119,6 +131,7 @@ async function funnel(q: Q, p: Q): Promise<Report> {
       { key: 'fromPrevious', format: 'pct' },
     ],
     rows: steps.map(([step, count], i) => ({ step, count, ofLeads: pct(count, cur.total), fromPrevious: i ? pct(count, steps[i - 1]![1]) : null })),
+    drill: await Promise.all(steps.map((_s, i) => leadsAt(q, i))),
   };
 }
 
@@ -427,7 +440,7 @@ async function margin(q: Q): Promise<Report> {
     kpis: [
       { key: 'contractBeforeGst', value: sum(data, 'beforeGst'), format: 'inr' },
       { key: 'costs', value: sum(data, 'costs'), format: 'inr', lowerIsBetter: true },
-      { key: 'materialMargin', value: withPo.length ? sum(withPo, 'beforeGst') - sum(withPo, 'costs') : null, format: 'inr' },
+      { key: 'materialMargin', value: withPo.length ? sum(withPo, 'beforeGst') - sum(withPo, 'costs') : null, format: 'inr', ...(withPo.length && withPo.length < data.length ? { label: `Margin on ${withPo.length} of ${data.length} projects (those with costs)` } : {}) },
       { key: 'marginPct', value: withPo.length ? pct(sum(withPo, 'beforeGst') - sum(withPo, 'costs'), sum(withPo, 'beforeGst')) : null, format: 'pct' },
     ],
     chart: { type: 'bar', format: 'inr', items: data.filter((r) => r.beforeGst).slice(0, 12).map((r) => ({ label: r.project, value: r.beforeGst!, secondary: r.costs })) },

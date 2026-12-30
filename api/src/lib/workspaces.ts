@@ -88,6 +88,6 @@ export const defaultTaskLabels: Array<{ name: string; color: string; icon?: Task
 ];
 
 export const defaultContactTags: Array<[string, string]> = [
-  ['Client', 'green'], ['Past client', 'teal'], ['Lead', 'blue'], ['Lost', 'red'], ['Vendor', 'orange'], ['Supplier', 'orange'],
+  ['Vendor', 'orange'], ['Supplier', 'orange'],
   ['Contractor', 'yellow'], ['Labour', 'yellow'], ['Architect or consultant', 'magenta'], ['Builder or developer', 'gray'], ['Channel partner', 'lime'], ['Referrer', 'teal'],
 ];

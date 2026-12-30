@@ -88,7 +88,7 @@ export function InvoiceList() {
   if (params.get('q')) apiQ.set('q', params.get('q')!);
   const list = useQuery({
     queryKey: ['invoices', apiQ.toString()],
-    queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; dueToday: number; dueIn30: number; avgDaysToPay: number | null; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
+    queryFn: () => api<{ invoices: InvoiceRow[]; summary: { outstanding: number; overdue: number; overdueCount: number; dueToday: number; dueIn30: number; scheduledDue: number; avgDaysToPay: number | null; receivedThisMonth: number } }>(`/api/invoices?${apiQ}`),
     placeholderData: keepPreviousData,
   });
   const asked = params.get('q') ?? '';
@@ -127,7 +127,7 @@ export function InvoiceList() {
       />
       <InvoiceSections active="invoices" />
       {s && (
-        <div className="kpi-grid kpi-grid-3">
+        <div className="kpi-grid is-wrap">
           <button type="button" className="kpi kpi-button" aria-pressed={tab === 'unpaid'} onClick={() => setParams(new URLSearchParams(tab === 'unpaid' ? {} : { tab: 'unpaid' }), { replace: true })}>
             <span className="kpi-label">{t.kpiOutstanding}</span>
             <span className="kpi-value">{inrFull(s.outstanding)}</span>
@@ -141,6 +141,13 @@ export function InvoiceList() {
             <span className="kpi-label">{t.kpiDue30}</span>
             <span className="kpi-value">{inrFull(s.dueIn30)}</span>
           </div>
+          {/* What the payment schedules say is owed, billed or not: the figure Home and the project show. */}
+          {s.scheduledDue > 0 && (
+            <Link className="kpi kpi-button" to="/app/reports?report=collections">
+              <span className="kpi-label">{t.kpiScheduled}</span>
+              <span className="kpi-value">{inrFull(s.scheduledDue)}</span>
+            </Link>
+          )}
         </div>
       )}
       <ErrorNotice error={list.error} />
@@ -1472,7 +1479,7 @@ export function InvoiceAgeing() {
       <Panel>
         {query.isPending ? (
           <Loading />
-        ) : rows.length === 0 ? (
+        ) : rows.length === 0 && isMobile ? (
           <EmptyState header={t.noAgeing} />
         ) : isMobile ? (
           // Eight columns do not fit a phone: each client is a row, with what is late said in words.
@@ -1522,7 +1529,7 @@ export function InvoiceAgeing() {
                   <th scope="row" className="strong">{labels.projectMoney.total}</th>
                   {cols.map((c) => {
                     const sum = rows.reduce((x, r) => x + r[c], 0);
-                    return <td key={c} className="num strong">{sum ? inrFull(sum) : ''}</td>;
+                    return <td key={c} className="num strong">{sum || !rows.length ? inrFull(sum) : ''}</td>;
                   })}
                 </tr>
               </tbody>

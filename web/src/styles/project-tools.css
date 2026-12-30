@@ -691,3 +691,8 @@
   border-radius: var(--ds-radius-medium);
   border: var(--ds-border-width) solid var(--ds-border);
 }
+
+.gantt-in_progress .gantt-bar-bg {
+  stroke: var(--ds-border-brand);
+  stroke-width: var(--ds-border-width-selected);
+}

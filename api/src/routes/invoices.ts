@@ -14,7 +14,7 @@ import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-o
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { invoiceFigures, onAccount, projectFigures, projectReceipts, schedule } from '../lib/figures.js';
+import { invoiceFigures, onAccount, projectFigures, projectReceipts, schedule, scheduleDues } from '../lib/figures.js';
 import { stepDues } from '../lib/milestones.js';
 import { env } from '../env.js';
 import { emailEnabled, sendMail, simpleEmail } from '../lib/mail.js';
@@ -784,7 +784,8 @@ export async function invoiceRoutes(app: FastifyInstance) {
         where inv.workspace_id = ${ctx.workspace.id} and inv.kind = 'tax' and inv.status = 'paid' and inv.invoice_date >= ${today}::date - 365 and p.paid_on is not null`)
     ).rows as Array<{ days: number | null }>;
     const month = await receivedBetween(ctx.workspace.id, `${today.slice(0, 7)}-01`, today);
-    return { invoices, summary: { outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: month } };
+    const scheduled = (await scheduleDues(ctx.workspace.id)).open.reduce((s, r) => s + r.balance, 0);
+    return { invoices, summary: { scheduledDue: scheduled, outstanding: Number(sum?.outstanding ?? 0), overdue: Number(sum?.overdue ?? 0), overdueCount: Number(sum?.overdue_count ?? 0), dueToday: Number(sum?.due_today ?? 0), dueIn30: Number(sum?.due_30 ?? 0), avgDaysToPay: speed?.days == null ? null : Math.round(Number(speed.days)), receivedThisMonth: month } };
   });
 
   /** New draft: blank, from an accepted quotation, or billing one step of a project's payment schedule. */

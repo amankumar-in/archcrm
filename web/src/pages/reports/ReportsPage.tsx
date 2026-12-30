@@ -3,7 +3,7 @@ import Button from '../../ui/Button';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import ModalDialog, { ModalBody, ModalFooter, ModalHeader, ModalTitle } from '../../ui/Window';
 import { ErrorNotice, Loading, PageHeader, useConfirm } from '../../components/common';
@@ -293,8 +293,9 @@ export function ReportsPage() {
                   <KpiTile key={k.key} kpi={k} />
                 ))}
               </div>
-              {data.chart && (customId || key !== 'winloss') && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
-              <div className="surface">
+              {data.chart && (customId || key !== 'winloss') && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} leads={(data as { drill?: Array<Array<{ id: string; name: string }>> }).drill ?? []} />}
+              {/* The funnel says its counts in the chart itself. */}
+              {(customId || key !== 'funnel') && <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>
                 ) : isMobile ? (
@@ -346,7 +347,7 @@ export function ReportsPage() {
                     </table>
                   </div>
                 )}
-              </div>
+              </div>}
               {!customId && key === 'winloss' && <LostBreakdown from={from} to={to} owner={owner} />}
             </>
           )}
@@ -535,7 +536,9 @@ function KpiTile({ kpi }: { kpi: ReportData['kpis'][number] }) {
   );
 }
 
-function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<ReportData['chart']> }) {
+function Chart({ reportKey, chart, leads }: { reportKey: string; chart: NonNullable<ReportData['chart']>; leads: Array<Array<{ id: string; name: string }>> }) {
+  /** The funnel step whose leads are listed. */
+  const [step, setStep] = useState<number | null>(null);
   const max = Math.max(1, ...chart.items.map((i) => Math.max(i.value, i.secondary ?? 0)));
   const hasSecondary = chart.items.some((i) => i.secondary !== undefined);
   return (
@@ -554,7 +557,8 @@ function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<Rep
         const width = (i.value / max) * 100;
         const before = chart.items[n - 1]?.value;
         return (
-          <div key={i.label} className="chart-row is-funnel">
+          <Fragment key={i.label}>
+          <button type="button" className="chart-row is-funnel chart-press" aria-expanded={step === n} onClick={() => setStep(step === n ? null : n)}>
             <span className="chart-label">{t.steps[i.label] ?? i.label}</span>
             <svg className="funnel-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={`${t.steps[i.label] ?? i.label} ${fmt(i.value, chart.format)}`}>
               <rect x={(100 - width) / 2} width={width} height="10" />
@@ -563,7 +567,9 @@ function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<Rep
               {fmt(i.value, chart.format)}
               {before ? <span className="cell-sub">{`${Math.round((i.value / before) * 100)}%`}</span> : null}
             </span>
-          </div>
+          </button>
+          {step === n && <p className="chart-leads">{(leads[n] ?? []).map((l) => <Link key={l.id} to={`/app/leads/${l.id}`}>{l.name}</Link>)}</p>}
+          </Fragment>
         );
       }) : chart.items.filter((i) => reportKey !== 'team' || i.value > 0).map((i) => (
         <div key={i.label} className="chart-row">

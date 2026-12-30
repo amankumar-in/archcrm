@@ -191,16 +191,6 @@ export const istToday = () => new Date(now().getTime() + 330 * 60_000).toISOStri
 /** The cover picture: the one chosen, else the latest photo or render of the job. */
 const coverOf = sql<string | null>`coalesce(${project.coverPhotoId}, (select id from project_photo where project_id = "project"."id" and kind in ('photo','render') order by created_at desc limit 1))`;
 
-/** Adds the firm's "Past client" tag to a contact, creating the tag the first time. */
-export async function tagPastClient(workspaceId: string, contactId: string) {
-  let [tag] = await db.select().from(contactTag).where(and(eq(contactTag.workspaceId, workspaceId), ilike(contactTag.name, 'past client')));
-  if (!tag) {
-    const [max] = await db.select({ p: sql<number>`coalesce(max(${contactTag.position}), -1)::int` }).from(contactTag).where(eq(contactTag.workspaceId, workspaceId));
-    [tag] = await db.insert(contactTag).values({ workspaceId, name: 'Past client', color: 'green', position: (max?.p ?? -1) + 1 }).returning();
-  }
-  await db.insert(contactTagLink).values({ contactId, tagId: tag!.id }).onConflictDoNothing();
-}
-
 /**
  * Each instalment of a quoted plan is tied to the stage that triggers it, so it falls due only when that stage is
  * done: the first (booking) is due at once; "materials" waits for carpentry or installation; "handover" for the last stage.
@@ -704,7 +694,6 @@ export async function projectRoutes(app: FastifyInstance) {
     const contactId = chosen || !p.contactId ? await clientContact(ctx, chosen, body.clientName, body.clientPhone) : p.contactId;
     const [row] = await db.update(project).set({ ...body, completedOn, contactId }).where(eq(project.id, p.id)).returning();
     // A finished job makes the client a past client (Buildertrend's warranty stage), ready for a referral ask.
-    if (body.status === 'completed' && p.status !== 'completed' && row?.contactId) await tagPastClient(ctx.workspace.id, row.contactId);
     const moved = await followAddress(ctx, p, row!);
     return { project: row, place: moved };
   });

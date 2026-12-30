@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { contact, contactActivity, firmAudit, lead, leadActivity, membership, user, vendorProfile } from '../db/schema/index.js';
+import { placeName } from '../lib/city.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -121,7 +122,7 @@ export async function importRoutes(app: FastifyInstance) {
         let contactId: string | undefined = (phone && byPhone.get(phone)) || (other && byPhone.get(other)) || (email && byMail.get(email)) || undefined;
         if (!contactId) {
           contactId = randomUUID();
-          people.push({ id: contactId, workspaceId: ws, number: ++contactNumber, type: 'client', name: r.values.name as string, phone, altPhone: other, email, city: r.values.city as string | undefined, ownerId, createdBy: ctx.user.id, createdAt: at, updatedAt: at });
+          people.push({ id: contactId, workspaceId: ws, number: ++contactNumber, type: 'client', name: r.values.name as string, phone, altPhone: other, email, city: placeName(r.values.city as string | undefined), ownerId, createdBy: ctx.user.id, createdAt: at, updatedAt: at });
           if (phone) byPhone.set(phone, contactId);
           if (email) byMail.set(email, contactId);
         }

@@ -310,7 +310,11 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove, phone }: { docs: Doc
                   }}
                 />
               )}
-              <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
+              {/\.(png|jpe?g|webp|gif)$/i.test(d.fileName ?? '') ? (
+                <img className="doc-thumb" src={mediaSrc(`/api/documents/${d.id}/revisions/${d.currentRevision}/file`)} alt="" loading="lazy" />
+              ) : (
+                <span className="doc-badge doc-badge-sm" aria-hidden="true">{(d.fileName?.split('.').pop() ?? '').slice(0, 4).toUpperCase()}</span>
+              )}
               <Link to={`/app/documents/${d.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{d.title}</Link>
             </span>
           ),

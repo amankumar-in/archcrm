@@ -1293,6 +1293,7 @@ export function CalendarPage() {
                         setOpenKey(itemKey(p.item));
                       }}
                     >
+                      {team && members.filter((m) => p.item.people.includes(m.userId)).slice(0, 2).map((m) => <Initials key={m.userId} name={m.name} small title={false} />)}
                       {!p.item.allDay && <span className="gc-chip-time">{formatTime(p.item.start)}</span>}
                       {p.item.title}
                     </button>

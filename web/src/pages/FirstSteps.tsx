@@ -36,7 +36,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
  * has the one blue button; each ticks itself once the work is there, and the card goes when the project is.
  */
 function Path({ setup: s }: { setup: Setup }) {
-  const { can } = useSession();
+  const { can, workspace } = useSession();
   const next = useNextStep();
   const updates = useHomeLists().data?.updates ?? [];
   const steps = [
@@ -48,7 +48,7 @@ function Path({ setup: s }: { setup: Setup }) {
   // The client's yes is already at the top of Home with its Start project.
   const above = s.quotation?.accepted && updates.some((u) => u.kind === 'accepted' && u.quotationId === s.quotation!.id);
   const also = can('settings.workspace')
-    ? [!s.team && { to: '/app/settings/users', label: f.team }, !s.bank && { to: '/app/settings/firm#bank', label: f.bank }, !s.lead && { to: '/app/leads?import=1', label: f.import }].filter((x) => x !== false)
+    ? [!workspace?.logoKey && { to: '/app/settings/firm', label: f.logo }, !s.team && { to: '/app/settings/users', label: f.team }, !s.bank && { to: '/app/settings/firm#bank', label: f.bank }, !s.lead && { to: '/app/leads?import=1', label: f.import }].filter((x) => x !== false)
     : [];
   return (
     <Frame title={f.title}>

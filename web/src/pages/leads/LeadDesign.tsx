@@ -48,21 +48,31 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
   return (
     <div className="stack-sm">
       {asked && <Panel title={d.design.asked}>{asked}</Panel>}
-      <LeadQuestionnaire
-        leadId={leadId}
-        dealId={dealId}
-        phone={phone}
-        name={name}
-        attachments={(answerFiles) => (
-          <div className="qn-attach">
-            <span className="field-label">{d.design.briefFiles}</span>
-            {all.filter((x) => x.category === 'design_brief' && !answerFiles.includes(x.id)).map((x) => <Link key={x.id} to={`/app/documents/${x.id}`}>{x.title}</Link>)}
-            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading('design_brief')}>{d.design.upload}</Button>
+      {/* The brief and what was measured on site are used together: side by side where there is room. */}
+      <div className="design-brief">
+        <div className="design-pair">
+          <div>
+          <LeadQuestionnaire
+            leadId={leadId}
+            dealId={dealId}
+            phone={phone}
+            name={name}
+            attachments={(answerFiles) => (
+              <div className="qn-attach">
+                <span className="field-label">{d.design.briefFiles}</span>
+                {all.filter((x) => x.category === 'design_brief' && !answerFiles.includes(x.id)).map((x) => <Link key={x.id} to={`/app/documents/${x.id}`}>{x.title}</Link>)}
+                <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading('design_brief')}>{d.design.upload}</Button>
+              </div>
+            )}
+          />
           </div>
-        )}
-      />
-      {/* What was measured and planned on site, read from the visit: the designer may only ever open this tab. */}
-      {can('site_visits.view') && <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />}
+          {can('site_visits.view') && (
+            <div className="stack-sm">
+              <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />
+            </div>
+          )}
+        </div>
+      </div>
       {design.length > 0 && <div className="lkpis">
         {(
           [

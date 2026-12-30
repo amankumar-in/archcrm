@@ -1,3 +1,4 @@
+import { placeName } from '../lib/city.js';
 import { openBranch } from '../lib/branches.js';
 import { sendSms } from '../lib/sms.js';
 import { sendFromOrgNumber } from './whatsapp.js';
@@ -71,7 +72,7 @@ const leadFields = {
     .nullish()
     .transform((v) => (v ? v : null))
     .pipe(z.email('Enter a valid email address.').nullable()),
-  city: optionalText(80),
+  city: optionalText(80).transform(placeName),
   locality: optionalText(120),
   source: z.enum(k.source),
   sourceDetail: optionalText(200),

@@ -445,8 +445,12 @@
   display: block;
 }
 
+.qn-nav > div:has(> .is-room) + div:has(> .qn-item:not(.is-room)) {
+  margin-block-start: var(--ds-space-150);
+}
+
 .qn-nav-head {
-  margin: var(--ds-space-150) 0 var(--ds-space-050);
+  margin: var(--ds-space-250) 0 var(--ds-space-075);
   color: var(--ds-text-subtle);
   font: var(--ds-font-heading-xxsmall);
 }
@@ -661,6 +665,25 @@
   align-items: center;
   gap: var(--ds-space-150);
   margin: 0 0 var(--ds-space-100);
+}
+
+/* The brief keeps to its reading width, so its buttons stay with it; the site's measurements take what is left. */
+.design-brief {
+  container-type: inline-size;
+}
+
+.design-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 63rem);
+  align-items: start;
+  gap: var(--ds-space-200);
+}
+
+@container (width >= 80rem) {
+  .design-pair {
+    grid-template-columns: minmax(0, 63rem) minmax(0, 1fr);
+    gap: var(--ds-space-400);
+  }
 }
 
 .brief-page {

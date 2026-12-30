@@ -166,7 +166,7 @@ export function ProjectGallery({ projectId, canEdit }: { projectId: string; canE
                 <span className="gallery-badges">
                   {i.id === q.data.coverId && <span className="gallery-badge is-cover">{t.cover}</span>}
                   {i.shared && <span className="gallery-badge is-shared">{labels.portal.shared}</span>}
-                  {i.kind !== 'photo' && <span className="gallery-badge">{t.kinds[i.kind]}</span>}
+                  {i.kind !== 'photo' && i.kind !== 'model' && <span className="gallery-badge">{t.kinds[i.kind]}</span>}
                   {i.phase && <span className="gallery-badge">{t.phases[i.phase]}</span>}
                 </span>
               </button>

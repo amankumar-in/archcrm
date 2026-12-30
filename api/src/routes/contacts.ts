@@ -1,3 +1,4 @@
+import { placeName } from '../lib/city.js';
 import { emailLog, sendRecordEmail } from '../lib/messages.js';
 import { CONTACT_HISTORY_FIELDS, logPropertyChanges } from '../lib/property-history.js';
 import { OWNER_ROLE_KEY } from '../access/default-roles.js';
@@ -57,7 +58,7 @@ const fields = {
   phone,
   altPhone: phone,
   email: z.string().trim().toLowerCase().nullish().transform((v) => v || null).pipe(z.email('Enter a valid email address.').nullable()),
-  city: text(80),
+  city: text(80).transform(placeName),
   address: text(500),
   state: z.enum(stateKeys).nullish(),
   gstin: text(15)

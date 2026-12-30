@@ -30,7 +30,7 @@ export function Measurements({ name, leadId, dealId, projectId, contactId }: { n
       >
         <p className="t-detail">
           <Link to={`/app/site-visits/${x.id}`}>{visitNumber(x.number)}</Link>
-          {[x.by, v.recorded(x.rooms.length), area ? v.sqft(Math.round(area)) : null].filter(Boolean).map((y) => ` · ${y}`).join('')}
+          {[x.by, v.recorded(x.rooms.length), area ? v.sqft(Math.round(area * 10) / 10) : null].filter(Boolean).map((y) => ` · ${y}`).join('')}
         </p>
         <ul className="room-list">
           {x.rooms.map((r) => (

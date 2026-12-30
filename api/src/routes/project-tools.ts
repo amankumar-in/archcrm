@@ -57,7 +57,7 @@ import { badRequest, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { allGstRates } from '../modules/quote-math.js';
 import { clientWarranty } from './warranty.js';
-import { istToday, jobTemplates, linkStages, loadProject, planStages, projectNumber, scheduleFromTerms, stageTriggers, summarise, tagPastClient } from './projects.js';
+import { istToday, jobTemplates, linkStages, loadProject, planStages, projectNumber, scheduleFromTerms, stageTriggers, summarise } from './projects.js';
 import { boardStatuses, finishStageTasks } from './tasks.js';
 
 const optText = (max: number) => z.string().trim().max(max).nullish().transform((v) => v || null);
@@ -1112,7 +1112,6 @@ export async function projectToolRoutes(app: FastifyInstance) {
     await finishStageTasks(ctx.workspace.id, ctx.user.id, stageIds.map((x) => x.id));
     const today = new Date(now().getTime() + 330 * 60_000).toISOString().slice(0, 10);
     await db.update(project).set({ status: 'completed', completedOn: today, billedElsewhere: p.billedElsewhere || (elsewhere && unbilled.amount > 0), notes: [p.notes, checklist.length ? `Handover checklist (${today}): ${checklist.join('; ')}` : null, elsewhere && unbilled.amount > 0 ? `${rupees(unbilled.amount)} billed outside ArchCRM, confirmed by ${ctx.user.name} (${today})` : null].filter(Boolean).join('\n') || null }).where(eq(project.id, p.id));
-    if (p.contactId) await tagPastClient(ctx.workspace.id, p.contactId);
     return { ok: true };
   });
 

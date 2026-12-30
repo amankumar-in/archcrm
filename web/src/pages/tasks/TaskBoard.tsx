@@ -738,7 +738,7 @@ function Lanes({ data, group, render }: { data: BoardData; group: string; render
   const keyOf = (x: BoardTask): Array<[string, string]> => {
     if (group === 'assignee') return [[x.assignedTo ?? '', x.assignedName ?? b.unassigned]];
     if (group === 'priority') return [[x.priority, t.priorities[x.priority] ?? x.priority]];
-    if (group === 'project') return [[x.projectId ?? x.dealId ?? x.leadId ?? '', x.projectName ?? x.dealName ?? x.leadName ?? b.noProject]];
+    if (group === 'project') return [[x.projectId ?? x.dealId ?? x.leadId ?? '', x.projectName ? `${labels.map.kind.project} · ${x.projectName}` : (x.dealName ?? x.leadName) ? `${labels.map.kind.lead} · ${x.dealName ?? x.leadName}` : b.noProject]];
     const ls = x.labels.map((id) => data.labels.find((l) => l.id === id)).filter(Boolean) as BoardData['labels'];
     return ls.length ? ls.map((l) => [l.id, l.name] as [string, string]) : [['', b.noLabel]];
   };
