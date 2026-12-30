@@ -61,6 +61,9 @@ html[data-theme]:root:root {
 
   /* Sizes of things you press. One height for every input, select and button of a kind. */
   --app-control-height: 2.3125rem;
+
+  /* A board column, on every board (Trello's list is 272px). */
+  --app-column-width: 17rem;
   --app-control-height-small: 1.9375rem;
   --app-touch-min: 2.5rem;
   --app-side-width: 13.25rem;

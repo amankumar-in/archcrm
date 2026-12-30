@@ -160,7 +160,7 @@ export function Forecast({ pipeline, pick }: { pipeline: Pipeline; /** Which pip
       </div>
       <ErrorNotice error={error} />
       <DndContext sensors={sensors} onDragStart={(e: DragStartEvent) => setActiveId(String(e.active.id))} onDragEnd={(e) => void onDragEnd(e)} onDragCancel={() => setActiveId(null)}>
-        <div className={`pd-fc-cols pd-fc-n${count + (showBy === 'close' && deals.some((x) => stageOf(x)?.kind === 'open' && !x.expectedCloseDate) ? 1 : 0)}`}>
+        <div className="pd-fc-cols">
           {periods.map((pr) => {
             const list = deals.filter((x) => inPeriod(x, pr));
             const won = list.filter((x) => stageOf(x)?.kind === 'won');

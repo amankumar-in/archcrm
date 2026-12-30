@@ -691,6 +691,7 @@ const en = {
     callBackOn: (d: string) => `Call back ${d}`,
     idleFor: (n: number) => `${n} days idle`,
     days: (n: number) => (n < 1 ? 'Today' : n === 1 ? '1 day' : `${n} days`),
+    underADay: 'Under a day',
     movedTo: (name: string, stage: string) => `${name} moved to ${stage}`,
     reopened: (name: string) => `${name} reopened`,
     onHoldUntil: (name: string, d: string) => `${name} set to Not now until ${d}`,

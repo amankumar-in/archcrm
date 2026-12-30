@@ -57,12 +57,9 @@
 
 .tcol {
   display: flex;
-  flex: 1 1 15rem;
   flex-direction: column;
   gap: var(--ds-space-100);
-  min-inline-size: 13.5rem;
-  max-inline-size: 22rem;
-  max-block-size: calc(100dvh - 13rem);
+  max-block-size: calc(100dvh - 14rem);
 }
 
 .tcol.is-over {
@@ -571,6 +568,7 @@
   }
 
   .tcol {
+    flex: none;
     inline-size: 82vw;
   }
 }
@@ -859,11 +857,6 @@
 .tcol:hover .tcol-head > :last-child,
 .tcol-head > :last-child:focus-within {
   opacity: 1;
-}
-
-/* With Insights open the columns narrow so the Blocked column stays in view. */
-.tb-body.has-insights .tcol {
-  min-inline-size: 12.5rem;
 }
 
 .tb-body.has-insights .tb-insights {

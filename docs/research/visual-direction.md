@@ -25,3 +25,9 @@ Taken from the quotation research (quotations.md: Zoho Books §3.3, PandaDoc §3
 - Reports: a funnel is drawn as a funnel. Headline figures are compact, not a full-width block.
 - One link style (blue). Home actions have one secondary style and one place; on a phone they sit under the title.
 - Table headers are one slim band; a number's heading lines up with its figures. A blank that would raise a question shows a dash.
+
+## Board columns (30 Dec 2026)
+
+Measured on a public Trello board: every list is 272px, never stretched or squeezed (`flex-shrink: 0`), empty or full. The board scrolls sideways; a list scrolls its own cards under a heading that stays put. Jira's board columns are not user-sized either; its width was not measured.
+
+ArchCRM: one token, `--app-column-width` (17rem), for Leads, Tasks, Pipeline and Forecast. A column someone collapses stays slim. On a phone one stage shows at a time.

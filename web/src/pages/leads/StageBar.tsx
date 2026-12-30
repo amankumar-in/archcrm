@@ -11,22 +11,25 @@ import type { MoveTo } from './useMoveLead';
 const t = labels.leadPath;
 const DAY = 86_400_000;
 
-/** Days spent in each stage, by name, from the lead's "Moved from A to B" lines and when it came in. */
-function daysByStage(history: Array<{ body: string; createdAt: string }>, createdAt: string, now: number) {
+/**
+ * Days spent in each stage, by name, from the lead's "Moved from A to B" lines and when it came in. The stage it is in
+ * now is counted from `since`, as the board counts it: its lines may carry a name the stage no longer has.
+ */
+function daysByStage(history: Array<{ body: string; createdAt: string }>, createdAt: string, since: string | null, now: number) {
   const days = new Map<string, number>();
-  let at: string | null = null;
-  let since = new Date(createdAt).getTime();
+  let from = new Date(createdAt).getTime();
   for (const h of [...history].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     const m = /^(?:Moved|Status changed) from (.+?) to (.+?)(?: \(|,|$)/.exec(h.body);
     if (!m) continue;
     const when = new Date(h.createdAt).getTime();
-    days.set(m[1]!, (days.get(m[1]!) ?? 0) + Math.max(0, when - since));
-    at = m[2]!;
-    since = when;
+    days.set(m[1]!, (days.get(m[1]!) ?? 0) + Math.max(0, when - from));
+    from = when;
   }
   return (name: string, current: boolean) => {
-    const ms = (days.get(name) ?? 0) + (current && (at === null || at === name) ? now - since : 0);
-    return days.has(name) || current ? t.days(Math.floor(ms / DAY)) : '';
+    if (current) return t.days(Math.floor((now - (since ? new Date(since).getTime() : from)) / DAY));
+    const ms = days.get(name);
+    // A stage passed through within a day must not read "Today", which would say it happened today.
+    return ms === undefined ? '' : ms < DAY ? t.underADay : t.days(Math.floor(ms / DAY));
   };
 }
 
@@ -34,11 +37,11 @@ function daysByStage(history: Array<{ body: string; createdAt: string }>, create
  * Where the lead stands, from New to Booked, on one line: press a stage to put it there. Not now and Lost sit at the end,
  * with Booked. On a phone it is the current stage and a list to change it.
  */
-export function StageBar({ lead, pipeline, history, createdAt, visitOn, may, onMove }: { /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
+export function StageBar({ lead, pipeline, history, createdAt, since, visitOn, may, onMove }: { /** When it came to the pipeline stage it is in. */ since?: string | null; /** The day of a site visit that is booked and not done, said under Site visit instead of how long it has been there. */ visitOn?: string | null; lead: PathLead; pipeline: Pipeline; history: Array<{ body: string; createdAt: string }>; createdAt: string; may: (to: MoveTo) => boolean; onMove: (to: MoveTo) => void }) {
   const statuses = useLeadOptions().data?.statuses;
   const isMobile = useIsMobile();
   const [now] = useState(() => Date.now());
-  const days = daysByStage(history, createdAt, now);
+  const days = daysByStage(history, createdAt, since ?? null, now);
   const open: Array<{ key: string; name: string; to: MoveTo }> = [
     ...(lead.leadId ? EARLY.map((key) => ({ key: key as string, name: labelOf(statuses, key), to: key as MoveTo })) : []),
     ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo })),

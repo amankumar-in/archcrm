@@ -26,8 +26,9 @@ const underPointer: CollisionDetection = (args) => {
 
 /**
  * The whole path as one board: New, Attempting contact, Contacted, then the pipeline's stages. Dropping a card on a stage
- * puts the lead there, on either side of where the pipeline starts. How a lead ends is a column of three at the right:
- * Booked, Not now and Lost take a card and show how many are there; pressing one opens that list.
+ * puts the lead there, on either side of where the pipeline starts. The board shows every lead it is given, so what the
+ * chosen box counts is on it: where that includes leads that ended, Won, Not now and Lost are lanes at the end. Where it
+ * does not, they are offered at the foot of the screen while a card is being carried.
  */
 export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: PathRow[]; path: LeadPath; pipeline: Pipeline; mayMove: (x: PathRow, to: MoveTo) => boolean; onMove: (x: PathRow, to: MoveTo) => Promise<unknown>}) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -38,8 +39,10 @@ export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: Pa
   const won = pipeline.stages.find((s): s is Stage => s.kind === 'won');
   const columns: Array<{ key: string; name: string; to: MoveTo; stage?: Stage }> = [...path.early.map((e) => ({ key: e.key as string, name: e.name, to: e.key as MoveTo })), ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo, stage: s }))];
   const ends: Array<{ key: 'won' | 'not_now' | 'lost'; name: string; to: MoveTo }> = [...(won ? [{ key: 'won' as const, name: won.name, to: won as MoveTo }] : []), ...(path.early.length ? [{ key: 'not_now' as const, name: t.notNow, to: 'not_now' as const }] : []), { key: 'lost', name: t.lost, to: 'lost' }];
-  const shown = rows.filter((x) => x.kind === 'open' && x.stagesId === pipeline.id);
-  const stageOf = (x: PathRow) => moved[x.id] ?? x.stage;
+  const shown = rows.filter((x) => x.stagesId === pipeline.id);
+  if (shown.some((x) => x.kind !== 'open')) columns.push(...ends.filter((e) => e.key !== 'not_now' || shown.some((x) => x.kind === 'not_now')));
+  // A lead that ended stands in the lane of how it ended, whichever stage it ended from.
+  const laneOf = (x: PathRow) => moved[x.id] ?? (x.kind === 'open' ? x.stage : x.kind);
   const active = shown.find((x) => x.id === activeId);
 
   const drop = async (e: DragEndEvent) => {
@@ -48,7 +51,7 @@ export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: Pa
     const over = e.over ? String(e.over.id) : null;
     const col = columns.find((c) => c.key === over);
     const to = col?.to ?? ends.find((c) => c.key === over)?.to;
-    if (!x || !to || over === x.stage || !mayMove(x, to)) return;
+    if (!x || !to || over === laneOf(x) || !mayMove(x, to)) return;
     // A stage that asks for something keeps the card where it is until it has been answered.
     if (col && !col.stage?.requiredFields?.length && !col.stage?.approverIds?.length) setMoved((m) => ({ ...m, [x.id]: col.key }));
     await onMove(x, to);
@@ -69,10 +72,10 @@ export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: Pa
         <div className="lead-path">
         <div className="dboard lead-board">
           {columns.map((c) => {
-            const list = shown.filter((x) => stageOf(x) === c.key);
+            const list = shown.filter((x) => laneOf(x) === c.key);
             const sum = list.reduce((n, x) => n + (x.value ?? 0), 0);
             return (
-              <Column key={c.key} id={c.key} name={c.name} empty={!list.length} blocked={Boolean(active && !mayMove(active, c.to) && stageOf(active) !== c.key)}>
+              <Column key={c.key} id={c.key} name={c.name} empty={!list.length} blocked={Boolean(active && !mayMove(active, c.to) && laneOf(active) !== c.key)}>
                 <header className="dcol-head">
                   <span className="dcol-name">{c.name}</span>
                   <span className="dcol-n">{list.length}</span>
@@ -90,9 +93,9 @@ export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: Pa
         </div>
         </div>
         {/* Where a card goes to be closed, shown only while one is being carried: the totals above already count them. */}
-        {active && (
+        {active && ends.some((e) => !columns.some((c) => c.key === e.key)) && (
           <div className="lead-ends">
-            {ends.map((c) => (
+            {ends.filter((e) => !columns.some((c) => c.key === e.key)).map((c) => (
               <End key={c.key} id={c.key} name={c.name} blocked={!mayMove(active, c.to)} />
             ))}
           </div>

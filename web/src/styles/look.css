@@ -57,12 +57,8 @@
   gap: var(--ds-space-150);
 }
 
-.lead-board > .dcol,
-.lead-board > .dcol.is-empty {
-  flex: 1 1 0;
+.lead-board > .dcol {
   gap: var(--ds-space-100);
-  min-inline-size: 11.5rem;
-  max-inline-size: 19rem;
   padding: var(--ds-space-100);
   border-radius: var(--ds-radius-large);
   background-color: var(--ds-surface-sunken);
@@ -104,12 +100,6 @@
 
 .lead-board .dcard-name {
   font-weight: var(--ds-font-weight-semibold);
-}
-
-/* A stage nobody is in takes only the room its name needs, and is still there to drop on. */
-.lead-board > .dcol.is-empty {
-  flex: 0 1 8rem;
-  min-inline-size: 8rem;
 }
 
 /* Where a card is dropped to close it: only while one is being carried, across the foot of the screen. */

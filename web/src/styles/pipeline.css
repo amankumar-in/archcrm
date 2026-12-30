@@ -15,11 +15,8 @@
 
 .dcol {
   display: flex;
-  flex: 1 0 15rem;
   flex-direction: column;
   gap: var(--ds-space-100);
-  min-inline-size: 15rem;
-  max-inline-size: 18rem;
 }
 
 .dcol.is-over {
@@ -420,9 +417,36 @@
 
 /* Columns run to the bottom of the screen, as in Jira and Salesforce, so the board never looks a third full. */
 @media (width >= 48rem) {
+  /* The column stays put and its cards scroll, so its heading is always in view. */
   .dcol {
-    align-self: stretch;
-    min-block-size: calc(100dvh - 15rem);
+    block-size: calc(100dvh - 18rem);
+    min-block-size: 20rem;
+  }
+
+  .dcol-cards {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .pd-fc-col {
+    block-size: calc(100dvh - 21rem);
+  }
+
+  .pd-fc-cards {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+}
+
+/* One width for every column on every board: never stretched, never squeezed. The board scrolls sideways. */
+@media (width >= 48rem) {
+  .dcol,
+  .tcol:not(.tcol-collapsed) {
+    box-sizing: border-box;
+    flex: 0 0 var(--app-column-width);
+    inline-size: var(--app-column-width);
   }
 }
 
@@ -446,29 +470,14 @@
 
 .pd-fc-cols {
   display: grid;
-  grid-template-columns: repeat(var(--fc-n, 4), minmax(11rem, 1fr));
+  grid-auto-columns: var(--app-column-width);
+  grid-auto-flow: column;
   gap: var(--ds-space-150);
   overflow-x: auto;
 }
 
 .pd-fc-col.is-nodate {
   background-color: var(--ds-background-neutral);
-}
-
-.pd-fc-n3 {
-  --fc-n: 3;
-}
-
-.pd-fc-n4 {
-  --fc-n: 4;
-}
-
-.pd-fc-n5 {
-  --fc-n: 5;
-}
-
-.pd-fc-n6 {
-  --fc-n: 6;
 }
 
 .pd-fc-col {
@@ -748,18 +757,6 @@
 .lead-board {
   align-items: stretch;
   gap: var(--ds-space-100);
-}
-
-.lead-board > .dcol {
-  flex: 1 0 12.75rem;
-  min-inline-size: 12.75rem;
-  max-inline-size: 16rem;
-}
-
-/* A stage nobody is in takes only the room its name needs, and is still there to drop on. */
-.lead-board > .dcol.is-empty {
-  flex: 0 1 7rem;
-  min-inline-size: 6rem;
 }
 
 .lead-board .dcol-head {
