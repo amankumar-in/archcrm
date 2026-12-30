@@ -277,7 +277,7 @@ export function ReportsPage() {
                   <KpiTile key={k.key} kpi={k} />
                 ))}
               </div>
-              {data.chart && (customId || (key !== 'winloss' && key !== 'funnel')) && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
+              {data.chart && (customId || key !== 'winloss') && data.chart.items.some((i) => i.value || i.secondary) && <Chart reportKey={customId ? 'custom' : key} chart={data.chart} />}
               <div className="surface">
                 {data.rows.length === 0 ? (
                   <p className="muted">{t.noRows}</p>
@@ -532,9 +532,25 @@ function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<Rep
           {t.legendSecondary[reportKey]}
         </p>
       )}
-      {chart.items.map((i) => (
-        <div key={i.label} className={chart.type === 'funnel' ? 'chart-row is-funnel' : 'chart-row'}>
-          <span className="chart-label">{chart.type === 'funnel' ? (t.steps[i.label] ?? i.label) : i.label}</span>
+      {chart.type === 'funnel' ? chart.items.map((i, n) => {
+        // Each step is drawn as wide as the share that reached it, centred, so the narrowing is the funnel.
+        const width = (i.value / max) * 100;
+        const before = chart.items[n - 1]?.value;
+        return (
+          <div key={i.label} className="chart-row is-funnel">
+            <span className="chart-label">{t.steps[i.label] ?? i.label}</span>
+            <svg className="funnel-bar" viewBox="0 0 100 10" preserveAspectRatio="none" role="img" aria-label={`${t.steps[i.label] ?? i.label} ${fmt(i.value, chart.format)}`}>
+              <rect x={(100 - width) / 2} width={width} height="10" />
+            </svg>
+            <span className="num">
+              {fmt(i.value, chart.format)}
+              {before ? <span className="cell-sub">{`${Math.round((i.value / before) * 100)}%`}</span> : null}
+            </span>
+          </div>
+        );
+      }) : chart.items.filter((i) => reportKey !== 'team' || i.value > 0).map((i) => (
+        <div key={i.label} className="chart-row">
+          <span className="chart-label">{i.label}</span>
           <span className="fbar">
             <meter className="bar-meter" min={0} max={max} value={i.value} aria-label={`${i.label} ${fmt(i.value, chart.format)}`} />
             {i.secondary !== undefined && <meter className="bar-meter is-weighted" min={0} max={max} value={i.secondary} aria-label={`${i.label} ${fmt(i.secondary, chart.format)}`} />}

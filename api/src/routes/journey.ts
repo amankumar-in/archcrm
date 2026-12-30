@@ -83,6 +83,12 @@ export async function journeyRoutes(app: FastifyInstance) {
     if (!project && reached >= 0) steps[reached]!.state = 'now';
     // The work is done and money is still to come: that is where the job stands.
     else if (project?.status === 'completed' && money && !paid) paidStep.state = 'now';
+    // A further quotation for a job already booked and running: its own progress is not the job's, so say what it is instead.
+    if (q.quotation && project) {
+      const extra = await one<{ n: number }>(sql`select 1 as n from quotation a, quotation b where a.id = ${q.quotation} and b.workspace_id = ${ws} and b.status = 'accepted' and b.number <> a.number and a.status <> 'accepted'
+          and (b.lead_id = ${leadId} or b.deal_id = ${dealId} or b.project_id = ${projectId}) limit 1`);
+      if (extra) return { steps, additional: { ref: `P-${pad(project.number)}`, to: can('projects.view') ? `/app/projects/${project.id}` : null } };
+    }
     return { steps };
   });
 }

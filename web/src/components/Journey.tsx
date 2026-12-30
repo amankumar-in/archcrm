@@ -17,12 +17,20 @@ interface Step {
  * one click apart in both directions. `here` is the step of the page you are on.
  */
 export function Journey({ from, id, here }: { from: 'project' | 'quotation' | 'visit' | 'invoice'; id: string; here: Key }) {
-  const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[] }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
+  const q = useQuery({ queryKey: ['journey', from, id], queryFn: () => api<{ steps: Step[]; additional?: { ref: string; to: string | null } }>(`/api/journey?${from}=${id}`), staleTime: 15_000 });
   const steps = q.data?.steps ?? (['enquiry', 'visit', 'quotation', 'project', 'paid'] as Key[]).map((key): Step => ({ key, state: 'todo', ref: null, to: null }));
   const t = labels.journey;
   const { pathname } = useLocation();
   // A record on its own (an invoice or a quotation for a walk-in) has no job to show.
   if (q.data && !steps.some((s) => s.ref && s.key !== here)) return null;
+  const more = q.data?.additional;
+  if (more) {
+    return (
+      <p className="journey-note">
+        {t.additional} {more.to ? <Link to={more.to} className="lk">{t.project(more.ref)}</Link> : t.project(more.ref)}
+      </p>
+    );
+  }
   // A step that was skipped (a quotation with no site visit) is left out, not shown as a gap between two done ones.
   const reached = steps.reduce((last, s, i) => (s.state === 'todo' ? last : i), -1);
   const shown = steps.filter((s, i) => s.state !== 'todo' || i > reached || (s.key === here && s.ref));

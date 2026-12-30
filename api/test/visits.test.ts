@@ -131,6 +131,8 @@ describe('booking a visit, and visits left open', () => {
     expect(open.visits[0]).toMatchObject({ contactName: 'Left Open', late: true });
     expect((await list('overdue')).visits.map((v) => v.contactName)).toEqual(['Left Open']);
     expect((await list('past')).visits).toHaveLength(0);
+    // The Scheduled tab holds only what is still to happen.
+    expect((await list('scheduled')).visits.map((v) => v.contactName)).not.toContain('Left Open');
   });
 });
 

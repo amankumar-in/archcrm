@@ -11,7 +11,7 @@ import { inr } from '../lib/money';
 import type { Quotation } from '../lib/quotations';
 import { useSession } from '../session/SessionProvider';
 import Button, { LinkButton, LinkIconButton } from '../ui/Button';
-import { CheckMarkIcon, CommentIcon, CrossIcon, PhoneIcon, RupeeIcon, WhatsappIcon } from '../ui/icons';
+import { CheckMarkIcon, CommentIcon, CrossIcon, PhoneIcon, RupeeIcon } from '../ui/icons';
 import { BookingDialog } from './deals/BookingDialog';
 import { useHomeLists, type ClientUpdate } from './HomeWidgets';
 import { CallModal } from './tasks/CallModal';
@@ -71,21 +71,19 @@ export function ClientUpdates() {
     return t[u.kind](u.name, (u.ref ?? '').replaceAll('-', '\u2011'), sum);
   };
   const mayBook = can('projects.create') || can('deals.edit');
-  // One action leads: the first job that can be started.
-  const lead = list.find((u) => u.kind === 'accepted')?.id;
   const actions = (u: ClientUpdate) => {
-    if (u.kind === 'accepted') return mayBook && <Button appearance={u.id === lead ? 'primary' : 'default'} spacing="compact" onClick={() => setBooking(u.quotationId)}>{can('projects.create') ? t.start : t.book}</Button>;
+    if (u.kind === 'accepted') return mayBook && <Button spacing="compact" onClick={() => setBooking(u.quotationId)}>{can('projects.create') ? t.start : t.book}</Button>;
     if (u.kind === 'declined') {
       return u.leadId && (
         <>
-          {u.phone && <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${u.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${u.name}`} />}
           <Button spacing="compact" onClick={() => setCalling(u)}>{labels.home.t.call}</Button>
+          {u.phone && <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${u.phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${u.name}`} />}
         </>
       );
     }
-    if (u.kind === 'question') return u.leadId && u.phone ? (wa.connected ? <Button spacing="compact" onClick={() => setReplying(u)}>{labels.home.t.reply}</Button> : <LinkButton spacing="compact" iconBefore={WhatsappIcon} href={whatsappUrl(u.phone)} target="_blank">{labels.home.t.reply}</LinkButton>) : <LinkButton spacing="compact" href={u.href}>{t.open}</LinkButton>;
+    if (u.kind === 'question') return u.leadId && u.phone ? (wa.connected ? <Button spacing="compact" onClick={() => setReplying(u)}>{labels.home.t.reply}</Button> : <LinkButton spacing="compact" href={whatsappUrl(u.phone)} target="_blank">{labels.home.t.reply}</LinkButton>) : <LinkButton spacing="compact" href={u.href}>{t.open}</LinkButton>;
     if (u.kind === 'drawing_changes') return <LinkButton spacing="compact" href={u.href}>{t.upload}</LinkButton>;
-    if (u.kind === 'drawing_ok') return can('tasks.edit') && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => void ticked(u)}>{labels.home.t.done}</Button>;
+    if (u.kind === 'drawing_ok') return can('tasks.edit') && <Button spacing="compact" onClick={() => void ticked(u)}>{labels.home.t.done}</Button>;
     return <Button spacing="compact" onClick={() => void seen(u).then(() => navigate(u.href))}>{t.open}</Button>;
   };
   const icon = (u: ClientUpdate) =>

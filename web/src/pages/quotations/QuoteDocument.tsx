@@ -46,6 +46,7 @@ import { EmailQuoteModal, evalMaths, marginText, QuoteActivity, QuoteFiles } fro
 import { QuoteVisuals } from './QuoteVisuals';
 import { Journey } from '../../components/Journey';
 import { useIsMobile } from '../../shell/use-is-mobile';
+import { formatDate } from '../../lib/leads';
 import { API_URL } from '../../config';
 import { QuoteSheet } from './QuotationPrint';
 import { SendQuote } from './SendQuote';
@@ -341,6 +342,8 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const [error, setError] = useState<Error | null>(null);
   const [state, setState] = useState<{ kind: 'idle' | 'dirty' | 'saving' | 'saved' | 'failed'; at?: number }>({ kind: 'idle' });
   const [billingOpen, setBillingOpen] = useState(false);
+  const [clientOpen, setClientOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const kind = useFirmKind();
   const [kitchenOpen, setKitchenOpen] = useState(false);
@@ -825,7 +828,11 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     </DropdownMenu>
   );
   const oneLine = (x: string) => x.split('\n').map((y) => y.trim()).filter(Boolean).join(', ');
-  const addressParts = [h.clientAddress.trim() && e.billTo(oneLine(h.clientAddress)), h.siteAddress.trim() && e.siteAt(oneLine(h.siteAddress)), h.clientGstin && `${t.clientGstin} ${h.clientGstin}`].filter(Boolean);
+  // A client already on file is read, not typed again; the fields open on Edit, for a new one, or where something is wrong.
+  const editClient = clientOpen || !h.contactId || Boolean(errors.clientName || errors.clientPhone || errors.clientEmail || errors.clientGstin);
+  // On a phone the dates and the rest are one line until asked for, so the items are on the first screen.
+  const foldDetails = phone && !detailsOpen && Boolean(h.placeOfSupply) && !placeUnknown && !placeNote && !(site && site !== h.placeOfSupply) && !(errors.quoteDate || errors.validUntil || errors.title);
+  const addressParts = [h.clientAddress.trim() && e.billTo(oneLine(h.clientAddress)), h.siteAddress.trim() && h.siteAddress.trim() !== h.clientAddress.trim() && e.siteAt(oneLine(h.siteAddress)), h.clientGstin && `${t.clientGstin} ${h.clientGstin}`].filter(Boolean);
 
   return (
     <>
@@ -869,12 +876,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         <ErrorNotice error={error} />
         <AiDraftNote quotationId={q.id} />
 
-        <div className="qedit-cols" aria-label={quoteNumber(q.number, q.version)}>
-          <div className="qedit-main">
-            <section className="card qedit-client">
-              <div className="qedit-client-row">
+        {/* Who it is for and its dates, kept low: the items are what this page is for. */}
+        <div className="card qedit-top" aria-label={quoteNumber(q.number, q.version)}>
+          {editClient ? (
+            <section className="qedit-client">
+              <div className="qedit-client-row is-one">
                 <ContactTypeahead id="qd-customer" value={h.clientName} onChange={(clientName) => change({ clientName, contactId: '' })} onPick={(c) => void pickContact(c)} error={errors.clientName} />
-                <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
               </div>
               {(h.clientName.trim() || h.clientPhone || h.clientEmail) && (
                 <>
@@ -898,17 +905,26 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
                 </div>
                 </>
               )}
-              {scopeOpen && <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} />}
-              {(!scopeOpen || h.contactId) && (
-                <div className="hstack">
-                  {!scopeOpen && <button type="button" className="lk" onClick={() => setScopeOpen(true)}>{e.addScope}</button>}
-                  {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
-                </div>
-              )}
             </section>
-          </div>
-          <aside className="card qedit-details">
-            <h2 className="card-title">{e.details}</h2>
+          ) : (
+            <section className="qedit-who">
+              <div className="hstack">
+                <h2 className="qedit-who-name">{h.clientName}</h2>
+                <button type="button" className="lk" onClick={() => setClientOpen(true)}>{labels.common.edit}</button>
+                {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+              </div>
+              <p>{[h.clientPhone, h.clientEmail].filter(Boolean).join(' · ')}</p>
+              {addressParts.map((x) => <p key={String(x)} className="muted">{x}</p>)}
+            </section>
+          )}
+          {foldDetails ? (
+            <section className="qedit-who" aria-label={e.details}>
+              <p>{e.dated(formatDate(h.quoteDate), h.validUntil ? formatDate(h.validUntil) : null)}</p>
+              <p className="muted">{stateName(h.placeOfSupply)}</p>
+              <button type="button" className="lk" onClick={() => setDetailsOpen(true)}>{e.editDetails}</button>
+            </section>
+          ) : (<>
+          <section className="qedit-details" aria-label={e.details}>
             <TextField id="qd-date" label={t.quoteDate} type="date" required value={h.quoteDate} onChange={(quoteDate) => change({ quoteDate })} error={errors.quoteDate} />
             <TextField id="qd-valid" label={t.validUntil} type="date" value={h.validUntil} onChange={(validUntil) => change({ validUntil })} error={errors.validUntil} />
             <div className="field">
@@ -938,21 +954,18 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <button type="button" className="lk" onClick={() => setRefOpen(true)}>{e.addReference}</button>
             )}
             <RecordBranch field kind="quotation" id={q.id} value={q.branchId} canEdit />
-          </aside>
+          </section>
+          <div className="qedit-about">
+            <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
+            {scopeOpen ? <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} /> : <button type="button" className="lk" onClick={() => setScopeOpen(true)}>{e.addScope}</button>}
+          </div>
+          </>)}
         </div>
 
         {/* Item table */}
         <section className="card qdoc-items" aria-labelledby="qd-items-title">
           <header className="qdoc-items-head">
             <h2 id="qd-items-title" className="card-title fill">{e.items}</h2>
-            {can('quotations.edit') && (
-              <span className="qedit-faster">
-                {can('site_visits.view') && (q.projectId || q.dealId || q.leadId || q.contactId) && <Button spacing="compact" onClick={() => void addFromVisit()}>{e.fromVisit}</Button>}
-                <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
-                {catalogue && kind.planners && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
-                {catalogue && kind.planners && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}
-              </span>
-            )}
           </header>
           {catalogue && (hasMaterials || h.tierId) && catalogue.tiers.length > 0 && (
             <div className="qdoc-tier">
@@ -1124,8 +1137,20 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </div>
           <div className="qt-add">
             <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem())}>{t.addRow}</Button>
-            <Button iconBefore={AddIcon} onClick={addHeading}>{t.addHeading}</Button>
-            <Button iconBefore={AddIcon} onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>{t.addAreaRow}</Button>
+            <DropdownMenu<HTMLButtonElement> shouldRenderToParent placement="bottom-start" trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => <Button {...props} ref={triggerRef} appearance="subtle">{e.addMore}</Button>}>
+              <DropdownItemGroup>
+                <DropdownItem onClick={addHeading}>{t.addHeading}</DropdownItem>
+                <DropdownItem onClick={() => insertAfter(null, blankItem({ unit: 'sqft', quantity: '', showSize: true }))}>{t.addAreaRow}</DropdownItem>
+              </DropdownItemGroup>
+              {can('quotations.edit') && (
+                <DropdownItemGroup hasSeparator>
+                  {can('site_visits.view') && (q.projectId || q.dealId || q.leadId || q.contactId) && <DropdownItem onClick={() => void addFromVisit()}>{e.fromVisit}</DropdownItem>}
+                  <DropdownItem onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</DropdownItem>
+                  {catalogue && kind.planners && <DropdownItem onClick={() => setKitchenOpen(true)}>{e.kitchen}</DropdownItem>}
+                  {catalogue && kind.planners && <DropdownItem onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</DropdownItem>}
+                </DropdownItemGroup>
+              )}
+            </DropdownMenu>
           </div>
         </section>
 

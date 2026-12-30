@@ -209,14 +209,13 @@ export function TodayCard({ show, waits }: { show: { attention: boolean; meeting
 
   const rows: Row[] = [];
   // One action leads: only the first overdue invoice's Record payment is the solid blue button.
-  let ledPayment = false;
   const quiet = (k: string) => <Button appearance="subtle" spacing="compact" onClick={() => dismiss(k)}>{t.dismiss}</Button>;
 
   // Ring, then say how it went. WhatsApp is on the record, one press on the name.
   const ring = (id: string, name: string, phone?: string | null) => (
     <>
-      {phone && <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${name}`} />}
       <Button spacing="compact" onClick={() => logCall(id, name)}>{t.call}</Button>
+      {phone && <LinkIconButton spacing="compact" appearance="subtle" href={`tel:${phone}`} icon={PhoneIcon} label={`${labels.leads.call} ${name}`} />}
     </>
   );
 
@@ -227,10 +226,8 @@ export function TodayCard({ show, waits }: { show: { attention: boolean; meeting
       if (x.kind === 'task') continue;
       if ((x.kind === 'quote' || x.kind === 'reply') && dismissed.includes(k)) continue;
       if (x.kind === 'invoice') {
-        const lead = !ledPayment;
-        ledPayment = true;
         rows.push({ key: k, group: 'late', tone: 'late', Icon: RupeeIcon, title: t.invoiceTitle(x.who ?? '', inr(x.amount ?? 0)), detail: t.invoiceDetail(x.ref ?? ''), href: x.href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 0, one: true,
-          actions: can('invoices.edit') && <LinkButton appearance={lead ? 'primary' : 'default'} spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton> });
+          actions: can('invoices.edit') && <LinkButton spacing="compact" href={`${x.href}?pay=1`}>{t.recordPayment}</LinkButton> });
       } else if (x.kind === 'follow_up') {
         const href = `/app/leads/${x.id}`;
         rows.push({ key: k, group: 'late', tone: 'late', Icon: PhoneIcon, title: t.followToday(x.title), detail: '', href, pill: { text: lateBy(x.at, now), tone: 'late' }, sort: 2, one: true,
@@ -249,7 +246,7 @@ export function TodayCard({ show, waits }: { show: { attention: boolean; meeting
   if (show.attention && isToday) {
     for (const x of lists.data?.toQuote ?? []) {
       rows.push({ key: `toQuote:${x.id}`, group: 'today', tone: 'due', Icon: FileIcon, title: t.visitDone(x.client), detail: [x.visitor, formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.leadId}`, sort: -5, one: true,
-        actions: can('quotations.create') && <Button iconBefore={AddIcon} spacing="compact" onClick={() => void quoteFor(x.leadId)}>{t.newQuotation}</Button> });
+        actions: can('quotations.create') && <Button spacing="compact" onClick={() => void quoteFor(x.leadId)}>{t.newQuotation}</Button> });
     }
     for (const x of lists.data?.uncalled ?? []) {
       rows.push({ key: `lead:${x.id}`, group: 'today', tone: 'due', Icon: PhoneIcon, title: t.newLead(x.name), detail: [labelOf(leadOptions?.sources, x.source), formatDateTime(x.at)].filter(Boolean).join(' · '), href: `/app/leads/${x.id}`, sort: -4, one: true, actions: ring(x.id, x.name, x.phone) });
@@ -321,7 +318,7 @@ export function TodayCard({ show, waits }: { show: { attention: boolean; meeting
       // A task about a drawing or document shows the page; other tasks the tick box.
       const Icon = x.documentId ? FileIcon : TaskIcon;
       // Snags and RFIs are closed on their project.
-      const actions = (x.kind ?? 'task') === 'task' && can('tasks.edit') && <Button spacing="compact" iconBefore={CheckMarkIcon} onClick={() => (isCall(x) ? setCalling(x) : void complete(x.id))}>{t.done}</Button>;
+      const actions = (x.kind ?? 'task') === 'task' && can('tasks.edit') && <Button spacing="compact" onClick={() => (isCall(x) ? setCalling(x) : void complete(x.id))}>{t.done}</Button>;
       if (due !== null && due < now && isToday) {
         rows.push({ key: k, group: 'late', tone: 'late', Icon, title: x.title, detail: t.taskDetail(on, formatDue(x.dueAt!)), href, pill: { text: lateBy(x.dueAt, now), tone: 'late' }, sort: 1, one: true, actions });
       } else if (due !== null && due >= day.getTime() && due < dayEnd) {

@@ -121,13 +121,13 @@ export function VendorsList() {
                   </span>
                 ),
               },
-              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => formatPhone(v.phone) },
+              { key: 'phone', label: labels.purchase.vendorPhone, value: (v) => v.phone, render: (v) => formatPhone(v.phone) || <span className="muted">—</span> },
               { secondary: true, hidden: true, key: 'gstin', label: 'GSTIN', value: (v) => v.gstin, render: (v) => v.gstin ?? '' },
               { hidden: true, key: 'terms', label: t.colTerms, value: (v) => v.paymentTermsDays, render: (v) => (v.paymentTermsDays === null ? '' : t.termsDays(v.paymentTermsDays)) },
               { key: 'orders', label: t.colOpenOrders, align: 'end', value: (v) => v.openOrders, render: (v) => v.openOrders || '' },
               { secondary: true, key: 'credits', label: t.colCredits, align: 'end', value: (v) => v.credits, filter: 'number', render: (v) => (v.credits ? inr0(v.credits) : '') },
-              { key: 'overdue', label: t.colOverdue, align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr0(v.overdue)}</span> : '') },
-              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => (v.payables ? <span className="strong">{inr0(v.payables)}</span> : '') },
+              { key: 'overdue', label: t.colOverdue, hidden: !rows.some((v) => v.overdue), align: 'end', value: (v) => v.overdue, filter: 'number', render: (v) => (v.overdue ? <span className="text-danger">{inr0(v.overdue)}</span> : <span className="muted">—</span>) },
+              { key: 'payables', label: t.colPayables, align: 'end', value: (v) => v.payables, filter: 'number', render: (v) => (v.payables ? <span className="strong">{inr0(v.payables)}</span> : <span className="muted">—</span>) },
             ]}
           />
         )}

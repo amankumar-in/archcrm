@@ -165,7 +165,7 @@ export function QuotationsList() {
                   </span>
                 ) },
               { key: 'status', label: labels.leads.status, value: (x) => statusLabel(x.shown), render: (x) => <Lozenge appearance={statusAppearance[x.shown] ?? 'default'}>{statusLabel(x.shown)}</Lozenge> },
-              { key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil && ['draft', 'approved', 'pending_approval', 'sent', 'viewed', 'expired'].includes(x.shown) ? formatDate(x.validUntil) : '') },
+              { key: 'valid', label: t.validUntil, value: (x) => x.validUntil, filter: 'date', render: (x) => (x.validUntil && ['draft', 'approved', 'pending_approval', 'sent', 'viewed', 'expired'].includes(x.shown) ? formatDate(x.validUntil) : <span className="muted">—</span>) },
               { key: 'amount', label: t.colAmount, align: 'end', value: (x) => x.total, filter: 'number', render: (x) => (x.total ? <span className="num strong">{inrFull(x.total)}</span> : '') },
               { key: 'date', label: t.colDate, hidden: true, value: (x) => x.quoteDate, filter: 'date', render: (x) => formatDate(x.quoteDate) },
               { key: 'title', label: t.colTitle, hidden: true, value: (x) => x.title, render: (x) => titleOf(x) },

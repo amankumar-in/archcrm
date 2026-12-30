@@ -93,7 +93,7 @@ function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: 
   const [chosen, setChosen] = useState<VisitFor | undefined>(initial);
   const [fresh, setFresh] = useState<{ name: string; phone: string } | null>(null);
   const target: VisitFor = chosen ?? { name: '' };
-  const addressOf = (t?: VisitFor) => t?.works?.[0]?.address ?? t?.area ?? '';
+  const addressOf = (t?: VisitFor) => t?.works?.[0]?.address ?? '';
   const past = Boolean(preset.day && preset.day < dayKey(new Date()));
   const [f, setF] = useState({ day: preset.day && !past ? preset.day : slot.day, time: preset.time && !past ? preset.time : slot.time, minutes: String(preset.minutes ?? 60), purpose: preset.purpose ?? 'measurement', address: preset.address ?? addressOf(initial), mapsUrl: '', assignedTo: user?.id ?? '', landmark: '', gateNote: '', instructions: preset.note ?? '', bhk: initial?.configuration ?? '', remind: true });
   const [access, setAccess] = useState(Boolean(preset.note));
@@ -106,7 +106,7 @@ function Form({ initial, fixed, preset, onClose }: { initial?: VisitFor; fixed: 
   const firstWork = (t?: VisitFor) => (t?.works?.length && !t.works[0]!.done ? '0' : '');
   const [work, setWork] = useState(firstWork(initial));
   const job = works[Number(work || -1)];
-  const onFile = (w: string) => works[Number(w || -1)]?.address ?? target.area ?? '';
+  const onFile = (w: string) => works[Number(w || -1)]?.address ?? '';
   // Changing the job changes the address with it, unless one was typed.
   const pickWork = (w: string) => {
     setF((s) => (s.address === onFile(work) ? { ...s, address: onFile(w) } : s));

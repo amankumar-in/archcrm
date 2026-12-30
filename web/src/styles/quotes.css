@@ -1293,10 +1293,28 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 
 .qedit-client,
 .qedit-subject,
-.qedit-details {
+.qedit-details,
+.qedit-who,
+.qedit-about {
   display: flex;
   flex-direction: column;
-  gap: var(--ds-space-125, 0.625rem);
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
+}
+
+.qedit-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-200) var(--ds-space-400);
+}
+
+.qedit-who > p {
+  margin: 0;
+}
+
+.qedit-who-name {
+  margin: 0;
+  font: var(--ds-font-heading-small);
 }
 
 .qedit-client-row {
@@ -1304,6 +1322,10 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: var(--ds-space-150);
+}
+
+.qedit-client-row.is-one {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .qedit-client > .folds {
@@ -1316,19 +1338,15 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   gap: var(--ds-space-150);
 }
 
-/* Details read as a list: the name of each on the left, its field on the right. */
-.qedit-details > .field {
+/* Dates and who, two across, the name over its field. */
+.qedit-details {
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  align-items: center;
-  gap: var(--ds-space-100);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
 }
 
-.qedit-details > .field > label,
-.qedit-details > .field > .field-label {
+.qedit-details > .field {
   margin: 0;
-  color: var(--ds-text-subtle);
-  font: var(--app-font-detail);
 }
 
 .qedit-details > .field > .text-select {
@@ -1336,12 +1354,34 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
 }
 
 .qedit-details > .lk {
+  justify-self: start;
+}
+
+.qedit-about > .lk {
   align-self: start;
 }
 
-.qedit-details > .field > .field-error,
-.qedit-details > .field > .field-hint {
-  grid-column: 2;
+@media (width >= 64rem) {
+  .qedit-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* The subject sits under the client, beside the dates, so the items start sooner. */
+  .qedit-about {
+    grid-column: 1;
+  }
+
+  .qedit-details {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+/* A date and its cross need the whole line on a phone. */
+@media (width < 30rem) {
+  .qedit-details > .field:nth-of-type(-n + 2) {
+    grid-column: 1 / -1;
+  }
 }
 
 .qedit-subject .field,
@@ -1361,12 +1401,6 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   }
 }
 
-.qedit-faster {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ds-space-100);
-}
 
 /* Payment schedule */
 

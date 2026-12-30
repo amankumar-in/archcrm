@@ -469,19 +469,6 @@ a:has(> .strong):hover {
   color: var(--ds-link);
 }
 
-/* The same words on a button stay on this page: they show more or edit what is beside them. */
-button.lk {
-  color: var(--ds-text-subtle);
-  text-decoration: underline;
-  text-decoration-color: var(--ds-border-bold);
-  text-underline-offset: 0.2em;
-}
-
-button.lk:hover {
-  color: var(--ds-text);
-  text-decoration-color: currentcolor;
-}
-
 /* ---------- Pills: the state of a thing, always in words ---------- */
 .pill {
   display: inline-flex;

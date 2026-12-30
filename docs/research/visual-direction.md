@@ -14,3 +14,14 @@ Aman rejected the live look: one white rounded box for everything. This is what 
 4. One solid button per screen.
 5. The page is white; grey is only for lanes and for separating areas.
 6. A list is a table on the page with a filled heading row and rules between rows, no box round it. Figures use the same strip as the counts. A column empty on every row is left out. A status that is the same on every row is not repeated.
+
+## Second pass, after the first judging (30 Dec 2026)
+
+Taken from the quotation research (quotations.md: Zoho Books §3.3, PandaDoc §3B, phone §4) and from HubSpot's reports.
+
+- Quotation editor: the client is a short summary that opens on Edit (Zoho shows the chosen customer and address, not a form). Dates, salesperson and place of supply sit beside it. Items start on the first screen. "Add new row" is the main way to add; "Add more" holds rooms, site visit, template and the planners (Zoho's "Add New Row" menu, PandaDoc's "Add from").
+- The journey bar describes the record in front of you. An extra quotation for a client with a project says so, with a link, and shows no other quotation's progress.
+- A visit is either scheduled or overdue, never both. The list is grouped by day; the day is said once and the place has its own column.
+- Reports: a funnel is drawn as a funnel. Headline figures are compact, not a full-width block.
+- One link style (blue). Home actions have one secondary style and one place; on a phone they sit under the title.
+- Table headers are one slim band; a number's heading lines up with its figures. A blank that would raise a question shows a dash.

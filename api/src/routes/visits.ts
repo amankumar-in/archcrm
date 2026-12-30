@@ -298,7 +298,7 @@ export async function visitRoutes(app: FastifyInstance) {
     assertCan(ctx, 'site_visits.view');
     const q = z
       .object({
-        range: z.enum(['today', 'overdue', 'upcoming', 'open', 'past', 'all']).default('upcoming'),
+        range: z.enum(['today', 'overdue', 'upcoming', 'scheduled', 'open', 'past', 'all']).default('upcoming'),
         assigned: z.enum(['me', 'all']).default('all'),
         leadId: z.uuid().optional(),
         dealId: z.uuid().optional(),
@@ -329,6 +329,8 @@ export async function visitRoutes(app: FastifyInstance) {
     if (q.range === 'overdue') filters.push(overdueVisit());
     // Open: everything still to be done, so what is overdue heads the list (earliest first).
     if (q.range === 'open') filters.push(openVisit);
+    // Scheduled: still to happen. A visit is here or under Overdue, never both.
+    if (q.range === 'scheduled') filters.push(openVisit, sql`not coalesce(${overdueVisit()}, false)`);
     // Upcoming: still to happen (scheduled or in progress) from today on.
     if (q.range === 'upcoming') filters.push(gte(siteVisit.scheduledAt, sqlStartOfTodayIst()), openVisit);
     // Past: finished, cancelled or not available. A visit nobody closed is overdue, not past.

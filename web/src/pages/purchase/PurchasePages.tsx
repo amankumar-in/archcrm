@@ -208,11 +208,11 @@ function OrderTable({ orders, empty, toolbar, phone }: { orders: PoRow[]; empty:
             </span>
           ),
         },
-        { key: 'project', label: t.project, value: (o) => o.projectName, filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => (o.projectId ? <Link to={`/app/projects/${o.projectId}/purchase`} onClick={(e) => e.stopPropagation()}>{o.projectName}</Link> : '') },
+        { key: 'project', label: t.project, value: (o) => o.projectName, filter: [...new Set(orders.map((o) => o.projectName).filter((n): n is string => Boolean(n)))].map((n) => ({ value: n, label: n })), render: (o) => (o.projectId ? <Link to={`/app/projects/${o.projectId}/purchase`} onClick={(e) => e.stopPropagation()}>{o.projectName}</Link> : <span className="muted">—</span>) },
         { tabletHidden: true, key: 'date', label: t.colDate, value: (o) => o.orderDate, filter: 'date', render: (o) => formatDate(o.orderDate) },
         { key: 'number', label: t.colNumber, hidden: true, value: (o) => poNumber(o.number), render: (o) => poNumber(o.number) },
         { key: 'reference', label: labels.pay.colReference, hidden: true, value: (o) => o.referenceNumber, render: (o) => o.referenceNumber ?? '' },
-        { key: 'expected', label: t.expectedDate, hidden: !orders.some((o) => delivery(o).day), value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : ''; } },
+        { key: 'expected', label: t.expectedDate, hidden: !orders.some((o) => delivery(o).day), value: (o) => delivery(o).day, filter: 'date', render: (o) => { const d = delivery(o); return d.day ? <span className={d.late ? 'text-danger' : undefined}>{formatDate(d.day)}</span> : <span className="muted">—</span>; } },
         { key: 'status', label: labels.leads.status, value: (o) => t.status[o.status] ?? o.status, render: (o) => <OrderStatus o={o} /> },
         { secondary: true, key: 'billed', label: labels.pay.colBilledStatus, value: (o) => (o.billedStatus ? labels.pay.billedStatus[o.billedStatus] : null), render: (o) => (o.billedStatus && o.status !== 'draft' && o.status !== 'cancelled' && o.billedStatus !== 'unbilled' ? labels.pay.billedStatus[o.billedStatus] : '') },
         { key: 'amount', label: t.colAmount, hidden: orders.every((o) => o.total === null), align: 'end', value: (o) => o.total, filter: 'number', render: (o) => (o.total !== null ? inr0(o.total) : '') },

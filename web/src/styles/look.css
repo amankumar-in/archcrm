@@ -293,19 +293,21 @@
   background-color: var(--ds-surface-sunken);
 }
 
-/* On a phone a button goes under what it is about, so the words are not squeezed into a column. */
+/* On a phone a row's action is always under its words, so the words get the full width. */
 @media (width < 48rem) {
   .home-list > li {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
   }
 
-  .home-list > li > :is(a, span, div):not(.ic, .item-acts) {
-    flex: 1 1 12rem;
+  .home-list > li > .item-pill {
+    display: none;
   }
 
   .home-list > li > .item-acts {
-    flex: 0 0 auto;
-    margin-inline-start: auto;
+    grid-column: 2;
+    justify-self: start;
   }
 
   /* A visit's buttons belong to the visit above them: the line goes under the buttons. */
@@ -335,4 +337,65 @@
 
 .report-main .report-table thead th {
   background-color: var(--ds-surface-sunken);
+}
+
+.journey-note {
+  margin: 0;
+  color: var(--ds-text-subtle);
+}
+
+/* ---------- Site visits on a phone: a day, then its visits, on one left edge ---------- */
+.visit-day {
+  padding-block: var(--ds-space-200) var(--ds-space-050);
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xsmall);
+}
+
+@media (width < 48rem) {
+  .card-list .visit-card > .lead-card,
+  .card-list .visit-card > .visit-acts {
+    padding-inline: 0;
+  }
+}
+
+/* The words of a visit stop short of its call and map buttons. */
+@media (width < 48rem) {
+  .card-list .visit-card > .lead-card {
+    padding-inline-end: 6rem;
+  }
+}
+
+/* ---------- Reports: a funnel that looks like one, and figures no wider than what they hold ---------- */
+.funnel-bar {
+  inline-size: 100%;
+  block-size: 2.25rem;
+  fill: var(--ds-background-brand-bold);
+}
+
+.chart-row.is-funnel {
+  gap: var(--ds-space-025) var(--ds-space-150);
+}
+
+.report-main .kpi-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.report-main .kpi-grid > .kpi {
+  flex: 0 1 9rem;
+}
+
+@media (width < 48rem) {
+  .chart-row.is-funnel {
+    grid-template-columns: minmax(6rem, 8rem) minmax(0, 1fr) 3rem;
+  }
+}
+
+/* On a phone each figure's name sits over the left edge of its field; only the amount keeps to the right. */
+.qt-cell:not(.qt-amount) .qt-cell-label {
+  text-align: start;
+}
+
+.qedit-who > .lk {
+  place-self: flex-start;
 }

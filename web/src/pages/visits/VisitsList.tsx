@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { LinkedTo, linkedName, linkedOf } from '../../components/LinkedTo';
 import Button, { LinkIconButton } from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
@@ -8,7 +9,8 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader } from '../../components/common';
 import { api } from '../../lib/api';
-import { formatDateTime } from '../../lib/leads';
+import { formatTime } from '../../lib/calendar';
+import { formatDate } from '../../lib/leads';
 import { directionsUrl, statusAppearance, useVisitOptions, visitNumber, type VisitSummary } from '../../lib/visits';
 import { labels } from '../../labels';
 import { DataTable } from '../../components/DataTable';
@@ -37,7 +39,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
   const assigned = params.get('assigned') ?? 'all';
   const visits = useQuery({
     queryKey: ['visits', range, assigned],
-    queryFn: () => api<{ visits: VisitSummary[]; overdue: number }>(`/api/site-visits?range=${range}&assigned=${assigned}`),
+    queryFn: () => api<{ visits: VisitSummary[]; overdue: number }>(`/api/site-visits?range=${range === 'open' ? 'scheduled' : range}&assigned=${assigned}`),
     placeholderData: (old) => old,
   });
   const set = (key: string, value: string) => {
@@ -53,8 +55,14 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
     { key: 'past', label: v.past },
   ];
   const rows = visits.data?.visits ?? [];
-  // "Overdue" on every row says nothing row by row: the date carries it, in red.
-  const allLate = rows.length > 1 && rows.every((x) => x.late);
+  // Under the Overdue tab every row is late, so the tab says it; elsewhere a late one says so itself.
+  const allLate = range === 'overdue';
+  /** The day is said once, above its visits. */
+  const dayOf = (x: VisitSummary) => {
+    const d = new Date(x.scheduledAt);
+    const at = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    return { key: String(at), label: `${d.toLocaleDateString('en-IN', { weekday: 'short' })}, ${formatDate(d)}`, order: range === 'past' ? -at : at };
+  };
   const isMobile = useIsMobile();
   const book = can('site_visits.create') && <Button appearance="primary" onClick={() => setAdding(true)}>{v.schedule}</Button>;
   const empty = <EmptyState header={range === 'overdue' ? v.noneOverdue : v.empty} primaryAction={range === 'overdue' ? undefined : book || undefined} />;
@@ -104,36 +112,41 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
               ),
               list: (shown) => (
                 <ul className="card-list">
-                {shown.map((x) => (
-                  <li key={x.id} className="lead-card-item visit-card">
+                {shown.map((x, i) => (
+                  <Fragment key={x.id}>
+                  {(i === 0 || dayOf(shown[i - 1]!).key !== dayOf(x).key) && <li className="visit-day">{dayOf(x).label}</li>}
+                  <li className="lead-card-item visit-card">
                     <Link to={`/app/site-visits/${x.id}`} className="lead-card">
                       <span className="lead-card-top">
                         <span className="lead-card-name">{x.contactName}</span>
                         {((x.late && !allLate) || (!x.late && x.status !== 'scheduled')) && state(x)}
                       </span>
-                      <span className={x.late ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
+                      <span className="lead-card-sub">{`${formatTime(new Date(x.scheduledAt))} · ${purposeOf(x)}`}</span>
                       {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
-                      {assigned !== 'me' && x.assignedName && <span className="lead-card-meta"><span>{x.assignedName}</span></span>}
+                      {assigned !== 'me' && x.assignedName && <span className="lead-card-sub">{x.assignedName}</span>}
                     </Link>
                     <span className="lead-card-actions">{phoneLink(x)}</span>
                     {x.late && <VisitRowActions visit={x} />}
                   </li>
+                  </Fragment>
                 ))}
               </ul>
               ),
             }}
             empty={empty}
             toolbar={views}
+            groupBy={[{ key: 'day', label: v.colWhen, of: dayOf }]}
+            defaultGroup="day"
+            groupFixed
             columns={[
-              // Four columns that fit a laptop; the rest is under Columns.
-              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className={x.late ? 'nowrap text-danger' : 'nowrap'}>{formatDateTime(x.scheduledAt)}</span> },
-              { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => (<><Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link><span className="cell-sub visit-sub">{[purposeOf(x), oneLineAddress(x.address)].filter(Boolean).join(' · ')}</span></>) },
+              { key: 'when', label: v.colTime, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className="nowrap">{formatTime(new Date(x.scheduledAt))}</span> },
+              { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => (<><Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link><span className="cell-sub visit-sub">{purposeOf(x)}</span></>) },
+              { key: 'place', label: v.colPlace, value: (x) => oneLineAddress(x.address), render: (x) => oneLineAddress(x.address) },
               { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '') },
               // "Scheduled" on every row of the scheduled list says nothing; only the other states show.
-              { key: 'status', label: labels.leads.status, hidden: allLate && rows.every((x) => x.late), value: (x) => (x.late ? v.overdue : v.status[x.status]), filter: range === 'past' ? Object.values(v.status).map((x) => ({ value: x!, label: x! })) : undefined, render: (x) => ((x.late && !allLate) || (!x.late && x.status !== 'scheduled') ? state(x) : '') },
+              { key: 'status', label: labels.leads.status, hidden: rows.every((x) => allLate || (!x.late && x.status === 'scheduled')), value: (x) => (x.late ? v.overdue : v.status[x.status]), filter: range === 'past' ? Object.values(v.status).map((x) => ({ value: x!, label: x! })) : undefined, render: (x) => ((x.late && !allLate) || (!x.late && x.status !== 'scheduled') ? state(x) : '') },
               { key: 'purpose', label: v.purpose, hidden: true, value: purposeOf, filter: purposes.map((p) => ({ value: p.label, label: p.label })), render: purposeOf },
               { key: 'linked', label: labels.linked.col, hidden: true, value: (x) => linkedName(x), filter: [...new Set(rows.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (x) => (linkedOf(x) ? <LinkedTo record={x} /> : '') },
-              { key: 'address', label: v.address, hidden: true, value: (x) => oneLineAddress(x.address), render: (x) => oneLineAddress(x.address) },
               { key: 'number', label: v.colNumber, hidden: true, value: (x) => visitNumber(x.number), render: (x) => visitNumber(x.number) },
             ]}
             rowActions={(x) => {

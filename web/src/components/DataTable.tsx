@@ -219,6 +219,7 @@ export function DataTable<R>({
   search,
   expand,
   groupBy = [],
+  groupFixed,
   defaultGroup,
   defaultView,
   boxes,
@@ -257,6 +258,8 @@ export function DataTable<R>({
   expand?: (row: R) => ReactNode;
   /** Jira's Group: ways to group rows under headings (status, assignee, linked record); one is picked in the toolbar. */
   groupBy?: Array<{ key: string; label: string; of: (row: R) => { key: string; label: ReactNode; order?: number } }>;
+  /** The list is always read under these headings, so there is nothing to choose. */
+  groupFixed?: boolean;
   defaultGroup?: string;
   /** The built-in view a person lands on the first time (HubSpot opens a useful view, not everything). */
   defaultView?: string;
@@ -663,7 +666,7 @@ export function DataTable<R>({
   );
   const GROUP_MENU = (
     <>
-        {groupBy.length > 0 && (
+        {groupBy.length > 0 && !groupFixed && (
           <DropdownMenu<HTMLButtonElement>
             shouldRenderToParent
             trigger={({ triggerRef, isSelected: _s, testId: _t, ...props }) => (
