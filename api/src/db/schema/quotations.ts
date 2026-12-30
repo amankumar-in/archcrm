@@ -139,6 +139,10 @@ export const quotationItem = pgTable(
     product: text('product'),
     /** The line of the design's material list this came from; empty on lines written here. */
     designLineId: text('design_line_id'),
+    /** The site-visit item this line was made from, so the design's line for the same thing is not added beside it. */
+    visitItemId: text('visit_item_id'),
+    /** The line as the system made it (words, quantity, unit, rate): unchanged means nobody has worked on it. */
+    visitSeed: text('visit_seed'),
     /** Second line under the item name (Zoho's item description). */
     details: text('details'),
     /** Length × breadth in feet; when both are set, quantity is their product. */

@@ -15,6 +15,8 @@ export interface QuoteItem {
   finish?: string | null;
   product?: string | null;
   designLineId?: string | null;
+  visitItemId?: string | null;
+  visitSeed?: string | null;
   libraryItemId?: string | null;
   details?: string | null;
   lengthFt?: number | null;

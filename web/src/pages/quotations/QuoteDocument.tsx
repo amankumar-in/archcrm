@@ -1,4 +1,5 @@
 import { useFirmKind } from '../../lib/firm-kind';
+import { planImport, seedOf, type Choice, type QuoteLineSeen } from '../../lib/design-import';
 import { isUnsaved } from '../../lib/unsaved';
 import { RecordBranch } from '../../components/Branch';
 import { KitchenPlanner, type KitchenPlan, type PlannedLine } from './KitchenPlanner';
@@ -71,6 +72,8 @@ interface Item {
   product: string;
   /** The line of the design's material list this came from. */
   designLineId: string;
+  visitItemId: string;
+  visitSeed: string;
   libraryItemId: string;
   details: string;
   showDetails: boolean;
@@ -277,6 +280,8 @@ function fromData(data: QuoteDetail): Line[] {
       finish: i.finish ?? '',
       product: i.product ?? '',
       designLineId: i.designLineId ?? '',
+      visitItemId: i.visitItemId ?? '',
+      visitSeed: i.visitSeed ?? '',
       libraryItemId: i.libraryItemId ?? '',
       details: i.details ?? '',
       showDetails: Boolean(i.details || i.brand || i.finish || i.product || i.designLineId),
@@ -312,7 +317,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
   const states = useMemo(() => firmTypes?.states ?? [], [firmTypes]);
   const q = data.quotation;
   const defaultRate = data.firm.gstRates.includes(18) ? '18' : String(data.firm.gstRates[0] ?? 0);
-  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', finish: '', product: '', designLineId: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
+  const blankItem = (patch: Partial<Item> = {}): Item => ({ kind: 'item', key: key(), description: '', material: '', brand: '', finish: '', product: '', designLineId: '', visitItemId: '', visitSeed: '', libraryItemId: '', details: '', showDetails: false, showSize: false, lengthFt: '', widthFt: '', optional: false, hsnSac: '', unit: 'nos', quantity: '1', rate: '', discountPercent: '', gstRate: defaultRate, ...patch });
 
   const [h, setH] = useState({
     title: q.title === t.printTitle ? '' : q.title,
@@ -543,8 +548,9 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
    * A planner's lines go under its room (the existing heading if the quote has one). A room planned before has its
    * lines updated in place, keeping any discount set on them.
    */
+  const stamp = (visitItemId: string | undefined, l: Item): Item => (visitItemId ? { ...l, visitItemId, visitSeed: seedOf(l.description, l.quantity, l.unit, l.rate) } : l);
   const addPlanned = (section: string, planned: PlannedLine[], replanned: boolean) => {
-    const made: Item[] = planned.map((p) => blankItem({ ...(p.item ? fromCatalogue(p.item) : { material: p.material }), description: p.item?.description ?? p.description, unit: p.unit, quantity: String(p.quantity), details: p.details, showDetails: Boolean(p.details), ...(p.size ? { lengthFt: String(p.size.heightFt), widthFt: String(p.size.widthFt), showSize: true } : {}) }));
+    const made: Item[] = planned.map((p) => stamp(p.visitItemId, blankItem({ ...(p.item ? fromCatalogue(p.item) : { material: p.material }), description: p.item?.description ?? p.description, unit: p.unit, quantity: String(p.quantity), details: p.details, showDetails: Boolean(p.details), ...(p.size ? { lengthFt: String(p.size.heightFt), widthFt: String(p.size.widthFt), showSize: true } : {}) })));
     setLines((ls) => {
       // An untouched starting row would make the quotation fail to save: drop it.
       let kept = ls.filter((l) => !(l.kind === 'item' && (!isFilled(l) || (!l.description.trim() && !l.rate.trim()))));
@@ -573,29 +579,45 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     const { libraryItemId, rate, hsnSac, gstRate } = patch;
     return { libraryItemId, rate, hsnSac, gstRate };
   };
+  /** The quotation's lines as the import needs them, each under the room of the heading above it. */
+  const seen = () => {
+    let room = '';
+    return lines.flatMap((l): QuoteLineSeen[] => {
+      if (l.kind === 'heading') return (room = l.name), [];
+      if (!isFilled(l)) return [];
+      return [{ key: l.key, room, description: l.description, rate: num(l.rate) ?? 0, quantity: num(l.quantity) ?? 0, unit: l.unit, finish: l.finish, product: l.product, discount: num(l.discountPercent) ?? 0, designLineId: l.designLineId, visitItemId: l.visitItemId, visitSeed: l.visitSeed }];
+    });
+  };
   /** Brings the design's material list in, or takes the designer's later changes. Rates typed here stay. */
-  const takeDesign = (list: DesignList) => {
-    const was = new Map((snapshot ?? []).map((l) => [l.id, l]));
-    const now = new Set(list.lines.map((l) => l.id));
+  const takeDesign = (list: DesignList, choices: Record<string, Choice>) => {
+    const plan = planImport(seen(), list.lines, snapshot, list.visit);
     const words = (d: DesignLine): Partial<Item> => {
       const sized = d.heightFt && d.widthFt && d.count === 1;
       return { designLineId: d.id, description: d.item, material: d.material, brand: d.brand, product: d.product, finish: d.finish, unit: d.unit, quantity: String(lineQuantity(d)), lengthFt: sized ? String(d.heightFt) : '', widthFt: sized ? String(d.widthFt) : '', showSize: Boolean(sized), showDetails: true, details: d.heightFt && d.widthFt && d.count > 1 ? `${feetInches(d.heightFt)} × ${feetInches(d.widthFt)} × ${d.count}` : '' };
     };
     const made = (d: DesignLine) => {
       const r = list.rates?.[d.id];
-      return blankItem({ ...words(d), libraryItemId: d.catalogItemId ?? '', ...(r ? { rate: r.rate ? String(r.rate) : '', hsnSac: r.hsnSac ?? '', gstRate: data.firm.gstRates.includes(r.gstRate) ? String(r.gstRate) : defaultRate } : {}) });
+      return blankItem({ ...words(d), visitItemId: d.visitItemId ?? '', libraryItemId: d.catalogItemId ?? '', ...(r ? { rate: r.rate ? String(r.rate) : '', hsnSac: r.hsnSac ?? '', gstRate: data.firm.gstRates.includes(r.gstRate) ? String(r.gstRate) : defaultRate } : {}) });
     };
     setLines((ls) => {
       let kept = ls
-        .filter((l) => !(l.kind === 'item' && ((l.designLineId && !now.has(l.designLineId) && was.has(l.designLineId)) || (!l.designLineId && !isFilled(l)))))
+        .filter((l) => !(l.kind === 'item' && (plan.remove.includes(l.key) || (!l.designLineId && !isFilled(l)))))
         .map((l) => {
-          if (l.kind !== 'item' || !l.designLineId) return l;
-          const d = list.lines.find((x) => x.id === l.designLineId);
-          // Only a line the designer has changed since is rewritten.
-          return d && JSON.stringify(was.get(d.id)) !== JSON.stringify(d) ? { ...l, ...words(d), details: words(d).details || l.details } : l;
+          const change = l.kind === 'item' ? plan.update.find((u) => u.key === l.key) : undefined;
+          return change && l.kind === 'item' ? { ...l, ...words(change.line), details: words(change.line).details || l.details } : l;
         });
-      // A line already taken off this quotation is not brought back.
-      for (const d of list.lines.filter((x) => !was.has(x.id) && !kept.some((l) => l.kind === 'item' && l.designLineId === x.id))) {
+      for (const x of plan.incoming) {
+        const choice = x.replace ? 'designer' : x.match ? choices[x.line.id] : 'both';
+        const old = x.match && kept.find((l): l is Item => l.kind === 'item' && l.key === x.match!.key);
+        if (old && choice === 'mine') continue;
+        if (old && choice === 'designer') {
+          const line = made(x.line);
+          // A price somebody worked on is kept when the designer's line has none; a price the system filled in is not.
+          const price = !x.replace && !line.rate && old.unit === line.unit ? { rate: old.rate, hsnSac: old.hsnSac, gstRate: old.gstRate, discountPercent: old.discountPercent } : {};
+          kept = kept.map((l) => (l === old ? { ...line, ...price, visitItemId: line.visitItemId || old.visitItemId } : l));
+          continue;
+        }
+        const d = x.line;
         const at = kept.findIndex((l) => l.kind === 'heading' && l.name.trim().toLowerCase() === d.room.toLowerCase());
         if (at < 0) {
           kept = [...kept, { kind: 'heading', key: key(), name: d.room || labels.materialList.other }, made(d)];
@@ -603,21 +625,13 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         }
         let end = at + 1;
         while (end < kept.length && kept[end]!.kind === 'item') end++;
-        // A line for the same thing already under this room gives way to the designer's words; its rate stays.
-        const same = kept.findIndex((l, i) => i > at && i < end && l.kind === 'item' && !l.designLineId && l.description.trim().toLowerCase() === d.item.toLowerCase());
-        if (same >= 0) {
-          const old = kept[same] as Item;
-          const line = made(d);
-          kept = kept.map((l, i) => (i === same ? (line.rate || old.unit !== line.unit ? line : { ...line, rate: old.rate, hsnSac: old.hsnSac, gstRate: old.gstRate }) : l));
-          continue;
-        }
         kept = [...kept.slice(0, end), made(d), ...kept.slice(end)];
       }
       return kept.length ? kept : [blankItem()];
     });
     setSnapshot(list.lines);
     touch();
-    toast(labels.materialList.brought(list.lines.length));
+    toast(labels.materialList.brought(plan.update.length + plan.incoming.filter((x) => x.replace || !x.match || choices[x.line.id] !== 'mine').length));
   };
   /** The items written down on the latest site visit, room by room, with their sizes and materials. Nothing is typed twice. */
   const addFromVisit = async () => {
@@ -632,12 +646,12 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       const at = lines.findIndex((l) => l.kind === 'heading' && l.name.trim().toLowerCase() === room.name.toLowerCase());
       const next = lines.findIndex((l, i) => i > at && l.kind === 'heading');
       const there = at < 0 ? [] : lines.slice(at + 1, next < 0 ? lines.length : next).map((l) => (l.kind === 'item' ? l.description.trim().toLowerCase() : ''));
-      const fresh = (room.items ?? []).filter((x) => !there.includes(x.name.toLowerCase()));
+      const fresh = (room.items ?? []).filter((x) => !there.includes(x.name.toLowerCase()) && !lines.some((l) => l.kind === 'item' && l.visitItemId === x.id));
       added += fresh.length;
       if (fresh.length)
         addPlanned(room.name, fresh.map((x): PlannedLine => {
           const total = itemTotal(x);
-          return { material: x.name, item: undefined, description: x.name, unit: total.unit, quantity: total.quantity, details: [x.material, x.brand].filter(Boolean).join(' · '), ...(x.heightFt && x.widthFt && x.count === 1 ? { size: { heightFt: x.heightFt, widthFt: x.widthFt } } : {}) };
+          return { visitItemId: x.id, material: x.name, item: undefined, description: x.name, unit: total.unit, quantity: total.quantity, details: [x.material, x.brand].filter(Boolean).join(' · '), ...(x.heightFt && x.widthFt && x.count === 1 ? { size: { heightFt: x.heightFt, widthFt: x.widthFt } } : {}) };
         }), false);
     }
     toast(added ? e.addedFromVisit(added) : e.visitItemsThere);
@@ -681,7 +695,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
     // Autosave keeps half-typed rows on screen and saves only complete ones.
     items: items
       .filter((r) => (strict ? isFilled(r) : r.description.trim() && num(r.quantity) > 0))
-      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, finish: r.finish.trim() || null, libraryItemId: r.libraryItemId || null, product: r.product.trim() || null, designLineId: r.designLineId || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
+      .map((r) => ({ section: r.section, description: r.description, details: r.details || null, lengthFt: num(r.lengthFt) || r.room?.l || null, widthFt: num(r.widthFt) || r.room?.b || null, material: r.material || null, brand: r.brand || null, finish: r.finish.trim() || null, libraryItemId: r.libraryItemId || null, product: r.product.trim() || null, designLineId: r.designLineId || null, visitItemId: r.visitItemId || null, visitSeed: r.visitSeed || null, hsnSac: r.hsnSac || null, unit: r.unit, clientQty: Boolean(r.clientQty), ...toNums(r) })),
   });
 
   const save = async (strict: boolean, quiet = !strict) => {
@@ -938,7 +952,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
           </SectionMessage>
         )}
         <ErrorNotice error={error} />
-        {q.status === 'draft' && can('quotations.edit') && <QuoteDesignList leadId={q.leadId} dealId={q.dealId} snapshot={snapshot} onTake={takeDesign} />}
+        {q.status === 'draft' && can('quotations.edit') && <QuoteDesignList leadId={q.leadId} dealId={q.dealId} snapshot={snapshot} lines={seen} onTake={takeDesign} />}
         <AiDraftNote quotationId={q.id} />
 
         {/* Who it is for and its dates, kept low: the items are what this page is for. */}

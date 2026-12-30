@@ -1,4 +1,5 @@
 import { designLine } from '../modules/design-list.js';
+import { looksAlike } from '../modules/design-list.js';
 import { confirmations } from '../modules/confirmations.js';
 import { nextQuoteNumber, quoteNumber } from '../lib/quote-number.js';
 import { feetInches } from '../lib/feet.js';
@@ -11,7 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
 import { randomBytes } from 'node:crypto';
-import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteRoom, siteRoomFeature, siteVisit, task, user, workspace } from '../db/schema/index.js';
+import { changeOrder, contact, deal, dealActivity, lead, membership, project, pipelineStage, quotation, quotationItem, quoteLibraryItem, quoteTemplate, quoteTemplateItem, quoteTier, quoteTierRate, quoteWorkType, siteItem, siteRoom, siteRoomFeature, siteVisit, task, user, workspace } from '../db/schema/index.js';
 import { ensureCatalogue } from './quote-catalogue.js';
 import { convertLead, moveAlong } from './deals.js';
 import { leadValueOf } from '../lib/lead-value.js';
@@ -65,6 +66,8 @@ const itemBody = z.object({
   finish: z.string().trim().max(120).nullish().transform((v) => v || null),
   product: z.string().trim().max(200).nullish().transform((v) => v || null),
   designLineId: z.string().max(40).nullish().transform((v) => v || null),
+  visitItemId: z.string().max(40).nullish().transform((v) => v || null),
+  visitSeed: z.string().max(2000).nullish().transform((v) => v || null),
   libraryItemId: z.uuid().nullish().transform((v) => v || null),
   details: z.string().trim().max(2000).nullish().transform((v) => v || null),
   lengthFt: z.number().positive().max(100_000).nullish().transform((v) => v || null),
@@ -273,7 +276,8 @@ async function quoteContext(ctx: WorkspaceContext, from: { dealId: string | null
   const roomRows = visitId ? await db.select().from(siteRoom).where(eq(siteRoom.visitId, visitId)).orderBy(asc(siteRoom.position)) : [];
   // Doors, windows, beams and service points recorded on each room's walls go into its lines (magicplan's estimate).
   const feats = roomRows.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, roomRows.map((r) => r.id))).orderBy(asc(siteRoomFeature.position)) : [];
-  const rooms = roomRows.map((r) => ({ ...r, features: feats.filter((f) => f.roomId === r.id) }));
+  const measured = roomRows.length ? await db.select().from(siteItem).where(inArray(siteItem.roomId, roomRows.map((r) => r.id))).orderBy(asc(siteItem.position)) : [];
+  const rooms = roomRows.map((r) => ({ ...r, features: feats.filter((f) => f.roomId === r.id), items: measured.filter((i) => i.roomId === r.id) }));
   const rate18 = firmGstRates(ctx.workspace).includes(18) ? 18 : firmGstRates(ctx.workspace)[0] ?? 0;
   // Each measured room becomes the lines its kind of room usually needs, each with the measure that fits it
   // (kitchen units along two walls, wardrobe front, ceiling and floor area, painted walls), priced from the catalogue.
@@ -318,6 +322,8 @@ interface RoomLine {
   finish?: string | null;
   product?: string | null;
   designLineId?: string | null;
+  visitItemId?: string | null;
+  visitSeed?: string | null;
   libraryItemId: string | null;
   hsnSac: string | null;
   unit: string;
@@ -345,7 +351,7 @@ export function featureNote(fs: Array<typeof siteRoomFeature.$inferSelect>) {
   return [count(['door', 'window', 'opening', 'niche']), structure.join(', '), count([...pointKinds])].filter(Boolean).join('; ');
 }
 
-function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof siteRoomFeature.$inferSelect> }, library: Array<typeof quoteLibraryItem.$inferSelect>, service: string | null, gst: number): RoomLine[] {
+function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof siteRoomFeature.$inferSelect>; items?: Array<typeof siteItem.$inferSelect> }, library: Array<typeof quoteLibraryItem.$inferSelect>, service: string | null, gst: number): RoomLine[] {
   const fs = r.features ?? [];
   // Painted wall area leaves out doors, windows and openings (as a BOQ deducts openings), each width × height × count.
   const openings = r2q(fs.filter((f) => ['door', 'window', 'opening'].includes(f.kind) && f.widthFt && f.heightFt).reduce((x, f) => x + f.widthFt! * f.heightFt! * f.count, 0));
@@ -358,6 +364,12 @@ function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof s
   const roomNote = size ? `Room ${size}, ${H ? `height ${feetInches(H)}` : 'height not measured'}` : null;
   const base = { section: r.name, lengthFt: L, widthFt: B, brand: null, discountPercent: 0 };
   const plan = L && B ? roomPlan(r.name, service) : [];
+  // A line for something also measured as an item here remembers it, so the design's line for it can take its place.
+  const free = [...(r.items ?? [])];
+  const from = (name: string) => {
+    const at = free.findIndex((i) => looksAlike(i.name, name, r.name));
+    return at < 0 ? null : free.splice(at, 1)[0]!.id;
+  };
   const lines = plan.flatMap((p): RoomLine[] => {
     const item = library.find((i) => i.material === p.material);
     if (!item) return [];
@@ -370,7 +382,9 @@ function roomLines(r: typeof siteRoom.$inferSelect & { features?: Array<typeof s
     else quantity = r2q(Math.min(L!, B!) * 7);
     // The site notes for the room ("Counter 18.5 rft") go with its first line, so nothing measured on site is lost.
     const notes = [p === plan[0] ? roomNote : roomNote, p === plan[0] && r.notes ? `Site note: ${r.notes}` : null, p === plan[0] && fNote ? `On site: ${fNote}` : null, p.measure === 'walls' && openings ? `Less ${openings} sq ft of doors and windows` : null].filter(Boolean).join('. ') || null;
-    return [{ ...base, description: item.description, details: notes, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
+    const visitItemId = from(p.material);
+    const visitSeed = visitItemId ? [item.description.trim(), quantity || 1, item.unit, item.rate || 0].join('|') : null;
+    return [{ ...base, visitItemId, visitSeed, description: item.description, details: notes, material: item.material, libraryItemId: item.id, hsnSac: item.hsnSac, unit: item.unit, quantity: quantity || 1, rate: item.rate, gstRate: Number(item.gstRate) }];
   });
   // Electrical points recorded on site become a line priced per point, if the catalogue has one.
   const points = fs.filter((f) => f.kind === 'electrical' || f.kind === 'switchboard' || f.kind === 'ac').reduce((x, f) => x + f.count, 0);
@@ -625,7 +639,7 @@ export async function quotationRoutes(app: FastifyInstance) {
     if (body.changeOrderId) {
       const [co] = await db.select().from(changeOrder).where(and(eq(changeOrder.id, body.changeOrderId), eq(changeOrder.workspaceId, ctx.workspace.id)));
       if (!co || (body.projectId && co.projectId !== body.projectId)) throw badRequest('That change order does not exist.');
-      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, finish: null, product: null, designLineId: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
+      coLines = [{ section: '', description: [co.title, co.description].filter(Boolean).join('. '), lengthFt: null, widthFt: null, details: null, material: null, brand: null, finish: null, product: null, designLineId: null, visitItemId: null, visitSeed: null, libraryItemId: null, hsnSac: null, unit: 'lumpsum', quantity: 1, rate: Math.abs(co.amount), discountPercent: 0, gstRate: Number(co.gstRate) }];
       // A change is paid on its own terms, not the original booking plan.
       await db.update(quotation).set({ changeOrderId: co.id, title: `Change order CO-${co.number}: ${co.title}`.slice(0, 160), paymentTerms: '100% on approval of this change', notes: co.scheduleDays ? `Adds ${co.scheduleDays} days to the schedule.` : null }).where(eq(quotation.id, created.id));
     }

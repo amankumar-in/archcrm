@@ -144,3 +144,23 @@
     display: none;
   }
 }
+
+/* A line that may already be on the quotation: both, and which to keep, one under the other. */
+.pair-list {
+  display: grid;
+  gap: var(--ds-space-200);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pair-list li > span {
+  display: block;
+}
+
+.pair-list li > .line-picks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-block-start: var(--ds-space-050);
+}

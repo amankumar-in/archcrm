@@ -24,6 +24,7 @@ export interface PlannedLine {
   details: string;
   /** Measured height and width, for a line taken from a site visit. */
   size?: { heightFt: number; widthFt: number };
+  visitItemId?: string;
 }
 
 export interface KitchenPlan {

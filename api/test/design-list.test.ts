@@ -40,5 +40,18 @@ describe('the designer’s material list', () => {
     const forSales = (await call(app, owner, 'GET', `/api/design-list${on}`)).json();
     expect(Object.keys(forSales.rates)).toEqual(['a']);
     expect(forSales.handedOverAt).toBeTruthy();
+
+    // A quotation pre-filled from a visit remembers which measured item a line came from.
+    const measuredLead = (await call(app, owner, 'POST', '/api/leads', { name: 'Rao flat', phone: '9876500012', source: 'website' })).json().lead;
+    const v = (await call(app, owner, 'POST', '/api/site-visits', { leadId: measuredLead.id, scheduledAt: new Date().toISOString() })).json().visit;
+    const room = (await call(app, owner, 'POST', `/api/site-visits/${v.id}/rooms`, { name: 'Bedroom', lengthFt: 14, widthFt: 11 })).json().room;
+    expect((await call(app, owner, 'POST', `/api/site-visits/${v.id}/rooms/${room.id}/items`, { name: 'Wardrobe', heightFt: 7, widthFt: 6 })).statusCode).toBeLessThan(300);
+
+    const [seeded] = (await call(app, owner, 'GET', `/api/design-list?leadId=${measuredLead.id}`)).json().lines;
+    const made = (await call(app, owner, 'POST', '/api/quotations', { leadId: measuredLead.id })).json().quotation;
+    const quoted = (await call(app, owner, 'GET', `/api/quotations/${made.id}`)).json().items;
+    const wardrobe = quoted.find((i: { visitItemId: string | null }) => i.visitItemId);
+    expect(wardrobe.visitItemId).toBe(seeded.visitItemId);
+    expect(wardrobe.visitSeed).toBeTruthy();
   });
 });

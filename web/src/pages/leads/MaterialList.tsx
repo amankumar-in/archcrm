@@ -33,12 +33,13 @@ interface Row {
   quantity: string;
   unit: string;
   catalogItemId: string | null;
+  visitItemId: string | null;
 }
 const columns = ['item', 'material', 'brand', 'product', 'finish', 'height', 'width', 'count', 'quantity', 'unit'] as const;
 type Column = (typeof columns)[number];
 
 const newId = () => crypto.randomUUID().slice(0, 32);
-const blank = (room: string): Row => ({ id: newId(), room, item: '', material: '', brand: '', product: '', finish: '', height: '', width: '', count: '1', quantity: '', unit: 'nos', catalogItemId: null });
+const blank = (room: string): Row => ({ id: newId(), room, item: '', material: '', brand: '', product: '', finish: '', height: '', width: '', count: '1', quantity: '', unit: 'nos', catalogItemId: null, visitItemId: null });
 const num = (s: string) => {
   const n = Number(s.replace(/,/g, ''));
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -66,6 +67,7 @@ const toLine = (r: Row): DesignLine => ({
   quantity: num(r.quantity),
   unit: size(r.height) && size(r.width) ? 'sqft' : r.unit,
   catalogItemId: r.catalogItemId,
+  visitItemId: r.visitItemId,
 });
 const lacks = (r: Row) => {
   const l = toLine(r);
@@ -316,7 +318,7 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
                 {canEdit && (
                   <span className="ml-acts">
                     <IconButton spacing="compact" appearance="subtle" icon={SearchIcon} label={t.browseFor(row.item || t.line(index + 1))} onClick={() => setBrowse(row.id)} />
-                    <IconButton spacing="compact" appearance="subtle" icon={CopyIcon} label={t.copy(row.item || t.line(index + 1))} onClick={() => addAfter(index, { ...row, id: newId() })} />
+                    <IconButton spacing="compact" appearance="subtle" icon={CopyIcon} label={t.copy(row.item || t.line(index + 1))} onClick={() => addAfter(index, { ...row, id: newId(), visitItemId: null })} />
                     <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={t.remove(row.item || t.line(index + 1))} onClick={() => write(rows.filter((r) => r.id !== row.id))} />
                   </span>
                 )}

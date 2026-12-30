@@ -48,11 +48,11 @@ async function fromVisit(workspaceId: string, r: Rec): Promise<DesignLine[]> {
   const items = rooms.length ? await db.select().from(siteItem).where(inArray(siteItem.roomId, rooms.map((x) => x.id))).orderBy(asc(siteItem.position), asc(siteItem.createdAt)) : [];
   return rooms.flatMap((room) => {
     const own = items.filter((i) => i.roomId === room.id);
-    const blank = { room: room.name, material: '', brand: '', product: '', finish: '', heightFt: null, widthFt: null, count: 1, quantity: null, unit: 'nos', catalogItemId: null };
+    const blank = { room: room.name, material: '', brand: '', product: '', finish: '', heightFt: null, widthFt: null, count: 1, quantity: null, unit: 'nos', catalogItemId: null, visitItemId: null };
     // A measured room with nothing listed still gets a line, so it is not forgotten.
     if (!own.length) return [designLine.parse({ ...blank, id: `r-${room.id}`, item: '' })];
     return own.map((i) =>
-      designLine.parse({ ...blank, id: `v-${i.id}`, item: i.name.slice(0, 200), material: (i.material ?? '').replace(/\s*\n\s*/g, '; ').slice(0, 600), brand: (i.brand ?? '').slice(0, 120), heightFt: i.heightFt, widthFt: i.widthFt, count: i.count, quantity: i.quantity, unit: i.unit ?? (i.heightFt && i.widthFt ? 'sqft' : 'nos') }),
+      designLine.parse({ ...blank, id: `v-${i.id}`, visitItemId: i.id, item: i.name.slice(0, 200), material: (i.material ?? '').replace(/\s*\n\s*/g, '; ').slice(0, 600), brand: (i.brand ?? '').slice(0, 120), heightFt: i.heightFt, widthFt: i.widthFt, count: i.count, quantity: i.quantity, unit: i.unit ?? (i.heightFt && i.widthFt ? 'sqft' : 'nos') }),
     );
   });
 }
@@ -70,6 +70,13 @@ async function ratesFor(ctx: WorkspaceContext, lines: DesignLine[]) {
   );
 }
 
+/** The names measured on site of the items lines started from, so a renamed line is still recognised on a quotation. */
+async function visitItems(lines: DesignLine[]) {
+  const ids = [...new Set(lines.flatMap((l) => (l.visitItemId ? [l.visitItemId] : [])))];
+  const items = ids.length ? await db.select({ id: siteItem.id, name: siteItem.name }).from(siteItem).where(inArray(siteItem.id, ids)) : [];
+  return Object.fromEntries(items.map((i) => [i.id, i.name]));
+}
+
 export async function designListRoutes(app: FastifyInstance) {
   app.get('/api/design-list', async (request) => {
     const ctx = await requireMember(request);
@@ -77,7 +84,7 @@ export async function designListRoutes(app: FastifyInstance) {
     const r = await recordFor(ctx, target.parse(request.query));
     const [row] = await db.select().from(designList).where(where(ctx.workspace.id, r));
     const lines = row ? row.lines : await fromVisit(ctx.workspace.id, r);
-    return { lines, version: row?.version ?? 0, handedOverAt: row?.handedOverAt ?? null, missing: missingFrom(lines), rates: await ratesFor(ctx, row?.lines ?? []) };
+    return { lines, version: row?.version ?? 0, handedOverAt: row?.handedOverAt ?? null, missing: missingFrom(lines), visit: await visitItems(lines), rates: await ratesFor(ctx, row?.lines ?? []) };
   });
 
   app.put('/api/design-list', async (request) => {

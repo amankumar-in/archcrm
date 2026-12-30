@@ -20,6 +20,8 @@ export const designLine = z.object({
   quantity: z.number().positive().max(10_000_000).nullable().default(null),
   unit: z.enum(units.map((u) => u.key) as [string, ...string[]]).default('nos'),
   catalogItemId: z.uuid().nullable().default(null),
+  /** The site-visit item this line started from, kept however it is renamed. */
+  visitItemId: z.uuid().nullable().default(null),
 });
 export type DesignLine = z.infer<typeof designLine>;
 
@@ -29,4 +31,15 @@ export function missingFrom(lines: DesignLine[]) {
     const what = [!l.item && 'item', !l.material && !l.product && 'material', !(l.heightFt && l.widthFt) && !l.quantity && 'size'].filter((x): x is string => Boolean(x));
     return what.length ? [{ id: l.id, room: l.room, item: l.item, what }] : [];
   });
+}
+
+const words = (text: string, room: string) => {
+  const skip = new Set(['unit', 'units', 'with', 'and', 'of', 'the', 'for', 'a', 'in', 'on', 'modular', 'finish', 'laminate', 'shutters', 'hardware', 'work', 'room', ...room.toLowerCase().split(/\W+/)]);
+  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !skip.has(w)).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)));
+};
+/** The same test the quotation editor uses (web/src/lib/design-import.ts): half of the shorter name's own words in the other. */
+export function looksAlike(a: string, b: string, room: string) {
+  const [x, y] = [words(a, room), words(b, room)];
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared > 0 && shared * 2 >= Math.min(x.size, y.size);
 }

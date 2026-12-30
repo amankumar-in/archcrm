@@ -15,6 +15,8 @@ export interface DesignLine {
   quantity: number | null;
   unit: string;
   catalogItemId: string | null;
+  /** The site-visit item this line started from, kept however it is renamed. */
+  visitItemId: string | null;
 }
 export interface Missing {
   id: string;
@@ -27,6 +29,8 @@ export interface DesignList {
   version: number;
   handedOverAt: string | null;
   missing: Missing[];
+  /** The measured items the lines started from: id to the name measured on site. */
+  visit: Record<string, string>;
   /** Catalogue rates by line, sent only to those who make quotations. */
   rates?: Record<string, { rate: number; gstRate: number; hsnSac: string | null }>;
 }

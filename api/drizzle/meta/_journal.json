@@ -1198,6 +1198,13 @@
       "when": 1798656266214,
       "tag": "0171_design_list",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798657905234,
+      "tag": "0172_visit_item_link",
+      "breakpoints": true
     }
   ]
 }
