@@ -3,6 +3,55 @@
  * record on a board is a card; a column is a grey lane; a fact is a line with no box; only a place to type is a box.
  */
 
+/* ---------- The counts that filter the list: one joined strip of flat, filled parts; no card, no arrow ---------- */
+.view-boxes {
+  display: flex;
+  gap: var(--ds-space-025);
+  margin-block-end: var(--ds-space-150);
+  overflow: hidden;
+  border-radius: var(--ds-radius-medium);
+}
+
+.view-box {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--ds-space-100);
+  min-inline-size: 0;
+  padding: var(--ds-space-075) var(--ds-space-100);
+  border: 0;
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  cursor: pointer;
+}
+
+.view-box:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.view-box:focus-visible {
+  text-decoration: underline;
+}
+
+.view-box[aria-selected="true"] {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.view-box-n {
+  font: var(--ds-font-metric-medium);
+}
+
+.view-box-name {
+  font: var(--app-font-control);
+  white-space: nowrap;
+}
+
+.view-box.is-overdue:not([aria-selected="true"]) > .view-box-n {
+  color: var(--ds-text-danger);
+}
+
 /* ---------- The board: grey lanes, white cards ---------- */
 .lead-board {
   gap: var(--ds-space-150);
@@ -194,6 +243,17 @@
 }
 
 @media (width < 48rem) {
+  /* The number over its name, all five on one screen. */
+  .view-box {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .view-box-name {
+    font: var(--ds-font-body-small);
+  }
+
   .rec .rec-side {
     padding-inline-start: 0;
     border-inline-start: 0;

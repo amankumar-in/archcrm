@@ -35,6 +35,7 @@ const FROM_LINK = ['from', 'to'] as const;
 /** "Last 7 days", as on the computer's Created filter. */
 const DAYS = [1, 7, 30, 90];
 const STEP = 25;
+const BOXES: ListKey[] = ['all', 'open', 'overdue', 'won', 'lost'];
 
 /** Leads on a phone: the same lists as the computer, one card a lead, and the board as one stage at a time. */
 export function LeadsPhone() {
@@ -79,7 +80,7 @@ export function LeadsPhone() {
     lost: (x) => x.kind === 'lost',
     all: () => true,
   };
-  const names: Record<ListKey, string> = { open: p.lists.open, mine: p.lists.mine, new: p.lists.new, overdue: p.lists.overdue, won: p.states.won, not_now: p.notNow, lost: p.lost, all: p.lists.all };
+  const names: Record<ListKey, string> = { open: p.lists.open, mine: p.lists.mine, new: p.lists.new, overdue: p.lists.overdue, won: p.booked, not_now: p.notNow, lost: p.lost, all: p.lists.all };
   // The views saved on the computer, as far as this list can say the same thing.
   const saved = options ? (views.data?.views ?? []).flatMap((view) => { const m = phoneFilters(decode(view.query), options, members); return m.whole ? [{ view, query: m.query }] : []; }) : [];
   const kept = saved.find((v) => v.view.id === params.get('saved')) ?? null;
@@ -168,6 +169,15 @@ export function LeadsPhone() {
         </div>
         {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
       </div>
+      {/* The counts are the filter: the five the sponsor asked for, one joined strip. */}
+      <div className="view-boxes" role="tablist" aria-label={t.view}>
+        {BOXES.map((key) => (
+          <button key={key} type="button" role="tab" aria-selected={board ? key === 'open' : list === key && !kept} className={`view-box is-${key}`} onClick={() => set({ status: key === 'open' ? null : key, view: key === 'open' ? (board ? null : 'list') : 'list' })}>
+            <span className="view-box-n">{filtered.filter(inList[key]).length}</span>
+            <span className="view-box-name">{names[key]}</span>
+          </button>
+        ))}
+      </div>
       <PhoneListBar
         search={{ value: search, onChange: setSearch, placeholder: t.search }}
         filterCount={chips.length}
@@ -176,22 +186,23 @@ export function LeadsPhone() {
           board ? (
             <>
               {/* The board is of open leads; any other list opens as a list. */}
-              <TextSelect label={t.view} value="open" onChange={(k) => { if (k !== 'open') set({ status: k, view: 'list' }); }} options={(['open', 'mine', 'overdue', 'won', 'not_now', 'lost', 'all'] as const).map((k) => ({ key: k, label: k === 'open' ? names.open : `${names[k]} (${filtered.filter(inList[k]).length})` }))} />
+              <TextSelect label={t.view} value="box" onChange={(k) => { if (k !== 'box') set({ status: k, view: 'list' }); }} options={[{ key: 'box', label: p.everyone }, ...(['mine', 'not_now'] as const).map((k) => ({ key: k as string, label: `${names[k]} (${filtered.filter(inList[k]).length})` }))]} />
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
               <PipelineChoice path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
             </>
           ) : (
             <TextSelect
               label={t.view}
-              value={kept ? `saved:${kept.view.id}` : list}
+              value={kept ? `saved:${kept.view.id}` : BOXES.includes(list) ? 'box' : list}
               onChange={(k) => {
                 const view = saved.find((v) => `saved:${v.view.id}` === k);
+                const status = k === 'box' ? null : k;
                 if (view) setParams(new URLSearchParams([...view.query, ['saved', view.view.id]]), { replace: true });
                 // A saved view's own filters go with it.
-                else if (kept) setParams(new URLSearchParams(k === 'open' ? {} : { status: k }), { replace: true });
-                else set({ status: k === 'open' ? null : k });
+                else if (kept) setParams(new URLSearchParams(status ? { view: 'list', status } : { view: 'list' }), { replace: true });
+                else set({ status });
               }}
-              options={[...(Object.keys(names) as ListKey[]).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
+              options={[{ key: 'box', label: p.everyone }, ...(['mine', 'new', 'not_now'] as const).map((k) => ({ key: k as string, label: `${names[k]}${kept ? '' : ` (${filtered.filter(inList[k]).length})`}` })), ...saved.map((v) => ({ key: `saved:${v.view.id}`, label: v.view.name }))]}
             />
           )
         }

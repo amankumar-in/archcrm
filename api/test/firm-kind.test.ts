@@ -36,7 +36,7 @@ describe('kind of firm', () => {
     expect(keys(o.services)).toContain('modular_kitchen');
     const pipes = (await call(app, a, 'GET', '/api/pipelines')).json().pipelines;
     expect(names(pipes)).toEqual(['Architecture']);
-    expect(names(pipes[0].stages)).toEqual(expect.arrayContaining(['Site visit', 'Quotation sent']));
+    expect(names(pipes[0].stages)).toEqual(['Prospect', 'Site visit', 'Quotation', 'Won', 'Lost']);
     expect((await call(app, a, 'GET', '/api/custom-fields?object=lead')).json().fields.map((f: { key: string }) => f.key)).toEqual(expect.arrayContaining(['plot_area', 'built_up_area']));
     expect(names((await call(app, a, 'GET', '/api/visit-checklists')).json().checklists)).toEqual(['Plot survey']);
   });

@@ -15,23 +15,19 @@ const plotFields: NonNullable<SetupTemplate['fields']> = [
   { object: 'lead', key: 'floors_planned', label: 'Floors', type: 'number', options: [], groupName: 'Plot', required: false, showOnCreate: true },
 ];
 
+/** Every kind of organization starts with the same sales stages; it changes them in Settings. */
+const starting = defaultStages.map((s) => ({ ...s, requiredFields: [] as string[] }));
+
 export const setupTemplates: Record<string, { name: string; about: string; file: SetupTemplate }> = {
   architecture: {
     name: 'Architecture practice',
-    about: 'A pipeline from first meeting to booking, plot and approval fields on leads and projects, a plot survey checklist and a quotation message.',
+    about: 'The usual sales stages, plot and approval fields on leads and projects, a plot survey checklist and a quotation message.',
     file: {
       version: 1,
       pipelines: [
         {
           name: 'Architecture',
-          stages: [
-            { name: 'First meeting', probability: 10, kind: 'open', requiredFields: [] },
-            { name: 'Site visit', probability: 25, kind: 'open', requiredFields: [] },
-            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
-            { name: 'Negotiation', probability: 75, kind: 'open', requiredFields: [] },
-            { name: 'Won', probability: 100, kind: 'won', requiredFields: [] },
-            { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
-          ],
+          stages: starting,
         },
       ],
       fields: [
@@ -59,21 +55,13 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
   },
   design_build: {
     name: 'Design and build (turnkey)',
-    about: 'A turnkey pipeline with a BOQ stage, plot, scope and site condition fields, a pre-execution site checklist and a quotation follow-up sequence.',
+    about: 'A turnkey pipeline, plot, scope and site condition fields, a pre-execution site checklist and a quotation follow-up sequence.',
     file: {
       version: 1,
       pipelines: [
         {
           name: 'Turnkey',
-          stages: [
-            { name: 'Site visit', probability: 10, kind: 'open', requiredFields: [] },
-            { name: 'Design brief', probability: 25, kind: 'open', requiredFields: [] },
-            { name: 'BOQ and estimate', probability: 40, kind: 'open', requiredFields: [] },
-            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
-            { name: 'Negotiation', probability: 70, kind: 'open', requiredFields: [] },
-            { name: 'Won', probability: 100, kind: 'won', requiredFields: [] },
-            { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
-          ],
+          stages: starting,
         },
       ],
       fields: [
@@ -108,20 +96,13 @@ export const setupTemplates: Record<string, { name: string; about: string; file:
   },
   modular: {
     name: 'Modular kitchens and wardrobes',
-    about: 'A showroom-to-installation pipeline, kitchen and wardrobe fields with shapes and finishes, and a kitchen measurement checklist.',
+    about: 'A modular work pipeline, kitchen and wardrobe fields with shapes and finishes, and a kitchen measurement checklist.',
     file: {
       version: 1,
       pipelines: [
         {
           name: 'Modular',
-          stages: [
-            { name: 'Showroom visit', probability: 15, kind: 'open', requiredFields: [] },
-            { name: 'Site visit', probability: 30, kind: 'open', requiredFields: [] },
-            { name: 'Quotation sent', probability: 55, kind: 'open', requiredFields: [] },
-            { name: 'Negotiation', probability: 75, kind: 'open', requiredFields: [] },
-            { name: 'Won', probability: 100, kind: 'won', requiredFields: [] },
-            { name: 'Lost', probability: 0, kind: 'lost', requiredFields: [] },
-          ],
+          stages: starting,
         },
       ],
       fields: [

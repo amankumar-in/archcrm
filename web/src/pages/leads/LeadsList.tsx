@@ -205,13 +205,14 @@ function LeadsTable() {
             }
             empty={q ? <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => { setSearch(''); setQ(''); }}>{t.clearSearch}</Button>} /> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             defaultView="open"
+            boxes={['', 'open', 'overdue', 'booked', 'lost']}
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
               { key: 'mine', label: p.lists.mine, state: { filters: [state('open'), { col: 'owner', op: 'in', value: user?.name ?? '' }] } },
               // The board has a New column already; the tab would say it twice.
               ...(path.data.early.length && view !== 'board' ? [{ key: 'new', label: p.lists.new, state: { filters: [{ col: 'status', op: 'in' as const, value: labelOf(options?.statuses, 'new') }] } }] : []),
               { key: 'overdue', label: p.lists.overdue, state: { filters: [{ col: 'followState', op: 'in', value: t.follow.overdue! }] } },
-              { key: 'booked', label: p.states.won, state: { filters: [state('won')] } },
+              { key: 'booked', label: p.booked, state: { filters: [state('won')] } },
               ...(path.data.early.length ? [{ key: 'not_now', label: p.notNow, state: { filters: [state('not_now')] } }] : []),
               { key: 'lost', label: p.lost, state: { filters: [state('lost')] } },
             ]}
