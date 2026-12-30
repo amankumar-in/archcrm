@@ -30,6 +30,9 @@ it('holds a file back while a colleague checks it, and takes one answer from the
   expect((await call(app, owner, 'POST', `/api/documents/${a}/ask-review`, { reviewerId })).statusCode).toBe(200);
   const held = await call(app, owner, 'POST', '/api/design-sets', { documentIds: [a, b] });
   expect(held.statusCode).toBe(400);
+  // The design tab leaves a file being checked out of what can be sent.
+  const listed = (await call(app, owner, 'GET', `/api/documents?leadId=${leadId}`)).json().documents;
+  expect(listed.find((d: { id: string }) => d.id === a).reviewStatus).toBe('waiting');
   expect((await call(app, member, 'POST', `/api/documents/${a}/review`, { decision: 'changes' })).statusCode).toBe(400);
   expect((await call(app, member, 'POST', `/api/documents/${a}/review`, { decision: 'ok' })).statusCode).toBe(200);
 

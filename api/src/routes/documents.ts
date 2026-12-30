@@ -290,6 +290,8 @@ export async function documentRoutes(app: FastifyInstance) {
         status: document.status,
         currentRevision: document.currentRevision,
         sharedRevision: document.sharedRevision,
+        reviewStatus: document.reviewStatus,
+        reviewRevision: document.reviewRevision,
         leadId: document.leadId,
         leadName: lead.name,
         dealId: document.dealId,
