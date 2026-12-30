@@ -257,10 +257,10 @@ function Editor({ on, list, canEdit }: { on: string; list: DesignList; canEdit: 
       title={t.title}
       actions={
         canEdit && (
-          <>
+          <div className="quick-actions">
             <Button spacing="compact" onClick={() => setPaste('')}>{t.paste}</Button>
             <Button spacing="compact" appearance="primary" onClick={() => void handOver()}>{t.handOver}</Button>
-          </>
+          </div>
         )
       }
     >

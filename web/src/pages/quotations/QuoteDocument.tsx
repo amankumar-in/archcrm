@@ -603,6 +603,14 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
         }
         let end = at + 1;
         while (end < kept.length && kept[end]!.kind === 'item') end++;
+        // A line for the same thing already under this room gives way to the designer's words; its rate stays.
+        const same = kept.findIndex((l, i) => i > at && i < end && l.kind === 'item' && !l.designLineId && l.description.trim().toLowerCase() === d.item.toLowerCase());
+        if (same >= 0) {
+          const old = kept[same] as Item;
+          const line = made(d);
+          kept = kept.map((l, i) => (i === same ? (line.rate || old.unit !== line.unit ? line : { ...line, rate: old.rate, hsnSac: old.hsnSac, gstRate: old.gstRate }) : l));
+          continue;
+        }
         kept = [...kept.slice(0, end), made(d), ...kept.slice(end)];
       }
       return kept.length ? kept : [blankItem()];

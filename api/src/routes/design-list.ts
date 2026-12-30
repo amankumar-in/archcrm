@@ -52,7 +52,7 @@ async function fromVisit(workspaceId: string, r: Rec): Promise<DesignLine[]> {
     // A measured room with nothing listed still gets a line, so it is not forgotten.
     if (!own.length) return [designLine.parse({ ...blank, id: `r-${room.id}`, item: '' })];
     return own.map((i) =>
-      designLine.parse({ ...blank, id: `v-${i.id}`, item: i.name.slice(0, 200), material: (i.material ?? '').slice(0, 600), brand: (i.brand ?? '').slice(0, 120), heightFt: i.heightFt, widthFt: i.widthFt, count: i.count, quantity: i.quantity, unit: i.unit ?? (i.heightFt && i.widthFt ? 'sqft' : 'nos') }),
+      designLine.parse({ ...blank, id: `v-${i.id}`, item: i.name.slice(0, 200), material: (i.material ?? '').replace(/\s*\n\s*/g, '; ').slice(0, 600), brand: (i.brand ?? '').slice(0, 120), heightFt: i.heightFt, widthFt: i.widthFt, count: i.count, quantity: i.quantity, unit: i.unit ?? (i.heightFt && i.widthFt ? 'sqft' : 'nos') }),
     );
   });
 }

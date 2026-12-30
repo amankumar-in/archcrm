@@ -1,4 +1,8 @@
 /* The design's material list: a sheet on a wide screen, a card for each line on a phone. */
+.ml-room {
+  container-type: inline-size;
+}
+
 .ml-room + .ml-room {
   margin-block-start: var(--ds-space-200);
 }
@@ -77,18 +81,46 @@
   overflow-y: auto;
 }
 
-@media (width >= 64rem) {
-  .ml-scroll {
-    overflow-x: auto;
-    padding-block-end: var(--ds-space-050);
+/* Two lines a row where there is room for names but not for the whole sheet. */
+@container (width >= 40rem) {
+  .ml-row {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 
+  .ml-item {
+    grid-column: span 3;
+  }
+
+  .ml-material {
+    grid-column: span 3;
+  }
+
+  .ml-brand,
+  .ml-product,
+  .ml-finish {
+    grid-column: span 2;
+  }
+
+  .ml-height,
+  .ml-width,
+  .ml-count,
+  .ml-quantity,
+  .ml-unit {
+    grid-column: span 2;
+  }
+
+  .ml-acts {
+    grid-column: span 2;
+    align-self: end;
+  }
+}
+
+/* The whole sheet on one line, with the column names over the first row of a room only. */
+@container (width >= 75rem) {
   .ml-row {
     grid-template-columns:
-      minmax(10rem, 2fr) minmax(12rem, 3fr) minmax(7rem, 1fr) minmax(7rem, 1fr) minmax(7rem, 1fr)
-      4.5rem 4.5rem 3.5rem 5.5rem 6rem auto;
-    inline-size: max-content;
-    min-inline-size: 100%;
+      minmax(0, 3fr) minmax(0, 4fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 2fr)
+      4.5rem 4.5rem 3.5rem 5rem 5rem auto;
     gap: var(--ds-space-050);
     padding-block: var(--ds-space-050);
     border: 0;
@@ -96,17 +128,19 @@
 
   .ml-item,
   .ml-material,
+  .ml-brand,
+  .ml-product,
+  .ml-finish,
+  .ml-height,
+  .ml-width,
+  .ml-count,
+  .ml-quantity,
+  .ml-unit,
   .ml-acts {
     grid-column: auto;
   }
 
-  /* The column names head the first line of a room only. */
   .ml-row:not(:first-child) .ml-cell-label {
     display: none;
-  }
-
-  .ml-row .ml-acts {
-    align-self: end;
-    flex-wrap: nowrap;
   }
 }

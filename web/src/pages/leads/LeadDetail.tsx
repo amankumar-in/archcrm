@@ -133,7 +133,9 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
   const logParam = params.get('log');
   const [composer, setComposer] = useState<LogKind | null>(isLogKind(logParam) ? logParam : null);
   const [addingTask, setAddingTask] = useState(logParam === 'task');
-  const [tab, setTab] = useState<Tab>('overview');
+  // A link may name the tab: the handover notice and the quotation open the design.
+  const [asked] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (['design', 'site', 'quotes', 'documents'] as const).find((k) => k === asked.get('tab')) ?? 'overview');
   const [message, setMessage] = useState<'whatsapp' | 'email' | 'sms' | null>(null);
   const wa = useWhatsapp();
   const [window_, setWindow] = useState<'visit' | 'history' | 'archive' | 'project' | 'plan' | 'merge' | null>(null);
