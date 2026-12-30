@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { removeRecord, saveChange, type Change, type ShownItem } from './outbox';
+import type { SiteItem } from './site-items';
 import { visitNumber, type Room, type RoomFeature, type Visit } from './visits';
 
 export type Mark = 'waiting' | 'sending' | 'failed' | 'conflict';
@@ -32,7 +33,7 @@ const lastId = (path: string) => path.split('/').at(-1)!;
  */
 export function withPhoneChanges(data: VisitResponse, changes: ShownItem[], me: { id: string; name: string } | null): VisitResponse {
   if (!changes.length) return data;
-  const out: VisitResponse = { ...data, visit: { ...data.visit }, rooms: data.rooms.map((r) => ({ ...r, features: [...(r.features ?? [])] })), notes: [...(data.notes ?? [])] };
+  const out: VisitResponse = { ...data, visit: { ...data.visit }, rooms: data.rooms.map((r) => ({ ...r, features: [...(r.features ?? [])], items: [...(r.items ?? [])] })), notes: [...(data.notes ?? [])] };
   const edit = <T extends { id: string }>(list: Array<Marked<T>>, id: string, patch: object, mark: Mark | undefined) => {
     const at = list.findIndex((x) => x.id === id);
     if (at >= 0) list[at] = { ...list[at]!, ...patch, mark: worse(list[at]!.mark, mark) };
@@ -82,6 +83,18 @@ export function withPhoneChanges(data: VisitResponse, changes: ShownItem[], me: 
       case 'room.delete':
         remove(out.rooms, lastId(c.path), mark);
         break;
+      case 'item.add': {
+        const room = out.rooms.find((r) => r.id === c.path.split('/')[5]);
+        if (room) add((room.items ??= []), { material: null, brand: null, heightFt: null, widthFt: null, count: 1, quantity: null, unit: null, notes: null, ...f, id: String(c.json?.id), roomId: room.id, mark } as unknown as Marked<SiteItem>);
+        break;
+      }
+      case 'item.edit':
+      case 'item.delete': {
+        const list = out.rooms.find((r) => r.id === c.path.split('/')[5])?.items as Array<Marked<SiteItem>> | undefined;
+        if (list && c.kind === 'item.edit') edit(list, lastId(c.path), f, mark);
+        else if (list) remove(list, lastId(c.path), mark);
+        break;
+      }
       case 'feature.add': {
         const list = features();
         if (list) add(list, { ...f, id: String(c.json?.id), roomId: c.path.split('/')[5]!, mark } as Marked<RoomFeature>);
@@ -124,6 +137,7 @@ export const removeAtVisit = (visit: VisitRef, c: Part) => removeRecord(full(vis
 /** Only the named fields, to send along as what the person saw. */
 export const seen = <T extends object>(record: T, fields: Array<keyof T>) => Object.fromEntries(fields.map((k) => [k, record[k] ?? null]));
 export const roomFields: Array<keyof Room> = ['name', 'lengthFt', 'widthFt', 'heightFt', 'notes', 'inCarpet'];
+export const itemFields: Array<keyof SiteItem> = ['name', 'material', 'brand', 'heightFt', 'widthFt', 'count'];
 export const featureFields: Array<keyof RoomFeature> = ['kind', 'wall', 'widthFt', 'heightFt', 'levelFt', 'offsetFt', 'count', 'notes'];
 
 /**

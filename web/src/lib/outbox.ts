@@ -13,7 +13,7 @@ const itemStore = createStore('archcrm-outbox', 'items');
 const fileStore = createStore('archcrm-files', 'files');
 
 export type ChangeKind =
-  | 'checkin' | 'complete' | 'visit' | 'room.add' | 'room.edit' | 'room.delete' | 'feature.add' | 'feature.edit' | 'feature.delete'
+  | 'checkin' | 'complete' | 'visit' | 'room.add' | 'room.edit' | 'room.delete' | 'feature.add' | 'feature.edit' | 'feature.delete' | 'item.add' | 'item.edit' | 'item.delete'
   | 'note.add' | 'note.edit' | 'note.delete' | 'media.add' | 'media.delete' | 'checklist' | 'other';
 
 export interface Clash { field: string; label?: string; was: unknown; yours: unknown; theirs: unknown }

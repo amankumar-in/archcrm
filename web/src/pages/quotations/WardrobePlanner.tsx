@@ -32,7 +32,9 @@ export function WardrobePlanner({
   sections,
   onAdd,
   onClose,
+  addLabel,
 }: {
+  addLabel?: string;
   catalogue: Catalogue;
   tierId: string;
   saved: WardrobePlan[];
@@ -158,7 +160,7 @@ export function WardrobePlanner({
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" isDisabled={!ready} onClick={add}>
-          {saved.some((s) => s.room.toLowerCase() === v.room.trim().toLowerCase()) ? t.update : k.add}
+          {addLabel ?? (saved.some((s) => s.room.toLowerCase() === v.room.trim().toLowerCase()) ? t.update : k.add)}
         </Button>
       </ModalFooter>
     </ModalDialog>

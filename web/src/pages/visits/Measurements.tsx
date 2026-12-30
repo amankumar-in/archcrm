@@ -9,11 +9,12 @@ import { visitNumber, type Room } from '../../lib/visits';
 import Button from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { featureLine } from './RoomFeatures';
+import { itemLine } from './RoomItems';
 
 const v = labels.visits;
 
 /** The sizes as a message: one room a line, its openings under it. */
-export const roomsText = (name: string, rooms: Room[]) => [name, ...rooms.flatMap((r) => [`${r.name}: ${roomSize(r)}`, ...(r.features ?? []).map((x) => `  - ${featureLine(x)}`), ...(r.notes ? [`  ${r.notes}`] : [])])].join('\n');
+export const roomsText = (name: string, rooms: Room[]) => [name, ...rooms.flatMap((r) => [`${r.name}: ${roomSize(r)}`, ...(r.items ?? []).map((x) => `  - ${x.name}: ${itemLine(x)}`), ...(r.features ?? []).map((x) => `  - ${featureLine(x)}`), ...(r.notes ? [`  ${r.notes}`] : [])])].join('\n');
 
 /** What was measured for this client's job, by visit, newest first: the designer reads it here, not on each visit. */
 export function Measurements({ name, leadId, dealId, projectId, contactId }: { name: string; leadId?: string; dealId?: string; projectId?: string; contactId?: string }) {
@@ -40,6 +41,7 @@ export function Measurements({ name, leadId, dealId, projectId, contactId }: { n
                 <span className="room-area">{r.lengthFt && r.widthFt ? v.sqft(Math.round(r.lengthFt * r.widthFt * 10) / 10) : ''}</span>
               </div>
               {r.notes && <p className="t-detail">{r.notes}</p>}
+              {(r.items ?? []).map((x) => <p key={x.id} className="room-item-line"><strong>{x.name}</strong> <span className="t-detail">{itemLine(x)}</span></p>)}
               {(r.features ?? []).map((f) => <p key={f.id} className="t-detail">{featureLine(f)}</p>)}
             </li>
           ))}

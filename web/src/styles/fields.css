@@ -366,3 +366,44 @@
   background-color: var(--ds-background-selected);
   color: var(--ds-text-selected);
 }
+
+/* ---------- What is made in a room ---------- */
+.room-items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-100);
+}
+
+.room-item-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-150);
+  padding-block: var(--ds-space-075);
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+}
+
+.room-item-line {
+  margin: 0;
+}
+
+.item-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+.item-sizes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ds-space-100);
+}

@@ -22,6 +22,8 @@ export interface PlannedLine {
   unit: string;
   quantity: number;
   details: string;
+  /** Measured height and width, for a line taken from a site visit. */
+  size?: { heightFt: number; widthFt: number };
 }
 
 export interface KitchenPlan {
@@ -39,7 +41,7 @@ const blankWall = () => ({ length: '', wallUnits: true, gap: '' });
  * The modular kitchen planner (IKEA's kitchen planner, for Indian modular kitchens): layout, walls, units filled to
  * fit and editable, a drawn top view, and the kitchen's lines at the quotation's finish tier.
  */
-export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClose }: { quoteId: string; saved?: KitchenPlan; catalogue: Catalogue; tierId: string; onAdd: (lines: PlannedLine[], plan: KitchenPlan) => void; onClose: () => void }) {
+export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClose, addLabel }: { /** What the main button says when the lines go somewhere other than a quotation. */ addLabel?: string; quoteId: string; saved?: KitchenPlan; catalogue: Catalogue; tierId: string; onAdd: (lines: PlannedLine[], plan: KitchenPlan) => void; onClose: () => void }) {
   const storeKey = `kitchen-plan:${quoteId}`;
   const [v, setV] = useState<KitchenPlan>(() => {
     if (saved) return saved;
@@ -184,18 +186,22 @@ export function KitchenPlanner({ quoteId, saved, catalogue, tierId, onAdd, onClo
       <ModalFooter>
         <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
         <Button appearance="primary" isDisabled={!ready} onClick={add}>
-          {saved ? labels.wardrobe.update : t.add}
+          {addLabel ?? (saved ? labels.wardrobe.update : t.add)}
         </Button>
       </ModalFooter>
     </ModalDialog>
   );
 }
 
+/** Where each wall's letter sits on its little picture, A first, as the form names them. */
+const shapeLetters: Record<Shape, Array<[number, number]>> = { straight: [[20, 20]], l: [[18, 18], [27, 25]], u: [[11, 25], [20, 18], [29, 25]], parallel: [[20, 18], [20, 29]] };
+
 function ShapeIcon({ shape }: { shape: Shape }) {
   const d = { straight: 'M4 6h32', l: 'M4 6h32v28', u: 'M4 34V6h32v28', parallel: 'M4 6h32M4 34h32' }[shape];
   return (
     <svg viewBox="0 0 40 40" className="kitchen-shape-icon" aria-hidden="true">
       <path d={d} />
+      {shapeLetters[shape].map(([x, y], i) => <text key={i} x={x} y={y} textAnchor="middle" fontSize={9} className="kitchen-wall-name">{wallNames[i]}</text>)}
     </svg>
   );
 }
@@ -244,13 +250,17 @@ function PlanDrawing({ shape, walls, plans }: { shape: Shape; walls: WallInput[]
   }
   const maxX = Math.max(1, ...boxes.map((b) => b.x + b.w), L(0), shape === 'u' ? L(1) : 0);
   const maxY = Math.max(1, ...boxes.map((b) => b.y + b.h));
-  const pad = 200;
+  const pad = 320;
+  // The same letters the form uses, outside each wall.
+  const names: Array<[number, number]> =
+    shape === 'straight' ? [[L(0) / 2, -140]] : shape === 'l' ? [[L(0) / 2, -140], [L(0) + 170, L(1) / 2]] : shape === 'u' ? [[-170, L(0) / 2], [L(1) / 2, -140], [L(1) + 170, L(2) / 2]] : [[L(0) / 2, -140], [L(1) / 2, DEPTH * 2 + 1200 + 200]];
   return (
     <figure className="kitchen-drawing">
       <svg viewBox={`${-pad} ${-pad} ${maxX + pad * 2} ${maxY + pad * 2}`} role="img" aria-label={t.planAlt}>
         {outline.map((d, i) => (
           <path key={i} d={d} className="kitchen-wall-line" />
         ))}
+        {names.map(([x, y], i) => <text key={`n${i}`} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fontSize={220} className="kitchen-wall-name">{wallNames[i]}</text>)}
         {boxes.filter((b) => !b.wallUnit).map((b, i) => (
           <g key={`b${i}`} className={`kitchen-box kitchen-${b.m.kind}`}>
             <rect x={b.x} y={b.y} width={b.w} height={b.h} />

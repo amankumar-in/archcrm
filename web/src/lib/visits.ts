@@ -1,3 +1,4 @@
+import type { SiteItem } from './site-items';
 import { useQuery } from '@tanstack/react-query';
 import { api } from './api';
 
@@ -48,6 +49,7 @@ export interface Room {
   notes: string | null;
   inCarpet: boolean;
   features?: RoomFeature[];
+  items?: SiteItem[];
 }
 
 /** An opening, beam or service point on one of a room's walls (magicplan). Walls 1-4 clockwise from the entrance. */

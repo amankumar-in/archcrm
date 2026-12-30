@@ -2,6 +2,8 @@ import { useFirmKind } from '../../lib/firm-kind';
 import { isUnsaved } from '../../lib/unsaved';
 import { RecordBranch } from '../../components/Branch';
 import { KitchenPlanner, type KitchenPlan, type PlannedLine } from './KitchenPlanner';
+import { itemTotal } from '../../lib/site-items';
+import type { Room as SiteRoom } from '../../lib/visits';
 import { WardrobePlanner } from './WardrobePlanner';
 import { VersionsPanel } from './QuoteVersions';
 import type { WardrobePlan } from '../../lib/wardrobe';
@@ -528,7 +530,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
    * lines updated in place, keeping any discount set on them.
    */
   const addPlanned = (section: string, planned: PlannedLine[], replanned: boolean) => {
-    const made: Item[] = planned.map((p) => blankItem({ ...(p.item ? fromCatalogue(p.item) : { material: p.material }), description: p.item?.description ?? p.description, unit: p.unit, quantity: String(p.quantity), details: p.details, showDetails: Boolean(p.details) }));
+    const made: Item[] = planned.map((p) => blankItem({ ...(p.item ? fromCatalogue(p.item) : { material: p.material }), description: p.item?.description ?? p.description, unit: p.unit, quantity: String(p.quantity), details: p.details, showDetails: Boolean(p.details), ...(p.size ? { lengthFt: String(p.size.heightFt), widthFt: String(p.size.widthFt), showSize: true } : {}) }));
     setLines((ls) => {
       // An untouched starting row would make the quotation fail to save: drop it.
       let kept = ls.filter((l) => !(l.kind === 'item' && (!isFilled(l) || (!l.description.trim() && !l.rate.trim()))));
@@ -550,6 +552,29 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
       return [...kept.slice(0, end), ...left, ...kept.slice(end)];
     });
     touch();
+  };
+  /** The items written down on the latest site visit, room by room, with their sizes and materials. Nothing is typed twice. */
+  const addFromVisit = async () => {
+    const on = q.projectId ? `projectId=${q.projectId}` : q.dealId ? `dealId=${q.dealId}` : q.leadId ? `leadId=${q.leadId}` : `contactId=${q.contactId}`;
+    const res = await api<{ visits: Array<{ rooms: SiteRoom[] }> }>(`/api/site-visits/measurements?${on}`).catch((err: Error) => (setError(err), null));
+    if (!res) return;
+    const rooms = res.visits.find((x) => x.rooms.some((r) => r.items?.length))?.rooms.filter((r) => r.items?.length) ?? [];
+    if (!rooms.length) return toast(e.noVisitItems);
+    let added = 0;
+    for (const room of rooms) {
+      // An item already on the quotation under this room is not added again.
+      const at = lines.findIndex((l) => l.kind === 'heading' && l.name.trim().toLowerCase() === room.name.toLowerCase());
+      const next = lines.findIndex((l, i) => i > at && l.kind === 'heading');
+      const there = at < 0 ? [] : lines.slice(at + 1, next < 0 ? lines.length : next).map((l) => (l.kind === 'item' ? l.description.trim().toLowerCase() : ''));
+      const fresh = (room.items ?? []).filter((x) => !there.includes(x.name.toLowerCase()));
+      added += fresh.length;
+      if (fresh.length)
+        addPlanned(room.name, fresh.map((x): PlannedLine => {
+          const total = itemTotal(x);
+          return { material: x.name, item: undefined, description: x.name, unit: total.unit, quantity: total.quantity, details: [x.material, x.brand].filter(Boolean).join(' · '), ...(x.heightFt && x.widthFt && x.count === 1 ? { size: { heightFt: x.heightFt, widthFt: x.widthFt } } : {}) };
+        }), false);
+    }
+    toast(added ? e.addedFromVisit(added) : e.visitItemsThere);
   };
   const savePlan = async (body: { kitchen: KitchenPlan } | { wardrobe: WardrobePlan }) => {
     const res = await api<{ plans: NonNullable<typeof plans> }>(`/api/quotations/${q.id}/plans`, { method: 'PUT', json: body, quiet: true }).catch(() => null);
@@ -922,6 +947,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <h2 id="qd-items-title" className="card-title fill">{e.items}</h2>
             {can('quotations.edit') && (
               <span className="qedit-faster">
+                {can('site_visits.view') && (q.projectId || q.dealId || q.leadId || q.contactId) && <Button spacing="compact" onClick={() => void addFromVisit()}>{e.fromVisit}</Button>}
                 <Button spacing="compact" onClick={() => setTemplateOpen(true)}>{t.startFromTemplate}</Button>
                 {catalogue && kind.planners && <Button spacing="compact" onClick={() => setKitchenOpen(true)}>{e.kitchen}</Button>}
                 {catalogue && kind.planners && <Button spacing="compact" onClick={() => setWardrobeOpen(true)}>{e.wardrobe}</Button>}

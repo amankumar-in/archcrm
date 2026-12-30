@@ -124,6 +124,34 @@ export const siteMedia = pgTable(
 );
 
 /**
+ * What is to be made in a room, as the site visit sheet lists it: the item (Wardrobe), its material and finish, and its
+ * size. The quotation takes these lines as they are, so nothing is typed twice.
+ */
+export const siteItem = pgTable(
+  'site_item',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => siteRoom.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** Ply, finish and hardware, as one line: "18mm MR ply, matt laminate, soft-close hinges". */
+    material: text('material'),
+    brand: text('brand'),
+    heightFt: numeric('height_ft', { precision: 8, scale: 2, mode: 'number' }),
+    widthFt: numeric('width_ft', { precision: 8, scale: 2, mode: 'number' }),
+    count: integer('count').notNull().default(1),
+    /** Set only when the size is not height by width: a kitchen planner's running feet, say. */
+    quantity: numeric('quantity', { precision: 12, scale: 3, mode: 'number' }),
+    unit: text('unit'),
+    notes: text('notes'),
+    position: integer('position').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow().$defaultFn(() => now()),
+  },
+  (t) => [index('site_item_room_idx').on(t.roomId, t.position)],
+);
+
+/**
  * Openings, structure and service points on a room's walls (magicplan's doors and windows, a site survey's existing
  * conditions). Walls are numbered 1-4 clockwise from the entrance; sizes in feet.
  */

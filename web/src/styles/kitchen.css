@@ -178,3 +178,9 @@
 .kitchen-box rect.wardrobe-drawer {
   fill: var(--ds-surface);
 }
+
+.kitchen-wall-name {
+  fill: var(--ds-text-brand);
+  stroke: none;
+  font-weight: var(--ds-font-weight-bold);
+}

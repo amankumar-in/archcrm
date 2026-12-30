@@ -11,7 +11,7 @@ import { configurations } from '../modules/lead-options.js';
 import { cleanCustom, customBody } from '../lib/custom-fields.js';
 import { db } from '../db/client.js';
 import { contactBase, dealBase, earlyLead, leadBase } from '../lib/counts.js';
-import { contact, pipelineStage, project, deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
+import { contact, pipelineStage, project, deal, lead, leadActivity, membership, siteRoom, siteRoomFeature, siteItem, siteVisit, siteVisitNote, user, warrantyClaim } from '../db/schema/index.js';
 import { isGoogleMapsUrl, metres, placeVisit, splitMapsLink } from '../lib/geo.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -392,7 +392,8 @@ export async function visitRoutes(app: FastifyInstance) {
     if (!visits.length) return { visits: [] };
     const rooms = await db.select().from(siteRoom).where(inArray(siteRoom.visitId, visits.map((v) => v.id))).orderBy(asc(siteRoom.position), asc(siteRoom.createdAt));
     const features = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))) : [];
-    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id).map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id) })) })) };
+    const items = rooms.length ? await db.select().from(siteItem).where(inArray(siteItem.roomId, rooms.map((r) => r.id))).orderBy(asc(siteItem.position), asc(siteItem.createdAt)) : [];
+    return { visits: visits.map((v) => ({ ...v, rooms: rooms.filter((r) => r.visitId === v.id).map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id), items: items.filter((f) => f.roomId === r.id) })) })) };
   });
 
   app.post('/api/site-visits', async (request, reply) => {
@@ -508,6 +509,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const area = (r: typeof siteRoom.$inferSelect) => (r.lengthFt && r.widthFt ? r.lengthFt * r.widthFt : 0);
     const areas = { carpetSqft: Math.round(rooms.filter((r) => r.inCarpet).reduce((x, r) => x + area(r), 0)), floorSqft: Math.round(rooms.reduce((x, r) => x + area(r), 0)) };
     const features = rooms.length ? await db.select().from(siteRoomFeature).where(inArray(siteRoomFeature.roomId, rooms.map((r) => r.id))).orderBy(asc(siteRoomFeature.position), asc(siteRoomFeature.createdAt)) : [];
+    const items = rooms.length ? await db.select().from(siteItem).where(inArray(siteItem.roomId, rooms.map((r) => r.id))).orderBy(asc(siteItem.position), asc(siteItem.createdAt)) : [];
     const notes = await db
       .select({ id: siteVisitNote.id, body: siteVisitNote.body, createdBy: siteVisitNote.createdBy, authorName: user.name, createdAt: siteVisitNote.createdAt, updatedAt: siteVisitNote.updatedAt })
       .from(siteVisitNote)
@@ -518,7 +520,7 @@ export async function visitRoutes(app: FastifyInstance) {
     const moved = visit.checkInLat != null && visit.checkInLng != null && visit.checkOutLat != null && visit.checkOutLng != null ? Math.round(metres(visit.checkInLat, visit.checkInLng, visit.checkOutLat, visit.checkOutLng)) : null;
     return {
       visit: { ...visit, address: cleanAddress(visit.address), assignedName: assigned?.name ?? null, checkMovedM: moved },
-      rooms: rooms.map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id) })),
+      rooms: rooms.map((r) => ({ ...r, features: features.filter((f) => f.roomId === r.id), items: items.filter((f) => f.roomId === r.id) })),
       areas,
       notes,
       lead: linkedLead ?? null,
@@ -723,6 +725,82 @@ export async function visitRoutes(app: FastifyInstance) {
     return reply.code(204).send();
   });
 
+  const loadRoom = async (visitId: string, roomId: string) => {
+    const [room] = await db.select().from(siteRoom).where(and(eq(siteRoom.id, z.uuid().parse(roomId)), eq(siteRoom.visitId, visitId)));
+    if (!room) throw notFound('Room');
+    return room;
+  };
+
+  // ---------- What is to be made in a room ----------
+  const itemBody = z.object({
+    name: z.string().trim().min(1, 'Choose the item.').max(120),
+    material: z.string().trim().max(600).nullish().transform((v) => v || null),
+    brand: z.string().trim().max(120).nullish().transform((v) => v || null),
+    heightFt: z.number().positive().max(500).nullish(),
+    widthFt: z.number().positive().max(500).nullish(),
+    count: z.number().int().min(1).max(500).default(1),
+    quantity: z.number().positive().max(1_000_000).nullish(),
+    unit: z.string().trim().max(20).nullish().transform((v) => v || null),
+    notes: z.string().trim().max(500).nullish().transform((v) => v || null),
+  });
+  app.post<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId/items', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    const body = itemBody.parse(request.body);
+    const id = clientId(request.body);
+    if (id) {
+      const [have] = await db.select().from(siteItem).where(eq(siteItem.id, id));
+      if (have) return sameParent(have.roomId === room.id) && { item: have };
+    }
+    const [max] = await db.select({ value: sql<number>`coalesce(max(${siteItem.position}), -1)::int` }).from(siteItem).where(eq(siteItem.roomId, room.id));
+    const [item] = await db.insert(siteItem).values({ ...body, ...(id ? { id } : {}), roomId: room.id, position: (max?.value ?? -1) + 1 }).returning();
+    return reply.code(201).send({ item });
+  });
+
+  app.patch<{ Params: { id: string; roomId: string; itemId: string } }>('/api/site-visits/:id/rooms/:roomId/items/:itemId', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    const body = itemBody.partial().parse(request.body);
+    const { base, force } = editOf(request.body);
+    const itemId = z.uuid().parse(request.params.itemId);
+    return db.transaction(async (tx) => {
+      const [current] = await tx.select().from(siteItem).where(and(eq(siteItem.id, itemId), eq(siteItem.roomId, room.id))).for('update');
+      if (!current) {
+        if (!base) throw notFound('Item');
+        const whole = itemBody.safeParse(request.body);
+        if (!force || !whole.success) throw changedElsewhere('Someone else deleted this item.', { kind: 'deleted', canForce: whole.success });
+        const [back] = await tx.insert(siteItem).values({ ...whole.data, id: itemId, roomId: room.id }).onConflictDoNothing().returning();
+        if (!back) throw notFound('Item');
+        return { item: back };
+      }
+      const { set, clashes } = mergeEdit(current, body, base, force);
+      if (clashes.length) throw clash(clashes);
+      if (!Object.keys(set).length) return { item: current };
+      const [item] = await tx.update(siteItem).set(set).where(eq(siteItem.id, current.id)).returning();
+      return { item };
+    });
+  });
+
+  app.delete<{ Params: { id: string; roomId: string; itemId: string } }>('/api/site-visits/:id/rooms/:roomId/items/:itemId', async (request, reply) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'site_visits.edit');
+    const visit = await loadVisit(ctx, request.params.id);
+    const room = await loadRoom(visit.id, request.params.roomId);
+    const itemId = z.uuid().parse(request.params.itemId);
+    const { base, force } = editOf(request.body);
+    if (base && !force) {
+      const [current] = await db.select().from(siteItem).where(and(eq(siteItem.id, itemId), eq(siteItem.roomId, room.id)));
+      const clashes = changedSince(current, base);
+      if (clashes.length) throw changedElsewhere('Someone else changed this item after you saw it.', { kind: 'edited', canForce: true, clashes });
+    }
+    await db.delete(siteItem).where(and(eq(siteItem.id, itemId), eq(siteItem.roomId, room.id)));
+    return reply.code(204).send();
+  });
+
   // ---------- Openings, structure and service points on a room's walls (magicplan) ----------
   const featureBody = z.object({
     kind: z.enum(featureKinds),
@@ -734,11 +812,6 @@ export async function visitRoutes(app: FastifyInstance) {
     count: z.number().int().min(1).max(500).default(1),
     notes: z.string().trim().max(500).nullish().transform((v) => v || null),
   });
-  const loadRoom = async (visitId: string, roomId: string) => {
-    const [room] = await db.select().from(siteRoom).where(and(eq(siteRoom.id, z.uuid().parse(roomId)), eq(siteRoom.visitId, visitId)));
-    if (!room) throw notFound('Room');
-    return room;
-  };
 
   app.post<{ Params: { id: string; roomId: string } }>('/api/site-visits/:id/rooms/:roomId/features', async (request, reply) => {
     const ctx = await requireMember(request);

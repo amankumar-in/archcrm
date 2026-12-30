@@ -14,6 +14,7 @@ import { useIsMobile } from '../../shell/use-is-mobile';
 import Button, { IconButton } from '../../ui/Button';
 import { AddIcon, EditIcon } from '../../ui/icons';
 import { RoomFeatures } from './RoomFeatures';
+import { RoomItems } from './RoomItems';
 
 const v = labels.visits;
 // Rooms that do not count in carpet area (RERA): balconies, terraces, utility and dry balcony.
@@ -44,6 +45,7 @@ export function Rooms({ visit, rooms, canEdit, onSite }: { visit: VisitRef; room
                 </div>
               )}
               {r.notes && editing !== r.id && <p className="t-detail">{r.notes}</p>}
+              {editing !== r.id && <RoomItems visit={visit} room={r} canEdit={canEdit} />}
               {editing !== r.id && <RoomFeatures visit={visit} room={r} canEdit={canEdit} />}
             </li>
           ))}
