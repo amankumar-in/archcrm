@@ -60,6 +60,8 @@ export const questionnaire = pgTable(
     /** Never shown to the client. */
     internalNotes: text('internal_notes'),
     designerName: text('designer_name'),
+    /** The team member doing the design. `designerName` is what was typed before this existed. */
+    designerId: text('designer_id').references(() => user.id, { onDelete: 'set null' }),
     shareToken: text('share_token').unique(),
     /** The client's confirmation: their typed name and when they gave it. */
     signedName: text('signed_name'),

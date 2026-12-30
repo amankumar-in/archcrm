@@ -17,6 +17,7 @@ interface Data {
   organization: string;
   client: string;
   sections: Section[];
+  rooms: string[];
   confirmation: string;
   answers: Record<string, unknown>;
   files: FileRef[];
@@ -74,6 +75,7 @@ function Brief({ token, data }: { token: string; data: Data }) {
       </header>
       <Questionnaire
         sections={data.sections}
+        homeRooms={data.rooms}
         answers={auto.answers}
         onChange={auto.set}
         files={files}
@@ -85,22 +87,24 @@ function Brief({ token, data }: { token: string; data: Data }) {
           setFiles((x) => [...x, res.file]);
           auto.added(questionId, res.file.id);
         }}
+        last={
+        <section className="card brief-confirm">
+          <h2 className="card-title">{t.confirmTitle}</h2>
+          <p>{data.confirmation}</p>
+          {sent ? (
+            <p className="strong" role="status">{t.thanks(data.organization)}</p>
+          ) : (
+            <>
+              {signed && <p className="t-detail">{t.signed(data.signedName ?? name, formatDate(signed))}</p>}
+              <TextField id="brief-name" label={t.yourName} value={name} onChange={setName} autoComplete="name" />
+              <Checkbox label={t.agree} isChecked={agreed} onChange={(e) => setAgreed(e.currentTarget.checked)} />
+              <ErrorNotice error={error} />
+              <span><Button appearance="primary" isLoading={busy} isDisabled={!agreed || name.trim().length < 2} onClick={() => void submit()}>{t.submit}</Button></span>
+            </>
+          )}
+        </section>
+        }
       />
-      <section className="card brief-confirm">
-        <h2 className="card-title">{t.confirmTitle}</h2>
-        <p>{data.confirmation}</p>
-        {sent ? (
-          <p className="strong" role="status">{t.thanks(data.organization)}</p>
-        ) : (
-          <>
-            {signed && <p className="t-detail">{t.signed(data.signedName ?? name, formatDate(signed))}</p>}
-            <TextField id="brief-name" label={t.yourName} value={name} onChange={setName} autoComplete="name" />
-            <Checkbox label={t.agree} isChecked={agreed} onChange={(e) => setAgreed(e.currentTarget.checked)} />
-            <ErrorNotice error={error} />
-            <span><Button appearance="primary" isLoading={busy} isDisabled={!agreed || name.trim().length < 2} onClick={() => void submit()}>{t.submit}</Button></span>
-          </>
-        )}
-      </section>
     </main>
   );
 }

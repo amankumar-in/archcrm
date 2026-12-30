@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { labels } from '../labels';
-import { answered, type Answers, type FileRef, type Question, type Section } from '../lib/questionnaire';
+import { answered, applicable, type Answers, type FileRef, type Question, type Section } from '../lib/questionnaire';
 import Button, { IconButton } from '../ui/Button';
-import { AddIcon, CrossIcon, AttachmentIcon, ChevronDownIcon } from '../ui/icons';
+import { AddIcon, CrossIcon, AttachmentIcon, ChevronDownIcon, CheckMarkIcon, EditIcon } from '../ui/icons';
 import { Picks } from '../ui/Picks';
 import { TextAreaField, TextField } from './fields';
 import Textfield from '@atlaskit/textfield';
@@ -18,38 +18,103 @@ interface Common {
   disabled?: boolean;
 }
 
-/** The questionnaire itself, the same for the client on their link and the team on the lead. */
-export function Questionnaire({ sections, openFirst = true, ...c }: Common & { sections: Section[]; openFirst?: boolean }) {
-  const groups = sections.reduce<Array<{ title: string; list: Section[] }>>((out, s) => {
-    const last = out.at(-1);
-    if (last?.title === s.title) last.list.push(s);
-    else out.push({ title: s.title, list: [s] });
-    return out;
-  }, []);
+const nameOf = (x: Section) => x.group ?? x.title;
+
+/**
+ * The questionnaire itself, the same for the client on their link and the team on the lead: one section at a time, the
+ * list of sections beside it where there is room. The team reads a filled section as answers and edits it from there.
+ */
+export function Questionnaire({ sections, homeRooms, summary, last, ...c }: Common & { sections: Section[]; /** The rooms the site visit or the lead says the home has. */ homeRooms: string[]; summary?: boolean; /** Shown under the last section. */ last?: ReactNode }) {
+  const steps = applicable(sections, c.answers, homeRooms);
+  const done = (x: Section) => x.questions.filter((y) => answered(c.answers[y.id])).length;
+  const [key, setKey] = useState(steps[0]?.key ?? '');
+  const [listed, setListed] = useState(false);
+  /** Whether the open section is being written in. A section with answers opens as its answers. */
+  const [editing, setEditing] = useState(() => !summary || !steps[0] || !done(steps[0]));
+  const at = Math.max(0, steps.findIndex((x) => x.key === key));
+  const step = steps[at];
+  if (!step) return null;
+  const open = (x: Section) => {
+    setKey(x.key);
+    setEditing(!summary || !done(x));
+    setListed(false);
+    document.querySelector('.qn')?.scrollIntoView({ block: 'nearest' });
+  };
+  const all = steps.reduce((n, x) => n + x.questions.length, 0);
+  const given = steps.reduce((n, x) => n + done(x), 0);
+  // The home's rooms, filled from what is already known until somebody changes them.
+  const answers = { ...c.answers, 'home.rooms': c.answers['home.rooms'] ?? homeRooms };
   return (
     <div className="qn">
-      {groups.map((g, i) => {
-        const all = g.list.flatMap((s) => s.questions);
-        const done = all.filter((x) => answered(c.answers[x.id])).length;
-        return (
-          <details key={g.title} className="qn-section" open={openFirst && i === 0}>
-            <summary>
-              <span className="qn-title">{g.title}</span>
-              <span className={done === all.length ? 'qn-count is-done' : 'qn-count'}>{t.count(done, all.length)}</span>
-              <ChevronDownIcon label="" size="small" />
-            </summary>
-            {g.list.map((s) => (
-              <div key={s.key} className="qn-group">
-                {s.group && <h4 className="qn-room">{s.group}</h4>}
-                <div className="qn-grid">
-                  {s.questions.map((x) => <QuestionInput key={x.id} q={x} {...c} />)}
-                </div>
+      <div className="qn-wrap">
+        <button type="button" className="qn-jump" aria-expanded={listed} onClick={() => setListed(!listed)}>
+          <span className="t-detail">{t.step(at + 1, steps.length)}</span>
+          <span className="strong">{nameOf(step)}</span>
+          <ChevronDownIcon label="" size="small" />
+        </button>
+        <nav className={listed ? 'qn-nav is-open' : 'qn-nav'} aria-label={t.sections}>
+          {steps.map((x, i) => {
+            const n = done(x);
+            const state = n === x.questions.length ? 'done' : n ? 'started' : 'new';
+            return (
+              <div key={x.key}>
+                {x.group && x.title !== steps[i - 1]?.title && <p className="qn-nav-head">{x.title}</p>}
+                <button type="button" className={x.group ? 'qn-item is-room' : 'qn-item'} aria-current={x.key === step.key ? 'step' : undefined} onClick={() => open(x)}>
+                  <span className={`qn-mark is-${state}`} aria-hidden="true">{state === 'done' && <CheckMarkIcon label="" size="small" />}</span>
+                  <span className="qn-name">{nameOf(x)}</span>
+                  {state === 'started' && <span className="t-detail">{t.count(n, x.questions.length)}</span>}
+                  <span className="visually-hidden">{t.state[state]}</span>
+                </button>
               </div>
-            ))}
-          </details>
-        );
-      })}
+            );
+          })}
+        </nav>
+        <section className="qn-body" aria-label={nameOf(step)}>
+          <progress className="qn-bar" max={all} value={given} aria-label={t.progress(given, all)} />
+          <header className="qn-head">
+            <h3 className="qn-title">{nameOf(step)}</h3>
+            {!editing && !c.disabled && <Button spacing="compact" iconBefore={EditIcon} onClick={() => setEditing(true)}>{t.edit}</Button>}
+          </header>
+          {editing ? (
+            <div className="qn-grid">
+              {step.questions.map((x) => <QuestionInput key={x.id} q={x} {...c} answers={answers} />)}
+            </div>
+          ) : (
+            <Summary step={step} answers={answers} files={c.files} fileHref={c.fileHref} />
+          )}
+          {at === steps.length - 1 && last}
+          <div className="qn-foot">
+            {at > 0 && <Button onClick={() => open(steps[at - 1]!)}>{t.back}</Button>}
+            {steps[at + 1] && <Button appearance="primary" onClick={() => open(steps[at + 1]!)}>{t.next(nameOf(steps[at + 1]!))}</Button>}
+          </div>
+        </section>
+      </div>
     </div>
+  );
+}
+
+function Summary({ step, answers, files, fileHref }: { step: Section; answers: Answers; files: FileRef[]; fileHref: (id: string) => string }) {
+  const said = (q: Question) => {
+    const v = answers[q.id];
+    if (q.type === 'yesno') return v ? t.yes : t.no;
+    if (q.type === 'files') return (v as string[]).map((x) => <a key={x} className="qn-file" href={fileHref(x)} target="_blank" rel="noopener noreferrer"><AttachmentIcon label="" size="small" />{files.find((f) => f.id === x)?.title ?? t.file}</a>);
+    if (q.type === 'rows') return (v as Array<Record<string, string>>).map((r, i) => <span key={i} className="qn-line">{q.columns!.map((col) => r[col]).filter(Boolean).join(', ')}</span>);
+    return Array.isArray(v) ? v.join(', ') : String(v);
+  };
+  const given = step.questions.filter((q) => answered(answers[q.id]));
+  const left = step.questions.filter((q) => !answered(answers[q.id]));
+  return (
+    <>
+      <dl className="qn-summary">
+        {given.map((q) => (
+          <div key={q.id}>
+            <dt>{q.label}</dt>
+            <dd>{said(q)}</dd>
+          </div>
+        ))}
+      </dl>
+      {left.length > 0 && <p className="t-detail">{t.unanswered(left.length)}: {left.map((q) => q.label).join(' · ')}</p>}
+    </>
   );
 }
 

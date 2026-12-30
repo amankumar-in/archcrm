@@ -6,16 +6,17 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { db } from '../db/client.js';
-import { deal, document, documentRevision, lead, questionnaire, workspace } from '../db/schema/index.js';
+import { deal, document, documentRevision, lead, membership, questionnaire, siteRoom, siteVisit, task, workspace } from '../db/schema/index.js';
 import { now } from '../lib/clock.js';
 import { assertCan, requireMember, type WorkspaceContext } from '../lib/context.js';
 import { badRequest, forbidden, notFound } from '../lib/errors.js';
 import { notify } from '../lib/notify.js';
 import { clientIp } from '../lib/ip.js';
 import { documentTitle } from '../modules/document-title.js';
-import { confirmationText, sectionsFor, type ExtraQuestion } from '../modules/questionnaire.js';
+import { confirmationText, roomsOfHome, sectionsFor, type ExtraQuestion } from '../modules/questionnaire.js';
 import { loadDeal } from './deals.js';
 import { storeFile } from './documents.js';
+import { addTaskFor } from './tasks.js';
 import { loadLead } from './leads.js';
 import { filePath } from './media.js';
 import { rateLimit } from './public.js';
@@ -33,6 +34,13 @@ async function recordFor(ctx: WorkspaceContext, t: { leadId?: string; dealId?: s
   return { leadId: l.id, dealId: null, name: l.name };
 }
 const where = (workspaceId: string, r: { leadId: string | null; dealId: string | null }) => and(eq(questionnaire.workspaceId, workspaceId), r.leadId ? eq(questionnaire.leadId, r.leadId) : eq(questionnaire.dealId, r.dealId!));
+
+/** The rooms the home has, as far as the site visit or the lead already says. */
+async function homeRooms(leadId: string | null, dealId: string | null) {
+  const [l] = leadId ? await db.select({ configuration: lead.configuration }).from(lead).where(eq(lead.id, leadId)) : [];
+  const measured = await db.select({ name: siteRoom.name }).from(siteRoom).innerJoin(siteVisit, eq(siteVisit.id, siteRoom.visitId)).where(leadId ? eq(siteVisit.leadId, leadId) : eq(siteVisit.dealId, dealId!));
+  return roomsOfHome(measured.map((x) => x.name), l?.configuration);
+}
 
 /** A record is made the first time something is written. */
 async function rowFor(workspaceId: string, r: { leadId: string | null; dealId: string | null }) {
@@ -91,23 +99,43 @@ export async function questionnaireRoutes(app: FastifyInstance) {
     if (!ctx.permissions.has('leads.edit') && !ctx.permissions.has('deals.edit') && !ctx.permissions.has('documents.create')) throw forbidden('Your role cannot fill in the questionnaire.');
   };
 
+  /**
+   * The designer is someone on the team. Naming them gives them a task for the design, which puts the lead in their work,
+   * lets them open it and tells them.
+   */
+  async function assign(ctx: WorkspaceContext, r: { leadId: string | null; dealId: string | null; name: string }, row: typeof questionnaire.$inferSelect, designerId: string | null) {
+    if (designerId) {
+      const [member] = await db.select({ id: membership.userId }).from(membership).where(and(eq(membership.workspaceId, ctx.workspace.id), eq(membership.userId, designerId)));
+      if (!member) throw badRequest('Choose someone from your team.');
+    }
+    await db.update(questionnaire).set({ designerId }).where(eq(questionnaire.id, row.id));
+    const title = `Design for ${r.name}`;
+    const open = and(eq(task.workspaceId, ctx.workspace.id), eq(task.title, title), eq(task.status, 'open'), r.leadId ? eq(task.leadId, r.leadId) : eq(task.dealId, r.dealId!));
+    const [have] = await db.select({ id: task.id }).from(task).where(open);
+    if (have) await db.update(task).set({ assignedTo: designerId }).where(eq(task.id, have.id));
+    else if (designerId) await addTaskFor(ctx.workspace.id, ctx.user.id, { title, dueAt: null, assignedTo: designerId, leadId: r.leadId, dealId: r.dealId });
+    if (designerId && designerId !== ctx.user.id)
+      await notify([designerId], { workspaceId: ctx.workspace.id, actorId: ctx.user.id, kind: 'assigned', action: `made you the designer for ${r.name}`, recordType: r.leadId ? 'lead' : 'deal', recordLabel: r.name, link: r.leadId ? `/app/leads/${r.leadId}?tab=design` : `/app/deals/${r.dealId}?tab=design` });
+  }
+
   app.get('/api/questionnaire', async (request) => {
     const ctx = await requireMember(request);
     mayRead(ctx);
     const r = await recordFor(ctx, target.parse(request.query));
     const [row] = await db.select().from(questionnaire).where(where(ctx.workspace.id, r));
     const extra = ctx.workspace.questionnaireExtra ?? [];
-    return { sections: sectionsFor(extra), confirmation: confirmationText, record: row ?? null, files: row ? await filesOf(ctx.workspace.id, row.answers) : [] };
+    return { sections: sectionsFor(extra), confirmation: confirmationText, record: row ?? null, files: row ? await filesOf(ctx.workspace.id, row.answers) : [], rooms: await homeRooms(r.leadId, r.dealId) };
   });
 
   app.put('/api/questionnaire', async (request) => {
     const ctx = await requireMember(request);
     mayWrite(ctx);
-    const body = z.object({ answers: answers.default({}), internalNotes: z.string().max(4000).nullish(), designerName: z.string().max(120).nullish() }).parse(request.body);
+    const body = z.object({ answers: answers.default({}), designerId: z.string().max(64).nullish() }).parse(request.body);
     const r = await recordFor(ctx, target.parse(request.query));
     const row = await rowFor(ctx.workspace.id, r);
     await merge(row.id, body.answers, idsOf(ctx.workspace.questionnaireExtra ?? []));
-    await db.update(questionnaire).set({ updatedBy: ctx.user.id, ...(body.internalNotes !== undefined ? { internalNotes: body.internalNotes || null } : {}), ...(body.designerName !== undefined ? { designerName: body.designerName || null } : {}) }).where(eq(questionnaire.id, row.id));
+    await db.update(questionnaire).set({ updatedBy: ctx.user.id }).where(eq(questionnaire.id, row.id));
+    if (body.designerId !== undefined && (body.designerId || null) !== row.designerId) await assign(ctx, r, row, body.designerId || null);
     return { ok: true };
   });
 
@@ -151,7 +179,7 @@ export async function questionnaireRoutes(app: FastifyInstance) {
     rateLimit(`brief-read:${clientIp(request)}`, 120);
     const { q, w } = await shared(request.params.token);
     const [who] = q.leadId ? await db.select({ name: lead.name }).from(lead).where(eq(lead.id, q.leadId)) : await db.select({ name: deal.name }).from(deal).where(eq(deal.id, q.dealId!));
-    return { organization: w.name, client: who?.name ?? '', sections: sectionsFor(w.questionnaireExtra ?? []), confirmation: confirmationText, answers: q.answers, files: await filesOf(w.id, q.answers), signedName: q.signedName, signedAt: q.signedAt };
+    return { organization: w.name, client: who?.name ?? '', sections: sectionsFor(w.questionnaireExtra ?? []), confirmation: confirmationText, answers: q.answers, rooms: await homeRooms(q.leadId, q.dealId), files: await filesOf(w.id, q.answers), signedName: q.signedName, signedAt: q.signedAt };
   });
   app.put<{ Params: { token: string } }>('/api/public/brief/:token', async (request) => {
     rateLimit(`brief-save:${clientIp(request)}`, 600);

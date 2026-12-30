@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ErrorNotice, Loading, Panel } from '../../components/common';
-import { TextAreaField, TextField } from '../../components/fields';
+import { PersonSelect } from '../../components/People';
 import Lozenge from '../../components/Lozenge';
 import { Questionnaire } from '../../components/Questionnaire';
 import { toast } from '../../components/Toast';
@@ -9,7 +9,7 @@ import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { fileUrl, uploadForm } from '../../lib/documents';
 import { formatDate, whatsappUrl } from '../../lib/leads';
-import { answered, useAutosave, type FileRef, type Section } from '../../lib/questionnaire';
+import { answered, applicable, useAutosave, type FileRef, type Section } from '../../lib/questionnaire';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
 import { LinkIcon, WhatsappIcon } from '../../ui/icons';
@@ -20,30 +20,37 @@ interface Data {
   sections: Section[];
   confirmation: string;
   files: FileRef[];
-  record: { answers: Record<string, unknown>; internalNotes: string | null; designerName: string | null; signedName: string | null; signedAt: string | null } | null;
+  rooms: string[];
+  record: { answers: Record<string, unknown>; designerId: string | null; signedName: string | null; signedAt: string | null } | null;
 }
 
-export function LeadQuestionnaire({ leadId, dealId, phone, name }: { leadId?: string; dealId?: string; phone?: string | null; name: string }) {
+export function LeadQuestionnaire({ leadId, dealId, phone, name, attachments }: { leadId?: string; dealId?: string; phone?: string | null; name: string; /** A brief received as a file, kept with this one. */ attachments?: (answerFiles: string[]) => ReactNode }) {
   const on = dealId ? `dealId=${dealId}` : `leadId=${leadId}`;
   const q = useQuery({ queryKey: ['questionnaire', on], queryFn: () => api<Data>(`/api/questionnaire?${on}`) });
   if (q.isPending) return <Loading />;
   if (!q.data) return <ErrorNotice error={q.error} />;
-  return <Editor key={on} on={on} data={q.data} phone={phone} name={name} />;
+  return <Editor key={on} on={on} data={q.data} phone={phone} name={name} attachments={attachments} />;
 }
 
-function Editor({ on, data, phone, name }: { on: string; data: Data; phone?: string | null; name: string }) {
-  const { can, user } = useSession();
+function Editor({ on, data, phone, name, attachments }: { on: string; data: Data; phone?: string | null; name: string; attachments?: (answerFiles: string[]) => ReactNode }) {
+  const { can } = useSession();
   const queryClient = useQueryClient();
   const editable = can('leads.edit') || can('deals.edit') || can('documents.create');
   const auto = useAutosave(data.record?.answers ?? {}, async (changed) => {
     await api(`/api/questionnaire?${on}`, { method: 'PUT', json: { answers: changed }, quiet: true });
   });
-  const [notes, setNotes] = useState(data.record?.internalNotes ?? '');
-  const [designer, setDesigner] = useState(data.record?.designerName ?? user?.name ?? '');
+  const [designer, setDesigner] = useState(data.record?.designerId ?? null);
   const [error, setError] = useState<Error | null>(null);
-  const saveNotes = () => void api(`/api/questionnaire?${on}`, { method: 'PUT', json: { internalNotes: notes, designerName: designer }, quiet: true }).catch((e: Error) => setError(e));
-  const all = data.sections.flatMap((s) => s.questions);
+  const assign = (designerId: string | null) => {
+    const was = designer;
+    setDesigner(designerId);
+    void api(`/api/questionnaire?${on}`, { method: 'PUT', json: { designerId }, quiet: true })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['tasks'] }))
+      .catch((e: Error) => (setDesigner(was), setError(e)));
+  };
+  const all = applicable(data.sections, auto.answers, data.rooms).flatMap((s) => s.questions);
   const done = all.filter((x) => answered(auto.answers[x.id])).length;
+  const answerFiles = Object.entries(auto.answers).filter(([k]) => k.startsWith('files.')).flatMap(([, v]) => v as string[]);
   const link = async () => {
     await auto.flush();
     const { token } = await api<{ token: string }>(`/api/questionnaire/share?${on}`, { method: 'POST' });
@@ -81,12 +88,18 @@ function Editor({ on, data, phone, name }: { on: string; data: Data; phone?: str
       }
     >
       <ErrorNotice error={error} />
+      <div className="qn-designer">
+        <span className="field-label">{t.designer}</span>
+        <PersonSelect id="qn-designer" label={t.designer} value={designer} onChange={assign} clearable placeholder={t.noDesigner} disabled={!editable} />
+      </div>
       <p className="qn-status">
         {data.record?.signedAt ? <Lozenge appearance="success">{t.signed(data.record.signedName ?? '', formatDate(data.record.signedAt))}</Lozenge> : <Lozenge appearance={done ? 'inprogress' : 'default'}>{done ? t.progress(done, all.length) : t.notStarted}</Lozenge>}
         <span className="t-detail" role="status">{auto.state === 'saving' ? t.saving : auto.state === 'saved' ? t.saved : auto.state === 'failed' ? t.failed : ''}</span>
       </p>
       <Questionnaire
         sections={data.sections}
+        homeRooms={data.rooms}
+        summary
         answers={auto.answers}
         onChange={auto.set}
         files={data.files}
@@ -99,12 +112,7 @@ function Editor({ on, data, phone, name }: { on: string; data: Data; phone?: str
           await queryClient.invalidateQueries({ queryKey: ['documents'] });
         }}
       />
-      <div className="qn-internal">
-        <h4 className="qn-room">{t.internal}</h4>
-        <TextField id="qn-designer" label={t.designer} value={designer} onChange={setDesigner} onBlur={saveNotes} />
-        <TextAreaField id="qn-notes" label={t.notes} value={notes} onChange={setNotes} rows={2} />
-        {editable && <span><Button spacing="compact" onClick={saveNotes}>{t.saveNotes}</Button></span>}
-      </div>
+      {attachments?.(answerFiles)}
     </Panel>
   );
 }

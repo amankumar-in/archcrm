@@ -19,7 +19,6 @@ import { designTarget } from '../../lib/design-list';
 const d = labels.deals;
 
 const DESIGN_SECTIONS: Array<{ key: string; cats: string[] }> = [
-  { key: 'brief', cats: ['design_brief'] },
   { key: 'concepts', cats: ['concept', 'moodboard'] },
   { key: 'drawings', cats: ['drawing', 'approval'] },
   { key: 'renders', cats: ['3d_view', 'render'] },
@@ -49,11 +48,22 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
   return (
     <div className="stack-sm">
       {asked && <Panel title={d.design.asked}>{asked}</Panel>}
-      <LeadQuestionnaire leadId={leadId} dealId={dealId} phone={phone} name={name} />
+      <LeadQuestionnaire
+        leadId={leadId}
+        dealId={dealId}
+        phone={phone}
+        name={name}
+        attachments={(answerFiles) => (
+          <div className="qn-attach">
+            <span className="field-label">{d.design.briefFiles}</span>
+            {all.filter((x) => x.category === 'design_brief' && !answerFiles.includes(x.id)).map((x) => <Link key={x.id} to={`/app/documents/${x.id}`}>{x.title}</Link>)}
+            <Button spacing="compact" iconBefore={AddIcon} onClick={() => setUploading('design_brief')}>{d.design.upload}</Button>
+          </div>
+        )}
+      />
       {/* What was measured and planned on site, read from the visit: the designer may only ever open this tab. */}
       {can('site_visits.view') && <Measurements name={name} {...(dealId ? { dealId } : { leadId: leadId! })} />}
-      <MaterialList on={designTarget(leadId, dealId)} />
-      <div className="lkpis">
+      {design.length > 0 && <div className="lkpis">
         {(
           [
             [d.design.files, String(design.length)],
@@ -69,7 +79,7 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
             </span>
           </div>
         ))}
-      </div>
+      </div>}
       {DESIGN_SECTIONS.map((sec) => {
         const docs = design.filter((x) => sec.cats.includes(x.category));
         return (
@@ -109,6 +119,9 @@ export function LeadDesign({ leadId, dealId, projectId, phone, name, asked }: { 
           </Panel>
         );
       })}
+      <div id="material-list">
+        <MaterialList on={designTarget(leadId, dealId)} />
+      </div>
       {uploading && <UploadModal leadId={dealId ? undefined : leadId} dealId={dealId} projectId={projectId} category={uploading} onClose={() => { setUploading(null); void q.refetch(); }} />}
     </div>
   );

@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-export interface Question { id: string; label: string; type: 'text' | 'long' | 'number' | 'date' | 'yesno' | 'one' | 'many' | 'rows' | 'files'; options?: string[]; columns?: string[] }
+export interface Question { id: string; label: string; type: 'text' | 'long' | 'number' | 'date' | 'yesno' | 'one' | 'many' | 'rows' | 'files'; options?: string[]; columns?: string[]; showIf?: { id: string; is: unknown }; rooms?: string[] }
 export interface Section { key: string; title: string; group?: string; questions: Question[] }
 export type Answers = Record<string, unknown>;
 export interface FileRef { id: string; title: string }
 
 export const answered = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== '');
+
+/** The questions that apply to this home and these answers: progress counts only these. */
+export function applicable(sections: Section[], answers: Answers, homeRooms: string[]) {
+  const rooms = (answers['home.rooms'] as string[] | undefined) ?? homeRooms;
+  return sections
+    .filter((s) => !s.group || rooms.includes(s.group))
+    .map((s) => ({ ...s, questions: s.questions.filter((x) => (!x.showIf || answers[x.showIf.id] === x.showIf.is) && (!x.rooms || x.rooms.some((r) => rooms.includes(r)))) }))
+    .filter((s) => s.questions.length);
+}
 
 /** Answers are saved as they are given, a moment after the last keystroke: nothing is lost if the page is closed. */
 export function useAutosave(initial: Answers, save: (changed: Answers) => Promise<unknown>) {

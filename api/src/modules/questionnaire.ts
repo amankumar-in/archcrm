@@ -10,6 +10,10 @@ export interface Question {
   type: QType;
   options?: string[];
   columns?: string[];
+  /** Asked only once another answer says so. */
+  showIf?: { id: string; is: unknown };
+  /** Asked only when the home has one of these rooms. */
+  rooms?: string[];
 }
 export interface Section {
   key: string;
@@ -23,6 +27,12 @@ const q = (id: string, label: string, type: QType = 'text', extra: Partial<Quest
 const one = (id: string, label: string, options: string[]) => q(id, label, 'one', { options });
 const many = (id: string, label: string, options: string[]) => q(id, label, 'many', { options });
 const yes = (id: string, label: string) => q(id, label, 'yesno');
+const when = (x: Question, id: string, is: unknown): Question => ({ ...x, showIf: { id, is } });
+const inRooms = (x: Question, rooms: string[]): Question => ({ ...x, rooms });
+
+/** The rooms the brief asks about, by the headings their questions sit under. */
+export const briefRooms = ['Living room', 'Dining area', 'Kitchen', 'Master bedroom', 'Children’s bedroom', 'Guest bedroom', 'Other areas'];
+const bedrooms = ['Master bedroom', 'Children’s bedroom', 'Guest bedroom'];
 
 export const sections: Section[] = [
   {
@@ -33,7 +43,7 @@ export const sections: Section[] = [
       q('family.ages', 'Age groups of family members'),
       yes('family.seniors', 'Do senior citizens live in the house?'),
       yes('family.children', 'Are there children?'),
-      q('family.childAges', 'If yes, what are their age groups?'),
+      when(q('family.childAges', 'What are their age groups?'), 'family.children', true),
       yes('family.pets', 'Do you have pets?'),
       yes('family.wfh', 'Do you work from home?'),
       q('family.goals', 'The three most important things you want your home to achieve', 'long'),
@@ -53,11 +63,16 @@ export const sections: Section[] = [
     ],
   },
   {
+    key: 'rooms',
+    title: 'Rooms in the home',
+    questions: [many('home.rooms', 'Which rooms does your home have?', briefRooms)],
+  },
+  {
     key: 'living', title: 'Room by room', group: 'Living room',
     questions: [
       many('living.seating', 'Seating required', ['Sofa', 'L-shape', 'Recliner', 'Lounge chairs']),
       yes('living.tv', 'TV unit required?'),
-      q('living.tvSize', 'TV size'),
+      when(q('living.tvSize', 'TV size'), 'living.tv', true),
       yes('living.shelves', 'Display shelves required?'),
       yes('living.bar', 'Crockery or bar unit required?'),
       yes('living.pooja', 'Pooja unit required in the living area?'),
@@ -143,10 +158,10 @@ export const sections: Section[] = [
     questions: [
       q('materials.ply', 'Ply and laminate by room', 'rows', { columns: ['Room', 'Placement', 'Brand', 'Ply', 'Laminate'] }),
       many('materials.hardware', 'Preferred hardware brands', ['Ebco', 'Hettich', 'Häfele', 'Blum', 'Other']),
-      q('materials.accessories', 'Kitchen accessories you want', 'long'),
+      inRooms(q('materials.accessories', 'Kitchen accessories you want', 'long'), ['Kitchen']),
       one('materials.hinges', 'Preferred hinges', ['Regular', 'Soft close']),
       one('materials.channels', 'Preferred drawer channels', ['Regular', 'Soft close', 'Under-mount']),
-      q('materials.wardrobe', 'Preferred wardrobe accessories'),
+      inRooms(q('materials.wardrobe', 'Preferred wardrobe accessories'), bedrooms),
       one('materials.handles', 'Preferred handles', ['Profile', 'Gola', 'Handleless', 'External handles']),
       one('materials.light', 'Preferred lighting', ['Warm', 'Neutral', 'Cool']),
       yes('materials.alternatives', 'Are you open to designer-recommended alternatives to suit the budget?'),
@@ -245,4 +260,25 @@ export interface ExtraQuestion {
 
 export function sectionsFor(extra: ExtraQuestion[]): Section[] {
   return sections.map((s) => ({ ...s, questions: [...s.questions, ...extra.filter((x) => x.section === s.key).map(({ section: _s, ...x }) => x)] }));
+}
+
+/** The rooms to ask about, from the names measured on site, else from the lead's configuration ("3 BHK"). */
+export function roomsOfHome(measured: string[], configuration: string | null | undefined): string[] {
+  const has = new Set<string>();
+  for (const n of measured.map((x) => x.toLowerCase())) {
+    if (/living|hall|drawing|lounge/.test(n)) has.add('Living room');
+    else if (/dining/.test(n)) has.add('Dining area');
+    else if (/kitchen|pantry/.test(n)) has.add('Kitchen');
+    else if (/master/.test(n)) has.add('Master bedroom');
+    else if (/kid|child/.test(n)) has.add('Children’s bedroom');
+    else if (/bed|guest/.test(n)) has.add(has.has('Master bedroom') ? 'Guest bedroom' : 'Master bedroom');
+    else has.add('Other areas');
+  }
+  if (!has.size) {
+    const beds = Number(/(\d)\s*(?:bhk|rk|bed)/i.exec(configuration ?? '')?.[1] ?? 1);
+    for (const r of ['Living room', 'Kitchen', 'Master bedroom']) has.add(r);
+    if (beds >= 2) has.add('Dining area').add('Children’s bedroom');
+    if (beds >= 3) has.add('Guest bedroom');
+  }
+  return briefRooms.filter((r) => has.has(r));
 }
