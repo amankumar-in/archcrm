@@ -95,6 +95,10 @@ import {
   UserPlus,
   UserX,
   Users,
+  UserSearch,
+  MessagesSquare,
+  AlarmClock,
+  CalendarClock,
   X,
   type LucideIcon,
   Mic,
@@ -212,6 +216,11 @@ export const UndoIcon = make(Undo2);
 export const WarningIcon = make(TriangleAlert);
 export const BoxIcon = make(Package);
 export const CameraIcon = make(Camera);
+/** A lead: someone being looked into, as against a contact. */
+export const UserFocusIcon = make(UserSearch);
+export const DiscussionIcon = make(MessagesSquare);
+export const ReminderIcon = make(AlarmClock);
+export const MeetingIcon = make(CalendarClock);
 export const VideoIcon = make(Video);
 export const MicIcon = make(Mic);
 export const HistoryIcon = make(History);

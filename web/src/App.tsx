@@ -107,6 +107,7 @@ const FieldsSettings = lazy(() => import('./pages/settings/FieldsSettings').then
 const PipelinesSettings = lazy(() => import('./pages/settings/PipelinesSettings').then((m) => ({ default: m.PipelinesSettings })));
 const CloseReasons = lazy(() => import('./pages/settings/CloseReasons').then((m) => ({ default: m.CloseReasons })));
 const LostReport = lazy(() => import('./pages/reports/LostReport').then((m) => ({ default: m.LostReport })));
+const TaskTagsSettings = lazy(() => import('./pages/settings/TaskTagsSettings').then((m) => ({ default: m.TaskTagsSettings })));
 const ContactTagsSettings = lazy(() => import('./pages/settings/ContactTagsSettings').then((m) => ({ default: m.ContactTagsSettings })));
 const ContactsList = lazy(() => import('./pages/contacts/ContactsPages').then((m) => ({ default: m.ContactsList })));
 const VisitDetail = lazy(() => import('./pages/visits/VisitDetail').then((m) => ({ default: m.VisitDetail })));
@@ -359,6 +360,7 @@ const router = createBrowserRouter([
               { path: '/app/settings/roles/:id', element: <RoleEditor /> },
               { path: '/app/settings/profile', element: <ProfileSettings /> },
               { path: '/app/settings/notifications', element: <NotificationSettings /> },
+              { path: '/app/settings/task-tags', element: <TaskTagsSettings /> },
               { path: '/app/settings/contact-tags', element: <ContactTagsSettings /> },
               { path: '/app/settings/pipelines', element: <RequirePermission permission="settings.workspace"><PipelinesSettings /></RequirePermission> },
               { path: '/app/settings/close-reasons', element: <CloseReasons /> },

@@ -168,6 +168,11 @@
   gap: var(--ds-space-050) var(--ds-space-125, 0.625rem);
 }
 
+.follow-row > .when {
+  inline-size: 21rem;
+  max-inline-size: 100%;
+}
+
 @media (width < 48rem) {
   /* The date takes its own line under the words. */
   .follow-row > .when {
@@ -1169,12 +1174,6 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
-}
-
-/* The person or choice in a details list reads as its value; pointing at it shows it can be changed. */
-.details dd [class*="control"]:not(:hover, :focus-within) {
-  border-color: transparent;
-  background-color: transparent;
 }
 
 /* Tasks and meetings share one list, so their icons, words and lines sit on the same edges. */

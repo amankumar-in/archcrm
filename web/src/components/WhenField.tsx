@@ -11,8 +11,8 @@ const inDays = (n: number) => {
 };
 
 /**
- * One way to say "when" across the app. Nothing set: Today, Tomorrow, Next Monday or Pick a date, one press each. Once
- * set, the line is the date and time themselves; press either to change it. `value` is "YYYY-MM-DDTHH:MM", or ''. With
+ * One way to say "when" across the app: a date field, and beside it while empty the days most people mean, one press
+ * each. Once set, the date and its time stand side by side; press either to change it. `value` is "YYYY-MM-DDTHH:MM", or ''. With
  * `timeOptional` a date can stand alone, as "YYYY-MM-DD".
  */
 export function WhenField({ id, label, value, onChange, timeOptional = false, hideLabel = false, disabled = false }: { id: string; label: string; value: string; onChange: (v: string) => void; timeOptional?: boolean; hideLabel?: boolean; disabled?: boolean }) {
@@ -25,11 +25,11 @@ export function WhenField({ id, label, value, onChange, timeOptional = false, hi
   return (
     <div className="when" role="group" aria-labelledby={`${id}-label`}>
       <span className={hideLabel ? 'visually-hidden' : 'field-label'} id={`${id}-label`}>{label}</span>
-      <span className="line-picks">
-        {!day && !disabled && quick.map(([text, d, at]) => <button key={text} type="button" className="pick" onClick={() => set(d, at)}>{text}</button>)}
+      <span className="when-row">
         <DayPick id={id} label={label} value={day} empty={t.pick} disabled={disabled} onChange={(d) => set(d, time)} />
         {day && !disabled && <TimePick label={t.time} value={time.slice(0, 5)} none={timeOptional ? t.addTime : undefined} onChange={(at) => set(day, at)} />}
         {day && !disabled && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={t.clear} onClick={() => onChange('')} />}
+        {!day && !disabled && quick.map(([text, d, at]) => <button key={text} type="button" className="pick" onClick={() => set(d, at)}>{text}</button>)}
       </span>
     </div>
   );

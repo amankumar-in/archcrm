@@ -109,7 +109,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
                         <span className="lead-card-name">{x.contactName}</span>
                         {(x.late || x.status !== 'scheduled') && state(x)}
                       </span>
-                      <span className={x.late ? 'lead-card-sub text-danger' : 'lead-card-sub'}>{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
+                      <span className="lead-card-sub">{`${formatDateTime(x.scheduledAt)} · ${purposeOf(x)}`}</span>
                       {x.address && <span className="lead-card-sub">{oneLineAddress(x.address)}</span>}
                       {assigned !== 'me' && x.assignedName && <span className="lead-card-meta"><span>{x.assignedName}</span></span>}
                     </Link>
@@ -124,7 +124,7 @@ export function VisitsList({ booking = false }: { booking?: boolean }) {
             toolbar={views}
             columns={[
               // Four columns that fit a laptop; the rest is under Columns.
-              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className={x.late ? 'text-danger nowrap' : 'nowrap'}>{formatDateTime(x.scheduledAt)}</span> },
+              { key: 'when', label: v.colWhen, value: (x) => x.scheduledAt, filter: 'date', render: (x) => <span className="nowrap">{formatDateTime(x.scheduledAt)}</span> },
               { key: 'client', label: v.colClient, fixed: true, value: (x) => x.contactName, render: (x) => (<><Link to={`/app/site-visits/${x.id}`} className="strong" onClick={(e) => e.stopPropagation()}>{x.contactName}</Link><span className="cell-sub visit-sub">{[purposeOf(x), oneLineAddress(x.address)].filter(Boolean).join(' · ')}</span></>) },
               { key: 'assigned', label: v.assignedTo, value: (x) => x.assignedName, render: (x) => (x.assignedName ? <span className="cell-person"><Initials name={x.assignedName} small title={false} />{x.assignedName}</span> : '') },
               // "Scheduled" on every row of the scheduled list says nothing; only the other states show.

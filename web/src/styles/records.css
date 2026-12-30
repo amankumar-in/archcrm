@@ -723,12 +723,6 @@
   min-inline-size: 13rem;
 }
 
-.task-add-person [class*='control']:not(:hover, :focus-within),
-.subtask-person [class*='control']:not(:hover, :focus-within) {
-  border-color: transparent;
-  background-color: transparent;
-}
-
 .task-add-submit {
   display: flex;
   gap: var(--ds-space-100);
@@ -1452,83 +1446,9 @@ dl.qdoc-totals dd {
   }
 }
 
-/* Every dropdown in the app: the answer in words and an arrow. A box is only for typing, so only a search keeps one. */
 .person-inline {
   display: inline-block;
   min-inline-size: 0;
-}
-
-.modal-select__control.modal-select__control {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
-  inline-size: fit-content;
-  max-inline-size: 100%;
-  min-block-size: var(--app-control-height-small);
-  padding: 0;
-  border-color: transparent;
-  border-inline-width: 0;
-  background: none;
-  box-shadow: none;
-  font: var(--app-font-control);
-  cursor: pointer;
-}
-
-.modal-select__control.modal-select__control--is-focused {
-  outline: var(--ds-border-width-focused, 2px) solid var(--ds-border-focused);
-}
-
-.modal-select__value-container.modal-select__value-container {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  padding-inline: 0;
-}
-
-.modal-select__single-value,
-.modal-select__placeholder {
-  font: var(--app-font-control);
-}
-
-.modal-select__placeholder.modal-select__placeholder {
-  color: var(--ds-text-subtle);
-}
-
-.modal-select__indicator.modal-select__indicator {
-  padding-inline: var(--ds-space-025) 0;
-}
-
-[data-invalid] .modal-select__control.modal-select__control {
-  border-color: var(--ds-border-danger);
-}
-
-/* The words start where the label above them starts. */
-.modal-select__single-value.modal-select__single-value,
-.modal-select__placeholder.modal-select__placeholder {
-  margin-inline: 0;
-}
-
-/* A name beside its initials is never shaved at the end. */
-.person-inline .modal-select__value-container.modal-select__value-container,
-.person-inline .modal-select__single-value.modal-select__single-value {
-  overflow: visible;
-}
-
-/* A search box is as tall as the typing box beside it. */
-.is-search .modal-select__control.modal-select__control {
-  inline-size: 100%;
-  min-block-size: calc(var(--app-control-height) + 0.125rem);
-  border-inline-width: var(--ds-border-width);
-  border-color: var(--ds-border-input);
-  background-color: var(--ds-background-input);
-}
-
-.is-search .modal-select__value-container.modal-select__value-container {
-  flex: 1 1 auto;
-  padding-inline: var(--ds-space-100);
-}
-
-.is-search .modal-select__placeholder.modal-select__placeholder {
-  color: var(--ds-text-subtlest);
-  font: var(--ds-font-body);
 }
 
 .person-icon {

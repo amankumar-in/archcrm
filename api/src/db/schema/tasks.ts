@@ -99,7 +99,9 @@ export const taskStatus = pgTable(
   (t) => [index('task_status_workspace_idx').on(t.workspaceId, t.position)],
 );
 
-/** Coloured labels for tasks: trade (Carpentry, Electrical…), room, or anything the firm wants. */
+/** Tags for tasks: the kind of work (Call, Meeting, Site visit), a trade, or anything the organization wants. */
+export const taskIcons = ['call', 'meeting', 'discussion', 'visit', 'reminder', 'purchase', 'money', 'design'] as const;
+export type TaskIcon = (typeof taskIcons)[number];
 export const taskLabel = pgTable(
   'task_label',
   {
@@ -110,6 +112,8 @@ export const taskLabel = pgTable(
     name: text('name').notNull(),
     /** One of the ADS accent colour names: blue, green, orange, red, teal, lime, magenta, yellow, gray. */
     color: text('color').notNull().default('blue'),
+    /** A picture for a kind of task, shown on its card: call, meeting, discussion, visit, reminder. Null has none. */
+    icon: text('icon').$type<TaskIcon | null>(),
   },
   (t) => [index('task_label_workspace_idx').on(t.workspaceId)],
 );

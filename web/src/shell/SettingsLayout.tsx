@@ -50,6 +50,7 @@ export function useSettingsPages() {
         { to: '/app/settings/lead-sources', label: labels.capture.title, about: a.sources, show: firm },
         { to: '/app/settings/pipelines', label: labels.leadPath.stagesTitle, about: a.stages, show: firm },
         { to: '/app/settings/close-reasons', label: labels.lost.reasonsTitle, about: a.closeReasons, show: firm },
+        { to: '/app/settings/task-tags', label: labels.tasks.tags.title, about: a.taskTags, show: firm },
         { to: '/app/settings/contact-tags', label: labels.contactRecord.tagSettings, about: a.tags, show: firm },
         { to: '/app/settings/checklists', label: labels.checklists.title, about: a.checklists, show: firm && has('siteChecklists') },
         { to: '/app/settings/fields', label: labels.fields.title, about: a.fields, show: firm && has('customFields') },

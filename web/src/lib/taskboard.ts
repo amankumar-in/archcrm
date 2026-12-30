@@ -10,7 +10,10 @@ export interface BoardLabel {
   id: string;
   name: string;
   color: string;
+  /** A kind of task has a picture: a phone for a call. */
+  icon?: TaskIcon | null;
 }
+export type TaskIcon = 'call' | 'meeting' | 'discussion' | 'visit' | 'reminder' | 'purchase' | 'money' | 'design';
 
 export interface BoardTask {
   id: string;
@@ -38,6 +41,8 @@ export interface BoardTask {
   leadName: string | null;
   dealId: string | null;
   dealName: string | null;
+  contactId?: string | null;
+  contactName?: string | null;
   completedAt: string | null;
   checkTotal: number;
   checkDone: number;
@@ -78,6 +83,7 @@ export interface TaskDetail {
     projectId: string | null;
     leadId: string | null;
     dealId: string | null;
+    contactId?: string | null;
     watchers: string[];
     createdAt: string;
     parentId?: string | null;
@@ -92,6 +98,7 @@ export interface TaskDetail {
   leadName: string | null;
   dealName: string | null;
   projectName: string | null;
+  contactName?: string | null;
   reporterName: string | null;
   /** Subtasks (their own person, due date and status), and the parent when this is a subtask. */
   blockers?: TaskDep[];

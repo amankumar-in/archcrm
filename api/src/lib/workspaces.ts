@@ -1,5 +1,5 @@
 import { now } from './clock.js';
-import { closeReason, contactTag, taskLabel, taskStatus } from '../db/schema/index.js';
+import { closeReason, contactTag, taskLabel, taskStatus, type TaskIcon } from '../db/schema/index.js';
 import { unqualifiedReasons } from '../modules/lead-options.js';
 import { lostReasons } from '../modules/deal-options.js';
 import { defaultRoles, OWNER_ROLE_KEY } from '../access/default-roles.js';
@@ -71,7 +71,12 @@ export const defaultTaskStatuses: Array<{ name: string; category: 'todo' | 'doin
   { name: 'Done', category: 'done' },
   { name: 'Blocked', category: 'doing' },
 ];
-export const defaultTaskLabels = [
+export const defaultTaskLabels: Array<{ name: string; color: string; icon?: TaskIcon }> = [
+  { name: 'Call', color: 'green', icon: 'call' },
+  { name: 'Meeting', color: 'blue', icon: 'meeting' },
+  { name: 'Discussion', color: 'teal', icon: 'discussion' },
+  { name: 'Site visit', color: 'orange', icon: 'visit' },
+  { name: 'Reminder', color: 'yellow', icon: 'reminder' },
   { name: 'Design', color: 'blue' },
   { name: 'Civil', color: 'orange' },
   { name: 'Electrical', color: 'yellow' },

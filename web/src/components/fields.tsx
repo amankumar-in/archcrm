@@ -74,7 +74,7 @@ export function TextField({
     const [day = '', time = ''] = type === 'time' ? ['', value] : value.split('T');
     return (
       <Wrap {...common}>
-        <span className="line-picks">
+        <span className="when-row">
           {type !== 'time' && <DayPick id={common.id} label={common.label} value={day} empty={w.pick} onChange={(d) => onChange(type === 'date' ? d : `${d}T${time.slice(0, 5) || '11:00'}`)} />}
           {(type === 'time' || (type === 'datetime-local' && day)) && <TimePick quarters label={type === 'time' ? common.label : w.time} value={time.slice(0, 5)} none={value ? undefined : w.time} onChange={(x) => onChange(type === 'time' ? x : `${day}T${x}`)} />}
           {type !== 'time' && value && !common.required && <IconButton spacing="compact" appearance="subtle" icon={CrossIcon} label={w.clear} isTooltipDisabled onClick={() => onChange('')} />}

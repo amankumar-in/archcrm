@@ -9,7 +9,7 @@ import { db } from '../db/client.js';
 import { overdueTask } from '../lib/counts.js';
 import { workItems } from '../lib/work-items.js';
 import { followUps } from '../lib/follow-ups.js';
-import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskLabel, taskStatus, user } from '../db/schema/index.js';
+import { contact, deal, lead, membership, project, siteVisit, task, taskActivity, taskAttachment, taskCheckItem, taskComment, taskIcons, taskLabel, taskStatus, user } from '../db/schema/index.js';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -44,8 +44,9 @@ async function assertActiveMember(ctx: WorkspaceContext, userId: string) {
   if (!m) throw badRequest('Assign the task to an active user in your organization.');
 }
 
-async function assertLinks(ctx: WorkspaceContext, body: { leadId?: string | null; dealId?: string | null; visitId?: string | null; contactId?: string | null }) {
+async function assertLinks(ctx: WorkspaceContext, body: { projectId?: string | null; leadId?: string | null; dealId?: string | null; visitId?: string | null; contactId?: string | null }) {
   const checks: Array<Promise<unknown[]>> = [];
+  if (body.projectId) checks.push(db.select({ id: project.id }).from(project).where(and(eq(project.id, body.projectId), eq(project.workspaceId, ctx.workspace.id))));
   if (body.contactId) checks.push(db.select({ id: contact.id }).from(contact).where(and(eq(contact.id, body.contactId), eq(contact.workspaceId, ctx.workspace.id))));
   if (body.leadId) checks.push(db.select({ id: lead.id }).from(lead).where(and(eq(lead.id, body.leadId), eq(lead.workspaceId, ctx.workspace.id))));
   if (body.dealId) checks.push(db.select({ id: deal.id }).from(deal).where(and(eq(deal.id, body.dealId), eq(deal.workspaceId, ctx.workspace.id))));
@@ -526,6 +527,7 @@ export async function taskRoutes(app: FastifyInstance) {
     if (dueAt !== undefined && (dueAt ? new Date(dueAt).getTime() : null) !== (current.dueAt?.getTime() ?? null)) changes.push(dueAt ? 'changed the due date' : 'removed the due date');
     if (body.priority && body.priority !== current.priority) changes.push(`set priority to ${body.priority}`);
     if (body.title && body.title !== current.title) changes.push('renamed this task');
+    if ((['projectId', 'leadId', 'dealId', 'contactId'] as const).some((k) => body[k] !== undefined && body[k] !== current[k])) changes.push('changed what this is linked to');
     if (body.blockedBy) {
       const added = body.blockedBy.filter((x) => !current.blockedBy.includes(x)).length;
       const removed = current.blockedBy.filter((x) => !body.blockedBy!.includes(x)).length;
@@ -619,6 +621,8 @@ export async function taskRoutes(app: FastifyInstance) {
         leadName: lead.name,
         dealId: task.dealId,
         dealName: deal.name,
+        contactId: task.contactId,
+        contactName: contact.name,
         documentId: task.documentId,
         completedAt: task.completedAt,
         checkTotal: sql<number>`(select count(*)::int from ${taskCheckItem} where ${taskCheckItem.taskId} = ${task.id})`,
@@ -640,6 +644,7 @@ export async function taskRoutes(app: FastifyInstance) {
       .leftJoin(project, eq(project.id, task.projectId))
       .leftJoin(lead, eq(lead.id, task.leadId))
       .leftJoin(deal, eq(deal.id, task.dealId))
+      .leftJoin(contact, eq(contact.id, task.contactId))
       .where(and(...filters))
       .orderBy(asc(task.position), asc(task.createdAt))
       .limit(1000);
@@ -690,6 +695,8 @@ export async function taskRoutes(app: FastifyInstance) {
             leadName: null,
             dealId: null,
             dealName: null,
+            contactId: null,
+            contactName: null,
             completedAt: w.closedAt,
             checkTotal: 0,
             checkDone: 0,
@@ -736,6 +743,8 @@ export async function taskRoutes(app: FastifyInstance) {
             leadName: c.name,
             dealId: null,
             dealName: null,
+            contactId: null,
+            contactName: null,
             completedAt: null,
             checkTotal: 0,
             checkDone: 0,
@@ -798,8 +807,9 @@ export async function taskRoutes(app: FastifyInstance) {
         .orderBy(desc(taskActivity.createdAt))
         .limit(50),
       db
-        .select({ leadName: lead.name, dealName: deal.name, projectName: project.name, reporterName: user.name })
+        .select({ leadName: lead.name, dealName: deal.name, projectName: project.name, contactName: contact.name, reporterName: user.name })
         .from(task)
+        .leftJoin(contact, eq(contact.id, task.contactId))
         .leftJoin(lead, eq(lead.id, task.leadId))
         .leftJoin(deal, eq(deal.id, task.dealId))
         .leftJoin(project, eq(project.id, task.projectId))
@@ -984,18 +994,38 @@ export async function taskRoutes(app: FastifyInstance) {
   const labelBody = z.object({
     name: z.string().trim().min(1, 'Name the label.').max(30),
     color: z.enum(['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray']),
+    icon: z.enum(taskIcons).nullish(),
+  });
+  // "call" and "Call" are one tag.
+  const freeName = async (workspaceId: string, name: string, but?: string) => {
+    const rows = await db.select({ id: taskLabel.id }).from(taskLabel).where(and(eq(taskLabel.workspaceId, workspaceId), sql`lower(${taskLabel.name}) = lower(${name})`));
+    if (rows.some((r) => r.id !== but)) throw badRequest(`There is already a tag called ${name}.`);
+  };
+  /** The tags with how many open tasks carry each, for the page where they are managed. */
+  app.get('/api/task-labels', async (request) => {
+    const ctx = await requireMember(request);
+    assertCan(ctx, 'tasks.view');
+    const labels = await db
+      .select({ id: taskLabel.id, name: taskLabel.name, color: taskLabel.color, icon: taskLabel.icon, used: sql<number>`(select count(*)::int from "task" t where t.workspace_id = "task_label"."workspace_id" and "task_label"."id" = any(t.labels))` })
+      .from(taskLabel)
+      .where(eq(taskLabel.workspaceId, ctx.workspace.id))
+      .orderBy(asc(taskLabel.name));
+    return { labels };
   });
   app.post('/api/task-labels', async (request, reply) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.edit');
     const body = labelBody.parse(request.body);
+    await freeName(ctx.workspace.id, body.name);
     const [row] = await db.insert(taskLabel).values({ ...body, workspaceId: ctx.workspace.id }).returning();
     return reply.code(201).send({ label: row });
   });
   app.patch<{ Params: { id: string } }>('/api/task-labels/:id', async (request) => {
     const ctx = await requireMember(request);
     assertCan(ctx, 'tasks.edit');
-    const [row] = await db.update(taskLabel).set(labelBody.parse(request.body)).where(and(eq(taskLabel.id, request.params.id), eq(taskLabel.workspaceId, ctx.workspace.id))).returning();
+    const body = labelBody.partial().parse(request.body);
+    if (body.name) await freeName(ctx.workspace.id, body.name, request.params.id);
+    const [row] = await db.update(taskLabel).set(body).where(and(eq(taskLabel.id, request.params.id), eq(taskLabel.workspaceId, ctx.workspace.id))).returning();
     if (!row) throw notFound('Label');
     return { label: row };
   });

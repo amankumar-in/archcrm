@@ -34,7 +34,7 @@ export function VendorSelect({ id, label, value, onChange, onName, hint, error, 
     defaultOptions: true,
     isClearable: true,
     isDisabled,
-    placeholder: '',
+    placeholder: t.vendorSearch,
     loadOptions: async (q: string) => {
       const res = await api<{ contacts: Array<Omit<VendorOption, 'label'>> }>(`/api/contacts?pageSize=20&type=vendor&q=${encodeURIComponent(q)}`);
       return res.contacts.map((c) => ({ value: c.id, label: c.company ? `${c.company} (${c.name})` : c.name, c }));
@@ -86,7 +86,7 @@ export function PaidThroughField({ id, value, onChange, options, label, hint }: 
   return (
     <div className="field">
       <Label htmlFor={id}>{label ?? t.paidThrough}</Label>
-      <CreatableSelect className="is-search"
+      <CreatableSelect
         inputId={id}
         options={opts}
         value={value ? { value, label: value } : null}

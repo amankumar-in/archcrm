@@ -6,7 +6,7 @@ import { labels } from '../labels';
 import type { CustomObject } from '../lib/custom-objects';
 
 export type PickedRecord = { id: string; label: string };
-const searchType: Record<string, string> = { project: 'projects', contact: 'contacts', deal: 'deals', lead: 'leads' };
+const searchType: Record<string, string> = { project: 'projects', contact: 'contacts', deal: 'leads', lead: 'leads' };
 
 /** Find one record by typing its name, number or phone: a lead, contact, deal, project or the firm's own object. */
 export function RecordPicker({ object, id, value, onChange, placeholder, invalid, label }: { object: string; id: string; value: PickedRecord | null; onChange: (v: PickedRecord | null) => void; placeholder: string; invalid?: boolean; label?: string }) {
@@ -18,7 +18,7 @@ export function RecordPicker({ object, id, value, onChange, placeholder, invalid
       inputId={id}
       aria-label={label}
       cacheOptions
-      defaultOptions={object in searchType ? undefined : true}
+      defaultOptions
       isClearable
       isInvalid={invalid}
       placeholder={placeholder}
@@ -28,9 +28,10 @@ export function RecordPicker({ object, id, value, onChange, placeholder, invalid
           const res = await api<{ records: Array<{ id: string; name: string; number: number }>; object: CustomObject }>(`/api/custom-objects/${object}/records?q=${encodeURIComponent(s.trim())}`);
           return res.records.slice(0, 50).map((r) => ({ value: r.id, label: `${r.name} · #${r.number}`, name: r.name }));
         }
-        if (!s.trim()) return [];
-        const res = await api<{ groups: Array<{ hits: Array<{ id: string; title: string; sub: string }> }> }>(`/api/search?types=${searchType[object]}&limit=20&q=${encodeURIComponent(s)}`);
-        return (res.groups[0]?.hits ?? []).map((h) => ({ value: h.id, label: h.sub ? `${h.title} · ${h.sub}` : h.title, name: h.title }));
+        const res = await api<{ groups: Array<{ hits: Array<{ id: string; title: string; sub: string; leadId?: string | null; dealId?: string | null }> }> }>(`/api/search?types=${searchType[object]}&limit=20&q=${encodeURIComponent(s)}`);
+        // The pipeline and the leads are searched as one; what is linked is the row the field asks for.
+        const idOf = (h: { id: string; leadId?: string | null; dealId?: string | null }) => (object === 'deal' ? h.dealId : object === 'lead' ? h.leadId : h.id);
+        return (res.groups[0]?.hits ?? []).flatMap((h) => { const id = idOf(h); return id ? [{ ...h, id }] : []; }).map((h) => ({ value: h.id, label: h.sub ? `${h.title} · ${h.sub}` : h.title, name: h.title }));
       }}
       value={value ? { value: value.id, label: value.label, name: value.label } : null}
       onChange={(o) => onChange(o ? { id: o.value, label: o.name } : null)}

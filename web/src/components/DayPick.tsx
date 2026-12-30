@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { labels } from '../labels';
 import Button, { IconButton } from '../ui/Button';
 import { Float } from '../ui/Float';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '../ui/icons';
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '../ui/icons';
 import { TextSelect } from './TextSelect';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -131,6 +131,7 @@ function Opener({ id, label, text, empty, disabled, children }: { id?: string; l
         disabled={disabled}
         onClick={() => setOpen(!open)}
       >
+        <CalendarIcon label="" />
         <span className="text-select-now">{text}</span>
         <ChevronDownIcon label="" size="small" />
       </button>

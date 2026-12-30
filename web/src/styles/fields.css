@@ -1,0 +1,368 @@
+/*
+ * What a field looks like, everywhere. Anything a person fills in or changes in a form stands in a box: typing, a choice,
+ * a person, a date, a record. The same height, the same edge, words starting at the same place.
+ * A choice in a toolbar (which list, which period, which order) is words and an arrow, because it changes the view and
+ * saves nothing. A fact that can't be changed here has no box.
+ */
+
+/* ---------- Choices from a list ---------- */
+.modal-select__control.modal-select__control {
+  flex-wrap: nowrap;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--app-control-height);
+  padding: 0;
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  box-shadow: none;
+  font: var(--ds-font-body);
+  cursor: pointer;
+}
+
+.modal-select__control.modal-select__control:hover {
+  border-color: var(--ds-border-bold);
+}
+
+.modal-select__control.modal-select__control--is-focused.modal-select__control--is-focused {
+  border-color: var(--ds-border-focused);
+  outline: var(--ds-border-width) solid var(--ds-border-focused);
+}
+
+.modal-select__control.modal-select__control--is-disabled.modal-select__control--is-disabled {
+  border-color: var(--ds-border-disabled);
+  background-color: var(--ds-background-disabled);
+  cursor: default;
+}
+
+.modal-select__value-container.modal-select__value-container {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-inline: var(--ds-space-150) var(--ds-space-050);
+}
+
+.modal-select__value-container.modal-select__value-container--is-multi.modal-select__value-container--has-value {
+  padding-inline-start: var(--ds-space-075);
+}
+
+.modal-select__single-value.modal-select__single-value,
+.modal-select__placeholder.modal-select__placeholder {
+  margin-inline: 0;
+  font: var(--ds-font-body);
+}
+
+.modal-select__placeholder.modal-select__placeholder {
+  color: var(--ds-text-subtlest);
+}
+
+.modal-select__indicator.modal-select__indicator {
+  padding-inline: var(--ds-space-025) var(--ds-space-100);
+}
+
+:is(.is-missing, [data-invalid]) .modal-select__control.modal-select__control {
+  border-color: var(--ds-border-danger);
+}
+
+/* A record is looked up by typing: a magnifier says so before anything is pressed. */
+.is-search .modal-select__value-container.modal-select__value-container {
+  padding-inline-start: 2.25rem;
+}
+
+.is-search .modal-select__control.modal-select__control {
+  position: relative;
+}
+
+.is-search .modal-select__control::before {
+  position: absolute;
+  inset-block-start: calc(var(--app-control-height) / 2 - 0.5rem);
+  inset-inline-start: var(--ds-space-125, 0.625rem);
+  inline-size: 1rem;
+  block-size: 1rem;
+  background-color: var(--ds-icon-subtle);
+  mask: url("../ui/search-mark.svg") center / contain no-repeat;
+  content: "";
+}
+
+.is-search .modal-select__dropdown-indicator {
+  display: none;
+}
+
+/* ---------- The app's own list, date and time ---------- */
+
+/* Where a choice is part of what is being filled in. Outside these it is words and an arrow. */
+:is(.create-body, .form, .field, .when, .lines, .details, .qedit-details, .form-grid) :is(.text-select:not(.field-unit-select, .is-words) > .text-select-btn, .is-boxed > .text-select-btn),
+.day-pick > .text-select-btn {
+  box-sizing: border-box;
+  justify-content: space-between;
+  gap: var(--ds-space-100);
+  inline-size: 100%;
+  min-block-size: var(--app-control-height);
+  padding-inline: var(--ds-space-150) var(--ds-space-100);
+  border: var(--ds-border-width) solid var(--ds-border-input);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-background-input);
+  font: var(--ds-font-body);
+}
+
+:is(.create-body, .form, .field, .when, .lines, .details, .qedit-details, .form-grid) .text-select:not(.field-unit-select, .is-words) > .text-select-btn:hover:not(:disabled),
+.day-pick > .text-select-btn:hover:not(:disabled) {
+  border-color: var(--ds-border-bold);
+}
+
+:is(.create-body, .form, .field, .when, .lines, .details, .qedit-details, .form-grid) .text-select:not(.field-unit-select, .is-words) > .text-select-btn:disabled {
+  border-color: var(--ds-border-disabled);
+  background-color: var(--ds-background-disabled);
+}
+
+.text-select-btn > .icon {
+  color: var(--ds-icon-subtle);
+}
+
+.day-pick > .text-select-btn > .icon:first-child {
+  margin-inline-end: 0;
+}
+
+.day-pick .text-select-now {
+  flex: 1 1 auto;
+}
+
+.field > .text-select {
+  inline-size: 100%;
+}
+
+/* A person among other details keeps the full width of its column. */
+:is(.create-body, .form, .lines, .details, .qedit-details) .person-inline {
+  display: block;
+  inline-size: 100%;
+}
+
+/* Outside a form a person is a filter: words and an arrow. */
+.person-inline:not(:is(.create-body, .form, .lines, .details, .qedit-details) *) .modal-select__control.modal-select__control {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  min-block-size: var(--app-control-height-small);
+  border-color: transparent;
+  background: none;
+}
+
+.person-inline:not(:is(.create-body, .form, .lines, .details, .qedit-details) *) .modal-select__value-container.modal-select__value-container {
+  flex: 0 1 auto;
+  padding-inline: 0;
+}
+
+/* ---------- When: a date, its time, and the days most people mean ---------- */
+.when {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-050);
+  min-inline-size: 0;
+  max-inline-size: 30rem;
+}
+
+.when-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-100);
+}
+
+.when-row > .day-pick {
+  flex: 1 1 9.5rem;
+}
+
+/* A date, its time and the cross that clears them stay on one line. */
+.when-row:not(:has(> .pick)) {
+  flex-wrap: nowrap;
+}
+
+.when-row:not(:has(> .pick)) > .day-pick {
+  flex-basis: 6rem;
+  min-inline-size: 0;
+}
+
+/* The task window's narrow column: the date on its own line, the time under it. */
+.tp-dl .when-row:not(:has(> .pick)) {
+  flex-wrap: wrap;
+}
+
+.tp-dl .when-row > .day-pick {
+  flex-basis: 100%;
+}
+
+/* Beside words on one line, or in a narrow details card, a choice fills its column. */
+.tp-dl dd > :is(.text-select, .when, .person-inline, div),
+.details dd > :is(.text-select, .when),
+.lines > dd > .text-select:only-child {
+  inline-size: 100%;
+}
+
+.when-row > .text-select:not(.day-pick) {
+  flex: 0 1 7.25rem;
+  min-inline-size: 6.5rem;
+}
+
+/* A shortcut that fills the field beside it. */
+.pick.pick {
+  padding-inline: var(--ds-space-125, 0.625rem);
+  border: var(--ds-border-width) solid var(--app-button-border);
+  border-radius: var(--ds-radius-full);
+  background-color: var(--app-button-bg);
+  color: var(--ds-text);
+  font: var(--app-font-control-small);
+}
+
+.pick.pick:hover {
+  background-color: var(--app-button-bg-hovered);
+  text-decoration: none;
+}
+
+.pick.pick[aria-pressed="true"] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+/* ---------- Finding a record ---------- */
+.rs-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-125, 0.625rem);
+  min-inline-size: 0;
+}
+
+.rs-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--ds-radius-small);
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-icon-subtle);
+}
+
+.rs-text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.rs-name {
+  overflow: hidden;
+  font-weight: var(--ds-font-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rs-sub {
+  overflow: hidden;
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A lookup that has its answer shows the record, not the magnifier. */
+.is-search.has-value .modal-select__control::before {
+  content: none;
+}
+
+.is-search.has-value .modal-select__value-container.modal-select__value-container {
+  padding-inline-start: var(--ds-space-150);
+}
+
+/* ---------- Kinds of task ---------- */
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-075);
+}
+
+.task-kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border-radius: var(--ds-radius-small);
+}
+
+.more-fields > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-050);
+  min-block-size: var(--app-control-height-small);
+  color: var(--ds-text-subtle);
+  font: var(--app-font-control);
+  list-style: none;
+  cursor: pointer;
+}
+
+.more-fields > summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-fields > summary:hover {
+  color: var(--ds-text);
+}
+
+.more-fields[open] > summary > .icon {
+  transform: rotate(180deg);
+}
+
+.more-fields[open] > summary {
+  margin-block-end: var(--ds-space-100);
+}
+
+@media (width < 48rem) {
+  .modal-select__control.modal-select__control,
+  :is(.create-body, .form, .field, .when, .lines, .details, .qedit-details, .form-grid) .text-select:not(.field-unit-select, .is-words) > .text-select-btn,
+  .day-pick > .text-select-btn {
+    min-block-size: 2.75rem;
+  }
+
+  .is-search .modal-select__control::before {
+    inset-block-start: 0.875rem;
+  }
+}
+
+.tlabel > .icon {
+  flex: none;
+  margin-inline-end: var(--ds-space-050);
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+}
+
+.tag-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-150);
+}
+
+.tag-icons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-050);
+}
+
+.tag-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: var(--ds-border-width) solid var(--app-button-border);
+  border-radius: var(--ds-radius-small);
+  background-color: var(--app-button-bg);
+  color: var(--ds-text-subtle);
+  cursor: pointer;
+}
+
+.tag-icon[aria-pressed="true"] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}

@@ -19,7 +19,7 @@ import { useSession } from '../session/SessionProvider';
 
 export type CreateKind = 'task' | 'visit' | 'invoice' | 'po' | 'document' | 'lead' | 'contact';
 interface Owner {
-  type: 'lead' | 'deal' | 'project';
+  type: 'lead' | 'deal' | 'project' | 'contact';
   id: string;
   name: string;
   /** Said after the name in the list only: a lead's stage, or a project's client. */
@@ -47,9 +47,9 @@ const subscribe = (l: () => void) => {
 
 /** On a lead or project page, Create fills in that record (spec step 4). */
 function ownerFromPath(pathname: string): Pick<Owner, 'type' | 'id'> | null {
-  const m = /^\/app\/(leads|pipeline|projects)\/([0-9a-f-]{36})/.exec(pathname);
+  const m = /^\/app\/(leads|pipeline|projects|contacts)\/([0-9a-f-]{36})/.exec(pathname);
   if (!m) return null;
-  return { type: m[1] === 'leads' ? 'lead' : m[1] === 'pipeline' ? 'deal' : 'project', id: m[2]! };
+  return { type: m[1] === 'leads' ? 'lead' : m[1] === 'pipeline' ? 'deal' : m[1] === 'contacts' ? 'contact' : 'project', id: m[2]! };
 }
 
 export function GlobalCreate() {
@@ -87,7 +87,7 @@ export function GlobalCreate() {
 function Proceed({ kind, owner, onDone }: { kind: CreateKind; owner: Owner; onDone: () => void }) {
   const navigate = useNavigate();
   const { user } = useSession();
-  const ids = { leadId: owner.type === 'lead' && owner.id ? owner.id : null, dealId: owner.type === 'deal' && owner.id ? owner.id : null, projectId: owner.type === 'project' && owner.id ? owner.id : null };
+  const ids = { leadId: owner.type === 'lead' && owner.id ? owner.id : null, dealId: owner.type === 'deal' && owner.id ? owner.id : null, projectId: owner.type === 'project' && owner.id ? owner.id : null, contactId: owner.type === 'contact' && owner.id ? owner.id : null };
   const board = useQuery({ queryKey: ['task-board', 'create-defaults'], queryFn: () => api<BoardData>('/api/task-board?scope=mine'), enabled: kind === 'task' });
   if (kind === 'task') {
     if (!board.data) return null;
@@ -153,7 +153,7 @@ function PickOwner({ kind, allowed, onPick, onSkip, onClose }: { kind: CreateKin
   });
   const list: Owner[] = t === '' && recent.length > 0 ? recent : (found.data ?? []);
   // The kind is said only when it tells rows apart: a list of projects under "for which project?" needs no "Project".
-  const kindOf = (o: Owner) => labels.tasks.board.groupKinds[o.type];
+  const kindOf = (o: Owner) => labels.tasks.board.linkKinds[o.type];
   const mixed = new Set(list.map(kindOf)).size > 1;
   return (
     <ModalDialog onClose={onClose} width="medium">

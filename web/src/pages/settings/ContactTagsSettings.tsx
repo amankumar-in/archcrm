@@ -5,9 +5,9 @@ import { labels } from '../../labels';
 import { Card } from '../../ui/Card';
 import { NameList, type Named } from './NameList';
 import { BackToSettings } from './SettingsHome';
+import { COLORS } from './tag-colors';
 
 const r = labels.contactRecord;
-const COLORS = ['blue', 'green', 'teal', 'orange', 'red', 'yellow', 'magenta', 'lime', 'gray'];
 
 /** The firm's relationship tags for Contacts: add, rename, recolour or remove (HubSpot's custom properties). */
 export function ContactTagsSettings() {

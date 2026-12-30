@@ -3,9 +3,10 @@ import { RecordLink } from '../../components/RecordLink';
 import { TextSelect } from '../../components/TextSelect';
 import { CustomFieldsCard } from '../../components/CustomFields';
 import { CreatePanel, useMarkDirty } from '../../components/CreatePanel';
-import { useLeadPath } from '../../lib/leadPath';
+import { RecordField, RecordSearch, recordIds, useRecord, type FoundRecord } from '../../components/RecordSearch';
+import { kindIcons, TaskTag } from './TaskTag';
 
-import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, DeleteIcon } from '../../ui/icons';
+import { ArrowDownIcon, ChevronDownIcon, ArrowUpIcon, ChevronRightIcon, DeleteIcon } from '../../ui/icons';
 import { CrossIcon } from '../../ui/icons';
 import { Initials } from '../../components/Initials';
 import Button, { IconButton } from '../../ui/Button';
@@ -48,7 +49,7 @@ const sel = {
 const colorNames = ['blue', 'green', 'orange', 'red', 'teal', 'lime', 'magenta', 'yellow', 'gray'];
 
 /** Card detail, Jira-style: the work on the left, the fields on the right. taskId null creates a new task. */
-export function TaskPanel({ taskId, board, defaults, onClose, onCreated }: { taskId: string | null; board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null; statusId?: string | null; dueAt?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
+export function TaskPanel({ taskId, board, defaults, onClose, onCreated }: { taskId: string | null; board: BoardData; defaults: { assignedTo: string | null; projectId: string | null; leadId?: string | null; dealId?: string | null; contactId?: string | null; statusId?: string | null; dueAt?: string | null }; onClose: () => void; onCreated: (id: string) => void }) {
   const query = useQuery({
     queryKey: ['task', taskId],
     queryFn: () => api<TaskDetail>(`/api/tasks/${taskId}`),
@@ -92,6 +93,7 @@ function NewTaskForm({
     projectId: string | null;
     leadId?: string | null;
     dealId?: string | null;
+    contactId?: string | null;
     statusId?: string | null;
     dueAt?: string | null;
   };
@@ -99,7 +101,6 @@ function NewTaskForm({
   onCreated: (id: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const { can } = useSession();
   const first = defaults.statusId ?? board.statuses[0]?.id ?? '';
   const [v, setV] = useState({
     title: '',
@@ -110,32 +111,13 @@ function NewTaskForm({
     priority: 'normal',
     labels: [] as string[],
     location: '',
-    projectId: defaults.projectId,
-    leadId: defaults.leadId ?? null,
-    dealId: defaults.dealId ?? null,
   });
-  const projects = useQuery({
-    queryKey: ['projects', 'picker'],
-    queryFn: () =>
-      api<{
-        projects: Array<{ id: string; name: string; clientName: string }>;
-      }>('/api/projects?status=active'),
-    enabled: can('projects.view'),
-  });
-  const path = useLeadPath().data;
-  // One line for what the task is about: a project, or a lead (in the pipeline the task goes on its deal).
-  const links = [
-    ...(projects.data?.projects ?? []).map((p) => ({ key: `project:${p.id}`, label: p.name })),
-    ...(path?.leads ?? []).map((l) => ({ key: l.dealId ? `deal:${l.dealId}` : `lead:${l.leadId}`, label: `${l.name} · ${l.stageName}`, leadId: l.leadId })),
-  ];
-  // Filled in from the page you are on; a converted lead's page points at its row in the pipeline.
-  const linked = v.projectId
-    ? `project:${v.projectId}`
-    : (links.find((x) => (v.dealId && x.key === `deal:${v.dealId}`) || (v.leadId && 'leadId' in x && x.leadId === v.leadId))?.key ?? null);
-  const link = (key: string | null) => {
-    const [type, id] = key?.split(':') ?? [];
-    setV((x) => ({ ...x, projectId: type === 'project' ? id! : null, dealId: type === 'deal' ? id! : null, leadId: type === 'lead' ? id! : null }));
-  };
+  // Filled in from the page it was opened on; undefined until someone chooses, so the name can arrive after the form.
+  const opened = useRecord(defaults);
+  const [chosen, setChosen] = useState<FoundRecord | null | undefined>(undefined);
+  const linked = chosen === undefined ? opened : chosen;
+  const kinds = board.labels.filter((x) => x.icon);
+  const toggle = (id: string) => setV((x) => ({ ...x, labels: x.labels.includes(id) ? x.labels.filter((y) => y !== id) : [...x.labels, id] }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,9 +134,7 @@ function NewTaskForm({
           assignedTo: v.assignedTo,
           dueAt: v.dueAt,
           priority: v.priority,
-          projectId: v.projectId,
-          leadId: v.leadId ?? undefined,
-          dealId: v.dealId ?? undefined,
+          ...(chosen === undefined ? { projectId: defaults.projectId, leadId: defaults.leadId, dealId: defaults.dealId, contactId: defaults.contactId } : recordIds(chosen)),
           labels: v.labels,
           location: v.location || null,
         },
@@ -182,18 +162,30 @@ function NewTaskForm({
         >
           <ErrorNotice error={error} />
           <TextField id="nt-title" label={t.placeholder} required autoFocus value={v.title} onChange={(title) => setV({ ...v, title })} error={errors.title} />
+          {kinds.length > 0 && (
+            <div className="field">
+              <span className="field-label" id="nt-kind">{b.kind}</span>
+              <span className="kinds" role="group" aria-labelledby="nt-kind">
+                {kinds.map((k) => {
+                  const Icon = kindIcons[k.icon!];
+                  return <button key={k.id} type="button" className="pick" aria-pressed={v.labels.includes(k.id)} onClick={() => toggle(k.id)}><Icon label="" size="small" />{k.name}</button>;
+                })}
+              </span>
+            </div>
+          )}
+          <RecordField id="nt-link" label={b.linkRecord} types={['leads', 'projects', 'contacts']} value={linked} onChange={setChosen} />
           <DueField id="nt-due" value={v.dueAt} onChange={(dueAt) => setV((x) => ({ ...x, dueAt }))} />
-          <div className="form-grid">
-            <PersonField id="nt-assignee" label={b.assignee} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
-            <SelectField id="nt-link" label={b.linkRecord} options={links} value={linked} onChange={link} clearable />
-          </div>
-          <div className="form-grid">
-            <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
-            <SelectField id="nt-status" label={b.status} options={board.statuses.map((s) => ({ key: s.id, label: s.name }))} value={v.statusId} onChange={(statusId) => setV({ ...v, statusId: statusId ?? v.statusId })} />
-            <TextField id="nt-location" label={b.location} value={v.location} onChange={(location) => setV({ ...v, location })} />
-            <MultiSelectField id="nt-labels" label={b.labels} options={board.labels.map((x) => ({ key: x.id, label: x.name }))} value={v.labels} onChange={(list) => setV({ ...v, labels: list })} />
-          </div>
-          <TextAreaField id="nt-notes" label={b.description} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={3} />
+          <PersonField id="nt-assignee" label={b.assignee} value={v.assignedTo} onChange={(assignedTo) => setV({ ...v, assignedTo })} clearable />
+          <TextAreaField id="nt-notes" label={b.description} value={v.notes} onChange={(notes) => setV({ ...v, notes })} rows={2} />
+          <details className="more-fields">
+            <summary>{b.moreFields}<ChevronDownIcon label="" size="small" /></summary>
+            <div className="form-grid">
+              <SelectField id="nt-prio" label={b.priority} options={Object.entries(t.priorities).map(([key, label]) => ({ key, label }))} value={v.priority} onChange={(priority) => setV({ ...v, priority: priority ?? 'normal' })} />
+              <SelectField id="nt-status" label={b.status} options={board.statuses.map((s) => ({ key: s.id, label: s.name }))} value={v.statusId} onChange={(statusId) => setV({ ...v, statusId: statusId ?? v.statusId })} />
+              <MultiSelectField id="nt-labels" label={b.labels} placeholder={b.chooseTags} options={board.labels.filter((x) => !x.icon).map((x) => ({ key: x.id, label: x.name }))} value={v.labels.filter((id) => !kinds.some((k) => k.id === id))} onChange={(list) => setV({ ...v, labels: [...v.labels.filter((id) => kinds.some((k) => k.id === id)), ...list] })} />
+              <TextField id="nt-location" label={b.location} placeholder={b.locationPlaceholder} value={v.location} onChange={(location) => setV({ ...v, location })} />
+            </div>
+          </details>
           <div className="create-foot">
             <span className="fill" />
             <Button appearance="subtle" onClick={onClose}>{labels.common.cancel}</Button>
@@ -216,6 +208,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   const [mentions, setMentions] = useState<string[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [relinking, setRelinking] = useState(false);
   const isMobile = useIsMobile();
   const [uploading, setUploading] = useState<number | null>(null);
   // A part with something in it shows; an empty one is a word to press.
@@ -285,8 +278,9 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
     task.projectId && data.projectName ? { to: `/app/projects/${task.projectId}`, name: data.projectName } : null,
     task.dealId && data.dealName ? { to: `/app/pipeline/${task.dealId}`, name: data.dealName } : null,
     !task.dealId && task.leadId && data.leadName ? { to: `/app/leads/${task.leadId}`, name: data.leadName } : null,
+    task.contactId && data.contactName ? { to: `/app/contacts/${task.contactId}`, name: data.contactName } : null,
   ].filter((x, i, all): x is { to: string; name: string } => Boolean(x) && all.findIndex((y) => y?.name === x!.name) === i);
-  const labelOptions = board.labels.map((l) => ({ value: l.id, label: l.name }));
+  const labelOptions = board.labels.map((l) => ({ value: l.id, label: l.name, tag: l }));
   const prioOptions = Object.entries(t.priorities).map(([value, label]) => ({ value, label }));
   const statusOptions = board.statuses.map((s) => ({ value: s.id, label: s.name }));
   const fileUrl = (id: string) => `${API_URL}/api/tasks/${task.id}/attachments/${id}?ws=${activeWorkspace.get() ?? ''}`;
@@ -319,6 +313,12 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
   const details = (
     <>
       <dl className="details tp-dl">
+        <dt>{b.linkRecord}</dt>
+        <dd>
+          {links.map((x) => <RecordLink key={x.to} to={x.to}>{x.name}</RecordLink>)}
+          {editable && (links.length === 0 || relinking) && <RecordSearch id="tp-link" label={b.linkRecord} types={['leads', 'projects', 'contacts']} value={null} onChange={(r) => { setRelinking(false); if (r) void patch(recordIds(r)); }} />}
+          {editable && links.length > 0 && !relinking && <button type="button" className="lk" onClick={() => setRelinking(true)}>{b.linkChange}</button>}
+        </dd>
         <dt>{b.status}</dt>
         <dd>{pick(b.status, statusOptions, statusNow?.id ?? '', (v) => void patch({ statusId: v }))}</dd>
         <dt>{b.assignee}</dt>
@@ -334,25 +334,15 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
         </dd>
         <dt>{b.priority}</dt>
         <dd>{pick(b.priority, prioOptions, task.priority, (v) => void patch({ priority: v }))}</dd>
-        {links.length > 0 && (
-          <>
-            <dt>{task.projectId ? b.project : b.linkRecord}</dt>
-            <dd>
-              {links.map((x) => (
-                <RecordLink key={x.to} to={x.to}>{x.name}</RecordLink>
-              ))}
-            </dd>
-          </>
-        )}
         <dt>{b.labels}</dt>
         <dd>
           <CreatableSelect
-            appearance="subtle"
             isMulti
             spacing="compact"
             aria-label={b.labels}
             isDisabled={!editable}
-            placeholder={b.none}
+            placeholder={b.chooseTags}
+            formatOptionLabel={(o, meta) => ('tag' in o && meta.context === 'menu' ? <TaskTag tag={(o as { tag: BoardData['labels'][number] }).tag} /> : o.label)}
             options={labelOptions}
             value={labelOptions.filter((o) => task.labels.includes(o.value))}
             onChange={(list) => void patch({ labels: list.map((o) => o.value) })}
@@ -368,6 +358,7 @@ function TaskEditor({ data, board, onClose }: { data: TaskDetail; board: BoardDa
             }}
             {...sel}
           />
+          {can('settings.workspace') && <Link className="lk" to="/app/settings/task-tags">{t.tags.edit}</Link>}
         </dd>
         <dt>{b.location}</dt>
         <dd>

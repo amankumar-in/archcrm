@@ -10,6 +10,7 @@ export interface Named {
   id: string;
   name: string;
   color?: string;
+  icon?: string | null;
 }
 
 /**
@@ -40,7 +41,7 @@ export function NameList({
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
   const was = draft && (draft.id ? items.find((x) => x.id === draft.id) : { name: '', color: 'blue' });
-  const changed = Boolean(draft && was && (draft.name !== was.name || (draft.color ?? '') !== (was.color ?? '')));
+  const changed = Boolean(draft && was && (draft.name !== was.name || (draft.color ?? '') !== (was.color ?? '') || (draft.icon ?? '') !== ((was as Named).icon ?? '')));
   const unsaved = useUnsaved(changed && !busy);
   const open = (next: Named | null) =>
     void unsaved.leave(() => {
