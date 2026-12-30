@@ -251,7 +251,7 @@ export function plainMove(body: string, stage?: string | null) {
   if (body === 'Deal created' || body === 'Added from a new deal') return 'Lead added';
   if (/^Converted to deal D-\d+/.test(body)) return `Moved to ${stage ?? 'the pipeline'}`;
   if (!/^(Moved|Status changed) from /.test(body)) return body;
-  const words: Array<[RegExp, string]> = [[/^Status changed/, 'Moved'], [/\bAttempting contact\b/g, 'No reply yet'], [/\bUnqualified\b/g, 'Lost'], [/\bQualified\b/g, 'Contacted'], [/\bConverted to deal\b/g, 'the pipeline']];
+  const words: Array<[RegExp, string]> = [[/^Status changed/, 'Moved'], [/\bAttempting contact\b/g, 'No reply yet'], [/\bUnqualified\b/g, 'Lost'], [/\bQualified\b(?! \/)/g, 'Contacted'], [/\bConverted to deal\b/g, 'the pipeline']];
   return words.reduce((text, [from, to]) => text.replace(from, to), body);
 }
 

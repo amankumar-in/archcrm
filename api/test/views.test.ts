@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp } from './helpers.js';
+import { call, firmWithMember, freshApp, classicStages } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -15,6 +15,7 @@ afterAll(async () => {
 describe('shared list views', () => {
   it('shows a view to its maker, everyone, or the teams and people it is shared with', async () => {
     const { owner, member: sales } = await firmWithMember(app, 'sales');
+    await classicStages(owner.workspaceId!);
     const me = (await call(app, sales, 'GET', '/api/me')).json().user.id as string;
     const seen = async (who: typeof owner) => (await call(app, who, 'GET', '/api/views?module=leads')).json().views as Array<{ id: string; name: string; mine: boolean; canEdit: boolean; by: string }>;
     const make = async (who: typeof owner, body: object) => (await call(app, who, 'POST', '/api/views', { module: 'leads', query: 'v=1', ...body })).json().view as { id: string };
@@ -47,6 +48,7 @@ describe('shared list views', () => {
 
   it('shows views kept on the old Deals list on Leads, in the words of the one list, without rewriting them', async () => {
     const { owner } = await firmWithMember(app, 'designer');
+    await classicStages(owner.workspaceId!);
     await call(app, owner, 'GET', '/api/pipelines');
     const state = (v: object) => `v=${encodeURIComponent(JSON.stringify(v))}`;
     const make = (module: string, name: string, v: object) => call(app, owner, 'POST', '/api/views', { module, name, query: state(v) });

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, classicStages, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -23,6 +23,7 @@ describe('forecast and cost per lead', () => {
 
   it('forecasts open deals by close month, weighted by the stage’s win chance', async () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
+    await classicStages(owner.workspaceId!);
     const stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages as Array<{ id: string; name: string }>;
     const neg = stages.find((s) => s.name === 'Negotiation')!;
     const visit = stages.find((s) => s.name === 'Site visit')!;

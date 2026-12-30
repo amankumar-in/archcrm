@@ -84,7 +84,8 @@ function LeadsTable() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const view = (['board', 'forecast'].includes(params.get('view') ?? '') ? params.get('view') : 'list') as View;
+  // The board is what Leads opens on; the list is one press away.
+  const view = (['list', 'forecast'].includes(params.get('view') ?? '') ? params.get('view') : 'board') as View;
   const options = useLeadOptions().data;
   const leadFields = useFields('lead');
   const dealFields = useFields('deal');
@@ -154,8 +155,8 @@ function LeadsTable() {
         actions={
           <span className="quick-actions">
             <div className="seg" role="group" aria-label={p.view}>
-              {(['list', 'board', ...(seesMoney ? ['forecast'] : [])] as View[]).map((v) => (
-                <button key={v} type="button" className="seg-option" aria-pressed={view === v} onClick={() => set('view', v === 'list' ? null : v)}>{p.views[v]}</button>
+              {(['board', 'list', ...(seesMoney ? ['forecast'] : [])] as View[]).map((v) => (
+                <button key={v} type="button" className="seg-option" aria-pressed={view === v} onClick={() => set('view', v === 'board' ? null : v)}>{p.views[v]}</button>
               ))}
             </div>
             {canAdd && <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button>}
@@ -205,6 +206,7 @@ function LeadsTable() {
             }
             empty={q ? <EmptyState header={t.noSearch(q)} primaryAction={<Button onClick={() => { setSearch(''); setQ(''); }}>{t.clearSearch}</Button>} /> : <EmptyState header={l.empty} description={canAdd ? l.emptyBody : undefined} primaryAction={canAdd ? <Button appearance="primary" onClick={() => set('create', '1')}>{l.newTitle}</Button> : undefined} secondaryAction={can('settings.workspace') ? <Button onClick={() => navigate('/app/settings/lead-sources')}>{labels.emptyFlow.connectSource}</Button> : undefined} />}
             defaultView="open"
+            boxes={['', 'open', 'overdue', 'booked', 'lost']}
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
               { key: 'mine', label: p.lists.mine, state: { filters: [state('open'), { col: 'owner', op: 'in', value: user?.name ?? '' }] } },

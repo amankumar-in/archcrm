@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp, signUp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, signUp, classicStages, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -22,7 +22,10 @@ describe('pipeline and deals', () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
     const res = (await call(app, owner, 'GET', '/api/pipelines')).json();
     expect(res.pipelines.map((p: { name: string }) => p.name)).toEqual(['Residential', 'Commercial']);
-    stages = res.pipelines[0].stages;
+    expect(res.pipelines[0].stages.map((s: { name: string }) => s.name)).toEqual(['Prospect', 'Site visit', 'Quotation sent', 'Booked', 'Lost']);
+    // The rest of these tests were written against the longer set.
+    await classicStages(owner.workspaceId!);
+    stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages;
     expect(stages.map((s) => s.name)).toEqual(['Site visit', 'Design brief', 'Quotation sent', 'Negotiation', 'Booked', 'Lost']);
   });
 
@@ -79,6 +82,7 @@ describe('pipeline and deals', () => {
 
   it('refuses stages from another firm', async () => {
     const other = await firmWithMember(app, 'sales');
+    await classicStages(other.owner.workspaceId!);
     expect((await call(app, other.owner, 'POST', '/api/deals', { name: 'X', stageId: stages[0]!.id })).statusCode).toBe(400);
   });
 });
@@ -86,6 +90,7 @@ describe('pipeline and deals', () => {
 describe('deal value and advance', () => {
   it('keeps the value at least the advance and lets the advance be corrected', async () => {
     const { owner } = await firmWithMember(app, 'accounts');
+    await classicStages(owner.workspaceId!);
     const stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages as Array<{ id: string; kind: string }>;
     const won = stages.find((s) => s.kind === 'won')!;
     const d = (await call(app, owner, 'POST', '/api/deals', { name: 'Advance test', stageId: stages[0]!.id, contact: { name: 'A', phone: '9000022222', source: 'website' } })).json().deal;
@@ -99,6 +104,7 @@ describe('deal value and advance', () => {
 describe('pipeline editor (Pipedrive)', () => {
   it('turns deal probability off, duplicates a pipeline, and deletes only an empty one', async () => {
     const { owner } = await firmWithMember(app, 'site_supervisor');
+    await classicStages(owner.workspaceId!);
     const first = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
     const put = await call(app, owner, 'PUT', `/api/pipelines/${first.id}`, { name: first.name, probabilityEnabled: false, stages: first.stages.map((s: { id: string; name: string; probability: number; kind: string }) => ({ id: s.id, name: s.name, probability: s.probability, kind: s.kind })) });
     expect(put.statusCode).toBe(200);
@@ -121,6 +127,7 @@ describe('pipeline editor (Pipedrive)', () => {
 
   it('Mark as lost saves the comment as a note on the deal', async () => {
     const { owner } = await firmWithMember(app, 'admin');
+    await classicStages(owner.workspaceId!);
     const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Lost Comment', phone: '9812300002', source: 'website' })).json().lead;
     const dl = (await call(app, owner, 'POST', '/api/deals', { leadId: l.id, name: 'Lost comment deal', stageId: p.stages[0].id })).json().deal;

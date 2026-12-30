@@ -5,7 +5,7 @@
 export const leadStatuses = [
   { key: 'new', label: 'New' },
   { key: 'attempting', label: 'No reply yet' },
-  { key: 'contacted', label: 'Contacted' },
+  { key: 'contacted', label: 'Qualified / Contacted' },
   // No longer offered: it was the wait before a conversion that people no longer do. Leads still in it read as Contacted.
   { key: 'qualified', label: 'Contacted' },
   { key: 'not_now', label: 'Not now' },

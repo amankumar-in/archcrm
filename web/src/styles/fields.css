@@ -542,3 +542,57 @@
     grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   }
 }
+
+/* ---------- The boxed pipeline across the top of a list ---------- */
+.view-boxes {
+  display: flex;
+  gap: var(--ds-space-100);
+  margin-block-end: var(--ds-space-150);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.view-box {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ds-space-025);
+  min-inline-size: 7rem;
+  padding: var(--ds-space-100) var(--ds-space-200);
+  border: var(--ds-border-width) solid var(--ds-border);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface);
+  color: var(--ds-text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.view-box:hover {
+  border-color: var(--ds-border-bold);
+}
+
+.view-box[aria-selected="true"] {
+  border-color: var(--ds-border-selected);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.view-box-n {
+  font: var(--ds-font-metric-medium);
+}
+
+.view-box-name {
+  font: var(--app-font-control);
+}
+
+.view-box.is-overdue:not([aria-selected="true"]) > .view-box-n {
+  color: var(--ds-text-danger);
+}
+
+@media (width < 48rem) {
+  .view-box {
+    min-inline-size: 5.5rem;
+    padding: var(--ds-space-075) var(--ds-space-125, 0.625rem);
+  }
+}

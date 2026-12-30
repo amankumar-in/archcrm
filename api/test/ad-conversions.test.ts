@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, pool } from '../src/db/client.js';
 import { lead } from '../src/db/schema/index.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, classicStages, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -22,6 +22,7 @@ describe('ad conversions', () => {
 
   it('sends each stage a Meta lead reaches back to Meta once, with its lead id and hashed contact', async () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
+    await classicStages(owner.workspaceId!);
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Riya Shah', phone: '9876512345', email: 'Riya@Example.com', source: 'facebook' })).json().lead;
     await db.update(lead).set({ externalId: '1234567890123456' }).where(eq(lead.id, l.id));
     expect((await call(app, designer, 'PUT', '/api/ad-conversions/meta', { datasetId: '987654321012', token: 'x'.repeat(40) })).statusCode).toBe(403);

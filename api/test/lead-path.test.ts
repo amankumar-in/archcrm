@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
 import { runReengage } from '../src/lib/reengage.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, classicStages, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -26,6 +26,7 @@ describe('one path from the first call to the booking', () => {
 
   it('moves a lead into the pipeline and back, keeping its value and follow-up', async () => {
     ({ owner, member: sales } = await firmWithMember(app, 'accounts'));
+    await classicStages(owner.workspaceId!);
     const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
     stages = p.stages;
     pipelineId = p.id;
@@ -44,7 +45,7 @@ describe('one path from the first call to the booking', () => {
     const back = (await call(app, owner, 'GET', `/api/leads/${l.id}`)).json();
     expect(back.deal).toBeNull();
     expect(back.lead.nextFollowUpAt).toBe('2099-01-02T05:30:00.000Z');
-    expect(back.activities[0].body).toBe('Moved from Quotation sent to Contacted');
+    expect(back.activities[0].body).toBe('Moved from Quotation sent to Qualified / Contacted');
     expect((await call(app, owner, 'GET', `/api/deals?pipelineId=${pipelineId}`)).json().deals).toHaveLength(0);
 
     // Forward again: the same deal, with the value it had, in the stage asked for.
@@ -179,6 +180,7 @@ describe('one path from the first call to the booking', () => {
 
   it('puts a lead that is still before its stages under one set of stages, the one chosen for it', async () => {
     const { owner } = await firmWithMember(app, 'designer');
+    await classicStages(owner.workspaceId!);
     const made = (await call(app, owner, 'POST', '/api/pipelines', { name: 'Offices', stages: [{ name: 'Fit-out plan', kind: 'open', probability: 30 }, { name: 'Booked', kind: 'won', probability: 100 }, { name: 'Lost', kind: 'lost', probability: 0 }] })).json().pipeline;
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Nisha Shah', phone: '9876501234', source: 'referral' })).json().lead;
     const sets = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; stages: Array<{ name: string }> }>;
@@ -193,6 +195,7 @@ describe('one path from the first call to the booking', () => {
 
   it('asks where the leads of a removed stage go, and moves them, its automations and its history with them', async () => {
     const { owner } = await firmWithMember(app, 'sales');
+    await classicStages(owner.workspaceId!);
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Omkar Rane', phone: '9876501235', source: 'referral' })).json().lead;
     const d = (await call(app, owner, 'POST', `/api/leads/${l.id}/convert`, {})).json().deal;
     type S = { id: string; name: string; kind: string; probability: number };
@@ -220,6 +223,7 @@ describe('one path from the first call to the booking', () => {
 
   it('deletes a pipeline that has leads by moving them to another one, and adds a lead straight into a pipeline', async () => {
     const { owner } = await firmWithMember(app, 'site_supervisor');
+    await classicStages(owner.workspaceId!);
     const [home] = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines as Array<{ id: string; stages: Array<{ id: string; name: string }> }>;
     const villas = (await call(app, owner, 'POST', '/api/pipelines', { name: 'Villas', stages: [{ name: 'Plot check', kind: 'open', probability: 30 }, { name: 'Negotiation', kind: 'open', probability: 60 }, { name: 'Booked', kind: 'won', probability: 100 }, { name: 'Lost', kind: 'lost', probability: 0 }] })).json().pipeline;
     const make = async (name: string, phone: string) => (await call(app, owner, 'POST', '/api/leads', { name, phone, source: 'referral', pipelineId: villas.id })).json().lead;
@@ -242,6 +246,7 @@ describe('one path from the first call to the booking', () => {
 
   it('says a WhatsApp message was only opened, not sent, when it left through the person’s own WhatsApp', async () => {
     const { owner } = await firmWithMember(app, 'admin');
+    await classicStages(owner.workspaceId!);
     const l = (await call(app, owner, 'POST', '/api/leads', { name: 'Opened Rao', phone: '9876501277', source: 'referral' })).json().lead;
     await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'whatsapp', body: 'Saturday 11 am?' });
     await call(app, owner, 'POST', `/api/leads/${l.id}/activities`, { type: 'note', body: 'Prefers mornings' });

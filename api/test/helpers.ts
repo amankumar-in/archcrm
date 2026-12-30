@@ -60,3 +60,17 @@ export async function firmWithMember(app: FastifyInstance, roleKey: string) {
   member.workspaceId = accepted.json().workspaceId;
   return { owner, member };
 }
+
+/**
+ * The stages the older behaviour tests were written against (Site visit, Design brief, Quotation sent, Negotiation,
+ * Booked, Lost), put in place of the starting ones for that organization. The starting stages have their own test.
+ */
+export async function classicStages(workspaceId: string) {
+  const { db } = await import('../src/db/client.js');
+  const { sql } = await import('drizzle-orm');
+  await db.execute(sql`delete from pipeline_stage where name = 'Prospect' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
+  await db.execute(sql`update pipeline_stage set probability = 10, position = 0 where name = 'Site visit' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
+  await db.execute(sql`update pipeline_stage set position = 2 where name = 'Quotation sent' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
+  await db.execute(sql`update pipeline_stage set position = position + 1 where kind <> 'open' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
+  await db.execute(sql`insert into pipeline_stage (pipeline_id, name, probability, kind, position) select p.id, x.name, x.probability, 'open', x.position from pipeline p cross join (values ('Design brief', 25, 1), ('Negotiation', 75, 3)) as x(name, probability, position) where p.workspace_id = ${workspaceId}`);
+}

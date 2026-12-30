@@ -221,6 +221,7 @@ export function DataTable<R>({
   groupBy = [],
   defaultGroup,
   defaultView,
+  boxes,
   defaultSort,
   instead,
   phone,
@@ -259,6 +260,8 @@ export function DataTable<R>({
   defaultGroup?: string;
   /** The built-in view a person lands on the first time (HubSpot opens a useful view, not everything). */
   defaultView?: string;
+  /** Built-in views shown as a boxed pipeline across the top, in this order; '' is All. The rest stay tabs. */
+  boxes?: string[];
   /** How the list is ordered until the person picks something else (the column they work from). */
   defaultSort?: { key: string; dir: 1 | -1 };
   /** Draws the rows the filters let through another way (a board) under the same lists, search and filters. Null keeps the table. */
@@ -832,15 +835,32 @@ export function DataTable<R>({
         </div>
       )}
 
+      {boxes && (
+        <div className="view-boxes" role="tablist" aria-label={t.views}>
+          {boxes.map((key) => {
+            const v = builtIn.find((x) => x.key === key);
+            if (key && !v) return null;
+            const n = v ? matchRows(v.state.filters ?? [], v.state.match ?? 'all').length : rows.length;
+            const on = v ? viewId === `builtin:${v.key}` : !viewId;
+            return (
+              <button key={key || 'all'} type="button" role="tab" aria-selected={on} className={`view-box${v ? ` is-${v.key}` : ''}`} onClick={() => (v ? openBuiltIn(v.key, v.state) : openView(null))}>
+                <span className="view-box-n">{n}</span>
+                <span className="view-box-name">{v ? v.label : t.allNoun(noun(2).replace(/^\d+\s*/, ''))}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* One line: the saved lists on the left; search, filter and columns on the right. */}
       <div className="dt-bar">
       {!ownViews && (builtIn.length > 0 || saved.length > 0) && (
       <div className="tabs dt-views" role="tablist" aria-label={t.views}>
-        <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
+        {!boxes?.includes('') && <button type="button" role="tab" aria-selected={!viewId} className="tab" onClick={() => openView(null)}>
           {t.allNoun(noun(2).replace(/^\d+\s*/, ''))}
           <span className="tab-n">{rows.length}</span>
-        </button>
-        {builtIn.map((v) => {
+        </button>}
+        {builtIn.filter((v) => !boxes?.includes(v.key)).map((v) => {
           const n = matchRows(v.state.filters ?? [], v.state.match ?? 'all').length;
           return (
             <button key={v.key} type="button" role="tab" aria-selected={viewId === `builtin:${v.key}`} className="tab" onClick={() => openBuiltIn(v.key, v.state)}>

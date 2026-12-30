@@ -67,7 +67,8 @@ export function LeadsPhone() {
   if (path.isPending && !path.data) return <Loading />;
   if (!path.data) return <ErrorNotice error={path.error} />;
   const rows = path.data.leads;
-  const board = params.get('view') === 'board';
+  // The board is what Leads opens on; the list is one press away.
+  const board = params.get('view') !== 'list';
   const inList: Record<ListKey, (x: PathRow) => boolean> = {
     open: (x) => x.kind === 'open',
     mine: (x) => x.kind === 'open' && x.ownerId === user?.id,
@@ -162,10 +163,22 @@ export function LeadsPhone() {
       <div className="hstack">
         <h1 className="page-title fill">{l.title}</h1>
         <div className="seg" role="group" aria-label={p.view}>
-          <button type="button" className="seg-option" aria-pressed={!board} onClick={() => set({ view: null })}>{p.views.list}</button>
-          <button type="button" className="seg-option" aria-pressed={board} onClick={() => set({ view: 'board' })}>{p.views.board}</button>
+          <button type="button" className="seg-option" aria-pressed={!board} onClick={() => set({ view: 'list' })}>{p.views.list}</button>
+          <button type="button" className="seg-option" aria-pressed={board} onClick={() => set({ view: null, status: null })}>{p.views.board}</button>
         </div>
         {(can('leads.create') || can('deals.create')) && <Button appearance="primary" onClick={() => set({ create: '1' })}>{l.newTitle}</Button>}
+      </div>
+      <div className="view-boxes" role="tablist" aria-label={t.view}>
+        {(['all', 'open', 'overdue', 'won', 'lost'] as const).map((key) => {
+          const on = board ? key === 'open' : list === key;
+          // The board is of open leads, so any other box shows the list.
+          return (
+            <button key={key} type="button" role="tab" aria-selected={on} className={`view-box is-${key}`} onClick={() => set({ status: key === 'open' ? null : key, view: key === 'open' ? (board ? null : 'list') : 'list' })}>
+              <span className="view-box-n">{filtered.filter(inList[key]).length}</span>
+              <span className="view-box-name">{names[key]}</span>
+            </button>
+          );
+        })}
       </div>
       <PhoneListBar
         search={{ value: search, onChange: setSearch, placeholder: t.search }}

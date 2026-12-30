@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool } from '../src/db/client.js';
-import { call, firmWithMember, freshApp, type Client } from './helpers.js';
+import { call, firmWithMember, freshApp, classicStages, type Client } from './helpers.js';
 
 let app: FastifyInstance;
 beforeAll(async () => {
@@ -20,6 +20,7 @@ describe('pipeline views and stage editing', () => {
 
   it('filters the board and shows the client, requirement and next step on cards', async () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
+    await classicStages(owner.workspaceId!);
     const p = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0];
     pipelineId = p.id;
     stages = p.stages;
