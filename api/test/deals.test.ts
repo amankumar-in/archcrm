@@ -22,7 +22,7 @@ describe('pipeline and deals', () => {
     ({ owner, member: designer } = await firmWithMember(app, 'designer'));
     const res = (await call(app, owner, 'GET', '/api/pipelines')).json();
     expect(res.pipelines.map((p: { name: string }) => p.name)).toEqual(['Residential', 'Commercial']);
-    expect(res.pipelines[0].stages.map((s: { name: string }) => s.name)).toEqual(['Prospect', 'Site visit', 'Quotation sent', 'Booked', 'Lost']);
+    expect(res.pipelines[0].stages.map((s: { name: string }) => s.name)).toEqual(['Prospect', 'Site visit', 'Quotation', 'Won', 'Lost']);
     // The rest of these tests were written against the longer set.
     await classicStages(owner.workspaceId!);
     stages = (await call(app, owner, 'GET', '/api/pipelines')).json().pipelines[0].stages;

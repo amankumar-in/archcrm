@@ -68,6 +68,8 @@ export async function firmWithMember(app: FastifyInstance, roleKey: string) {
 export async function classicStages(workspaceId: string) {
   const { db } = await import('../src/db/client.js');
   const { sql } = await import('drizzle-orm');
+  await db.execute(sql`update pipeline_stage set name = 'Quotation sent' where name = 'Quotation' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
+  await db.execute(sql`update pipeline_stage set name = 'Booked' where kind = 'won' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
   await db.execute(sql`delete from pipeline_stage where name = 'Prospect' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
   await db.execute(sql`update pipeline_stage set probability = 10, position = 0 where name = 'Site visit' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);
   await db.execute(sql`update pipeline_stage set position = 2 where name = 'Quotation sent' and pipeline_id in (select id from pipeline where workspace_id = ${workspaceId})`);

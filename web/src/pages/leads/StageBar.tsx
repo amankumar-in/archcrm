@@ -40,8 +40,7 @@ export function StageBar({ sets, onSet, visited, lead, pipeline, history, create
   const [now] = useState(() => Date.now());
   const days = daysByStage(history, createdAt, now);
   const open: Array<{ key: string; name: string; to: MoveTo }> = [
-    // "No reply yet" is only for someone who hasn't answered: past that it would claim something that never happened.
-    ...(lead.leadId ? EARLY.filter((key) => key !== 'attempting' || lead.stage === 'new' || lead.stage === 'attempting').map((key) => ({ key: key as string, name: labelOf(statuses, key), to: key as MoveTo })) : []),
+    ...(lead.leadId ? EARLY.map((key) => ({ key: key as string, name: labelOf(statuses, key), to: key as MoveTo })) : []),
     ...pipeline.stages.filter((s) => s.kind === 'open').map((s) => ({ key: s.id, name: s.name, to: s as MoveTo })),
   ];
   const won = pipeline.stages.find((s): s is Stage => s.kind === 'won');

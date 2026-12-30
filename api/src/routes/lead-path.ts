@@ -14,7 +14,8 @@ import { labelOf, leadOptions } from '../modules/lead-options.js';
 import { loadPipelines, pipelineFor } from './deals.js';
 
 /** The stages before a firm's own pipeline, in order. A lead left in the old "Qualified" reads as Contacted. */
-const EARLY = ['new', 'attempting', 'contacted'] as const;
+// The sponsor's stages before the pipeline. Someone called who has not answered is still New.
+const EARLY = ['new', 'contacted'] as const;
 
 const pad = (n: number) => String(n).padStart(4, '0');
 
@@ -139,7 +140,7 @@ export async function leadPathRoutes(app: FastifyInstance) {
     const [pipelines, lost, unqualified] = await Promise.all([loadPipelines(ctx.workspace.id), reasonsFor(ctx.workspace.id, 'lost'), reasonsFor(ctx.workspace.id, 'unqualified')]);
     const rows = [...fromLeads.map((r) => ({ r, visible: true })), ...fromDeals.map((r) => ({ r, visible: false }))].map(({ r, visible }) => {
       const inPipeline = Boolean(r.dealId && r.stageId);
-      const early = r.status === 'qualified' ? 'contacted' : r.status;
+      const early = r.status === 'qualified' ? 'contacted' : r.status === 'attempting' ? 'new' : r.status;
       const kind = inPipeline ? (r.stageKind as PathRow['kind']) : r.status === 'unqualified' ? 'lost' : r.status === 'not_now' ? 'not_now' : 'open';
       const next = [
         r.followUpAt ? { at: new Date(r.followUpAt), kind: 'followUp' as const } : null,

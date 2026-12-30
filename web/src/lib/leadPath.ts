@@ -4,7 +4,7 @@ import type { Pipeline, Stage } from './deals';
 import { useSession } from '../session/SessionProvider';
 
 /** The stages before a firm's own pipeline. */
-export const EARLY = ['new', 'attempting', 'contacted'] as const;
+export const EARLY = ['new', 'contacted'] as const;
 export type Early = (typeof EARLY)[number];
 export const isEarly = (stage: string): stage is Early => (EARLY as readonly string[]).includes(stage);
 

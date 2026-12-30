@@ -1177,6 +1177,13 @@
       "when": 1798644760390,
       "tag": "0168_invoice_start",
       "breakpoints": true
+    },
+    {
+      "idx": 168,
+      "version": "7",
+      "when": 1798647831115,
+      "tag": "0169_sponsor_stages",
+      "breakpoints": true
     }
   ]
 }

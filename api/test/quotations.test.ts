@@ -91,7 +91,7 @@ describe('quotations', () => {
     expect(dealDetail.activities.map((a: { body: string }) => a.body).join(' | ')).toMatch(/Q\/\d{4}\/[2-9A-HJ-NP-Z]{4}-01 sent to the client/);
     // Sending moved the deal forward to "Quotation sent".
     const stageName = stages.find((s: { id: string }) => s.id === dealDetail.deal.stageId)?.name;
-    expect(stageName).toBe('Quotation sent');
+    expect(stageName).toBe('Quotation');
     // A lead with no value is worth what it was just quoted, before GST as this firm counts it.
     expect(dealDetail.deal.value).toBe(Math.round(18 * 9500 * 0.95 + 64 * 1650));
   });

@@ -3,8 +3,8 @@
 export const defaultStages = [
   { name: 'Prospect', probability: 10, kind: 'open' },
   { name: 'Site visit', probability: 30, kind: 'open' },
-  { name: 'Quotation sent', probability: 55, kind: 'open' },
-  { name: 'Booked', probability: 100, kind: 'won' },
+  { name: 'Quotation', probability: 55, kind: 'open' },
+  { name: 'Won', probability: 100, kind: 'won' },
   { name: 'Lost', probability: 0, kind: 'lost' },
 ] as const;
 

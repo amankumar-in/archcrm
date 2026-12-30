@@ -82,7 +82,7 @@ describe('client updates', () => {
     }
     // The lead keeps its stage and says the quotation is accepted; no staff name is put on what the client did.
     const row = (await call(app, member, 'GET', '/api/lead-path')).json().leads.find((r: { leadId: string }) => r.leadId === lead.id);
-    expect(row).toMatchObject({ stageName: 'Quotation sent', quoteAccepted: true });
+    expect(row).toMatchObject({ stageName: 'Quotation', quoteAccepted: true });
     const notes = (await pool.query(`select a.created_by from deal_activity a join deal d on d.id = a.deal_id where d.lead_id = $1 and a.body like '%accepted%'`, [lead.id])).rows;
     expect(notes).toEqual([{ created_by: null }]);
 

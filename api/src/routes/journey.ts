@@ -62,7 +62,7 @@ export async function journeyRoutes(app: FastifyInstance) {
     const quote = leadId || dealId || projectId
       ? await one<{ id: string; number: number; version: number; status: string }>(sql`select id, number, version, status from quotation where workspace_id = ${ws}
           and (lead_id = ${leadId} or deal_id = ${dealId} or project_id = ${projectId})
-          order by (status = 'accepted') desc, (status = 'sent') desc, case when status = 'accepted' then number end, version desc, created_at desc limit 1`)
+          order by (status = 'accepted') desc, (status = 'sent') desc, case when status = 'accepted' then created_at end, version desc, created_at desc limit 1`)
       : undefined;
     const money = project && can('costs.view') ? (await projectFigures([project.id])).get(project.id) : undefined;
     const paid = Boolean(money && (money.contract ?? 0) > 0 && money.received >= (money.contract ?? 0));
@@ -72,7 +72,7 @@ export async function journeyRoutes(app: FastifyInstance) {
       // The lead and the deal behind it are one step: its number and the stage it is in.
       { key: 'enquiry', state: lead || deal ? 'done' : 'todo', ref: lead ? [`L-${pad(lead.number)}`, deal ? deal.stage : labelOf(leadOptions.statuses, lead.status)].join(' · ') : deal ? `D-${pad(deal.number)} · ${deal.stage}` : null, to: lead && can('leads.view') ? `/app/leads/${lead.id}` : deal && can('deals.view') ? `/app/pipeline/${deal.id}` : null },
       { key: 'visit', state: doneVisits ? 'done' : 'todo', ref: visits.length ? (doneVisits ? `${doneVisits} done` : 'Scheduled') : null, to: visits.length && can('site_visits.view') ? `/app/site-visits/${((doneVisits ? visits.filter((v) => v.status === 'completed').at(-1) : visits.find((v) => v.status !== 'completed')) ?? visits.at(-1)!).id}` : null },
-      { key: 'quotation', state: quote && quote.status !== 'draft' ? 'done' : 'todo', ref: quote ? `Q-${pad(quote.number)}${quote.version > 1 ? ` v${quote.version}` : ''}${quote.status === 'draft' ? ' · Draft' : ''}` : null, to: quote && can('quotations.view') ? `/app/quotations/${quote.id}` : null },
+      { key: 'quotation', state: quote && quote.status !== 'draft' ? 'done' : 'todo', ref: quote ? `${quoteNumber(quote.number, quote.version, ctx.workspace.quotePrefix ?? 'Q')}${quote.status === 'draft' ? ' · Draft' : ''}` : null, to: quote && can('quotations.view') ? `/app/quotations/${quote.id}` : null },
       // Green when the job is finished, not when it is opened.
       { key: 'project', state: project?.status === 'completed' ? 'done' : project && project.status !== 'cancelled' ? 'now' : 'todo', ref: project ? `P-${pad(project.number)}` : null, to: project && can('projects.view') ? `/app/projects/${project.id}` : null },
       { key: 'paid', state: paid ? 'done' : 'todo', ref: money && money.received + money.refunded > 0 ? (money.received <= 0 ? `${short(money.refunded)} refunded` : `${short(money.received + money.refunded)} received`) : null, to: project && money ? `/app/projects/${project.id}/money` : null },

@@ -151,7 +151,7 @@ export function pipelineFor<P extends { id: string; name: string }>(l: { pipelin
 export async function moveAlong(ctx: WorkspaceContext, leadId: string, stageName: 'site visit' | 'quotation sent', value?: number) {
   const [l] = await db.select().from(lead).where(and(eq(lead.id, leadId), eq(lead.workspaceId, ctx.workspace.id), isNull(lead.archivedAt)));
   if (!l || !['new', 'attempting', 'contacted', 'qualified'].includes(l.status)) return null;
-  const stage = pipelineFor(l, await loadPipelines(ctx.workspace.id)).stages.find((x) => x.kind === 'open' && x.name.trim().toLowerCase() === stageName);
+  const stage = pipelineFor(l, await loadPipelines(ctx.workspace.id)).stages.find((x) => x.kind === 'open' && (x.name.trim().toLowerCase() === stageName || (stageName === 'quotation sent' && x.name.trim().toLowerCase() === 'quotation')));
   if (!stage || stage.requiredFields.length || stage.approverIds.length) return null;
   const { deal: d } = await convertLead(ctx, l, { stageId: stage.id, value, quiet: true });
   // One that was set aside comes back where it was; move it on if this is further.
