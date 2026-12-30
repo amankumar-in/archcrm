@@ -41,8 +41,22 @@ it('holds a file back while a colleague checks it, and takes one answer from the
   expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
   expect((await call(app, owner, 'POST', `/api/design-sets/${set.id}/mark-sent`)).statusCode).toBe(200);
   expect((await app.inject({ method: 'GET', url })).json().files.map((f: { status: string }) => f.status)).toEqual(['for_approval', 'for_approval']);
-  const answer = (phoneLast4: string) => app.inject({ method: 'POST', url: `${url}/respond`, payload: { decision: 'approved', name: 'Set Client', phoneLast4 } });
-  expect((await answer('0000')).statusCode).toBe(400);
-  expect((await answer('0077')).statusCode).toBe(200);
-  for (const id of [a, b]) expect((await call(app, owner, 'GET', `/api/documents/${id}`)).json().document.status).toBe('approved');
+  const shown = (await app.inject({ method: 'GET', url })).json();
+  expect(shown.client).toBe('Set Client');
+  const answer = (phoneLast4: string, answers: unknown[]) => app.inject({ method: 'POST', url: `${url}/respond`, payload: { name: 'Set Client', phoneLast4, answers } });
+  const both = [{ id: a, decision: 'approved' }, { id: b, decision: 'changes_requested', note: 'Make the wardrobe taller' }];
+  expect((await answer('0000', both)).statusCode).toBe(400);
+  expect((await answer('0077', [{ id: b, decision: 'changes_requested' }])).statusCode).toBe(400);
+  expect((await answer('0077', both)).statusCode).toBe(200);
+  const first = (await call(app, owner, 'GET', `/api/documents/${a}`)).json();
+  expect(first.document.status).toBe('approved');
+  // The same proof as a single approval, which the certificate is made from.
+  const certificate = (await call(app, owner, 'GET', `/api/documents/${a}/certificate/${first.responses[0].id}`)).json();
+  expect(certificate.response.confirmationText).toContain('I approve it');
+  expect(certificate.response.verifiedBy).toBe('phone_digits');
+  expect((await call(app, owner, 'GET', `/api/documents/${b}`)).json().document.status).toBe('changes_requested');
+  // One row for the send and one for the answer.
+  const history = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json().activities.map((x: { body: string }) => x.body);
+  expect(history.filter((x: string) => x.startsWith('Sent to the client'))).toHaveLength(1);
+  expect(history.filter((x: string) => x.startsWith('Set Client (client)'))).toHaveLength(1);
 });

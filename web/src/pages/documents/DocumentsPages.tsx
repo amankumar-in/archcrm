@@ -6,7 +6,7 @@ import { AddIcon, ShowMoreHorizontalIcon } from '../../ui/icons';
 import { DayPick } from '../../components/DayPick';
 import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
 import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
-import { DxfPreview } from '../../components/DxfPreview';
+import { FileView } from '../../components/FileView';
 import { SignButton, SignPanel } from './SignPanel';
 import { MarkupViewer, useAllMarkups, useMarkups } from './Markup';
 import { ContractEditModal, ContractModal } from './Contracts';
@@ -811,17 +811,7 @@ function DocumentView({ data }: { data: Detail }) {
       <div className="doc-layout">
         <Panel className="doc-preview-panel">
           {missing ? <EmptyState header={t.fileMissing} description={rev!.fileName} /> : <>
-          {kind === 'pdf' && (
-            <>
-              <iframe className="doc-preview" src={url} title={doc.title} />
-              <p className="doc-preview-phone"><LinkButton href={url} target="_blank" rel="noopener">{t.openPdf}</LinkButton></p>
-            </>
-          )}
-          {kind === 'image' && <img className="doc-preview-image" src={url} alt={doc.title} />}
-          {kind === 'video' && <video className="doc-preview-image" src={url} controls playsInline />}
-          {kind === 'dxf' && <DxfPreview key={url} url={url} />}
-          {kind === 'dwg' && <DxfPreview key={url} url={`${url}&as=dxf`} />}
-          {!kind && <p className="muted">{t.noPreview}</p>}
+          <FileView url={url} dxfUrl={`${url}&as=dxf`} mimeType={rev?.mimeType ?? ''} fileName={rev?.fileName ?? ''} title={doc.title} />
           </>}
         </Panel>
         <div className="stack">

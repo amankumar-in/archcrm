@@ -135,7 +135,7 @@ describe('documents', () => {
     // The change request was closed when R2 was sent.
     expect(tasks).not.toContain('Revise Kitchen layout for the client');
     const leadDetail = (await call(app, owner, 'GET', `/api/leads/${leadId}`)).json();
-    expect(JSON.stringify(leadDetail.activities)).toMatch(/approved \\"Kitchen layout\\" R2|approved \"Kitchen layout\" R2/);
+    expect(JSON.stringify(leadDetail.activities)).toMatch(/approved \\"Kitchen layout\\" \(version 3\)/);
   });
 
   it('locks the client link after 5 wrong mobile-digit tries', async () => {

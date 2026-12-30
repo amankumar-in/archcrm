@@ -84,8 +84,8 @@ export const answerBody = z
   .refine((v) => v.decision === 'approved' || v.note, { path: ['note'], message: 'Tell the designer what to change.' });
 
 /** The client's one answer for the files in front of them: who they are is checked once, then each file records it. */
-export async function answerDocuments(docs: Array<typeof document.$inferSelect>, body: Answer, request: FastifyRequest) {
-  const doc = docs[0]!;
+export async function answerDocuments(answers: Array<{ doc: typeof document.$inferSelect; answer: Answer }>, request: FastifyRequest) {
+  const { doc, answer: body } = answers[0]!;
   // Only the revision that was sent, and only once per revision.
   if (doc.status !== 'for_approval' || doc.sharedRevision === null) throw badRequest('This revision has already been answered. The designer will share a new one if needed.');
   const phone = await clientPhoneFor(doc);
@@ -101,7 +101,23 @@ export async function answerDocuments(docs: Array<typeof document.$inferSelect>,
     if (lock) throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
     throw new ZodError([{ code: 'custom', path: ['phoneLast4'], message: 'Those digits do not match the mobile number the designer has for you.', input: body.phoneLast4 }]);
   }
-  for (const one of docs) await recordAnswer(one, body, request);
+  for (const x of answers) await recordAnswer(x.doc, x.answer, request);
+  // One history row for one answer, naming what was approved and what has to change.
+  await logOnce(answers.map((x) => x.doc), (docs) => {
+    const mine = answers.filter((x) => docs.includes(x.doc));
+    const named = (x: (typeof mine)[number]) => `"${x.doc.title}" (version ${x.doc.sharedRevision! + 1})`;
+    const approved = mine.filter((x) => x.answer.decision === 'approved').map(named);
+    const changes = mine.filter((x) => x.answer.decision === 'changes_requested').map((x) => `${named(x)}: ${x.answer.note}`);
+    const said = [approved.length && `approved ${approved.join(', ')}`, changes.length && `asked for changes on ${changes.join('; ')}`].filter(Boolean).join(', and ');
+    return `${body.name} (client) ${said}`;
+  }, null);
+}
+
+/** Files of the same lead and deal share one history row. */
+export async function logOnce(docs: Doc[], words: (docs: Doc[]) => string, userId: string | null) {
+  const groups = new Map<string, Doc[]>();
+  for (const d of docs) groups.set(`${d.leadId}:${d.dealId}`, [...(groups.get(`${d.leadId}:${d.dealId}`) ?? []), d]);
+  for (const group of groups.values()) await logActivity(group[0]!.workspaceId, group[0]!, words(group), userId);
 }
 
 async function recordAnswer(doc: typeof document.$inferSelect, body: Answer, request: FastifyRequest) {
@@ -124,12 +140,10 @@ async function recordAnswer(doc: typeof document.$inferSelect, body: Answer, req
       .where(eq(document.id, doc.id));
   });
   // Tell the team: an activity on the lead/deal and a task for whoever added the document.
-  const what = body.decision === 'approved' ? `approved "${doc.title}" R${revision}` : `asked for changes on "${doc.title}" R${revision}: ${body.note}`;
-  await logActivity(doc.workspaceId, doc, `${body.name} (client) ${what}`, null);
   if (body.decision === 'approved') await closeDocTasks(doc.id, 'changes');
   const client = (await clientNameFor(doc)) ?? body.name;
   const [l] = doc.leadId ? await db.select({ ownerId: lead.ownerId }).from(lead).where(eq(lead.id, doc.leadId)) : [];
-  await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” R${revision}` : `${client} asked for changes to “${doc.title}” R${revision}`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
+  await notify([doc.createdBy, l?.ownerId, ...(await ownerIds(doc.workspaceId))], { workspaceId: doc.workspaceId, actorId: null, kind: body.decision === 'approved' ? 'accepted' : 'rejected', action: body.decision === 'approved' ? `${client} approved the drawing “${doc.title}” (version ${revision + 1})` : `${client} asked for changes to “${doc.title}” (version ${revision + 1})`, recordType: 'document', recordLabel: doc.title, link: `/app/documents/${doc.id}`, snippet: body.note });
   if (doc.createdBy) {
     // Numbered and placed on the board like any other task.
     await addTaskFor(doc.workspaceId, doc.createdBy, {
@@ -174,7 +188,7 @@ export async function storeFile(ctx: WorkspaceContext, file: NonNullable<Awaited
 }
 
 /** A drawing as DXF, for the viewer on the page (DWG files can't be drawn by a browser). */
-async function sendDxf(reply: FastifyReply, rev: typeof documentRevision.$inferSelect) {
+export async function sendDxf(reply: FastifyReply, rev: typeof documentRevision.$inferSelect) {
   if (!/\.dwg$/i.test(rev.fileName)) throw badRequest('Only DWG drawings have a DXF copy.');
   const copy = await dwgAsDxf(filePath(rev.storageKey));
   reply.header('Content-Type', 'image/vnd.dxf');
@@ -597,7 +611,7 @@ export async function documentRoutes(app: FastifyInstance) {
       .set({ status: 'for_approval', sharedRevision: doc.currentRevision, sentAt: now() })
       .where(eq(document.id, doc.id))
       .returning();
-    await logActivity(ctx.workspace.id, doc, `Document "${doc.title}" R${doc.currentRevision} sent to the client for approval`, ctx.user.id);
+    await logActivity(ctx.workspace.id, doc, `Document "${doc.title}" (version ${doc.currentRevision + 1}) sent to the client for approval`, ctx.user.id);
     // The designer has acted on the client's change request.
     await closeDocTasks(doc.id, 'changes');
     await closeDocTasks(doc.id, 'approved');
@@ -711,7 +725,7 @@ export async function documentRoutes(app: FastifyInstance) {
       throw new HttpError(429, 'locked', 'Too many wrong tries. This link is locked for 30 minutes. Contact the designer if you need help.');
     }
     const body = answerBody.parse(request.body);
-    await answerDocuments([doc], body, request);
+    await answerDocuments([{ doc, answer: body }], request);
     return { ok: true };
   });
 }

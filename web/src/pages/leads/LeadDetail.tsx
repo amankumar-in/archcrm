@@ -52,7 +52,7 @@ import { Measurements } from '../visits/Measurements';
 import { wantOf } from './LeadCells';
 import { Journey } from '../../components/Journey';
 import { LeadDesign } from './LeadDesign';
-import { BriefCard } from './BriefCard';
+import { WantsCard } from './WantsCard';
 import { MergeLeads, type Duplicate } from './MergeLeads';
 import { ActivityTimeline, LogActivity, SitePhotos, isLogKind, type LeadPhoto, type LeadQuote, type LeadVisit, type LogKind, withoutUndone } from './LeadParts';
 import { LeadSequenceCard } from './LeadSequence';
@@ -316,7 +316,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             <Row label={l.createdOn}>{formatDate(lead?.createdAt ?? deal!.createdAt)}</Row>
           </>
         }
-        footer={person?.requirements && person.requirements.trim() !== want && <p className="prewrap about-words">{person.requirements}</p>}
         after={lead && <SourceDetails lead={lead} />}
         custom={lead?.custom ?? null}
         endpoint={`/api/leads/${leadId}`}
@@ -429,6 +428,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                     <p>{l.lateBanner(formatDateTime(new Date(new Date(lead.createdAt).getTime() + workspace.leadResponseMinutes * 60_000)))}</p>
                   </SectionMessage>
                 )}
+                <WantsCard {...(dealId ? { dealId } : { leadId: leadId! })} person={person} home={person ? wantOf({ configuration: person.configuration ?? null, service: person.service ?? null, requirements: null }, options) : ''} options={options} onOpen={can('documents.view') ? () => setTab('design') : undefined} />
                 <Upcoming
                   planned={kind === 'open' && (editAny || Boolean(followAt))}
                   first={
@@ -473,7 +473,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
         right={tab === 'overview' && (
           <>
             {leadId && <LeadSequenceCard leadId={leadId} canEdit={editLead} starting={window_ === 'plan'} onStarted={() => setWindow(null)} />}
-            {can('documents.view') && <BriefCard {...(dealId ? { dealId } : { leadId: leadId! })} onOpen={() => setTab('design')} />}
             {deal && <DealFields deal={deal} canEdit={editDeal} />}
             {leadId && <ConsentCard kind="lead" id={leadId} canEdit={editLead} />}
             {dealId && <CommissionCard dealId={dealId} />}

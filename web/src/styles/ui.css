@@ -1028,6 +1028,11 @@ button.jstep {
   overflow-wrap: anywhere;
 }
 
+/* A label and its value wrapped together still sit on the list's two columns. */
+.kv-row {
+  display: contents;
+}
+
 /* Bar widths in tenths, so no screen sets a width by hand. */
 .bar-fill[data-w="0"] { inline-size: 0; }
 .bar-fill[data-w="1"] { inline-size: 10%; }

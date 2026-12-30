@@ -842,7 +842,10 @@ export async function dealRoutes(app: FastifyInstance) {
             .where(eq(leadActivity.leadId, row.leadId))
             .orderBy(desc(leadActivity.createdAt))
             .limit(200)
-        ).map((a) => ({ ...a, asLead: true }))
+        )
+          // A document's news is written on the lead and on the deal; show it once.
+          .filter((a) => !activities.some((d) => d.body === a.body && Math.abs(d.createdAt.getTime() - a.createdAt.getTime()) < 10_000))
+          .map((a) => ({ ...a, asLead: true }))
       : [];
     // The first stage it was put in: where its oldest move started, else where it is.
     const stageName = pipelines.flatMap((p) => p.stages).find((x) => x.id === row.stageId)?.name;

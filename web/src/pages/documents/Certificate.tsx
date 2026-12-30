@@ -17,7 +17,7 @@ interface Cert {
   firm: { name: string; gstin: string | null; address: string | null };
   document: { id: string; title: string; category: string };
   revision: { revision: number; label: string | null; fileName: string; sizeBytes: number; uploadedAt: string; uploadedBy: string | null; sha256: string | null };
-  response: { id: string; decision: 'approved' | 'changes_requested'; name: string; note: string | null; verifiedBy: 'phone_digits' | 'none'; ip: string | null; userAgent: string | null; at: string };
+  response: { id: string; decision: 'approved' | 'changes_requested'; name: string; note: string | null; confirmationText: string | null; verifiedBy: 'phone_digits' | 'none'; ip: string | null; userAgent: string | null; at: string };
   client: { name: string; phoneEnd: string } | null;
   issuedAt: string;
 }
@@ -43,6 +43,7 @@ export function CertificatePage() {
     [t.at, stamp(c.response.at)],
     ...(c.response.ip ? ([[t.from, c.response.ip]] as Array<[string, string]>) : []),
     ...(c.response.userAgent ? ([[t.device, c.response.userAgent]] as Array<[string, string]>) : []),
+    ...(c.response.confirmationText ? ([[t.words, c.response.confirmationText]] as Array<[string, string]>) : []),
     ...(c.response.note ? ([[t.note, c.response.note]] as Array<[string, string]>) : []),
   ];
   return (

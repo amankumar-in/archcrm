@@ -1,4 +1,4 @@
-import { DxfPreview } from '../../components/DxfPreview';
+import { FileView } from '../../components/FileView';
 import Button from '../../ui/Button';
 import { PhoneIcon } from '../../ui/icons';
 import SectionMessage from '@atlaskit/section-message';
@@ -8,7 +8,7 @@ import { useParams } from 'react-router';
 import { ErrorNotice, Loading } from '../../components/common';
 import { TextAreaField, TextField } from '../../components/fields';
 import { API_URL } from '../../config';
-import { formatSize, previewKind, revLabel } from '../../lib/documents';
+import { formatSize, revLabel } from '../../lib/documents';
 import { formatDateTime, formatPhone } from '../../lib/leads';
 import { labels } from '../../labels';
 
@@ -65,7 +65,6 @@ export function SharedDocument() {
     );
   }
   const { firm, document: doc, file } = query.data;
-  const kind = previewKind(file.mimeType, file.fileName);
   // Nobody can be asked to approve a drawing they cannot see.
   const open = doc.status === 'for_approval' && !file.missing;
 
@@ -124,17 +123,7 @@ export function SharedDocument() {
           <a className="doc-action" href={`${base}/file/${doc.revision}?download=1`}>{t.download}</a>
         </div>
         <div className="doc-preview-panel panel">
-          {kind === 'pdf' && (
-            <>
-              <iframe className="doc-preview" src={`${base}/file/${doc.revision}`} title={doc.title} />
-              <p className="doc-preview-phone muted">{t.pdfOnPhone}</p>
-            </>
-          )}
-          {kind === 'image' && <img className="doc-preview-image" src={`${base}/file/${doc.revision}`} alt={doc.title} />}
-          {kind === 'dxf' && <DxfPreview url={`${base}/file/${doc.revision}`} />}
-          {kind === 'dwg' && <DxfPreview url={`${base}/file/${doc.revision}?as=dxf`} />}
-          {kind === 'video' && <video className="doc-preview-image" src={`${base}/file/${doc.revision}`} controls playsInline />}
-          {!kind && <p className="muted">{t.noPreview}</p>}
+          <FileView url={`${base}/file/${doc.revision}`} dxfUrl={`${base}/file/${doc.revision}?as=dxf`} mimeType={file.mimeType} fileName={file.fileName} title={doc.title} />
         </div>
         </>
       )}

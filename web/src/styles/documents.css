@@ -97,13 +97,6 @@
   padding: var(--ds-space-100);
 }
 
-.doc-preview {
-  display: block;
-  inline-size: 100%;
-  block-size: 70dvh;
-  border: none;
-}
-
 .doc-preview-image {
   display: block;
   max-inline-size: 100%;
@@ -141,23 +134,6 @@
 }
 
 /* Phone browsers do not show PDFs inside a page: point to Open instead. */
-.doc-preview-phone {
-  display: none;
-  margin: 0;
-  padding: var(--ds-space-200);
-  text-align: center;
-}
-
-@media (width < 48rem) {
-  .doc-preview {
-    display: none;
-  }
-
-  .doc-preview-phone {
-    display: block;
-  }
-}
-
 .shared-brand {
   display: flex;
   align-items: center;
@@ -660,4 +636,31 @@
   block-size: 2.5rem;
   border-radius: var(--ds-radius-small);
   object-fit: cover;
+}
+
+/* Every page of a PDF, one under another. */
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-100);
+  max-block-size: 80dvh;
+  overflow: auto;
+}
+
+.pdf-page {
+  display: block;
+  flex: none;
+  inline-size: 100%;
+  border: 1px solid var(--ds-border);
+}
+
+.set-decide {
+  border-block-start: 1px solid var(--ds-border);
+  padding-block-start: var(--ds-space-150);
+}
+
+/* The client reads down one page: no scroll inside a scroll. */
+.shared-page .pdf-pages {
+  max-block-size: none;
+  overflow: visible;
 }
