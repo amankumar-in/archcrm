@@ -3472,7 +3472,8 @@ const en = {
       colVersion: 'Revision',
       colClient: 'Client approval',
       colUpdated: 'Updated',
-      notShared: 'newer than what the client saw',
+      sendForApproval: 'Send for approval',
+        notShared: 'newer than what the client saw',
     },
     tabDesign: 'Design',
     deal: 'Lead',
@@ -6107,6 +6108,7 @@ const en = {
     remove: (name: string) => `Remove ${name}`,
   },
   documents: {
+    version: (n: number) => `Version ${n}`,
     sign: {
       send: 'Send for signature',
       title: 'Send for signature',
@@ -6238,6 +6240,7 @@ const en = {
     manyTitles: 'Each file keeps its own name as its title.',
     uploadingMany: (i: number, n: number, pct: number) => `Uploading ${i} of ${n}… ${pct}%`,
     uploadedOne: 'Document uploaded',
+    nextApproval: 'Open it to send it to the client for approval.',
     uploadedMany: (n: number) => `${n} files uploaded`,
     file: 'File',
     fileHint: 'PDF, images, CAD (DWG, DXF, SKP, RVT), Office files, ZIP or video, up to 100 MB.',

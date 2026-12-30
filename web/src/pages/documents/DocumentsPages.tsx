@@ -316,7 +316,7 @@ function DocumentTable({ docs, empty, toolbar, bin, onMove, phone }: { docs: Doc
           ),
         },
         { key: 'type', label: t.category, value: (d) => t.categories[d.category] ?? d.category, filter: isMobile ? cats : undefined, render: (d) => t.categories[d.category] },
-        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => (d.revisionLabel ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
+        { key: 'version', label: t.colVersion, value: (d) => d.currentRevision, render: (d) => ((d.revisionLabel && !/^R\d+$/.test(d.revisionLabel) ? d.revisionLabel : null) ?? (d.sharedRevision !== null && d.currentRevision > d.sharedRevision ? `${revLabel(d.sharedRevision)} · ${t.draftAfter(revLabel(d.currentRevision))}` : revLabel(d.currentRevision))) },
         { key: 'client', label: labels.linked.col, value: (d) => linkedName(d), filter: [...new Set(docs.map((r) => linkedName(r)).filter(Boolean))].map((n) => ({ value: n, label: n })), render: (d) => <LinkedTo record={d} /> },
         { key: 'size', label: t.colSize, align: 'end', hidden: true, value: (d) => d.sizeBytes, filter: 'number', render: (d) => formatSize(d.sizeBytes) },
         { key: 'updated', label: t.colUpdated, value: (d) => d.updatedAt, filter: 'date', render: (d) => formatDate(d.updatedAt) },
@@ -526,7 +526,8 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
       if (many) toast(t.uploadedMany(files.length));
       else if (!leadId && !dealId && !projectId && !contactId) navigate(`/app/documents/${last}`);
       // Added from the Create menu, the screen behind may be any other: the way to the file is offered here.
-      else toast(t.uploadedOne, { actions: [{ label: t.openIt, run: () => navigate(`/app/documents/${last}`) }] });
+      // A drawing's next step is the client's approval, said here rather than left to be found.
+      else toast(t.uploadedOne, { description: ['drawing', '3d_view', 'render', 'concept', 'moodboard'].includes(v.category) ? t.nextApproval : undefined, actions: [{ label: t.openIt, run: () => navigate(`/app/documents/${last}`) }] });
     } catch (e) {
       if (e instanceof ApiError && e.fields.length) setErrors(Object.fromEntries(e.fields.map((x) => [x.path, x.message])));
       setError(e as Error);
@@ -820,7 +821,7 @@ function DocumentView({ data }: { data: Detail }) {
               {data.revisions.map((r) => (
                 <li key={r.id} className="followup">
                   <button type="button" className={`followup-main library-row${r.revision === shown ? ' is-current' : ''}`} onClick={() => setShown(r.revision)}>
-                    <span className="followup-name">{`${r.label ?? revLabel(r.revision)}${r.revision === doc.currentRevision ? ` · ${t.current}` : ''}`}</span>
+                    <span className="followup-name">{`${revLabel(r.revision, r.label)}${r.revision === doc.currentRevision ? ` · ${t.current}` : ''}`}</span>
                     <span className="followup-when">{[formatDateTime(r.createdAt), r.uploadedByName ? t.uploadedBy(r.uploadedByName) : null, formatSize(r.sizeBytes)].filter(Boolean).join(' · ')}</span>
                     {r.note && <span className="followup-when">{r.note}</span>}
                   </button>
@@ -869,7 +870,7 @@ function DocumentView({ data }: { data: Detail }) {
         </div>
       </div>
       {revising && <RevisionModal docId={doc.id} onClose={() => setRevising(false)} onDone={(n) => setShown(n)} />}
-      {marking && rev && <MarkupViewer docId={doc.id} title={doc.title} revision={rev.revision} revLabel={rev.label ?? revLabel(rev.revision)} mime={rev.mimeType} onClose={() => setMarking(false)} />}
+      {marking && rev && <MarkupViewer docId={doc.id} title={doc.title} revision={rev.revision} revLabel={revLabel(rev.revision, rev.label)} mime={rev.mimeType} onClose={() => setMarking(false)} />}
       {wording && doc.sourceText && <ContractEditModal docId={doc.id} text={doc.sourceText} onClose={() => setWording(false)} onSaved={async (r) => { await refresh(); setShown(r); }} />}
       {editing && <EditModal data={data} onClose={() => setEditing(false)} />}
       {askSent && (

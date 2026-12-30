@@ -32,7 +32,7 @@ export function CertificatePage() {
   const c = q.data;
   const rows: Array<[string, string]> = [
     [t.document, c.document.title],
-    [t.revision, c.revision.label ?? revLabel(c.revision.revision)],
+    [t.revision, revLabel(c.revision.revision, c.revision.label)],
     [t.file, c.revision.fileName],
     [t.size, formatSize(c.revision.sizeBytes)],
     [t.uploaded, [stamp(c.revision.uploadedAt), c.revision.uploadedBy].filter(Boolean).join(' · ')],

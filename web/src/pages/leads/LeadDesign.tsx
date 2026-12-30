@@ -6,6 +6,7 @@ import Lozenge from '../../components/Lozenge';
 import { labels } from '../../labels';
 import { api } from '../../lib/api';
 import { formatDate } from '../../lib/leads';
+import { revLabel } from '../../lib/documents';
 import { useSession } from '../../session/SessionProvider';
 import Button from '../../ui/Button';
 import { AddIcon } from '../../ui/icons';
@@ -83,9 +84,13 @@ export function LeadDesign({ leadId, dealId, phone, name }: { leadId?: string; d
                       <td>
                         <Link to={`/app/documents/${x.id}`}>{x.title}</Link>
                       </td>
-                      <td>{`R${x.currentRevision}${x.sharedRevision !== null && x.currentRevision > x.sharedRevision ? ` · ${d.design.notShared}` : ''}`}</td>
+                      <td>{`${revLabel(x.currentRevision)}${x.sharedRevision !== null && x.currentRevision > x.sharedRevision ? ` · ${d.design.notShared}` : ''}`}</td>
                       <td>
+                        <span className="quick-actions">
                         <Lozenge appearance={x.status === 'approved' ? 'success' : x.status === 'changes_requested' ? 'removed' : x.status === 'for_approval' ? 'inprogress' : 'default'}>{labels.documents.status[x.status] ?? x.status}</Lozenge>
+                        {/* Approval starts here: the drawing's page sends it to the client. */}
+                        {x.status !== 'approved' && x.status !== 'for_approval' && <Link className="lk" to={`/app/documents/${x.id}`}>{d.design.sendForApproval}</Link>}
+                        </span>
                       </td>
                       <td>{formatDate(x.updatedAt)}</td>
                     </tr>

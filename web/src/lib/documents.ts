@@ -68,8 +68,8 @@ export const statusAppearance: Record<string, 'default' | 'inprogress' | 'succes
   changes_requested: 'moved',
 };
 
-/** R0, R1… as drawing registers number revisions. */
-export const revLabel = (n: number) => `R${n}`;
+/** "Version 1" for the first: the drawing register's "R0" was not understood. A name someone typed is kept. */
+export const revLabel = (n: number, typed?: string | null) => (typed && !/^R\d+$/.test(typed) ? typed : labels.documents.version(n + 1));
 
 export const fileUrl = (docId: string, rev: number, download = false) =>
   `${API_URL}/api/documents/${docId}/revisions/${rev}/file?ws=${activeWorkspace.get() ?? ''}${download ? '&download=1' : ''}`;
