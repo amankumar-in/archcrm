@@ -675,7 +675,7 @@ const en = {
     stage: 'Stage',
     state: 'Open or closed',
     states: { open: 'Open', won: 'Won', lost: 'Lost', not_now: 'Not now' },
-    lists: { open: 'Open', mine: 'My leads', new: 'New', overdue: 'Overdue', all: 'All Leads' },
+    lists: { open: 'Open', mine: 'My leads', new: 'New', overdue: 'Overdue', all: 'All leads' },
     lost: 'Lost',
     notNow: 'Not now',
     value: 'Value',
