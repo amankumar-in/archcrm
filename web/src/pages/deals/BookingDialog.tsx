@@ -118,8 +118,9 @@ export function BookingDialog({ deal, leadId, name, quote, accept = false, start
       await queryClient.invalidateQueries();
       onClose();
       if (held) toast(held);
-      else if (!startOnly) toast(quote && accept ? b.doneAccepted(quoteNumber(quote.number, quote.version)) : b.doneBooked, { description: advance > 0 ? b.doneAdvance(inrFull(advance)) : undefined });
-      if (projectId && (starts || startOnly)) navigate(`/app/projects/${projectId}`);
+      else if (!startOnly) toast(quote && accept ? b.doneAccepted(quoteNumber(quote.number, quote.version)) : b.doneBooked, { description: advance > 0 && !starts ? b.doneAdvance(inrFull(advance)) : undefined });
+      // With money in hand the next screen is the project's Money, which says where the receipt is and what is left to bill.
+      if (projectId && (starts || startOnly)) navigate(advance > 0 ? `/app/projects/${projectId}/money?recorded=latest` : `/app/projects/${projectId}`);
     } catch (e) {
       setError(e as Error);
     } finally {

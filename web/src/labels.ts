@@ -3236,6 +3236,25 @@ const en = {
   },
   /** Booking a deal and starting its project, from the deal or the quotation. */
   /** Money in or out: one set of words for every window that records it. */
+  /** After money is written down on a project. */
+  quoteNext: {
+    billedOnProject: 'Invoices and payments are on the project',
+    billedDetail: 'Raise each invoice and record each payment from the project’s Money tab.',
+    startProject: 'Accepted. Start the project next',
+    startDetail: 'Starting it records the advance and sets up the payment schedule for invoices.',
+    openMoney: 'Open Money',
+  },
+  moneyDone: {
+    title: (amount: string) => `${amount} received`,
+    receipt: 'Receipt',
+    open: 'Open receipt',
+    openReceipt: (n: string) => `Open receipt ${n}`,
+    invoice: 'Invoice',
+    notBilled: 'Not billed yet',
+    share: 'Tell the client on WhatsApp',
+    done: 'Done',
+    message: (amount: string, date: string, project: string, n: string | null) => `We have received ${amount} on ${date} for ${project}.${n ? ` Receipt ${n}.` : ''} Thank you.`,
+  },
   payment: {
     record: 'Record payment',
     edit: 'Edit payment',

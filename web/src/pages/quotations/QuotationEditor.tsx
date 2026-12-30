@@ -314,6 +314,16 @@ function SentQuotation({ data }: { data: QuoteDetail }) {
           <div className="stack">
             <ErrorNotice error={error} />
             <QuoteApprovalBanner id={q.id} status={q.status} canApprove={data.canApprove} onChange={refresh} />
+            {/* Once accepted, the next step and where the billing happens are said on the page, not left to be found. */}
+            {q.status === 'accepted' && !data.extra && (
+              <section className="card whats-next">
+                <span className="item-main">
+                  <span className="item-title">{q.projectId ? labels.quoteNext.billedOnProject : labels.quoteNext.startProject}</span>
+                  <span className="item-detail">{q.projectId ? labels.quoteNext.billedDetail : labels.quoteNext.startDetail}</span>
+                </span>
+                {q.projectId && can('projects.view') && <span className="item-acts"><LinkButton href={`/app/projects/${q.projectId}/money`}>{labels.quoteNext.openMoney}</LinkButton></span>}
+              </section>
+            )}
             <QuoteSheet data={data} logoUrl={`${API_URL}/api/workspace/logo?ws=${activeWorkspace.get() ?? ''}`} embedded />
           </div>
         }

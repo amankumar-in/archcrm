@@ -515,7 +515,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
         setStep(i + 1);
         const res = await uploadForm<{ document: { id: string } }>(
           '/api/documents',
-          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched ? guessCategory(f.name) : v.category, notes: v.notes, leadId: clientIds(v.client?.value ?? null).leadId, dealId, projectId, contactId: contactId ?? clientIds(v.client?.value ?? null).contactId, folderId: folder || undefined },
+          { title: many ? f.name.replace(/\.[^.]+$/, '') : v.title.trim() || f.name.replace(/\.[^.]+$/, ''), category: many && !v.titleTouched && !category ? guessCategory(f.name) : v.category, notes: v.notes, leadId: clientIds(v.client?.value ?? null).leadId, dealId, projectId, contactId: contactId ?? clientIds(v.client?.value ?? null).contactId, folderId: folder || undefined },
           f,
           setProgress,
         );
@@ -563,7 +563,7 @@ export function UploadModal({ leadId, dealId, projectId, contactId, clientName, 
               setError(null);
               const big = list.find((x) => x.size > MAX_UPLOAD);
               setErrors(big ? { file: t.tooLarge(formatSize(big.size)) } : {});
-              if (f && list.length === 1) setV((x) => ({ ...x, title: f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched ? x.category : guessCategory(f.name) }));
+              if (f && list.length === 1) setV((x) => ({ ...x, title: f.name.replace(/\.[^.]+$/, ''), category: x.titleTouched || category ? x.category : guessCategory(f.name) }));
             }}
           />
           {twin && <p className="text-warning" role="status">{t.already(twin.title)} <Link to={`/app/documents/${twin.id}`}>{t.openIt}</Link></p>}

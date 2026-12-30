@@ -446,7 +446,7 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
               <RowsCard
                 title={labels.quotes.title}
                 empty={p.noQuotes}
-                action={can('quotations.create') && next?.key !== 'quote' && <Button spacing="compact" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button>}
+                action={can('quotations.create') && !(next?.key === 'quote' && !quote) && <Button spacing="compact" iconBefore={AddIcon} onClick={() => void createQuote()}>{labels.quotes.newQuote}</Button>}
                 rows={quotes.map((q) => ({ key: q.id, to: `/app/quotations/${q.id}`, title: q.title || quoteNumber(q.number, q.version), detail: [quoteNumber(q.number, q.version), q.sentAt && formatDate(q.sentAt)], amount: inr(Math.round(q.total)), status: labels.quotes.status[q.status], tone: q.status === 'accepted' ? 'success' : q.status === 'sent' ? 'inprogress' : 'default' }))}
               />
             )}

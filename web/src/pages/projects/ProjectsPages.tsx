@@ -68,6 +68,7 @@ import { MapPlace } from '../../components/MapPlace';
 import { useSession } from '../../session/SessionProvider';
 import { ProjectPurchase } from '../purchase/PurchasePages';
 import { useCreateInvoice } from '../invoices/InvoicePages';
+import { PaymentRecorded, receiptNumber, receiptPath } from './PaymentRecorded';
 import type { InvoiceRow } from '../../lib/invoices';
 import { invoiceState } from '../../lib/invoices';
 import { RecordDocuments, UploadModal } from '../documents/DocumentsPages';
@@ -391,6 +392,15 @@ function ProjectView({ data }: { data: ProjectDetail }) {
   const [moneyError] = useState<Error | null>(null);
   const createInvoice = useCreateInvoice();
   const [editingPayment, setEditingPayment] = useState<ProjectDetail['payments'][number] | null>(null);
+  // The payment just written down, by id; "latest" is the advance taken while the project was being started.
+  const [query, setQuery] = useSearchParams();
+  const [recorded, setRecordedState] = useState<string | null>(null);
+  const asked = recorded ?? query.get('recorded');
+  const setRecorded = (id: string | null) => {
+    setRecordedState(id);
+    if (query.has('recorded')) setQuery((q) => { q.delete('recorded'); return q; }, { replace: true });
+  };
+  const recordedPayment = asked && data.canSeeMoney ? (data.payments.find((x) => x.id === asked) ?? [...data.payments].sort((a, b) => (b.number ?? 0) - (a.number ?? 0))[0]) : undefined;
   const [scheduling, setScheduling] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const refresh = async () => {
@@ -926,7 +936,10 @@ function ProjectView({ data }: { data: ProjectDetail }) {
                             <tr key={pay.id}>
                               <td>{formatFullDate(pay.receivedOn)}</td>
                               <td className="r strong">{inr(pay.amount)}</td>
-                              <td>{[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}</td>
+                              <td>
+                                {[t.modes[pay.mode] ?? pay.mode, pay.reference].filter(Boolean).join(' ')}
+                                {can('invoices.view') && <span className="cell-sub"><Link className="lk" to={receiptPath(pay)}>{receiptNumber(pay) ? labels.moneyDone.openReceipt(receiptNumber(pay)!) : labels.moneyDone.open}</Link></span>}
+                              </td>
                               <td className="wide-only">{data.milestones.find((m) => m.id === pay.milestoneId)?.label ?? pay.note}</td>
                               <td className="wide-only">{pay.byName}</td>
                               <td className="r">{pay.src === 'p' && !pay.parts && can('projects.edit') && <IconButton spacing="compact" icon={EditIcon} label={labels.common.edit} onClick={() => setEditingPayment(pay)} />}</td>
@@ -1064,7 +1077,18 @@ function ProjectView({ data }: { data: ProjectDetail }) {
             />
           );
         })()}
-      {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} />}
+      {paying !== false && <PaymentModal data={data} milestoneId={paying} onClose={() => setPaying(false)} onSaved={(id) => setRecorded(id)} />}
+      {recordedPayment && (
+        <PaymentRecorded
+          data={data}
+          payment={recordedPayment}
+          onClose={() => setRecorded(null)}
+          onRaise={(milestoneId) => {
+            setRecorded(null);
+            void createInvoice({ projectId: p.id, milestoneId }).catch((e: Error) => setError(e));
+          }}
+        />
+      )}
       {editingPayment && <PaymentModal data={data} milestoneId={editingPayment.milestoneId} payment={editingPayment} onClose={() => setEditingPayment(null)} />}
       {refunding && <RefundModal id={p.id} url={`/api/projects/${p.id}/refund`} left={data.refundable ?? 0} onClose={() => setRefunding(false)} onDone={() => queryClient.invalidateQueries()} />}
       {scheduling && <ScheduleModal data={data} onClose={() => setScheduling(false)} />}
@@ -1293,19 +1317,21 @@ export function DealProject({ dealId, onStart }: { dealId: string; onStart: () =
   );
 }
 
-function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDetail; milestoneId: string | null; payment?: ProjectDetail['payments'][number]; onClose: () => void }) {
+function PaymentModal({ data, milestoneId, payment, onClose, onSaved }: { data: ProjectDetail; milestoneId: string | null; payment?: ProjectDetail['payments'][number]; onClose: () => void; /** A new payment has been written down. */ onSaved?: (id: string) => void }) {
   const queryClient = useQueryClient();
   const pw = labels.payment;
   const leftOn = (id: string | null) => {
     const m = data.milestones.find((x) => x.id === id);
     return m && m.due !== null ? Math.max(0, m.due - m.received) : 0;
   };
-  const [step, setStep] = useState<string | null>(payment ? payment.milestoneId : milestoneId);
+  // Money is usually for the next step still owed, so that one is chosen.
+  const [start] = useState(() => (payment ? payment.milestoneId : (milestoneId ?? data.milestones.find((m) => m.due !== null && m.due > m.received)?.id ?? null)));
+  const [step, setStep] = useState<string | null>(start);
   const [v, setV] = useState<PaymentValues>(() =>
     emptyPayment(
       payment
         ? { amount: String(payment.amount), date: payment.receivedOn, mode: payment.mode, reference: payment.reference ?? '', account: payment.depositTo ?? '', tds: payment.tds ? String(payment.tds) : '', charges: payment.bankCharges ? String(payment.bankCharges) : '', note: payment.note ?? '' }
-        : { amount: leftOn(milestoneId) ? String(leftOn(milestoneId)) : '', date: data.today },
+        : { amount: leftOn(start) ? String(leftOn(start)) : '', date: data.today },
     ),
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -1332,8 +1358,10 @@ function PaymentModal({ data, milestoneId, payment, onClose }: { data: ProjectDe
   const save = () =>
     run(async () => {
       const json = { milestoneId: step, amount: n(v.amount), tds: n(v.tds), bankCharges: n(v.charges), receivedOn: v.date, mode: v.mode, reference: v.reference || null, depositTo: v.account || null, note: v.note || null };
-      await api(payment ? `${base}/${payment.id}` : base, { method: payment ? 'PATCH' : 'POST', json });
-      toast(payment ? pw.changed : pw.saved);
+      const res = await api<{ payment?: { id: string } }>(payment ? `${base}/${payment.id}` : base, { method: payment ? 'PATCH' : 'POST', json, quiet: !payment });
+      if (payment) toast(pw.changed);
+      else if (res.payment) onSaved?.(res.payment.id);
+      else toast(pw.saved);
     });
   const stepLeft = step && !payment ? leftOn(step) : 0;
   const after = Math.round(stepLeft - n(v.amount) - n(v.tds) - n(v.charges));
