@@ -838,7 +838,7 @@ export function CalendarPage() {
               setOpenKey(key);
             }}
           >
-            <span className="gc-event-time">{when(item)}</span>
+            <span className="gc-event-time">{cols.length > 1 && !item.allDay ? formatTime(item.start) : when(item)}</span>
             <span className="gc-event-title">{item.title}</span>
             {(item.client && item.client !== item.title ? item.client : item.kind === 'visit' ? label(item) : null) && <span className="gc-event-sub">{item.client && item.client !== item.title ? item.client : label(item)}</span>}
             {team && item.people.length > 0 && (
@@ -907,7 +907,7 @@ export function CalendarPage() {
               anchored(item, (props) => (
                 <button {...props} type="button" className={`gc-crowd-line ${kindClass(item)}`} title={[when(item), item.title, item.location].filter(Boolean).join(' · ')} onClick={() => setOpenKey(itemKey(item))}>
                   <span className="gc-crowd-time">{formatTime(item.start)}</span> <strong>{item.client || item.title}</strong>
-                  {item.location && <span>{` · ${item.location}`}</span>}
+                  {item.location && <span className="gc-crowd-place">{` · ${item.location}`}</span>}
                 </button>
               )),
             )}

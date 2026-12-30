@@ -1,5 +1,7 @@
 import { MonthPick } from '../../components/DayPick';
 import Button from '../../ui/Button';
+import { DropdownItem, DropdownItemGroup } from '@atlaskit/dropdown-menu';
+import { DropdownMenu } from '@atlaskit/dropdown-menu/dropdown-menu';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -185,19 +187,33 @@ export function ReportsPage() {
         crumbs={[{ label: t.crumbs }]}
         title={t.title}
         actions={
+          isMobile ? (
+            <DropdownMenu<HTMLButtonElement>
+              shouldRenderToParent
+              placement="bottom-end"
+              trigger={({ triggerRef, ...props }) => <button {...props} ref={triggerRef} type="button" className="btn btn-subtle btn-icon no-print" aria-label={t.more}>⋯</button>}
+            >
+              <DropdownItemGroup>
+                {key === 'acquisition' && can('settings.workspace') && <DropdownItem onClick={() => setSpending(true)}>{t.spendButton}</DropdownItem>}
+                <DropdownItem onClick={exportCsv} isDisabled={!data?.rows.length}>{t.exportCsv}</DropdownItem>
+                <DropdownItem onClick={() => setScheduling(true)}>{t.schedule.button}</DropdownItem>
+              </DropdownItemGroup>
+            </DropdownMenu>
+          ) : (
           <span className="quick-actions no-print">
             {key === 'acquisition' && can('settings.workspace') && <Button onClick={() => setSpending(true)}>{t.spendButton}</Button>}
             <Button onClick={exportCsv} isDisabled={!data?.rows.length}>
               {t.exportCsv}
             </Button>
-            {!isMobile && <Button onClick={() => window.print()}>{t.print}</Button>}
+            <Button onClick={() => window.print()}>{t.print}</Button>
             <Button onClick={() => setScheduling(true)}>{t.schedule.button}</Button>
           </span>
+          )
         }
       />
       <div className="reports">
         {isMobile ? (
-          <div className="no-print">
+          <div className="report-pick no-print">
             <TextSelect
               label={t.title}
               value={customId ?? key}
@@ -532,6 +548,7 @@ function Chart({ reportKey, chart }: { reportKey: string; chart: NonNullable<Rep
           {t.legendSecondary[reportKey]}
         </p>
       )}
+      {chart.type === 'funnel' && <p className="muted">{t.funnelNote}</p>}
       {chart.type === 'funnel' ? chart.items.map((i, n) => {
         // Each step is drawn as wide as the share that reached it, centred, so the narrowing is the funnel.
         const width = (i.value / max) * 100;

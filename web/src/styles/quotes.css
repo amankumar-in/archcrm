@@ -825,9 +825,14 @@
   text-decoration: underline;
 }
 
-/* Unit and GST sit level with the boxes beside them. */
+/* Every box in an item row is one height: name, figures, unit and GST. */
 .qt-row .modal-select__control.modal-select__control {
-  min-block-size: 2.125rem;
+  min-block-size: var(--app-control-height);
+}
+
+/* The library writes its own minimum on the element, so this one has to insist. */
+.qt-row .typeahead textarea {
+  min-block-size: var(--app-control-height) !important;
 }
 
 .qt-sub .modal-select__control.modal-select__control {
@@ -1398,6 +1403,13 @@ dl.qdoc-totals.qdoc-totals > :is(dt, dd) {
   .qt-details > textarea,
   .qt-details > [data-ds--text-field--container] {
     margin-inline-start: calc(var(--ds-space-300) + var(--ds-space-050));
+  }
+
+  /* The description ends where the item name ends. */
+  .qt-details > textarea,
+  .qt-details > [data-ds--text-field--container] {
+    inline-size: auto;
+    max-inline-size: calc(100% - var(--ds-space-300) - var(--ds-space-050));
   }
 }
 

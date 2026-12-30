@@ -2373,8 +2373,38 @@
 .gc-cols-4 .gc-crowd-time,
 .gc-cols-5 .gc-crowd-time,
 .gc-cols-6 .gc-crowd-time,
-.gc-cols-7 .gc-crowd-time {
+.gc-cols-7 .gc-crowd-time,
+.gc-cols-4 .gc-crowd-place,
+.gc-cols-5 .gc-crowd-place,
+.gc-cols-6 .gc-crowd-place,
+.gc-cols-7 .gc-crowd-place {
   display: none;
+}
+
+/* A week's columns are narrow: a name takes two lines where the block has them, and a short or halved block gives it the whole line. */
+.gc-cols-5 .gc-event:not(.is-short) .gc-event-title,
+.gc-cols-7 .gc-event:not(.is-short) .gc-event-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+
+/* A short block keeps the whole line for the name; the start time shows only where all of it fits beside it. */
+.gc-cols-5 .gc-event.is-short,
+.gc-cols-7 .gc-event.is-short {
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+
+.gc-cols-5 .gc-event.is-short .gc-event-title,
+.gc-cols-7 .gc-event.is-short .gc-event-title {
+  max-inline-size: 100%;
+}
+
+.gc-cols-5 .gc-event.is-short .gc-event-title::after,
+.gc-cols-7 .gc-event.is-short .gc-event-title::after {
+  content: none;
 }
 
 .gc-quick-type {

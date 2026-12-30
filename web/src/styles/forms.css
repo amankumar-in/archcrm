@@ -48,8 +48,9 @@ label.is-missing.is-missing,
   font: var(--ds-font-body);
 }
 
+/* The library's box has a 2px border, so the input inside stands 4px short of the control height. */
 [data-ds--text-field--container] > input {
-  min-block-size: calc(var(--app-control-height) - 0.125rem);
+  min-block-size: calc(var(--app-control-height) - 0.25rem);
   padding-inline: var(--ds-space-150);
   font: var(--ds-font-body);
 }

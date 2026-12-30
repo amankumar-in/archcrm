@@ -3804,6 +3804,8 @@ const en = {
       returnOnSpend: '₹ booked per ₹1',
     } as Record<string, string>,
     spendButton: 'Enter spend',
+    more: 'More report actions',
+    funnelNote: 'The percentage is how many moved on from the step above.',
     schedule: {
       button: 'Schedule email',
       title: (name: string) => `Email “${name}”`,
@@ -4480,6 +4482,7 @@ const en = {
     markSentBulkTitle: 'Mark as sent and lock?',
     workType: 'Kind of work',
     tier: 'Quality tier',
+    tierNone: 'None chosen. Choose one to price materials at that tier.',
     area: 'Area (sq ft)',
     areaBasis: { built_up: 'Built-up area', carpet: 'Carpet area', plot: 'Plot area' } as Record<string, string>,
     perSqft: (rate: string) => `${rate}/sq ft`,

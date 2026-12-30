@@ -32,6 +32,7 @@ export function TierPicker({ tiers, value, onChange, rates, workTypeId, disabled
           );
         })}
       </div>
+      {!tiers.some((x) => x.id === value) && <span className="field-hint">{t.tierNone}</span>}
     </div>
   );
 }

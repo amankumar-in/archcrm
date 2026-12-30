@@ -852,7 +852,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
               <span className="pill">{t.status.draft}</span>
               <span className={`autosave autosave-${state.kind}`} aria-live="polite">{statusText}</span>
             </span>
-            <span className="hs-sub">{[h.clientName.trim(), h.title.trim() === t.printTitle ? '' : h.title.trim()].filter(Boolean).join(' · ')}</span>
+            <span className="hs-sub">{[phone ? '' : h.clientName.trim(), h.title.trim() === t.printTitle ? '' : h.title.trim()].filter(Boolean).join(' · ')}</span>
             </div>
             {phone && more}
           </div>
@@ -878,6 +878,18 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
 
         {/* Who it is for and its dates, kept low: the items are what this page is for. */}
         <div className="card qedit-top" aria-label={quoteNumber(q.number, q.version)}>
+          {phone && foldDetails && !editClient ? (
+            <section className="qedit-who">
+              <div className="hstack">
+                <h2 className="qedit-who-name">{h.clientName}</h2>
+                <button type="button" className="lk" onClick={() => { setClientOpen(true); setDetailsOpen(true); }}>{labels.common.edit}</button>
+                {h.contactId && <Link className="lk" to={`/app/contacts/${h.contactId}`}>{t.linkContact}</Link>}
+              </div>
+              <p>{h.clientPhone}</p>
+              <p className="muted">{e.dated(formatDate(h.quoteDate), h.validUntil ? formatDate(h.validUntil) : null)}</p>
+              <p className="muted">{`${t.placeOfSupply}: ${stateName(h.placeOfSupply)}`}</p>
+            </section>
+          ) : (<>
           {editClient ? (
             <section className="qedit-client">
               <div className="qedit-client-row is-one">
@@ -959,6 +971,7 @@ export function QuoteDocument({ data, onReload }: { data: QuoteDetail; onReload:
             <TextField id="qd-title" label={t.subject} value={h.title} onChange={(title) => change({ title })} error={errors.title} />
             {scopeOpen ? <TextAreaField id="qd-scope" label={t.scope} value={h.scope} onChange={(scope) => change({ scope })} /> : <button type="button" className="lk" onClick={() => setScopeOpen(true)}>{e.addScope}</button>}
           </div>
+          </>)}
           </>)}
         </div>
 

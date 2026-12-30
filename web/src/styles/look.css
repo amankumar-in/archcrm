@@ -399,3 +399,18 @@
 .qedit-who > .lk {
   place-self: flex-start;
 }
+
+/* A phone leads with which report this is. */
+.report-pick .text-select-btn {
+  color: var(--ds-text);
+  font: var(--ds-font-heading-medium);
+}
+
+/* A visit row's words and buttons sit on the page's own colour, in light and dark. */
+@media (width < 48rem) {
+  .card-list .visit-card,
+  .card-list .visit-card > .lead-card,
+  .card-list .visit-card > .visit-acts {
+    background: transparent;
+  }
+}

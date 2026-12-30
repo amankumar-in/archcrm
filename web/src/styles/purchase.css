@@ -490,3 +490,9 @@ dl.quote-totals {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The item name box stands as tall as the boxes beside it; the library writes its own minimum on the element. */
+.item-cell-item > div > textarea,
+.item-cell-item > textarea {
+  min-block-size: var(--app-control-height) !important;
+}
