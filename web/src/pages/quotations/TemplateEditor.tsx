@@ -147,7 +147,7 @@ function Editor({ id, cat, template, lines: initialLines }: { id: string; cat: C
   const gstOptions = [...new Set([...rates, ...lines.map((l) => num(l.gstRate))])].sort((a, b) => a - b).map((r) => ({ key: String(r), label: `${r}%` }));
   return (
     <>
-      <div className="rec-back"><BackLink to="/app/quotations/catalogue?tab=templates">{t.title}</BackLink></div>
+      <div className="rec-back"><BackLink to="/app/catalogue?tab=templates">{t.title}</BackLink></div>
       <PageHeader
         title={h.name || template?.name || t.newTemplate}
         actions={editable && <Button appearance="primary" isLoading={busy} onClick={() => void save()}>{labels.common.save}</Button>}

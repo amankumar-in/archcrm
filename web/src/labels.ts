@@ -961,6 +961,7 @@ const en = {
   sections: { sales: 'Sales', work: 'Work', money: 'Money', files: 'Files', insights: 'Insights' },
   appName: 'ArchCRM',
   nav: {
+    catalogue: 'Catalogue',
     campaigns: 'Campaigns',
     inbox: 'Inbox',
     home: 'Home',

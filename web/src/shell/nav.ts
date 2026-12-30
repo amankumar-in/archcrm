@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react';
-import { CommentIcon } from '../ui/icons';
+import { BoxIcon, CommentIcon } from '../ui/icons';
 import { CalendarIcon } from '../ui/icons';
 import { ChartBarIcon } from '../ui/icons';
 import { BoxIcon as ClipboardIcon } from '../ui/icons';
@@ -66,6 +66,8 @@ const item = {
     summary: 'Leads, site visits and projects on one map.' },
   quotations: { tone: 'lime', key: 'quotations', label: n.quotations, path: '/app/quotations', icon: FileIcon, permission: 'quotations.view',
     summary: 'Room-wise BOQ and quotations with GST, versions and online acceptance.' },
+  catalogue: { tone: 'lime', key: 'catalogue', label: n.catalogue, path: '/app/catalogue', icon: BoxIcon, permission: 'quotations.view',
+    summary: 'Materials, brands and rates that quotations are priced with.' },
   purchase: { tone: 'orange', key: 'purchase', label: n.purchase, path: '/app/purchase', icon: ClipboardIcon, permission: 'purchase.view',
     summary: 'Vendors, purchase orders and deliveries.' },
   documents: { tone: 'gray', key: 'documents', label: n.documents, path: '/app/documents', icon: FolderClosedIcon, permission: 'documents.view',
@@ -82,7 +84,7 @@ const item = {
  */
 export const navSections: NavSection[] = [
   { items: [item.dashboard, item.inbox, item.tasks, item.calendar] },
-  { title: labels.navGroups.sales, items: [item.leads, item.quotations, item.contacts, item.campaigns] },
+  { title: labels.navGroups.sales, items: [item.leads, item.quotations, item.catalogue, item.contacts, item.campaigns] },
   { title: labels.navGroups.projects, items: [item.projects, item.siteVisits, item.documents] },
   { title: labels.navGroups.money, items: [item.invoices, item.purchase, item.reports] },
 ];

@@ -15,7 +15,7 @@ export function VendorItems({ vendorId }: { vendorId: string }) {
   // Nothing of theirs in the catalogue: the rate card above is the page.
   if (query.data && !items.length) return null;
   return (
-    <Panel title={t.vendorItems} actions={<LinkButton href="/app/quotations/catalogue">{t.openCatalogue}</LinkButton>}>
+    <Panel title={t.vendorItems} actions={<LinkButton href="/app/catalogue">{t.openCatalogue}</LinkButton>}>
       <ErrorNotice error={query.error} />
       {query.isPending ? (
         <Loading />

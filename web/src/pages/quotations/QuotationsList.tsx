@@ -1,5 +1,5 @@
 import { ListSearch, NoSearchMatch } from '../../components/ListSearch';
-import Button, { LinkButton } from '../../ui/Button';
+import Button from '../../ui/Button';
 import EmptyState from '@atlaskit/empty-state';
 import Lozenge from '../../components/Lozenge';
 import { ViewPicker } from '../../components/ViewPicker';
@@ -108,7 +108,6 @@ export function QuotationsList() {
         title={t.title}
         actions={
           <span className="quick-actions">
-            <LinkButton href="/app/quotations/catalogue">{t.catalogue}</LinkButton>
             {can('quotations.create') && (
               <Button appearance="primary" onClick={() => void create()} isLoading={creating}>
                 {t.newQuote}

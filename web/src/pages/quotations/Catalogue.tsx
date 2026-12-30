@@ -16,7 +16,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ErrorNotice, Loading, PageHeader, Panel, useConfirm } from '../../components/common';
-import { BackLink } from '../../ui/BackLink';
 import { SelectField, TextAreaField, TextField, MoneyField } from '../../components/fields';
 import { TextSelect } from '../../components/TextSelect';
 import { toast } from '../../components/Toast';
@@ -45,7 +44,6 @@ export function Catalogue() {
   const [corner, setCorner] = useState<HTMLElement | null>(null);
   return (
     <>
-      <div className="rec-back"><BackLink to="/app/quotations">{tq.title}</BackLink></div>
       <PageHeader title={t.title} actions={<span ref={setCorner} className="quick-actions" />} />
       <Tabs label={t.title} value={tab} onChange={(k) => setParams(k === 'items' ? {} : { tab: k })} tabs={tabKeys.map((k) => ({ key: k, label: (isMobile ? t.tabsPhone : t.tabs)[k]! }))} />
       <ErrorNotice error={query.error} />
@@ -275,6 +273,8 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
       const { vendor, ...fields } = v;
       const json = {
         ...fields,
+        // "plywood" and "Plywood" are one category: the spelling already in the list is kept.
+        category: cat.items.map((i) => i.category).find((c) => c?.toLowerCase() === v.category.trim().toLowerCase()) ?? v.category.trim(),
         vendorId: vendor?.id ?? null,
         productUrl: v.productUrl.trim() || null,
         leadDays: v.leadDays.trim() ? num(v.leadDays) : null,
@@ -337,7 +337,7 @@ function ItemModal({ cat, item, onClose }: { cat: Cat; item: LibraryItem | Parti
                 <ChevronDownIcon label="" size="small" color="currentColor" />
               </summary>
               <div className="form-grid">
-                <TextField id="ci-cat" label={labels.quotes.category} value={v.category} onChange={(category) => setV({ ...v, category })} />
+                <TextField id="ci-cat" label={labels.quotes.category} value={v.category} onChange={(category) => setV({ ...v, category })} suggestions={[...new Set(cat.items.map((i) => i.category).filter((c): c is string => Boolean(c)))]} />
                 <SelectField id="ci-work" label={t.work} options={[{ key: '', label: t.allWork }, ...cat.workTypes.map((x) => ({ key: x.id, label: x.name }))]} value={v.workTypeId} onChange={(workTypeId) => setV({ ...v, workTypeId: workTypeId ?? '' })} />
                 <TextField id="ci-hsn" label={tq.hsn} value={v.hsnSac} onChange={(hsnSac) => setV({ ...v, hsnSac })} />
                 <TextField id="ci-sku" label={t.sku} value={v.sku} onChange={(sku) => setV({ ...v, sku })} />

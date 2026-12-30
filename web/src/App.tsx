@@ -325,7 +325,9 @@ const router = createBrowserRouter([
           { path: '/app/quotations', element: <RequirePermission permission="quotations.view"><FirstVisit of="quotations" title={labels.quotes.title}><QuotationsList /></FirstVisit></RequirePermission> },
           { path: '/app/quotations/new', element: <RequirePermission permission="quotations.create"><NewQuotation /></RequirePermission> },
           { path: '/app/quotations/items', element: <Navigate to="/app/quotations/catalogue" replace /> },
-          { path: '/app/quotations/catalogue', element: <RequirePermission permission="quotations.view"><QuoteCatalogue /></RequirePermission> },
+          { path: '/app/catalogue', element: <RequirePermission permission="quotations.view"><QuoteCatalogue /></RequirePermission> },
+          // Addresses saved before the catalogue had its own place in the menu.
+          { path: '/app/quotations/catalogue', element: <Navigate to="/app/catalogue" replace /> },
           { path: '/app/quotations/catalogue/templates/:id', element: <RequirePermission permission="quotations.view"><QuoteTemplateEditor /></RequirePermission> },
           { path: '/app/quotations/:id', element: <RequirePermission permission="quotations.view"><QuotationEditor /></RequirePermission> },
           { path: '/app/contacts', element: <RequirePermission permission="contacts.view"><FirstVisit of="contacts" title={labels.contacts.title}><ContactsList /></FirstVisit></RequirePermission> },

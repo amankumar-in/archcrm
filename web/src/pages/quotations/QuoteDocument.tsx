@@ -1576,14 +1576,16 @@ function CatalogueTypeahead({
   const [active, setActive] = useState(0);
   const listId = useId();
   const words = value.toLowerCase().split(/\s+/).filter((w) => w.length > 1);
-  const matches = open && words.length
+  // Opened empty, it lists what can be picked, so the catalogue can be browsed without knowing what to type.
+  const matches = open
     ? items
         .filter((i) => {
+          if (!words.length) return true;
           const text = `${i.material ?? ''} ${i.brand ?? ''} ${i.description} ${i.category} ${i.sku ?? ''}`.toLowerCase();
           return words.every((w) => text.includes(w));
         })
         .sort((a, b) => Number(b.tierId === tierId) - Number(a.tierId === tierId) || Number(b.preferred) - Number(a.preferred))
-        .slice(0, 8)
+        .slice(0, words.length ? 8 : 40)
     : [];
   const tierName = (tid: string | null) => tiers.find((x) => x.id === tid)?.name;
   const choose = (i: LibraryItem) => {
