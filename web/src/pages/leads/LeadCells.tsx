@@ -37,8 +37,8 @@ export function NextStep({ lead: x, short = false }: { lead: PathRow; short?: bo
   const st = nextState(x);
   if (st === 'closed') return x.backOn ? <span className="t-detail">{t.callBackOn(formatDate(x.backOn))}</span> : null;
   if (x.quoteAccepted && st !== 'overdue') return <span className="t-due">{t.quoteAccepted}</span>;
-  // Said quietly: on a list where most rows have nothing planned, a warning on each one stops meaning anything.
-  if (st === 'none') return <span className="t-detail">{t.nothingPlanned}</span>;
+  // Nothing planned is the usual case: only a date, or a late one, is worth a line.
+  if (st === 'none') return null;
   const what = x.nextKind ? t.nextKinds[x.nextKind] : '';
   const when = !short ? ` ${formatDateTime(x.nextAt!).replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}` : st === 'today' ? ` ${labels.phone.today.toLowerCase()}` : ` ${formatDate(x.nextAt!)}`;
   return <span className={st === 'overdue' ? 't-late' : st === 'today' ? 't-due' : 't-detail'}>{`${what}${when}`}</span>;

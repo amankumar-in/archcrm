@@ -1,0 +1,267 @@
+/*
+ * What kind of thing each one is (docs/research/visual-direction.md). A summary of the pipeline is one row of arrows; a
+ * record on a board is a card; a column is a grey lane; a fact is a line with no box; only a place to type is a box.
+ */
+
+/* ---------- The pipeline across the top: one connected row, never a row of cards ---------- */
+.view-boxes {
+  display: flex;
+  margin-block-end: var(--ds-space-200);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.view-box {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  justify-content: center;
+  gap: var(--ds-space-100);
+  min-inline-size: 7.5rem;
+  min-block-size: 2.75rem;
+  margin-inline-start: -0.5rem;
+  padding: var(--ds-space-100) var(--ds-space-250);
+  border: 0;
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%, 0.875rem 50%);
+}
+
+.view-box:first-child {
+  margin-inline-start: 0;
+  border-start-start-radius: var(--ds-radius-medium);
+  border-end-start-radius: var(--ds-radius-medium);
+  clip-path: polygon(0 0, calc(100% - 0.875rem) 0, 100% 50%, calc(100% - 0.875rem) 100%, 0 100%);
+}
+
+.view-box:hover {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.view-box:focus-visible {
+  outline: none;
+  text-decoration: underline;
+}
+
+.view-box[aria-selected="true"] {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.view-box-n {
+  font: var(--ds-font-metric-medium);
+}
+
+.view-box-name {
+  font: var(--app-font-control);
+}
+
+.view-box.is-overdue:not([aria-selected="true"]) > .view-box-n {
+  color: var(--ds-text-danger);
+}
+
+/* ---------- The board: grey lanes, white cards ---------- */
+.lead-board {
+  gap: var(--ds-space-150);
+}
+
+.lead-board > .dcol,
+.lead-board > .dcol.is-empty {
+  flex: 1 1 0;
+  gap: var(--ds-space-100);
+  min-inline-size: 11.5rem;
+  max-inline-size: 19rem;
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface-sunken);
+}
+
+.lead-board .dcol-head {
+  flex-direction: row;
+  align-items: baseline;
+  gap: var(--ds-space-100);
+  padding: var(--ds-space-050) var(--ds-space-075);
+}
+
+.lead-board .dcol-name {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-heading-xxsmall);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.dcol-n {
+  color: var(--ds-text-subtle);
+  font: var(--ds-font-body-small);
+}
+
+.dcol-sum {
+  font: var(--app-font-control);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+.lead-board .dcard {
+  border: 0;
+  box-shadow: var(--ds-shadow-raised), 0 1px 2px var(--ds-blanket);
+}
+
+.lead-board .dcard:hover {
+  background-color: var(--ds-surface);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.lead-board .dcard-name {
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+/* A stage nobody is in takes only the room its name needs, and is still there to drop on. */
+.lead-board > .dcol.is-empty {
+  flex: 0 1 8rem;
+  min-inline-size: 8rem;
+}
+
+/* Where a card is dropped to close it: only while one is being carried, across the foot of the screen. */
+.lead-path > .lead-ends {
+  position: fixed;
+  z-index: 30;
+  inset-block-end: var(--ds-space-200);
+  inset-inline: 30% 10%;
+  flex-direction: row;
+  inline-size: auto;
+  padding: var(--ds-space-100);
+  border-radius: var(--ds-radius-large);
+  background-color: var(--ds-surface-overlay);
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.lead-ends > .lead-end {
+  justify-content: center;
+  align-items: center;
+  min-block-size: 3.5rem;
+  font: var(--ds-font-heading-xsmall);
+}
+
+/* ---------- A record: facts and history on the page, not in boxes ---------- */
+.rec .card:not(.whats-next, .dcard),
+.rec .rcard,
+.rec .hs-card {
+  border: 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+.rec .rec-side {
+  padding-inline-start: var(--ds-space-300);
+  border-inline-start: var(--ds-border-width) solid var(--ds-border);
+}
+
+/* The path: arrows, filled where the lead has been and is. */
+.rec .stage-steps {
+  gap: 0;
+}
+
+.rec .stage-btn {
+  align-items: center;
+  justify-content: center;
+  min-block-size: 3rem;
+  margin-inline-start: -0.5rem;
+  padding: var(--ds-space-075) var(--ds-space-200);
+  border: 0;
+  background-color: var(--ds-background-neutral);
+  color: var(--ds-text);
+  text-align: center;
+  clip-path: polygon(0 0, calc(100% - 0.75rem) 0, 100% 50%, calc(100% - 0.75rem) 100%, 0 100%, 0.75rem 50%);
+}
+
+.rec .stage-cell:first-child > .stage-btn {
+  margin-inline-start: 0;
+  clip-path: polygon(0 0, calc(100% - 0.75rem) 0, 100% 50%, calc(100% - 0.75rem) 100%, 0 100%);
+}
+
+.rec .stage-btn:hover:enabled {
+  background-color: var(--ds-background-neutral-hovered);
+}
+
+.rec .stage-btn.is-done {
+  background-color: var(--ds-background-success);
+  color: var(--ds-text-success);
+}
+
+.rec .stage-btn.is-now {
+  background-color: var(--ds-background-brand-bold);
+  color: var(--ds-text-inverse);
+}
+
+.rec .stage-btn.is-now .stage-days {
+  color: var(--ds-text-inverse);
+}
+
+/* Each event hangs on one line down the left, its picture in a circle. */
+.rec .hist > li {
+  position: relative;
+  gap: var(--ds-space-150);
+  border: 0;
+  padding-block: var(--ds-space-100);
+}
+
+.rec .hist > li + li {
+  border: 0;
+}
+
+.rec .hist-icon {
+  z-index: 1;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border-radius: var(--ds-radius-full);
+  background-color: var(--ds-background-selected);
+  color: var(--ds-text-selected);
+}
+
+.rec .hist > li:not(:last-child)::before {
+  position: absolute;
+  inset-block: 2rem -0.25rem;
+  inset-inline-start: 0.8125rem;
+  inline-size: var(--ds-border-width);
+  background-color: var(--ds-border);
+  content: "";
+}
+
+/* The next follow-up is the one thing to do on a lead: it stands out, and more when late. */
+.rec .follow-row {
+  padding: var(--ds-space-150);
+  border-radius: var(--ds-radius-medium);
+  background-color: var(--ds-surface-sunken);
+}
+
+.rec .follow-row:has(.text-danger) {
+  background-color: var(--ds-background-danger);
+}
+
+@media (width < 48rem) {
+  /* All of them on one screen: the number over its name, none cut off. */
+  .view-box {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    min-inline-size: 0;
+    padding-inline: var(--ds-space-100);
+  }
+
+  .view-box-name {
+    font: var(--ds-font-body-small);
+    white-space: nowrap;
+  }
+
+  .rec .rec-side {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}

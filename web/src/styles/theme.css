@@ -72,7 +72,7 @@ html[data-theme]:root:root {
 
 /* :root is repeated so these win over the library's own brand theme, whatever order the styles load in. */
 html[data-color-mode="light"][data-theme]:root:root:root {
-  --app-bg: #F4F6FA;
+  --app-bg: #FFFFFF;
   --app-pill-text: #44546F;
   --app-next-border: #CFE1FD;
   --app-warn-border: #F5D99A;
@@ -187,7 +187,7 @@ html[data-color-mode="light"][data-theme]:root:root:root {
 
 /* A light page inside a dark app (the client's pages and printed sheets) takes the light buttons and pills too. */
 [data-subtree-theme][data-color-mode="light"] {
-  --app-bg: #F4F6FA;
+  --app-bg: #FFFFFF;
   --app-pill-text: #44546F;
   --app-next-border: #CFE1FD;
   --app-warn-border: #F5D99A;

@@ -4,13 +4,12 @@ import { TextSelect } from '../../components/TextSelect';
 import { labels } from '../../labels';
 import type { LeadPath } from '../../lib/leadPath';
 import { useSession } from '../../session/SessionProvider';
-import Button from '../../ui/Button';
 import { PipelineEditor } from './PipelineEditor';
 
 type Pipeline = LeadPath['pipelines'][number];
 
 /** Which pipeline the board shows, with a new one at the end of the list, and the way to edit the one in view. */
-export function PipelineChoice({ path, pipeline, onChange, compact }: { path: LeadPath; pipeline: Pipeline; onChange: (id: string | null) => void; /** On a phone "Edit pipeline" is in the list too. */ compact?: boolean }) {
+export function PipelineChoice({ path, pipeline, onChange }: { path: LeadPath; pipeline: Pipeline; onChange: (id: string | null) => void }) {
   const { can } = useSession();
   const [params, setParams] = useSearchParams();
   // The list's own menu opens the editor through the address.
@@ -27,13 +26,12 @@ export function PipelineChoice({ path, pipeline, onChange, compact }: { path: Le
   };
   const options = [
     ...path.pipelines.map((x) => ({ key: x.id, label: x.name })),
-    ...(may && compact ? [{ key: 'edit', label: labels.leadPath.editStages, adds: true, icon: 'edit' as const }] : []),
+    ...(may ? [{ key: 'edit', label: labels.leadPath.editStages, adds: true, icon: 'edit' as const }] : []),
     ...(may ? [{ key: 'new', label: p.newPipeline, adds: true }] : []),
   ];
   return (
     <>
       {(several || may) && <TextSelect label={labels.deals.pipeline} value={pipeline.id} onChange={(k) => (k === 'new' || k === 'edit' ? setOpen(k) : onChange(k))} options={options} />}
-      {may && !compact && <Button onClick={() => setOpen('edit')}>{labels.leadPath.editStages}</Button>}
       {showing === 'edit' && <PipelineEditor key={pipeline.id} pipeline={pipeline} first={first} others={path.pipelines.filter((x) => x.id !== pipeline.id)} onSaved={() => undefined} onClose={close} onDeleted={() => { onChange(null); close(); }} />}
       {showing === 'new' && <PipelineEditor pipeline={null} copyFrom={pipeline} first={first} others={path.pipelines} onSaved={onChange} onClose={close} onDeleted={close} />}
     </>

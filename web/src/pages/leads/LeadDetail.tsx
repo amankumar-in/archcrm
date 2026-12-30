@@ -327,7 +327,6 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
             <h1 className="hs-name">{name}</h1>
             <span className="hs-tags">
               {kind !== 'open' && <Lozenge appearance={kind === 'won' ? 'success' : 'default'}>{kind === 'won' ? stage!.name : kind === 'lost' ? p.lost : p.notNow}</Lozenge>}
-              {kind === 'open' && lead?.priority === 'hot' && <span className="pill pill-late">{labelOf(options?.priorities, 'hot')}</span>}
               {lead?.isTest && <Lozenge appearance="moved">{l.testLead}</Lozenge>}
             </span>
             <span className="hs-sub">
@@ -427,6 +426,8 @@ function LeadPage({ leadId, dealId: ownDeal }: { leadId: string | null; dealId: 
                         <span className={followLate ? 'ic ic-late' : followAt ? 'ic' : 'ic ic-due'} aria-hidden="true"><ClockIcon label="" /></span>
                         <span className={followLate ? 'item-title fill text-danger' : 'item-title fill'}>{followLate ? p.followLate : l.nextFollowUp}</span>
                         {editAny ? <WhenField id="follow-at" label={l.nextFollowUp} hideLabel value={toLocalInput(followAt)} onChange={(x) => void setFollowUp(x ? fromLocalInput(x) : null)} /> : <span>{formatDateTime(followAt!)}</span>}
+                        {/* What was promised is done by saying how the call went, and when to ring next. */}
+                        {followAt && editAny && <Button onClick={() => setComposer('call')}>{p.logFollowUp}</Button>}
                       </div>
                     )
                   }

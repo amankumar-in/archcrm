@@ -137,7 +137,6 @@ function LeadsTable() {
     ...pipelines.flatMap((x) => x.stages.filter((s) => s.kind === 'open').map((s) => ({ value: s.id, label: pipelines.length > 1 ? `${s.name} (${x.name})` : s.name, to: s as MoveTo }))),
   ];
   const canAdd = can('leads.create') || can('deals.create');
-  const ended = { won: rows.filter((x) => x.kind === 'won').length, not_now: rows.filter((x) => x.kind === 'not_now').length, lost: rows.filter((x) => x.kind === 'lost').length };
   const seesMoney = can('deals.view');
   // What the open leads are worth together, beside the title: nobody should have to add up a column.
   const openWorth = seesMoney ? rows.reduce((sum, x) => sum + (x.kind === 'open' ? (x.value ?? 0) : 0), 0) : 0;
@@ -200,7 +199,7 @@ function LeadsTable() {
               view === 'board' && (!list.length || list.some((x) => x.kind === 'open')) ? (
                 <>
                 <EmptyPipeline rows={path.data!.leads} pipeline={pipeline} pipelines={pipelines} onNew={canAdd ? () => set('create', '1') : undefined} />
-                <LeadsBoard rows={list} path={path.data!} pipeline={pipeline} ended={ended} mayMove={mover.mayMove} onMove={mover.move} onOpenList={(kind) => navigate(listLink('/app/leads', { filters: [state(kind === 'won' ? 'won' : kind), ...(pipelines.length > 1 ? [{ col: 'pipeline', op: 'in' as const, value: pipeline.name }] : [])] }))} />
+                <LeadsBoard rows={list} path={path.data!} pipeline={pipeline} mayMove={mover.mayMove} onMove={mover.move} />
                 </>
               ) : null
             }
@@ -210,7 +209,8 @@ function LeadsTable() {
             views={[
               { key: 'open', label: p.lists.open, state: { filters: [state('open')] } },
               { key: 'mine', label: p.lists.mine, state: { filters: [state('open'), { col: 'owner', op: 'in', value: user?.name ?? '' }] } },
-              ...(path.data.early.length ? [{ key: 'new', label: p.lists.new, state: { filters: [{ col: 'status', op: 'in' as const, value: labelOf(options?.statuses, 'new') }] } }] : []),
+              // The board has a New column already; the tab would say it twice.
+              ...(path.data.early.length && view !== 'board' ? [{ key: 'new', label: p.lists.new, state: { filters: [{ col: 'status', op: 'in' as const, value: labelOf(options?.statuses, 'new') }] } }] : []),
               { key: 'overdue', label: p.lists.overdue, state: { filters: [{ col: 'followState', op: 'in', value: t.follow.overdue! }] } },
               { key: 'booked', label: p.states.won, state: { filters: [state('won')] } },
               ...(path.data.early.length ? [{ key: 'not_now', label: p.notNow, state: { filters: [state('not_now')] } }] : []),

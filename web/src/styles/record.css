@@ -456,14 +456,15 @@
   gap: var(--ds-space-150);
 }
 
-/* Older "panel" boxes on record pages are the same card as everything else. */
+/* A section of a record is part of the page: a line under it, no box. */
 .rec .panel,
 .rec-side > .panel {
   margin: 0;
-  padding: var(--ds-space-200) var(--ds-space-225, 1.125rem);
-  border: var(--ds-border-width) solid var(--ds-border);
-  border-radius: var(--ds-radius-large);
-  background-color: var(--ds-surface);
+  padding: var(--ds-space-200) 0;
+  border: 0;
+  border-block-end: var(--ds-border-width) solid var(--ds-border);
+  border-radius: 0;
+  background: none;
 }
 
 .rec-card .panel {

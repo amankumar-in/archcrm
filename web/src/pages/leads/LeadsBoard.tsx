@@ -29,7 +29,7 @@ const underPointer: CollisionDetection = (args) => {
  * puts the lead there, on either side of where the pipeline starts. How a lead ends is a column of three at the right:
  * Booked, Not now and Lost take a card and show how many are there; pressing one opens that list.
  */
-export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpenList }: { rows: PathRow[]; path: LeadPath; pipeline: Pipeline; /** How many ended each way. */ ended: Record<'won' | 'not_now' | 'lost', number>; mayMove: (x: PathRow, to: MoveTo) => boolean; onMove: (x: PathRow, to: MoveTo) => Promise<unknown>; onOpenList: (kind: 'won' | 'not_now' | 'lost') => void }) {
+export function LeadsBoard({ rows, path, pipeline, mayMove, onMove }: { rows: PathRow[]; path: LeadPath; pipeline: Pipeline; mayMove: (x: PathRow, to: MoveTo) => boolean; onMove: (x: PathRow, to: MoveTo) => Promise<unknown>}) {
   const [activeId, setActiveId] = useState<string | null>(null);
   // Where a dropped card is shown until the server has answered, so it does not jump back.
   const [moved, setMoved] = useState<Record<string, string>>({});
@@ -75,7 +75,9 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
               <Column key={c.key} id={c.key} name={c.name} empty={!list.length} blocked={Boolean(active && !mayMove(active, c.to) && stageOf(active) !== c.key)}>
                 <header className="dcol-head">
                   <span className="dcol-name">{c.name}</span>
-                  {list.length > 0 && <span className="t-detail">{[list.length, sum ? inrShort(sum) : null].filter(Boolean).join(' · ')}</span>}
+                  <span className="dcol-n">{list.length}</span>
+                  <span className="fill" />
+                  {sum > 0 && <span className="dcol-sum">{inrShort(sum)}</span>}
                 </header>
                 <div className="dcol-cards">
                   {list.map((x) => (
@@ -86,12 +88,15 @@ export function LeadsBoard({ rows, path, pipeline, ended, mayMove, onMove, onOpe
             );
           })}
         </div>
+        </div>
+        {/* Where a card goes to be closed, shown only while one is being carried: the totals above already count them. */}
+        {active && (
           <div className="lead-ends">
             {ends.map((c) => (
-              <End key={c.key} id={c.key} name={c.name} n={ended[c.key]} blocked={Boolean(active && !mayMove(active, c.to))} onOpen={() => onOpenList(c.key)} />
+              <End key={c.key} id={c.key} name={c.name} blocked={!mayMove(active, c.to)} />
             ))}
           </div>
-        </div>
+        )}
         <DragOverlay dropAnimation={null}>{active ? <div className="dcard is-overlay"><CardBody lead={active} /></div> : null}</DragOverlay>
       </DndContext>
     </SeveralOwners.Provider>
@@ -108,13 +113,12 @@ function Column({ id, name, empty, blocked, children }: { id: string; name: stri
   );
 }
 
-function End({ id, name, n, blocked, onOpen }: { id: string; name: string; n: number; blocked: boolean; onOpen: () => void }) {
+function End({ id, name, blocked }: { id: string; name: string; blocked: boolean }) {
   const { setNodeRef, isOver } = useDroppable({ id, disabled: blocked, data: { end: true } });
   return (
-    <button ref={setNodeRef} type="button" className={`lead-end is-${id}${isOver ? ' is-over' : ''}${blocked ? ' is-blocked' : ''}`} onClick={onOpen}>
-      <span className="dcol-name">{name}</span>
-      <span className="t-detail">{n}</span>
-    </button>
+    <div ref={setNodeRef} className={`lead-end is-${id}${isOver ? ' is-over' : ''}${blocked ? ' is-blocked' : ''}`}>
+      {name}
+    </div>
   );
 }
 

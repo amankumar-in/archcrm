@@ -188,7 +188,7 @@ export function LeadsPhone() {
           board ? (
             <>
               <TextSelect label={p.stage} value={at.key} onChange={setLane} options={lanes.map((x) => ({ key: x.key, label: `${x.name} (${x.rows.length})` }))} />
-              <PipelineChoice compact path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
+              <PipelineChoice path={path.data} pipeline={pipeline} onChange={(id) => set({ pipeline: id })} />
             </>
           ) : (
             <TextSelect

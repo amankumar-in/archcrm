@@ -693,6 +693,7 @@ const en = {
     markLost: 'Mark as lost',
     book: 'Mark as booked',
     openQuote: (n: string) => `Open ${n}`,
+    logFollowUp: 'Log the call',
     followLate: 'Follow-up overdue',
     openVisit: 'Open site visit',
     visitOn: (d: string) => `On ${d}`,
